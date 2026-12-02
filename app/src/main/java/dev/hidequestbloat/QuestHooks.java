@@ -90,6 +90,7 @@ public final class QuestHooks {
     private static final int TAG_LAYOUT = 0x7ffa0203;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_BATTERY_TEXT = 0x7ffa0207;
+    private static final int TAG_BATTERY_PERCENT_STATE = 0x7ffa0208;
     private static boolean installed = false;
     /** The live library button (kept for logging) and the cached id used to find new instances. */
     private static volatile View libraryView;
@@ -793,11 +794,18 @@ public final class QuestHooks {
         final View[] views;
         final int[] widths;
         final boolean hideIcon;
+        final View battery;
+        final TextView percent;
+        int textWidth;
 
-        BatteryState(View[] views, int[] widths, boolean hideIcon) {
+        BatteryState(View[] views, int[] widths, boolean hideIcon,
+                     View battery, TextView percent, int textWidth) {
             this.views = views;
             this.widths = widths;
             this.hideIcon = hideIcon;
+            this.battery = battery;
+            this.percent = percent;
+            this.textWidth = textWidth;
         }
     }
 
@@ -831,7 +839,11 @@ public final class QuestHooks {
         }
         if (!(bat.getParent() instanceof ViewGroup) || bat.getLayoutParams() == null) return;
         BatteryState created = addBatteryPercent(decor, pkg, (ViewGroup) bat.getParent(), bat, hideIcon);
-        if (created != null) bat.setTag(TAG_BATTERY_TEXT, created);
+        if (created != null) {
+            bat.setTag(TAG_BATTERY_TEXT, created);
+            created.percent.setTag(TAG_BATTERY_PERCENT_STATE, created);
+            bindBatteryReceiver(ctx, (View) bat.getParent(), created);
+        }
     }
 
     /** The app can reset widths when it relayouts the dock, so they are re-applied each pass. */
@@ -906,10 +918,11 @@ public final class QuestHooks {
         int gap = Math.round(BATTERY_GAP_DP * density);
         int padPx = Math.round(2 * density);
         pct.setPadding(padPx, 0, padPx, 0);
-        // The room is reserved for the widest value ("100%") so the dock never reflows as digits change.
-        int textW = (int) Math.ceil(pct.getPaint().measureText("100%")) + 2 * padPx;
+        // Start with the compact two-digit footprint. The width is adjusted to the live value
+        // when the sticky battery broadcast arrives (for example 9% uses less room than 100%).
+        pct.setText("0%");
+        int textW = (int) Math.ceil(pct.getPaint().measureText("0%")) + 2 * padPx;
         pct.setMinWidth(textW);
-        pct.setText("");
 
         java.lang.reflect.Constructor<?> ctor = blp.getClass().getConstructor(int.class, int.class);
         ViewGroup.MarginLayoutParams plp = (ViewGroup.MarginLayoutParams) ctor.newInstance(
@@ -964,10 +977,11 @@ public final class QuestHooks {
         int[] widths = new int[ws.size()];
         for (int i = 0; i < widths.length; i++) widths[i] = ws.get(i);
 
-        bindBatteryReceiver(ctx, parent, pct);
-        XposedBridge.log(TAG + ": battery percentage added (text " + textW + "px, widened "
-                + vs.size() + " view(s) by " + (grow - iconCut) + "px) " + cons);
-        return new BatteryState(vs.toArray(new View[0]), widths, hideIcon && iconCut > 0);
+        XposedBridge.log(TAG + ": battery percentage added (initial text " + textW
+                + "px, widened " + vs.size() + " view(s) by " + (grow - iconCut)
+                + "px) " + cons);
+        return new BatteryState(vs.toArray(new View[0]), widths,
+                hideIcon && iconCut > 0, bat, pct, textW);
     }
 
     /** The clock: the TextView whose text has ':', else the first TextView with text. */
@@ -988,11 +1002,11 @@ public final class QuestHooks {
      * Listen only while this status row is attached to the window. A dock can be rebuilt
      * during normal use; the sticky battery broadcast supplies the current value on reattach.
      */
-    private static void bindBatteryReceiver(Context context, View anchor, final TextView pct) {
+    private static void bindBatteryReceiver(Context context, View anchor, final BatteryState state) {
         final Context appContext = context.getApplicationContext();
         final BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent intent) {
-                updateBatteryText(pct, intent);
+                updateBatteryText(state, intent);
             }
         };
         final IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
@@ -1003,7 +1017,7 @@ public final class QuestHooks {
                 try {
                     Intent initial = appContext.registerReceiver(receiver, filter);
                     registered[0] = true;
-                    updateBatteryText(pct, initial);
+                    updateBatteryText(state, initial);
                 } catch (Throwable t) {
                     XposedBridge.log(TAG + ": battery receiver registration failed: " + t);
                 }
@@ -1028,13 +1042,47 @@ public final class QuestHooks {
         if (anchor.isAttachedToWindow()) register.run();
     }
 
-    private static void updateBatteryText(TextView pct, Intent intent) {
-        if (intent == null) return;
+    private static void updateBatteryText(BatteryState state, Intent intent) {
+        if (intent == null || state == null || state.percent == null) return;
         int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         if (level < 0 || scale <= 0) return;
+
+        TextView pct = state.percent;
         String text = (level * 100 / scale) + "%";
         if (!text.contentEquals(pct.getText())) pct.setText(text);
+
+        int pad = pct.getPaddingLeft() + pct.getPaddingRight();
+        int wanted = (int) Math.ceil(pct.getPaint().measureText(text)) + pad;
+        if (wanted == state.textWidth) return;
+
+        int delta = wanted - state.textWidth;
+        state.textWidth = wanted;
+        pct.setMinWidth(wanted);
+
+        // Keep every surrounding fixed-width container in sync with the actual label width.
+        for (int i = 0; i < state.views.length; i++) {
+            View view = state.views[i];
+            ViewGroup.LayoutParams lp = view.getLayoutParams();
+            if (lp == null || lp.width <= 0) continue;
+            int width = lp.width + delta;
+            lp.width = width;
+            view.setLayoutParams(lp);
+            state.widths[i] = width;
+            if (view.getTag(TAG_STATUS_WIDTH) instanceof Integer) {
+                view.setTag(TAG_STATUS_WIDTH, width);
+            }
+        }
+
+        // The battery's end margin creates the space between the icon and the percentage.
+        ViewGroup.LayoutParams batteryParams = state.battery.getLayoutParams();
+        if (batteryParams instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) batteryParams;
+            margins.setMarginEnd(margins.getMarginEnd() + delta);
+            state.battery.setLayoutParams(margins);
+        }
+        XposedBridge.log(TAG + ": battery label width adjusted by " + delta
+                + "px for " + text);
     }
 
     /**
