@@ -12,8 +12,6 @@ final class Prefs {
     private static final long TTL_MS = 300;
 
     private static volatile boolean hideProfile = false;
-    private static volatile boolean hideCallBar = false;
-    private static volatile boolean debugViews = false;
     private static volatile boolean libraryRemap = true;
     private static volatile boolean batteryPercent = false;
     private static volatile boolean hideBatteryIcon = false;
@@ -28,16 +26,6 @@ final class Prefs {
     static boolean hideProfile(Context c) {
         refresh(c);
         return hideProfile;
-    }
-
-    static boolean hideCallBar(Context c) {
-        refresh(c);
-        return hideCallBar;
-    }
-
-    static boolean debugViews(Context c) {
-        refresh(c);
-        return debugViews;
     }
 
     static boolean libraryRemap(Context c) {
@@ -82,8 +70,6 @@ final class Prefs {
         if (c == null) return;
         readAt = now;
         hideProfile = read(c, Keys.HIDE_PROFILE) == 1;
-        hideCallBar = read(c, Keys.HIDE_CALLBAR) == 1;
-        debugViews = read(c, Keys.DEBUG_VIEWS) == 1;
         // Default is on: the remap is the point of this build.
         libraryRemap = read(c, Keys.LIBRARY_REMAP, 1) == 1;
         batteryPercent = read(c, Keys.BATTERY_PERCENT) == 1;
