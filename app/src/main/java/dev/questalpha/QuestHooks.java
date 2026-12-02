@@ -189,6 +189,22 @@ public final class QuestHooks {
             pinStoreIface = iface;
             pinMaxMethod = maxMethod;
 
+            // The store can be a static singleton; scan those before any binder call happens.
+            for (Class<?> c = binder; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                    try {
+                        XposedBridge.log(TAG + ": pin binder field " + c.getSimpleName() + "."
+                                + f.getName() + " : " + f.getType().getSimpleName()
+                                + (java.lang.reflect.Modifier.isStatic(f.getModifiers()) ? " static" : ""));
+                        if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                            f.setAccessible(true);
+                            Object v = f.get(null);
+                            if (v != null && iface.isInstance(v)) hookPinMax(v.getClass());
+                        }
+                    } catch (Throwable ignored) { }
+                }
+            }
+
             final XC_MethodHook scan = new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
                     findAndHookPinStore(param.thisObject, null);
