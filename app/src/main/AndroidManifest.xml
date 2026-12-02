@@ -10,7 +10,7 @@
         android:theme="@style/Theme.QuestAlpha">
 
         <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="Quest / Horizon OS tweaks: hide the System UX profile button and call bar" />
+        <meta-data android:name="xposeddescription" android:value="Quest / Horizon OS dock customization" />
         <meta-data android:name="xposedminversion" android:value="82" />
         <meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
 
