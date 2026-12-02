@@ -90,7 +90,6 @@ public final class QuestHooks {
     private static final int TAG_LAYOUT = 0x7ffa0203;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_BATTERY_TEXT = 0x7ffa0207;
-    private static final int TAG_BATTERY_PERCENT_STATE = 0x7ffa0208;
     private static boolean installed = false;
     /** The live library button (kept for logging) and the cached id used to find new instances. */
     private static volatile View libraryView;
@@ -841,7 +840,6 @@ public final class QuestHooks {
         BatteryState created = addBatteryPercent(decor, pkg, (ViewGroup) bat.getParent(), bat, hideIcon);
         if (created != null) {
             bat.setTag(TAG_BATTERY_TEXT, created);
-            created.percent.setTag(TAG_BATTERY_PERCENT_STATE, created);
             bindBatteryReceiver(ctx, (View) bat.getParent(), created);
         }
     }
