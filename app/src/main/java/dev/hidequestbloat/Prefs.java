@@ -18,6 +18,7 @@ final class Prefs {
     private static volatile boolean batteryPercent = false;
     private static volatile boolean hideBatteryIcon = false;
     private static volatile boolean hideNotifications = false;
+    private static volatile boolean hideNotificationBadge = false;
     private static volatile boolean hidePassthrough = false;
     private static volatile int dockInset = 10;
     private static volatile long readAt = 0;
@@ -64,6 +65,11 @@ final class Prefs {
         return hideNotifications;
     }
 
+    static boolean hideNotificationBadge(Context c) {
+        refresh(c);
+        return hideNotificationBadge;
+    }
+
     static boolean hidePassthrough(Context c) {
         refresh(c);
         return hidePassthrough;
@@ -83,6 +89,7 @@ final class Prefs {
         batteryPercent = read(c, Keys.BATTERY_PERCENT) == 1;
         hideBatteryIcon = read(c, Keys.HIDE_BATTERY_ICON) == 1;
         hideNotifications = read(c, Keys.HIDE_NOTIFICATIONS) == 1;
+        hideNotificationBadge = read(c, Keys.HIDE_NOTIFICATION_BADGE) == 1;
         hidePassthrough = read(c, Keys.HIDE_PASSTHROUGH) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));
