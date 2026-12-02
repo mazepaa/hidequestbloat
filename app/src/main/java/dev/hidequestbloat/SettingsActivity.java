@@ -357,7 +357,9 @@ public class SettingsActivity extends Activity {
             notificationsSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATIONS) == 1);
         }
         if (notificationBadgeSwitch != null) {
-            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE) == 1);\n        }\n        if (passthroughSwitch != null) {
+            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE) == 1);
+        }
+        if (passthroughSwitch != null) {
             passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH) == 1);
         }
         if (debugSwitch != null) debugSwitch.setChecked(Prefs.read(this, Keys.DEBUG_VIEWS) == 1);
