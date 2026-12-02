@@ -153,18 +153,26 @@ public class SettingsActivity extends Activity {
         restart.setText(t("Перезапуск System UX", "Restart System UX"));
         restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         restart.setOnClickListener(v -> {
-            // The kill finishes System UX, which also drops the su session: never wait for its
-            // exit code, or the button would stay disabled forever.
             status.setText(t("Перезапускаю System UX…", "Restarting System UX…"));
+            restart.setEnabled(false);
             new Thread(() -> {
-                final boolean spawned = spawnSu("killall com.oculus.systemux");
-                final boolean spawned2 = spawnSu("kill $(pidof com.oculus.systemux)");
-                runOnUiThread(() -> status.setText(spawned || spawned2
-                        ? t("Команда отправлена. Док вернётся через пару секунд.",
-                            "Command sent. The dock comes back in a few seconds.")
-                        : t("Не удалось запустить su. Нужен root.",
-                            "Could not start su. Root is required.")));
-            }).start();
+                // Same order as Quest-UX-Patcher: force-stop the panels first, VrShell last (it
+                // relaunches the whole shell). A plain kill of SystemUX alone does not restart it.
+                StringBuilder all = new StringBuilder("pids=''; ");
+                for (String pkg : RESTART_ORDER) {
+                    all.append("am force-stop ").append(pkg).append(" & pids=\"$pids $!\"; ");
+                }
+                all.append("rc=0; for p in $pids; do wait $p || rc=1; done; exit $rc");
+                final boolean ok = runAsRoot(all.toString());
+                runOnUiThread(() -> {
+                    restart.setEnabled(true);
+                    status.setText(ok
+                            ? t("Перезапущено. Док вернётся через несколько секунд.",
+                                "Restarted. The dock returns in a few seconds.")
+                            : t("Не удалось. Нужен root (su).",
+                                "Failed. Root (su) is required."));
+                });
+            }, "hqb-restart").start();
         });
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -318,17 +326,50 @@ public class SettingsActivity extends Activity {
         return writeViaSu(key, value);
     }
 
-    /** Starts a root command and does not wait: the target process may die before su returns. */
-    private boolean spawnSu(String cmd) {
+    /** Panels first, VrShell last: it relaunches SystemUX and the rest of the shell. */
+    private static final String[] RESTART_ORDER = {
+            "com.oculus.vralertservice",
+            "com.oculus.panelapp.settings",
+            "com.oculus.browser",
+            "com.oculus.metacam",
+            "com.oculus.hzosgallery",
+            "com.oculus.store",
+            "com.oculus.tv",
+            "com.oculus.helpcenter",
+            "com.oculus.systemutilities",
+            "com.oculus.socialplatform",
+            "com.oculus.horizon",
+            "com.oculus.systemux",
+            "com.oculus.panelapp.library",
+            "com.oculus.os.vrlockscreen",
+            "com.oculus.vrshell",
+    };
+
+    /** Runs `su -c cmd` and waits for the exit code; false on timeout or a missing su. */
+    private static boolean runAsRoot(String cmd) {
+        Process p = null;
         try {
-            Process p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
             try {
                 p.getOutputStream().close();
             } catch (Throwable ignored) {
                 // already closed
             }
-            return true;
+            java.io.BufferedReader out = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream()));
+            java.io.BufferedReader err = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getErrorStream()));
+            String line;
+            while ((line = out.readLine()) != null) android.util.Log.d("HideQuestBloat", "su: " + line);
+            while ((line = err.readLine()) != null) android.util.Log.w("HideQuestBloat", "su: " + line);
+            if (!p.waitFor(SU_TIMEOUT_SEC, TimeUnit.SECONDS)) {
+                p.destroy();
+                return false;
+            }
+            return p.exitValue() == 0;
         } catch (Throwable t) {
+            android.util.Log.e("HideQuestBloat", "runAsRoot failed: " + cmd, t);
+            if (p != null) p.destroy();
             return false;
         }
     }
