@@ -1,35 +1,60 @@
 # QuestAlpha
 
-Отдельный LSPosed-модуль для Quest (Horizon OS). С ShadeAlpha не связан: здесь только хуки
+Отдельный LSPosed-модуль для Meta Quest (Horizon OS). С ShadeAlpha не связан: только хуки
 для `com.oculus.systemux` и `com.oculus.vrshell`.
 
-## Что делает
+## Возможности
 
-- **Скрыть кнопку профиля** — прячет аватар в док-баре System UX (`profile_button_hit_target`).
-- **Скрыть плашку звонка** — прячет известные id плашки звонка, не трогая полоски «—/✕» у окон
-  и элемент `active_task_bar_collapsed_item_CALL`.
-- **Логировать id view** — один дамп дерева view при каждом resume с тегом `QuestAlpha`, чтобы
-  найти настоящие id плашки звонка.
+- **Скрыть аватар в док-баре.** Прячется вся группа профиля: `profile_photo`, `profile_button`,
+  `profile_button_hit_target` и no-id `CardView`-подложка. Слот не остаётся пустым — часы
+  занимают освободившуюся ширину, пилюля получает отступ 10 dp от закруглённого края дока.
+- **Кнопка «Библиотека».** Тап открывает Lightning Launcher
+  (`com.threethan.launcher.metastore/com.threethan.LightningLauncher`), удержание — штатную
+  библиотеку Horizon OS. Переключатель в настройках, по умолчанию включён.
+- **Лимит иконок в доке.** Штатный pin-store разрешает 5 закреплённых приложений; модуль
+  поднимает `max()` до 8.
+- **Скрытие 4 предустановленных иконок.** Из динамического списка дока убираются
+  `com.oculus.browser`, `com.oculus.store`, `messenger_system_app`, `share_system_app`
+  (у них `canUserUnpin:false`, обычным способом их не убрать).
+- **Скрыть плашку звонка (каркас).** Прячет известные id плашки, не трогая полоски «—/✕»
+  у окон и `active_task_bar_collapsed_item_CALL`.
+- **Дамп view для отладки.** Один дамп дерева id при resume и throttled-дамп при изменениях
+  layout с тегом `QuestAlpha` — по нему подтверждаются id плашки звонка.
 
 Классы systemux/vrshell обфусцированы, поэтому модуль не ссылается на имена классов и полей:
-он ловит жизненный цикл активности и ищет view по строковому id через
-`Resources.getIdentifier(...)`. Это переживает обновления прошивки, пока не меняются имена id.
+жизненный цикл ловится через `Instrumentation`/`Activity`, view ищутся по строковому id через
+`Resources.getIdentifier(...)`, а pin-store — по форме интерфейса и dex. Это переживает
+обновления прошивки, пока не меняются имена id и форма интерфейса.
+
+## Требования
+
+- Quest 3 / 3S (проверено на Quest 3S, Horizon OS build `3697600032300610`).
+- Magisk/Zygisk + LSPosed 1.9.x (или совместимый форк).
+- Root на гарнитуре.
 
 ## Установка
 
-1. Установить APK на гарнитуру.
+1. Установить APK на гарнитуру (debug-подпись, ставится поверх предыдущих версий).
 2. В LSPosed/Vector включить модуль и добавить в область:
    - `com.oculus.systemux`
    - `com.oculus.vrshell`
 3. Открыть QuestAlpha и выдать «Изменение системных настроек» (кнопка в приложении).
-   Если разрешение выдать нельзя, переключатели попробуют сохраниться через `su`.
+   Без разрешения переключатели пробуют записать через `su`.
 4. Включить нужные переключатели и перезапустить System UX (или гарнитуру).
 
-Значения хранятся в `Settings.System`:
+### Переключатели и ключи `Settings.System`
 
-- `questalpha_hide_profile`
-- `questalpha_hide_callbar`
-- `questalpha_debug_views`
+| Переключатель | Ключ | По умолчанию |
+|---|---|---|
+| Скрыть кнопку профиля | `questalpha_hide_profile` | выкл |
+| Скрыть плашку звонка | `questalpha_hide_callbar` | выкл |
+| Кнопка «Библиотека» | `questalpha_library_remap` | вкл |
+| Логировать id view | `questalpha_debug_views` | выкл |
+
+Служебные значения:
+
+- `questalpha_dock_inset` — отступ пилюли часов в dp (по умолчанию 10, 0–40);
+- лимит пинов и список скрытых системных приложений сейчас зашиты в коде (8 и четыре пакета).
 
 ## Логи
 
@@ -37,35 +62,44 @@
 adb logcat -s QuestAlpha
 ```
 
-или журнал LSPosed. При включённом «Логировать id view» в лог попадает дерево вида:
+или журнал LSPosed. Полезные строки:
 
 ```
-QuestAlpha: --- view tree com.oculus.systemux ---
-QuestAlpha:   android.widget.FrameLayout id=profile_button_hit_target vis=V 96x96
-...
+QuestAlpha: library clicks hooked
+QuestAlpha: library armed on attach
+QuestAlpha: long press -> stock library
+QuestAlpha: pin dex implementers=1
+QuestAlpha: dock pin limit 5 -> 8
+QuestAlpha: dynamic pins filtered
 ```
 
-По этому дампу добавляются реальные id плашки звонка в `QuestHooks.IDS_CALL_BAR`.
+## Сборка и релизы
 
-## Сборка
+Всё собирается в GitHub Actions, локальный SDK не нужен:
 
-GitHub Actions собирает debug APK на каждый push в `main` и по кнопке **Run workflow**.
-Артефакт называется `QuestAlpha-<версия>-debug` (zip с APK). Debug-сборки подписываются
-ключом `keystore/debug.jks`, поэтому новая версия ставится поверх предыдущей без удаления
-(и без потери области модуля в LSPosed).
+- push в `main` → debug APK в артефактах;
+- push тега `v*` → сборка и публикация GitHub Release с APK;
+- ручной запуск → **Run workflow**.
 
-Локально:
+Debug-сборки подписываются ключом `keystore/debug.jks`, поэтому новая версия ставится поверх
+предыдущей без удаления и без потери области модуля в LSPosed. Это debug-ключ, не для релизной
+подписи в Store.
 
-```bash
-./gradlew assembleDebug
-```
+## Ограничения
 
-## Статус
+- Имена id и форма pin-store могут измениться в новой прошивке Horizon OS — тогда нужен
+  повторный дамп/подбор.
+- Плашка звонка: настоящие id ещё подтверждаются логом, список `IDS_CALL_BAR` — кандидаты.
+- Лимит 8 и список скрытых системных приложений захардкожены; при необходимости выносятся
+  в настройки.
+- Lightning Launcher должен быть установлен (пакет `com.threethan.launcher.metastore`).
 
-- Скрытие кнопки профиля — готово, ждёт проверки на гарнитуре.
-- Плашка звонка — каркас: список `IDS_CALL_BAR` содержит предполагаемые имена, настоящие id
-  подтверждаются логом.
-- Полоски «—/✕» у окон и кнопка «Библиотека» не затрагиваются.
+## Благодарности
+
+Идея и подсмотренные формы для pin-store (`max()` / `list()`), ширины дока и скрытия
+системных кнопок — из открытого проекта
+[Quest-UX-Patcher](https://github.com/Lumince/Quest-UX-Patcher). Код QuestAlpha написан
+самостоятельно.
 
 ## Дисклеймер
 
