@@ -1,0 +1,227 @@
+package dev.questalpha;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.res.Resources;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+import de.robv.android.xposed.callbacks.XC_LoadPackage;
+
+/**
+ * Hides parts of the Horizon OS system UX without touching the per-window "— / ✕" controls.
+ *
+ * <p>The systemux / vrshell classes and fields are obfuscated and change between firmware
+ * builds, so nothing here refers to a class or a field name. The hook catches the activity
+ * lifecycle and looks the views up by their string resource id through
+ * {@link Resources#getIdentifier}; that only depends on the id names, which survive updates.
+ */
+public final class QuestHooks {
+
+    private static final String TAG = "QuestAlpha";
+    private static final String PKG_SYSTEMUX = "com.oculus.systemux";
+    private static final String PKG_VRSHELL = "com.oculus.vrshell";
+
+    /** Profile / avatar hit target in the System UX dock bar. */
+    private static final String ID_PROFILE = "profile_button_hit_target";
+    /**
+     * Call bar candidates. Only the family of the call bar itself is listed: the CALL item of the
+     * active task bar is "active_task_bar_collapsed_item_CALL" and is deliberately not matched.
+     * The real ids are confirmed from the debug dump and the list is trimmed afterwards.
+     */
+    private static final String[] IDS_CALL_BAR = {
+            "call_bar_root",
+            "call_bar_container",
+            "call_bar_view",
+            "call_bar",
+    };
+
+    private static final int TAG_HIDDEN = 0x7ffa0201;
+    private static final int TAG_DUMPED = 0x7ffa0202;
+    private static final int TAG_LAYOUT = 0x7ffa0203;
+    private static final int MAX_DUMP_DEPTH = 40;
+
+    private static boolean installed = false;
+
+    private QuestHooks() {}
+
+    static boolean isTarget(String pkg) {
+        return PKG_SYSTEMUX.equals(pkg) || PKG_VRSHELL.equals(pkg);
+    }
+
+    /** Called once for com.oculus.systemux / com.oculus.vrshell when the package is loaded. */
+    public static void install(final XC_LoadPackage.LoadPackageParam lpparam) {
+        final String pkg = lpparam.packageName;
+        synchronized (QuestHooks.class) {
+            if (installed) return;
+            installed = true;
+        }
+
+        XC_MethodHook resume = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                onResume(param, pkg);
+            }
+        };
+
+        // Instrumentation catches every resume even when an activity overrides onResume without
+        // calling super; the Activity hook is a fallback for ROMs that skip instrumentation.
+        try {
+            XposedHelpers.findAndHookMethod(Instrumentation.class, "callActivityOnResume",
+                    Activity.class, resume);
+            XposedBridge.log(TAG + ": lifecycle hook installed for " + pkg);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": instrumentation hook failed for " + pkg + ": " + t);
+        }
+        try {
+            XposedHelpers.findAndHookMethod(Activity.class, "onResume", resume);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": activity hook failed for " + pkg + ": " + t);
+        }
+    }
+
+    private static void onResume(XC_MethodHook.MethodHookParam param, String pkg) {
+        try {
+            Activity act = activityOf(param);
+            if (act == null || act.getWindow() == null) return;
+            if (!pkg.equals(act.getPackageName())) return;
+            final View decor = act.getWindow().getDecorView();
+            if (decor == null) return;
+            final String packageName = pkg;
+            decor.post(new Runnable() {
+                @Override public void run() {
+                    try {
+                        apply(decor, packageName);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + ": apply failed: " + t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": resume hook failed: " + t);
+        }
+    }
+
+    private static Activity activityOf(XC_MethodHook.MethodHookParam param) {
+        if (param.thisObject instanceof Activity) return (Activity) param.thisObject;
+        if (param.args != null && param.args.length > 0 && param.args[0] instanceof Activity) {
+            return (Activity) param.args[0];
+        }
+        return null;
+    }
+
+    private static void apply(View decor, String pkg) {
+        boolean hideProfile = Prefs.hideProfile(decor.getContext());
+        boolean hideCallBar = Prefs.hideCallBar(decor.getContext());
+
+        if (hideProfile) hideById(decor, pkg, ID_PROFILE);
+        if (hideCallBar) {
+            for (String id : IDS_CALL_BAR) hideById(decor, pkg, id);
+        }
+        if (Prefs.debugViews(decor.getContext())) dumpOnce(decor, pkg);
+        if (hideProfile || hideCallBar) watchLayout(decor);
+    }
+
+    /**
+     * A call bar can be added after onResume (a call starts while the control bar is already
+     * visible), so a layout listener re-applies the hiding while either toggle is on. It is
+     * attached once per decor view.
+     */
+    private static void watchLayout(final View decor) {
+        if (decor.getTag(TAG_LAYOUT) != null) return;
+        decor.setTag(TAG_LAYOUT, Boolean.TRUE);
+        try {
+            decor.getViewTreeObserver().addOnGlobalLayoutListener(
+                    new ViewTreeObserver.OnGlobalLayoutListener() {
+                        @Override public void onGlobalLayout() {
+                            try {
+                                String pkg = decor.getContext().getPackageName();
+                                if (Prefs.hideProfile(decor.getContext())) {
+                                    hideById(decor, pkg, ID_PROFILE);
+                                }
+                                if (Prefs.hideCallBar(decor.getContext())) {
+                                    for (String id : IDS_CALL_BAR) hideById(decor, pkg, id);
+                                }
+                            } catch (Throwable t) {
+                                XposedBridge.log(TAG + ": layout pass failed: " + t);
+                            }
+                        }
+                    });
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": layout listener failed: " + t);
+        }
+    }
+
+    private static void hideById(View root, String pkg, String idName) {
+        try {
+            Resources res = root.getResources();
+            int id = res.getIdentifier(idName, "id", pkg);
+            if (id == 0) return;
+            View v = root.findViewById(id);
+            if (v == null || v.getVisibility() == View.GONE) return;
+            v.setVisibility(View.GONE);
+            if (v.getTag(TAG_HIDDEN) == null) {
+                v.setTag(TAG_HIDDEN, Boolean.TRUE);
+                XposedBridge.log(TAG + ": hid " + idName + " in " + pkg
+                        + " (" + v.getClass().getName() + ")");
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": hide " + idName + " failed: " + t);
+        }
+    }
+
+    /** Dumps the id tree once per decor view, so one resume produces one readable block. */
+    private static void dumpOnce(View decor, String pkg) {
+        if (decor.getTag(TAG_DUMPED) != null) return;
+        decor.setTag(TAG_DUMPED, Boolean.TRUE);
+        XposedBridge.log(TAG + ": --- view tree " + pkg + " ---");
+        dumpIds(decor, 0);
+        XposedBridge.log(TAG + ": --- end " + pkg + " ---");
+    }
+
+    private static void dumpIds(View v, int depth) {
+        if (v == null || depth > MAX_DUMP_DEPTH) return;
+        try {
+            String id = idName(v);
+            if (!"(no-id)".equals(id)) {
+                XposedBridge.log(TAG + ": " + indent(depth) + v.getClass().getName()
+                        + " id=" + id
+                        + " vis=" + visibility(v.getVisibility())
+                        + " " + v.getWidth() + "x" + v.getHeight());
+            }
+        } catch (Throwable ignored) {
+            // One unreadable child must not cut off the rest of the tree.
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) dumpIds(g.getChildAt(i), depth + 1);
+        }
+    }
+
+    private static String indent(int depth) {
+        StringBuilder sb = new StringBuilder(depth * 2);
+        for (int i = 0; i < depth; i++) sb.append(' ');
+        return sb.toString();
+    }
+
+    private static String visibility(int v) {
+        if (v == View.VISIBLE) return "V";
+        if (v == View.INVISIBLE) return "I";
+        if (v == View.GONE) return "G";
+        return String.valueOf(v);
+    }
+
+    private static String idName(View v) {
+        int id = v.getId();
+        if (id == View.NO_ID) return "(no-id)";
+        try {
+            return v.getResources().getResourceEntryName(id);
+        } catch (Throwable t) {
+            return "(unknown)";
+        }
+    }
+}

@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.questalpha'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "dev.questalpha"
+        minSdk 31
+        targetSdk 36
+        versionCode 1
+        versionName "0.1.0"
+        resConfigs "en", "ru"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    compileOnly project(':xposed-stub')
+}

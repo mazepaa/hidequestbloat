@@ -1,0 +1,267 @@
+package dev.questalpha;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CompoundButton;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Small standalone settings screen: three switches, a permission shortcut and a short note.
+ * Values live in Settings.System because the hooked Quest processes cannot read this app's
+ * private SharedPreferences.
+ */
+public class SettingsActivity extends Activity {
+
+    private static final int SU_TIMEOUT_SEC = 8;
+
+    private boolean syncing = false;
+    private TextView status;
+    private Switch profileSwitch;
+    private Switch callBarSwitch;
+    private Switch debugSwitch;
+    private Button grantButton;
+    private TextView grantNote;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(buildUi());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        syncSwitches();
+        updatePermission();
+    }
+
+    private boolean ru() {
+        return "ru".equals(Locale.getDefault().getLanguage());
+    }
+
+    private String t(String ru, String en) {
+        return ru() ? ru : en;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private TextView text(String s, float sp, boolean bold) {
+        TextView tv = new TextView(this);
+        tv.setText(s);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        if (bold) tv.setTypeface(tv.getTypeface(), android.graphics.Typeface.BOLD);
+        return tv;
+    }
+
+    private View buildUi() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(28), dp(20), dp(28));
+        scroll.addView(root, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView title = text("QuestAlpha", 26, true);
+        root.addView(title);
+
+        String version = "";
+        try {
+            version = "v" + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable ignored) {
+            // best effort
+        }
+        TextView subtitle = text(t("Хуки для Horizon OS", "Hooks for Horizon OS") + "  " + version, 14, false);
+        subtitle.setTextColor(0xFF888888);
+        root.addView(subtitle, lp(4));
+
+        root.addView(text(t(
+                        "Скрывает кнопку профиля и плашку звонка в System UX. "
+                                + "Полоски «—/✕» у окон не затрагиваются.",
+                        "Hides the profile button and the call bar in System UX. "
+                                + "The per-window \"— / ✕\" controls are not touched."),
+                14, false), lp(16));
+
+        profileSwitch = addSwitchRow(root,
+                t("Скрыть кнопку профиля", "Hide profile button"),
+                t("Аватар в док-баре System UX.", "Avatar in the System UX dock bar."),
+                Keys.HIDE_PROFILE);
+
+        callBarSwitch = addSwitchRow(root,
+                t("Скрыть плашку звонка", "Hide call bar"),
+                t("Скрывает только известные id; настоящие id подтверждаются по логу.",
+                        "Hides known ids only; the real ids are confirmed from the log."),
+                Keys.HIDE_CALLBAR);
+
+        debugSwitch = addSwitchRow(root,
+                t("Логировать id view", "Log view ids"),
+                t("Один дамп дерева при каждом resume, тег QuestAlpha.",
+                        "One view tree dump per resume, tag QuestAlpha."),
+                Keys.DEBUG_VIEWS);
+
+        grantButton = new Button(this);
+        grantButton.setText(t("Разрешить изменение системных настроек",
+                "Allow modifying system settings"));
+        grantButton.setOnClickListener(v -> openWriteSettings());
+        root.addView(grantButton, lp(20));
+
+        grantNote = text(t(
+                        "Без этого разрешения переключатели пробуют сохраниться через su. "
+                                + "На гарнитуре удобнее выдать разрешение один раз.",
+                        "Without this permission the switches try to save through su. "
+                                + "On the headset it is easier to grant the permission once."),
+                13, false);
+        grantNote.setTextColor(0xFF888888);
+        root.addView(grantNote, lp(6));
+
+        status = text("", 14, false);
+        status.setPadding(0, dp(16), 0, 0);
+        root.addView(status);
+
+        TextView note = text(t(
+                        "1. Включи модуль в LSPosed/Vector и добавь в область com.oculus.systemux "
+                                + "и com.oculus.vrshell.\n"
+                                + "2. Переключи нужное и перезапусти System UX (или гарнитуру).\n"
+                                + "3. Логи: adb logcat -s QuestAlpha или журнал LSPosed.",
+                        "1. Enable the module in LSPosed/Vector and add com.oculus.systemux and "
+                                + "com.oculus.vrshell to the scope.\n"
+                                + "2. Flip the switches and restart System UX (or the headset).\n"
+                                + "3. Logs: adb logcat -s QuestAlpha or the LSPosed log."),
+                13, false);
+        note.setTextColor(0xFF888888);
+        root.addView(note, lp(20));
+
+        return scroll;
+    }
+
+    private LinearLayout.LayoutParams lp(int topDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(topDp);
+        return p;
+    }
+
+    private Switch addSwitchRow(LinearLayout root, String title, String subtitle, final String key) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(14), 0, dp(14));
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.addView(text(title, 18, true));
+        TextView sub = text(subtitle, 13, false);
+        sub.setTextColor(0xFF888888);
+        column.addView(sub);
+        row.addView(column, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final Switch sw = new Switch(this);
+        sw.setShowText(false);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        swLp.setMarginStart(dp(12));
+        row.addView(sw, swLp);
+
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
+                if (syncing) return;
+                final int value = checked ? 1 : 0;
+                button.setEnabled(false);
+                new Thread(() -> {
+                    final boolean ok = writeSetting(key, value);
+                    runOnUiThread(() -> {
+                        button.setEnabled(true);
+                        if (!ok) {
+                            syncing = true;
+                            button.setChecked(!checked);
+                            syncing = false;
+                            status.setText(t("Не удалось сохранить. Выдай разрешение или root.",
+                                    "Could not save. Grant the permission or root."));
+                        } else {
+                            status.setText(t("Сохранено. Перезапусти System UX.",
+                                    "Saved. Restart System UX."));
+                        }
+                        updatePermission();
+                    });
+                }).start();
+            }
+        });
+
+        row.setOnClickListener(v -> sw.toggle());
+        root.addView(row);
+        return sw;
+    }
+
+    private void syncSwitches() {
+        syncing = true;
+        if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
+        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
+        if (debugSwitch != null) debugSwitch.setChecked(Prefs.read(this, Keys.DEBUG_VIEWS) == 1);
+        syncing = false;
+    }
+
+    private void updatePermission() {
+        boolean can = Settings.System.canWrite(this);
+        if (grantButton != null) grantButton.setVisibility(can ? View.GONE : View.VISIBLE);
+        if (grantNote != null) grantNote.setVisibility(can ? View.GONE : View.VISIBLE);
+    }
+
+    private void openWriteSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Throwable t) {
+            try {
+                startActivity(new Intent(Settings.ACTION_SETTINGS));
+            } catch (Throwable ignored) {
+                status.setText(t("Настройки не открылись. Выдай разрешение через adb.",
+                        "Settings did not open. Grant the permission through adb."));
+            }
+        }
+    }
+
+    private boolean writeSetting(String key, int value) {
+        if (Settings.System.canWrite(this)) {
+            try {
+                Settings.System.putInt(getContentResolver(), key, value);
+            } catch (Throwable ignored) {
+                // fall through to su
+            }
+        }
+        if (Prefs.read(this, key) == value) return true;
+        return writeViaSu(key, value);
+    }
+
+    private boolean writeViaSu(String key, int value) {
+        Process p = null;
+        try {
+            p = new ProcessBuilder("su", "-c", "settings put system " + key + " " + value)
+                    .redirectErrorStream(true).start();
+            p.getOutputStream().close();
+            if (!p.waitFor(SU_TIMEOUT_SEC, TimeUnit.SECONDS)) {
+                p.destroy();
+                return false;
+            }
+        } catch (Throwable t) {
+            if (p != null) p.destroy();
+            return false;
+        }
+        return Prefs.read(this, key) == value;
+    }
+}
