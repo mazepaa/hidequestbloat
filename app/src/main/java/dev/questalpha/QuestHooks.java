@@ -191,8 +191,12 @@ public final class QuestHooks {
         View photo = findById(decor, pkg, ID_PROFILE_PHOTO);
         if (photo != null) {
             View parent = photo.getParent() instanceof View ? (View) photo.getParent() : null;
-            if (parent != null && parent != decor && parent.getId() == View.NO_ID) {
+            if (parent != null && parent != decor
+                    && parent.getClass().getName().toLowerCase().contains("cardview")) {
                 setVisibility(parent, View.INVISIBLE, "profile card");
+            } else if (parent != null) {
+                XposedBridge.log(TAG + ": profile photo parent=" + parent.getClass().getName()
+                        + " id=" + idName(parent));
             }
             setVisibility(photo, View.INVISIBLE, ID_PROFILE_PHOTO);
         }
