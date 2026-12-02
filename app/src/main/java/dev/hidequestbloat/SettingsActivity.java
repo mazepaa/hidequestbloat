@@ -38,6 +38,7 @@ public class SettingsActivity extends Activity {
     private Switch batterySwitch;
     private Switch batteryIconSwitch;
     private Switch notificationsSwitch;
+    private Switch notificationBadgeSwitch;
     private Switch passthroughSwitch;
     private Button grantButton;
     private TextView grantNote;
@@ -123,6 +124,12 @@ public class SettingsActivity extends Activity {
                 t("Убирает кнопку уведомлений из дока.",
                         "Removes the notifications button from the dock."),
                 Keys.HIDE_NOTIFICATIONS);
+
+        notificationBadgeSwitch = addSwitchRow(root,
+                t("Скрыть счётчик непрочитанных", "Hide unread counter"),
+                t("Убирает бейдж со счётчиком на кнопке уведомлений.",
+                        "Hides the unread-count badge on the notifications button."),
+                Keys.HIDE_NOTIFICATION_BADGE);
 
         passthroughSwitch = addSwitchRow(root,
                 t("Скрыть passthrough", "Hide passthrough"),
@@ -228,13 +235,13 @@ public class SettingsActivity extends Activity {
         heading.addView(pinLimitValue);
         section.addView(heading);
 
-        TextView subtitle = text(t("От 5 до 12 приложений в доке.",
-                "Choose between 5 and 12 apps in the dock."), 11, false);
+        TextView subtitle = text(t("От 5 до 8 приложений в доке.",
+                "Choose between 5 and 8 apps in the dock."), 11, false);
         subtitle.setTextColor(0xFF888888);
         section.addView(subtitle);
 
         pinLimitSeek = new SeekBar(this);
-        pinLimitSeek.setMax(7);
+        pinLimitSeek.setMax(3);
         pinLimitSeek.setProgress(Math.max(0, Math.min(7,
                 Prefs.read(this, Keys.DOCK_PIN_LIMIT, 8) - 5)));
         pinLimitValue.setText(String.valueOf(pinLimitSeek.getProgress() + 5));
@@ -257,7 +264,7 @@ public class SettingsActivity extends Activity {
                                     "Could not save the limit."));
                         if (!ok) {
                             int saved = Prefs.read(SettingsActivity.this, Keys.DOCK_PIN_LIMIT, 8);
-                            seekBar.setProgress(Math.max(0, Math.min(7, saved - 5)));
+                            seekBar.setProgress(Math.max(0, Math.min(3, saved - 5)));
                             pinLimitValue.setText(String.valueOf(seekBar.getProgress() + 5));
                         }
                         updatePermission();
@@ -349,7 +356,7 @@ public class SettingsActivity extends Activity {
         if (notificationsSwitch != null) {
             notificationsSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATIONS) == 1);
         }
-        if (passthroughSwitch != null) {
+        if (notificationBadgeSwitch != null) {\n            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE) == 1);\n        }\n        if (passthroughSwitch != null) {
             passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH) == 1);
         }
         if (debugSwitch != null) debugSwitch.setChecked(Prefs.read(this, Keys.DEBUG_VIEWS) == 1);
