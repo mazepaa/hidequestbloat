@@ -73,6 +73,18 @@ public final class QuestHooks {
     /** The live library button and its stock click action (used for long press). */
     private static volatile View libraryView;
     private static volatile View.OnClickListener stockLibraryClick;
+    private static final View.OnLongClickListener LIBRARY_LONG = new View.OnLongClickListener() {
+        @Override public boolean onLongClick(View v) {
+            View.OnClickListener stock = stockLibraryClick;
+            if (stock != null) {
+                XposedBridge.log(TAG + ": long press -> stock library");
+                stock.onClick(v);
+            } else {
+                XposedBridge.log(TAG + ": long press: no stock listener");
+            }
+            return true;
+        }
+    };
 
     private QuestHooks() {}
 
@@ -134,21 +146,6 @@ public final class QuestHooks {
                     if (!isLibraryTarget(v)) return;
                     if (!Prefs.libraryRemap(v.getContext())) return;
                     launchLightning(v.getContext());
-                    param.setResult(Boolean.TRUE);
-                }
-            });
-            XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) {
-                    View v = param.thisObject instanceof View ? (View) param.thisObject : null;
-                    if (!isLibraryTarget(v)) return;
-                    if (!Prefs.libraryRemap(v.getContext())) return;
-                    View.OnClickListener stock = stockLibraryClick;
-                    if (stock != null) {
-                        XposedBridge.log(TAG + ": long press -> stock library");
-                        stock.onClick(v);
-                    } else {
-                        XposedBridge.log(TAG + ": long press: no stock listener");
-                    }
                     param.setResult(Boolean.TRUE);
                 }
             });
@@ -340,6 +337,9 @@ public final class QuestHooks {
                 XposedBridge.log(TAG + ": stock library listener found");
             }
         }
+        // The app may reset listeners on rebuild; re-arm the long press on every pass.
+        lib.setOnLongClickListener(LIBRARY_LONG);
+        lib.setLongClickable(true);
     }
 
     /** Walks the subtree because the stock action can sit on a child of the button. */
