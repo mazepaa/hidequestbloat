@@ -242,7 +242,7 @@ public class SettingsActivity extends Activity {
 
         pinLimitSeek = new SeekBar(this);
         pinLimitSeek.setMax(3);
-        pinLimitSeek.setProgress(Math.max(0, Math.min(7,
+        pinLimitSeek.setProgress(Math.max(0, Math.min(3,
                 Prefs.read(this, Keys.DOCK_PIN_LIMIT, 8) - 5)));
         pinLimitValue.setText(String.valueOf(pinLimitSeek.getProgress() + 5));
         pinLimitSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -356,7 +356,8 @@ public class SettingsActivity extends Activity {
         if (notificationsSwitch != null) {
             notificationsSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATIONS) == 1);
         }
-        if (notificationBadgeSwitch != null) {\n            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE) == 1);\n        }\n        if (passthroughSwitch != null) {
+        if (notificationBadgeSwitch != null) {
+            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE) == 1);\n        }\n        if (passthroughSwitch != null) {
             passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH) == 1);
         }
         if (debugSwitch != null) debugSwitch.setChecked(Prefs.read(this, Keys.DEBUG_VIEWS) == 1);
