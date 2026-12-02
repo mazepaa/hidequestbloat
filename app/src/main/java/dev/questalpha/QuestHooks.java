@@ -142,9 +142,13 @@ public final class QuestHooks {
                     View v = param.thisObject instanceof View ? (View) param.thisObject : null;
                     if (!isLibraryTarget(v)) return;
                     if (!Prefs.libraryRemap(v.getContext())) return;
-                    if (param.args != null && param.args.length > 0) return; // delegate from the 0-arg overload
                     View.OnClickListener stock = stockLibraryClick;
-                    if (stock != null) stock.onClick(v);
+                    if (stock != null) {
+                        XposedBridge.log(TAG + ": long press -> stock library");
+                        stock.onClick(v);
+                    } else {
+                        XposedBridge.log(TAG + ": long press: no stock listener");
+                    }
                     param.setResult(Boolean.TRUE);
                 }
             });
