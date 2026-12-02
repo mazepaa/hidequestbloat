@@ -193,10 +193,7 @@ public final class QuestHooks {
             // Hook every class that implements the interface directly in the dex. This works
             // without a live store instance, so max() is raised before the dock first asks.
             try {
-                android.content.pm.ApplicationInfo ai =
-                        lpparam.appInfo instanceof android.content.pm.ApplicationInfo
-                                ? (android.content.pm.ApplicationInfo) lpparam.appInfo : null;
-                java.util.List<String> impls = findPinImplementers(ai, iface.getName());
+                java.util.List<String> impls = findPinImplementers(cl, iface.getName());
                 for (String name : impls) {
                     try {
                         hookPinMax(Class.forName(name, false, cl));
@@ -262,14 +259,39 @@ public final class QuestHooks {
     }
 
     /** Reads the APK dex directly and returns classes that implement {@code ifaceName}. */
-    private static java.util.List<String> findPinImplementers(
-            android.content.pm.ApplicationInfo ai, String ifaceName) {
+    private static java.util.List<String> findPinImplementers(ClassLoader cl, String ifaceName) {
         java.util.List<String> apks = new java.util.ArrayList<>();
-        if (ai == null) return apks;
-        if (ai.sourceDir != null) apks.add(ai.sourceDir);
-        if (ai.splitSourceDirs != null) {
-            java.util.Collections.addAll(apks, ai.splitSourceDirs);
-        }
+        try {
+            java.lang.reflect.Field pathListField = null;
+            for (Class<?> c = cl.getClass(); c != null && c != Object.class && pathListField == null;
+                 c = c.getSuperclass()) {
+                try { pathListField = c.getDeclaredField("pathList"); } catch (NoSuchFieldException ignored) { }
+            }
+            if (pathListField != null) {
+                pathListField.setAccessible(true);
+                Object pathList = pathListField.get(cl);
+                java.lang.reflect.Field dexElementsField = null;
+                for (Class<?> c = pathList.getClass(); c != null && c != Object.class && dexElementsField == null;
+                     c = c.getSuperclass()) {
+                    try { dexElementsField = c.getDeclaredField("dexElements"); } catch (NoSuchFieldException ignored) { }
+                }
+                if (dexElementsField != null) {
+                    dexElementsField.setAccessible(true);
+                    Object[] elements = (Object[]) dexElementsField.get(pathList);
+                    if (elements != null) {
+                        for (Object el : elements) {
+                            try {
+                                java.lang.reflect.Field f = el.getClass().getDeclaredField("dexFile");
+                                f.setAccessible(true);
+                                Object df = f.get(el);
+                                Object name = df != null ? df.getClass().getMethod("getName").invoke(df) : null;
+                                if (name instanceof String) apks.add((String) name);
+                            } catch (Throwable ignored) { }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) { }
         java.util.List<String> out = new java.util.ArrayList<>();
         String target = "L" + ifaceName.replace('.', '/') + ";";
         for (String apk : apks) {
