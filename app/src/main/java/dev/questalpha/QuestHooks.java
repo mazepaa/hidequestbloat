@@ -134,7 +134,7 @@ public final class QuestHooks {
             XposedBridge.log(TAG + ": activity hook failed for " + pkg + ": " + t);
         }
         hookLibraryClicks();
-        if (PKG_SYSTEMUX.equals(pkg)) installPinLimit(lpparam.classLoader);
+        if (PKG_SYSTEMUX.equals(pkg)) installPinLimit(lpparam);
     }
 
     // ── Dock pin limit ───────────────────────────────────────────────────────────────────
@@ -157,8 +157,9 @@ public final class QuestHooks {
      * stable: one no-arg int method (max pins) and one no-arg ArrayList method (pinned list).
      * Hooking max() raises the can-pin gate, the save() check and the loader in one place.
      */
-    private static void installPinLimit(ClassLoader cl) {
+    private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
         try {
+            ClassLoader cl = lpparam.classLoader;
             Class<?> binder = Class.forName(PIN_BINDER, false, cl);
             Class<?> iface = null;
             String maxMethod = null;
@@ -188,6 +189,22 @@ public final class QuestHooks {
             }
             pinStoreIface = iface;
             pinMaxMethod = maxMethod;
+
+            // Hook every class that implements the interface directly in the dex. This works
+            // without a live store instance, so max() is raised before the dock first asks.
+            try {
+                java.util.List<String> impls = findPinImplementers(lpparam.appInfo, iface.getName());
+                for (String name : impls) {
+                    try {
+                        hookPinMax(Class.forName(name, false, cl));
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + ": pin implementer " + name + " failed: " + t);
+                    }
+                }
+                XposedBridge.log(TAG + ": pin dex implementers=" + impls.size());
+            } catch (Throwable t) {
+                XposedBridge.log(TAG + ": pin dex scan failed: " + t);
+            }
 
             // The store can be a static singleton; scan those before any binder call happens.
             for (Class<?> c = binder; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -239,6 +256,99 @@ public final class QuestHooks {
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": pin limit install failed: " + t);
         }
+    }
+
+    /** Reads the APK dex directly and returns classes that implement {@code ifaceName}. */
+    private static java.util.List<String> findPinImplementers(
+            android.content.pm.ApplicationInfo ai, String ifaceName) {
+        java.util.List<String> apks = new java.util.ArrayList<>();
+        if (ai.sourceDir != null) apks.add(ai.sourceDir);
+        if (ai.splitSourceDirs != null) {
+            java.util.Collections.addAll(apks, ai.splitSourceDirs);
+        }
+        java.util.List<String> out = new java.util.ArrayList<>();
+        String target = "L" + ifaceName.replace('.', '/') + ";";
+        for (String apk : apks) {
+            try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(apk)) {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
+                while (en.hasMoreElements()) {
+                    java.util.zip.ZipEntry e = en.nextElement();
+                    String n = e.getName();
+                    if (!n.startsWith("classes") || !n.endsWith(".dex") || n.contains("/")) continue;
+                    try (java.io.InputStream in = zf.getInputStream(e)) {
+                        scanPinDex(readAll(in, (int) e.getSize()), target, out);
+                    } catch (Throwable ignored) { }
+                }
+            } catch (Throwable ignored) { }
+        }
+        return out;
+    }
+
+    private static byte[] readAll(java.io.InputStream in, int hint) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bos =
+                new java.io.ByteArrayOutputStream(Math.max(hint, 1 << 16));
+        byte[] buf = new byte[1 << 16];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        return bos.toByteArray();
+    }
+
+    private static void scanPinDex(byte[] dex, String targetDescriptor, java.util.List<String> out) {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(dex).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int stringIdsSize = b.getInt(0x38), stringIdsOff = b.getInt(0x3c);
+        int typeIdsSize = b.getInt(0x40), typeIdsOff = b.getInt(0x44);
+        int classDefsSize = b.getInt(0x60), classDefsOff = b.getInt(0x64);
+
+        byte[] want = targetDescriptor.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int wantString = -1;
+        for (int i = 0; i < stringIdsSize; i++) {
+            if (pinStringEquals(b, b.getInt(stringIdsOff + i * 4), want)) {
+                wantString = i;
+                break;
+            }
+        }
+        if (wantString < 0) return;
+        int wantType = -1;
+        for (int i = 0; i < typeIdsSize; i++) {
+            if (b.getInt(typeIdsOff + i * 4) == wantString) {
+                wantType = i;
+                break;
+            }
+        }
+        if (wantType < 0) return;
+
+        for (int i = 0; i < classDefsSize; i++) {
+            int def = classDefsOff + i * 32;
+            int interfacesOff = b.getInt(def + 12);
+            if (interfacesOff == 0) continue;
+            int count = b.getInt(interfacesOff);
+            for (int k = 0; k < count; k++) {
+                if ((b.getShort(interfacesOff + 4 + k * 2) & 0xffff) == wantType) {
+                    int classType = b.getInt(def);
+                    String d = pinReadString(b,
+                            b.getInt(stringIdsOff + b.getInt(typeIdsOff + classType * 4) * 4));
+                    if (d.length() > 2 && d.charAt(0) == 'L' && d.endsWith(";")) {
+                        out.add(d.substring(1, d.length() - 1).replace('/', '.'));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    private static boolean pinStringEquals(java.nio.ByteBuffer b, int off, byte[] want) {
+        while ((b.get(off++) & 0x80) != 0) { /* skip uleb128 */ }
+        for (byte w : want) if (b.get(off++) != w) return false;
+        return b.get(off) == 0;
+    }
+
+    private static String pinReadString(java.nio.ByteBuffer b, int off) {
+        while ((b.get(off++) & 0x80) != 0) { /* skip uleb128 */ }
+        int end = off;
+        while (b.get(end) != 0) end++;
+        byte[] bytes = new byte[end - off];
+        for (int i = 0; i < bytes.length; i++) bytes[i] = b.get(off + i);
+        return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private static void findAndHookPinStore(Object binder, Object[] ctorArgs) {
