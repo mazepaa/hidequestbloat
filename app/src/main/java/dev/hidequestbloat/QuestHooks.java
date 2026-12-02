@@ -1175,9 +1175,8 @@ public final class QuestHooks {
         View byId = findById(decor, pkg, ID_BATTERY_CONTAINER);
         if (byId != null) return byId;
         View status = findStatusView(decor, pkg);
-        ViewGroup root = status instanceof ViewGroup ? (ViewGroup) status
-                : decor instanceof ViewGroup ? (ViewGroup) decor : null;
-        View found = root == null ? null : findBatteryContainerByShape(root);
+        if (!(status instanceof ViewGroup)) return null;
+        View found = findBatteryContainerByShape((ViewGroup) status);
         if (found != null) {
             XposedBridge.log(TAG + ": battery container found by layout structure");
         }
