@@ -9,7 +9,6 @@ import android.view.ViewTreeObserver;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
@@ -70,15 +69,24 @@ public final class QuestHooks {
 
         // Instrumentation catches every resume even when an activity overrides onResume without
         // calling super; the Activity hook is a fallback for ROMs that skip instrumentation.
+        //
+        // XposedBridge.hookAllMethods is used instead of XposedHelpers.findAndHookMethod on
+        // purpose: some LSPosed/Vector builds expose an obfuscated XposedHelpers that lacks the
+        // (Class, String, Object...) overload, which made the hooks die with NoSuchMethodError.
+        // hookAllMethods is the same call the framework itself uses and is present in every build.
         try {
-            XposedHelpers.findAndHookMethod(Instrumentation.class, "callActivityOnResume",
-                    Activity.class, resume);
-            XposedBridge.log(TAG + ": lifecycle hook installed for " + pkg);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(Instrumentation.class, "callActivityOnResume", resume);
+            XposedBridge.log(TAG + ": instrumentation hooks=" + (hooks == null ? 0 : hooks.size())
+                    + " for " + pkg);
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": instrumentation hook failed for " + pkg + ": " + t);
         }
         try {
-            XposedHelpers.findAndHookMethod(Activity.class, "onResume", resume);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(Activity.class, "onResume", resume);
+            XposedBridge.log(TAG + ": activity hooks=" + (hooks == null ? 0 : hooks.size())
+                    + " for " + pkg);
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": activity hook failed for " + pkg + ": " + t);
         }

@@ -10,14 +10,15 @@ android {
         applicationId "dev.questalpha"
         minSdk 31
         targetSdk 36
-        versionCode 1
-        versionName "0.1.0"
+        versionCode 2
+        versionName "0.1.1"
         resConfigs "en", "ru"
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 
@@ -28,5 +29,7 @@ android {
 }
 
 dependencies {
+    // LSPosed provides the Xposed API at runtime. The stub must stay compile-only: a copy inside
+    // the APK would shadow the framework classes and break the hooks.
     compileOnly project(':xposed-stub')
 }
