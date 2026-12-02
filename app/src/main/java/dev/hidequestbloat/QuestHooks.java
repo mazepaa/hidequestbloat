@@ -219,7 +219,7 @@ public final class QuestHooks {
     private static final String PIN_BINDER =
             "com.oculus.common.navigatoritempinningservice"
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
-    /** Default pin limit; the user can tune it from 5 to 12 in the settings screen. */
+    /** Default pin limit; the user can tune it from 5 to 8 in the settings screen. */
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
     private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
     private static volatile long pinLimitReadAt = 0;
@@ -235,7 +235,7 @@ public final class QuestHooks {
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
                         DEFAULT_DOCK_PIN_LIMIT);
-                cachedDockPinLimit = Math.max(5, Math.min(12, value));
+                cachedDockPinLimit = Math.max(5, Math.min(8, value));
                 pinLimitReadAt = now;
                 return cachedDockPinLimit;
             }
@@ -708,6 +708,7 @@ public final class QuestHooks {
         }
         if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
         if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
+        if (Prefs.hideNotificationBadge(decor.getContext())) hideNotificationBadge(decor, pkg);
         if (Prefs.hidePassthrough(decor.getContext())) hideIds(decor, pkg, IDS_PASSTHROUGH);
         if (Prefs.batteryPercent(decor.getContext()) || Prefs.hideBatteryIcon(decor.getContext())) {
             // A failure here must never stop the layout watcher below from being installed.
@@ -720,6 +721,7 @@ public final class QuestHooks {
         if (debug) dumpTree(decor, pkg);
         if (hideProfile || hideCallBar || debug || Prefs.libraryRemap(decor.getContext())
                 || Prefs.hideNotifications(decor.getContext())
+                || Prefs.hideNotificationBadge(decor.getContext())
                 || Prefs.hidePassthrough(decor.getContext())
                 || Prefs.batteryPercent(decor.getContext())
                 || Prefs.hideBatteryIcon(decor.getContext())) {
@@ -778,6 +780,11 @@ public final class QuestHooks {
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": layout listener failed: " + t);
         }
+    }
+
+    private static void hideNotificationBadge(View decor, String pkg) {
+        setVisibilityById(decor, pkg, "notifications_badge", View.GONE);
+        setVisibilityById(decor, pkg, "notifications_badge_container", View.GONE);
     }
 
     private static void hideIds(View decor, String pkg, String[] ids) {
