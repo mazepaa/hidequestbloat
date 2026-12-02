@@ -16,6 +16,17 @@
 
 Настройки применяются в системном интерфейсе после перезапуска System UX. Для этого в приложении есть соответствующая кнопка.
 
+Язык интерфейса переключается кнопкой в шапке настроек и сохраняется между запусками.
+
+## Скриншоты
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/settings-ru.jpg" alt="HideQuestBloat, русский интерфейс" width="420"><br><sub>Русский интерфейс</sub></td>
+    <td align="center"><img src="docs/screenshots/settings-en.jpg" alt="HideQuestBloat, English interface" width="420"><br><sub>English interface</sub></td>
+  </tr>
+</table>
+
 ## Совместимость
 
 - Meta Quest 3 и Quest 3S.
