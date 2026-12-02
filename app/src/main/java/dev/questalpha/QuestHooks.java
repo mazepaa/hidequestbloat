@@ -28,10 +28,13 @@ public final class QuestHooks {
     /**
      * The avatar is a no-id CardView wrapping {@code profile_photo}, plus the round
      * {@code profile_button} background and the transparent hit target. Hiding only the photo
-     * leaves the gray CardView behind, so the CardView parent is concealed as well. Everything
-     * is INVISIBLE rather than GONE: the slot keeps its size, so the clock and the status icons
-     * do not shift.
+     * leaves the gray CardView behind, so the CardView parent is concealed as well.
+     *
+     * <p>GONE (not INVISIBLE) is intentional: the freed slot must collapse so the status pill
+     * (time / Wi-Fi / battery) starts at the left edge of the dock instead of sitting to the
+     * right of an invisible avatar.
      */
+    private static final int PROFILE_VISIBILITY = View.GONE;
     private static final String ID_PROFILE_PHOTO = "profile_photo";
     private static final String[] IDS_PROFILE = {
             "profile_button",
@@ -193,14 +196,14 @@ public final class QuestHooks {
             View parent = photo.getParent() instanceof View ? (View) photo.getParent() : null;
             if (parent != null && parent != decor
                     && parent.getClass().getName().toLowerCase().contains("cardview")) {
-                setVisibility(parent, View.INVISIBLE, "profile card");
+                setVisibility(parent, PROFILE_VISIBILITY, "profile card");
             } else if (parent != null) {
                 XposedBridge.log(TAG + ": profile photo parent=" + parent.getClass().getName()
                         + " id=" + idName(parent));
             }
-            setVisibility(photo, View.INVISIBLE, ID_PROFILE_PHOTO);
+            setVisibility(photo, PROFILE_VISIBILITY, ID_PROFILE_PHOTO);
         }
-        for (String id : IDS_PROFILE) setVisibilityById(decor, pkg, id, View.INVISIBLE);
+        for (String id : IDS_PROFILE) setVisibilityById(decor, pkg, id, PROFILE_VISIBILITY);
     }
 
     private static View findById(View root, String pkg, String idName) {
