@@ -4,6 +4,8 @@ package dev.hidequestbloat;
 public final class Keys {
     /** Hide the profile / avatar button in the System UX dock bar (1 = on). */
     public static final String HIDE_PROFILE = "questalpha_hide_profile";
+    /** Hide the dock call banner while leaving per-window controls untouched (1 = on). */
+    public static final String HIDE_CALLBAR = "questalpha_hide_callbar";
     /** Library button: tap opens Lightning Launcher, long press opens the stock library (1 = on). */
     public static final String LIBRARY_REMAP = "questalpha_library_remap";
     /** Show the battery percentage in the dock status pill (1 = on). */

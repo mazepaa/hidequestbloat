@@ -3,7 +3,6 @@ package dev.hidequestbloat;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.BroadcastReceiver;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -50,10 +49,16 @@ public final class QuestHooks {
             "profile_button_hit_target",
     };
     /**
-     * Call bar candidates. Only the family of the call bar itself is listed: the CALL item of the
-     * active task bar is "active_task_bar_collapsed_item_CALL" and is deliberately not matched.
-     * The real ids are confirmed from the debug dump and the list is trimmed afterwards.
+     * Call-banner view ids. The active-task-bar CALL item is intentionally excluded.
+     * Each candidate is resolved by resource name; missing ids are safely ignored.
      */
+    private static final String[] IDS_CALL_BAR = {
+            "call_bar_root",
+            "call_bar_container",
+            "call_bar_view",
+            "call_bar",
+    };
+
     private static final String[] IDS_NOTIFICATIONS = {
             "notifications_button_hit_target",
             "notifications_button",
@@ -76,8 +81,8 @@ public final class QuestHooks {
     };
 
     private static final String ID_LIBRARY = "navigation_button_library";
-    private static final String LIGHTNING_PKG = "com.threethan.launcher.metastore";
-    private static final String LIGHTNING_ACT = "com.threethan.LightningLauncher";
+    private static final String LIGHTNING_SIDELOAD_PKG = "com.threethan.launcher";
+    private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
     // Fallback if the tuning value is unreadable; Prefs.dockInset is the live value.
     private static final int STATUS_INSET_DP = 10;
 
@@ -688,8 +693,10 @@ public final class QuestHooks {
 
     private static void apply(View decor, String pkg) {
         boolean hideProfile = Prefs.hideProfile(decor.getContext());
+        boolean hideCallBar = Prefs.hideCallBar(decor.getContext());
 
         if (hideProfile) concealProfile(decor, pkg);
+        if (hideCallBar) hideIds(decor, pkg, IDS_CALL_BAR);
         if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
         if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
         if (Prefs.hideNotificationBadge(decor.getContext())) hideNotificationBadge(decor, pkg);
@@ -702,7 +709,7 @@ public final class QuestHooks {
                 XposedBridge.log(TAG + ": battery setup failed: " + t);
             }
         }
-        if (hideProfile || Prefs.libraryRemap(decor.getContext())
+        if (hideProfile || hideCallBar || Prefs.libraryRemap(decor.getContext())
                 || Prefs.hideNotifications(decor.getContext())
                 || Prefs.hideNotificationBadge(decor.getContext())
                 || Prefs.hidePassthrough(decor.getContext())
@@ -727,6 +734,9 @@ public final class QuestHooks {
                                 String pkg = decor.getContext().getPackageName();
                                 if (Prefs.hideProfile(decor.getContext())) {
                                     concealProfile(decor, pkg);
+                                }
+                                if (Prefs.hideCallBar(decor.getContext())) {
+                                    hideIds(decor, pkg, IDS_CALL_BAR);
                                 }
                                 if (Prefs.libraryRemap(decor.getContext())) {
                                     armLibraryButton(decor, pkg);
@@ -1130,11 +1140,23 @@ public final class QuestHooks {
     }
 
     private static void launchLightning(Context ctx) {
+        // Prefer the regular sideloaded build. The Meta Store build uses the
+        // ".metastore" applicationId suffix; both share the same launcher code.
+        final String[] packages = {
+                LIGHTNING_SIDELOAD_PKG,
+                LIGHTNING_METASTORE_PKG
+        };
         try {
-            Intent intent = new Intent();
-            intent.setComponent(new ComponentName(LIGHTNING_PKG, LIGHTNING_ACT));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(intent);
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
+            for (String packageName : packages) {
+                Intent intent = pm.getLaunchIntentForPackage(packageName);
+                if (intent == null) continue;
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                XposedBridge.log(TAG + ": Lightning launched (" + packageName + ")");
+                return;
+            }
+            XposedBridge.log(TAG + ": Lightning Launcher is not installed");
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": Lightning launch failed: " + t);
         }

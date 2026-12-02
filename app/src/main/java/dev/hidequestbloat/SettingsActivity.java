@@ -32,6 +32,7 @@ public class SettingsActivity extends Activity {
     private boolean syncing = false;
     private TextView status;
     private Switch profileSwitch;
+    private Switch callBarSwitch;
     private Switch librarySwitch;
     private Switch batterySwitch;
     private Switch batteryIconSwitch;
@@ -42,6 +43,7 @@ public class SettingsActivity extends Activity {
     private TextView grantNote;
     private SeekBar pinLimitSeek;
     private TextView pinLimitValue;
+    private Button languageButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,7 +59,33 @@ public class SettingsActivity extends Activity {
     }
 
     private boolean ru() {
+        String language = getSharedPreferences("settings", MODE_PRIVATE)
+                .getString("language", "");
+        if ("ru".equals(language)) return true;
+        if ("en".equals(language)) return false;
         return "ru".equals(Locale.getDefault().getLanguage());
+    }
+
+    private void updateLanguageButton() {
+        if (languageButton != null) {
+            languageButton.setText(ru() ? "Язык: Русский" : "Language: English");
+        }
+    }
+
+    private void chooseLanguage() {
+        final String[] labels = {"Русский", "English"};
+        final String[] values = {"ru", "en"};
+        int selected = ru() ? 0 : 1;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(t("Язык приложения", "App language"))
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    getSharedPreferences("settings", MODE_PRIVATE).edit()
+                            .putString("language", values[which]).apply();
+                    dialog.dismiss();
+                    recreate();
+                })
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .show();
     }
 
     private String t(String ru, String en) {
@@ -98,6 +126,13 @@ public class SettingsActivity extends Activity {
         TextView versionText = text("  " + version, 12, false);
         versionText.setTextColor(0xFF888888);
         header.addView(versionText);
+        header.addView(new View(this), new LinearLayout.LayoutParams(
+                0, 1, 1f));
+        languageButton = new Button(this);
+        languageButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        languageButton.setOnClickListener(v -> chooseLanguage());
+        header.addView(languageButton);
+        updateLanguageButton();
         root.addView(header);
 
         profileSwitch = addSwitchRow(root,
@@ -134,6 +169,12 @@ public class SettingsActivity extends Activity {
                 t("Убирает кнопку passthrough из дока.",
                         "Removes the passthrough button from the dock."),
                 Keys.HIDE_PASSTHROUGH);
+
+        callBarSwitch = addSwitchRow(root,
+                t("Скрыть плашку звонка", "Hide call banner"),
+                t("Скрывает плавающую точку-индикатор звонка, которая обычно постоянно находится перед глазами.",
+                        "Hides the floating call indicator dot that normally stays in your field of view."),
+                Keys.HIDE_CALLBAR);
 
         librarySwitch = addSwitchRow(root,
                 t("Кнопка «Библиотека»", "Library button"),
@@ -196,10 +237,8 @@ public class SettingsActivity extends Activity {
         root.addView(status);
 
         TextView note = text(t(
-                        "Scope LSPosed: com.oculus.systemux, com.oculus.vrshell. "
-                                + "Логи: adb logcat -s HideQuestBloat.",
-                        "LSPosed scope: com.oculus.systemux, com.oculus.vrshell. "
-                                + "Logs: adb logcat -s HideQuestBloat."),
+                        "Область LSPosed: com.oculus.systemux, com.oculus.vrshell.",
+                        "LSPosed scope: com.oculus.systemux, com.oculus.vrshell."),
                 12, false);
         note.setTextColor(0xFF888888);
         root.addView(note, lp(10));
@@ -334,6 +373,7 @@ public class SettingsActivity extends Activity {
     private void syncSwitches() {
         syncing = true;
         if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
+        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
         if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT) == 1);
         if (batteryIconSwitch != null) {
             batteryIconSwitch.setChecked(Prefs.read(this, Keys.HIDE_BATTERY_ICON) == 1);

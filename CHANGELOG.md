@@ -1,11 +1,18 @@
 # Changelog
 
+## 1.3.2
+
+- Added a persistent Russian/English language selector in the app settings.
+- Clarified call indicator hiding: it hides the floating call dot that normally remains in the user's field of view.
+- Added support for both sideloaded and Meta Store Lightning Launcher packages; sideloaded build is preferred when both are installed.
+
 ## 1.3.1
 
 - Ограничен диапазон лимита закреплённых приложений: 5–8. Значение выше 8 может привести к перекрытию иконок с часами.
 - Добавлено отдельное управление бейджем непрочитанных уведомлений.
 - Обновлена иконка приложения: чёрно-серая шахматная сетка.
-- Удалены экспериментальные функции скрытия панели звонка и диагностического дампа дерева View.
+- Возвращена настройка скрытия плашки звонка без затрагивания кнопок управления окнами.
+- Удалён диагностический дамп дерева View.
 
 ## 1.2.2
 
