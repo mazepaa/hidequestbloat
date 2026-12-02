@@ -59,9 +59,7 @@ final class DestinationProbe {
                     }
 
                     @Override protected void afterHookedMethod(MethodHookParam param) {
-                        log("AFTER " + name + " throwable="
-                                + (param.hasThrowable() ? String.valueOf(param.getThrowable()) : "none")
-                                + " result=" + describe(param.getResult()));
+                        log("AFTER " + name + " result=" + describe(param.getResult()));
                         logImageArgs(name, param.args, "after");
                         for (Object arg : param.args == null ? new Object[0] : param.args) {
                             if (arg instanceof ImageView) {
