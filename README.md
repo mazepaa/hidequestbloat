@@ -24,12 +24,7 @@ The interface language can be switched in the header and is remembered between l
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/settings-en.jpg" alt="HideQuestBloat, English interface" width="420"><br><sub>English interface</sub></td>
-    <td align="center"><img src="docs/screenshots/settings-ru.jpg" alt="HideQuestBloat, русский интерфейс" width="420"><br><sub>Русский интерфейс</sub></td>
-  </tr>
-</table>
+![HideQuestBloat settings in English](docs/screenshots/settings-en.jpg)
 
 ## Compatibility
 
@@ -118,12 +113,7 @@ This module modifies the Horizon OS system interface and uses root/LSPosed. Use 
 
 ## Скриншоты
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/settings-ru.jpg" alt="HideQuestBloat, русский интерфейс" width="420"><br><sub>Русский интерфейс</sub></td>
-    <td align="center"><img src="docs/screenshots/settings-en.jpg" alt="HideQuestBloat, English interface" width="420"><br><sub>English interface</sub></td>
-  </tr>
-</table>
+![Настройки HideQuestBloat на русском](docs/screenshots/settings-ru.jpg)
 
 ## Совместимость
 
