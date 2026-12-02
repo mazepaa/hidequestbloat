@@ -134,6 +134,145 @@ public final class QuestHooks {
             XposedBridge.log(TAG + ": activity hook failed for " + pkg + ": " + t);
         }
         hookLibraryClicks();
+        if (PKG_SYSTEMUX.equals(pkg)) installPinLimit(lpparam.classLoader);
+    }
+
+    // ── Dock pin limit ───────────────────────────────────────────────────────────────────
+
+    private static final String PIN_BINDER =
+            "com.oculus.common.navigatoritempinningservice"
+                    + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
+    /** The stock dock keeps 4 pinned apps; raise the gate to 8. */
+    private static final int DOCK_PIN_LIMIT = 8;
+
+    private static volatile Class<?> pinStoreIface;
+    private static volatile String pinMaxMethod;
+    private static volatile boolean pinStoreHooked;
+    private static volatile boolean pinLimitLogged;
+    private static final java.util.Set<Class<?>> PIN_HOOKED =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<Class<?>>());
+
+    /**
+     * The dock's pin store is an obfuscated interface exposed as a binder field. Its shape is
+     * stable: one no-arg int method (max pins) and one no-arg ArrayList method (pinned list).
+     * Hooking max() raises the can-pin gate, the save() check and the loader in one place.
+     */
+    private static void installPinLimit(ClassLoader cl) {
+        try {
+            Class<?> binder = Class.forName(PIN_BINDER, false, cl);
+            Class<?> iface = null;
+            String maxMethod = null;
+            for (java.lang.reflect.Field f : binder.getDeclaredFields()) {
+                Class<?> t = f.getType();
+                if (!t.isInterface()) continue;
+                int ints = 0;
+                boolean hasList = false;
+                String intName = null;
+                for (java.lang.reflect.Method m : t.getDeclaredMethods()) {
+                    if (m.getParameterTypes().length != 0) continue;
+                    if (m.getReturnType() == int.class) {
+                        intName = m.getName();
+                        ints++;
+                    }
+                    if (m.getReturnType() == java.util.ArrayList.class) hasList = true;
+                }
+                if (ints == 1 && hasList) {
+                    iface = t;
+                    maxMethod = intName;
+                    break;
+                }
+            }
+            if (iface == null) {
+                XposedBridge.log(TAG + ": pin store interface not found in " + PIN_BINDER);
+                return;
+            }
+            pinStoreIface = iface;
+            pinMaxMethod = maxMethod;
+
+            final XC_MethodHook scan = new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    findAndHookPinStore(param.thisObject, null);
+                }
+            };
+            java.util.Set<String> names = new java.util.HashSet<>();
+            for (java.lang.reflect.Method m : binder.getDeclaredMethods()) {
+                int mod = m.getModifiers();
+                if (java.lang.reflect.Modifier.isStatic(mod)
+                        || java.lang.reflect.Modifier.isAbstract(mod)) continue;
+                names.add(m.getName());
+            }
+            int armed = 0;
+            for (String name : names) {
+                try {
+                    XposedBridge.hookAllMethods(binder, name, scan);
+                    armed++;
+                } catch (Throwable ignored) { }
+            }
+            XposedBridge.log(TAG + ": pin limit armed (iface=" + iface.getName()
+                    + ", max=" + maxMethod + ", limit=" + DOCK_PIN_LIMIT
+                    + ", binder methods=" + armed + ")");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": pin limit install failed: " + t);
+        }
+    }
+
+    private static void findAndHookPinStore(Object binder, Object[] ctorArgs) {
+        if (pinStoreHooked || binder == null) return;
+        Class<?> iface = pinStoreIface;
+        if (iface == null) return;
+        try {
+            Object store = null;
+            if (ctorArgs != null) {
+                for (Object a : ctorArgs) {
+                    if (a != null && iface.isInstance(a)) { store = a; break; }
+                }
+            }
+            if (store == null) {
+                for (Class<?> c = binder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                        if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                        try {
+                            f.setAccessible(true);
+                            Object v = f.get(binder);
+                            if (v != null && iface.isInstance(v)) { store = v; break; }
+                        } catch (Throwable ignored) { }
+                    }
+                    if (store != null) break;
+                }
+            }
+            if (store != null) hookPinMax(store.getClass());
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": pin store scan failed: " + t);
+        }
+    }
+
+    private static void hookPinMax(Class<?> impl) {
+        if (!PIN_HOOKED.add(impl)) return;
+        try {
+            XC_MethodHook raise = new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    Object r = param.getResult();
+                    if (r instanceof Integer && ((Integer) r) < DOCK_PIN_LIMIT) {
+                        param.setResult(DOCK_PIN_LIMIT);
+                        if (!pinLimitLogged) {
+                            pinLimitLogged = true;
+                            XposedBridge.log(TAG + ": dock pin limit " + r + " -> " + DOCK_PIN_LIMIT);
+                        }
+                    }
+                }
+            };
+            int hooked = 0;
+            for (Class<?> c = impl; c != null && c != Object.class; c = c.getSuperclass()) {
+                java.util.Set<XC_MethodHook.Unhook> set =
+                        XposedBridge.hookAllMethods(c, pinMaxMethod, raise);
+                if (set != null) hooked += set.size();
+            }
+            if (hooked == 0) throw new NoSuchMethodException(pinMaxMethod);
+            pinStoreHooked = true;
+            XposedBridge.log(TAG + ": pin max hooked on " + impl.getName());
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": pin max hook failed on " + impl.getName() + ": " + t);
+        }
     }
 
     /**
