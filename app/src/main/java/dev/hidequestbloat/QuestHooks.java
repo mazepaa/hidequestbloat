@@ -54,6 +54,17 @@ public final class QuestHooks {
      * active task bar is "active_task_bar_collapsed_item_CALL" and is deliberately not matched.
      * The real ids are confirmed from the debug dump and the list is trimmed afterwards.
      */
+    /**
+     * Call-banner view ids. The active-task-bar CALL item is intentionally excluded.
+     * Each candidate is resolved by resource name; missing ids are safely ignored.
+     */
+    private static final String[] IDS_CALL_BAR = {
+            "call_bar_root",
+            "call_bar_container",
+            "call_bar_view",
+            "call_bar",
+    };
+
     private static final String[] IDS_NOTIFICATIONS = {
             "notifications_button_hit_target",
             "notifications_button",
@@ -688,8 +699,10 @@ public final class QuestHooks {
 
     private static void apply(View decor, String pkg) {
         boolean hideProfile = Prefs.hideProfile(decor.getContext());
+        boolean hideCallBar = Prefs.hideCallBar(decor.getContext());
 
         if (hideProfile) concealProfile(decor, pkg);
+        if (hideCallBar) hideIds(decor, pkg, IDS_CALL_BAR);
         if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
         if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
         if (Prefs.hideNotificationBadge(decor.getContext())) hideNotificationBadge(decor, pkg);
@@ -702,7 +715,7 @@ public final class QuestHooks {
                 XposedBridge.log(TAG + ": battery setup failed: " + t);
             }
         }
-        if (hideProfile || Prefs.libraryRemap(decor.getContext())
+        if (hideProfile || hideCallBar || Prefs.libraryRemap(decor.getContext())
                 || Prefs.hideNotifications(decor.getContext())
                 || Prefs.hideNotificationBadge(decor.getContext())
                 || Prefs.hidePassthrough(decor.getContext())
@@ -727,6 +740,9 @@ public final class QuestHooks {
                                 String pkg = decor.getContext().getPackageName();
                                 if (Prefs.hideProfile(decor.getContext())) {
                                     concealProfile(decor, pkg);
+                                }
+                                if (Prefs.hideCallBar(decor.getContext())) {
+                                    hideIds(decor, pkg, IDS_CALL_BAR);
                                 }
                                 if (Prefs.libraryRemap(decor.getContext())) {
                                     armLibraryButton(decor, pkg);
