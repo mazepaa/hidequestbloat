@@ -158,6 +158,8 @@ public final class QuestHooks {
         if (PKG_SYSTEMUX.equals(pkg)) {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
+            // TEMPORARY: identifies the Destination UI artwork setter. Remove before release.
+            DestinationProbe.install(lpparam);
         }
     }
 
