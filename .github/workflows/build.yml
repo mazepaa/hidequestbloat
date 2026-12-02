@@ -105,7 +105,7 @@ jobs:
             echo "::error::APK not found"
             exit 1
           fi
-          version="$(grep -oP 'versionName\\s+"\\K[^"]+' app/build.gradle)"
+          version="$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle)"
           if [ -z "$version" ]; then
             echo "::error::versionName not found in app/build.gradle"
             exit 1
