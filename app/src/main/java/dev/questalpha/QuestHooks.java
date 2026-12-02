@@ -65,14 +65,14 @@ public final class QuestHooks {
     private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_LAYOUT = 0x7ffa0203;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
-    private static final int TAG_LIBRARY_REMAP = 0x7ffa0205;
     private static final int MAX_DUMP_DEPTH = 40;
     private static final long LAYOUT_DUMP_INTERVAL_MS = 5_000;
 
     private static boolean installed = false;
     private static volatile long lastLayoutDumpAt = 0;
-    /** The stock library action, kept so a long press still opens the real Library. */
-    private static View.OnClickListener originalLibraryClick;
+    /** The live library button and its stock click action (used for long press). */
+    private static volatile View libraryView;
+    private static volatile View.OnClickListener stockLibraryClick;
 
     private QuestHooks() {}
 
@@ -118,6 +118,52 @@ public final class QuestHooks {
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": activity hook failed for " + pkg + ": " + t);
         }
+        hookLibraryClicks();
+    }
+
+    /**
+     * Intercepts the click at {@code View.performClick}, not at the listener: the app replaces
+     * its OnClickListener after our layout pass, which is why replacing the listener alone still
+     * opened the stock Library. Long press runs the captured stock click action.
+     */
+    private static void hookLibraryClicks() {
+        try {
+            XposedBridge.hookAllMethods(View.class, "performClick", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    View v = param.thisObject instanceof View ? (View) param.thisObject : null;
+                    if (!isLibraryTarget(v)) return;
+                    if (!Prefs.libraryRemap(v.getContext())) return;
+                    launchLightning(v.getContext());
+                    param.setResult(Boolean.TRUE);
+                }
+            });
+            XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    View v = param.thisObject instanceof View ? (View) param.thisObject : null;
+                    if (!isLibraryTarget(v)) return;
+                    if (!Prefs.libraryRemap(v.getContext())) return;
+                    if (param.args != null && param.args.length > 0) return; // delegate from the 0-arg overload
+                    View.OnClickListener stock = stockLibraryClick;
+                    if (stock != null) stock.onClick(v);
+                    param.setResult(Boolean.TRUE);
+                }
+            });
+            XposedBridge.log(TAG + ": library clicks hooked");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": library click hook failed: " + t);
+        }
+    }
+
+    private static boolean isLibraryTarget(View v) {
+        View lib = libraryView;
+        if (v == null || lib == null) return false;
+        View p = v;
+        for (int i = 0; i < 12 && p != null; i++) {
+            if (p == lib) return true;
+            android.view.ViewParent parent = p.getParent();
+            p = parent instanceof View ? (View) parent : null;
+        }
+        return false;
     }
 
     private static void onResume(XC_MethodHook.MethodHookParam param, String pkg) {
@@ -159,7 +205,7 @@ public final class QuestHooks {
         if (hideCallBar) {
             for (String id : IDS_CALL_BAR) setVisibilityById(decor, pkg, id, View.GONE);
         }
-        if (Prefs.libraryRemap(decor.getContext())) remapLibraryButton(decor, pkg);
+        if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
         if (debug) dumpTree(decor, pkg);
         if (hideProfile || hideCallBar || debug) watchLayout(decor);
     }
@@ -188,7 +234,7 @@ public final class QuestHooks {
                                     }
                                 }
                                 if (Prefs.libraryRemap(decor.getContext())) {
-                                    remapLibraryButton(decor, pkg);
+                                    armLibraryButton(decor, pkg);
                                 }
                                 if (Prefs.debugViews(decor.getContext())) {
                                     dumpThrottled(decor, pkg);
@@ -271,35 +317,25 @@ public final class QuestHooks {
     }
 
     /**
-     * Tap on the library button opens Lightning Launcher; long press runs the stock library
-     * action, which is captured before the click listener is replaced.
+     * Remembers the live library button and its stock click action. The click itself is
+     * intercepted in {@link #hookLibraryClicks()}, so the app can replace its listener freely.
      */
-    private static void remapLibraryButton(View decor, String pkg) {
+    private static void armLibraryButton(View decor, String pkg) {
         View lib = findById(decor, pkg, ID_LIBRARY);
-        if (lib == null || lib.getTag(TAG_LIBRARY_REMAP) != null) return;
-
-        View.OnClickListener stock = findClickListener(lib);
-        if (stock != null) originalLibraryClick = stock;
-
-        lib.setTag(TAG_LIBRARY_REMAP, Boolean.TRUE);
-        lib.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                launchLightning(v.getContext());
+        if (lib == null) return;
+        if (lib != libraryView) {
+            libraryView = lib;
+            View.OnClickListener stock = findClickListener(lib);
+            if (stock != null) stockLibraryClick = stock;
+            XposedBridge.log(TAG + ": library armed, stock listener="
+                    + (stockLibraryClick != null));
+        } else if (stockLibraryClick == null) {
+            View.OnClickListener stock = findClickListener(lib);
+            if (stock != null) {
+                stockLibraryClick = stock;
+                XposedBridge.log(TAG + ": stock library listener found");
             }
-        });
-        lib.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View v) {
-                if (originalLibraryClick != null) {
-                    originalLibraryClick.onClick(v);
-                } else {
-                    XposedBridge.log(TAG + ": long press: stock library listener is missing");
-                }
-                return true;
-            }
-        });
-        lib.setLongClickable(true);
-        XposedBridge.log(TAG + ": library remapped to Lightning, stock listener="
-                + (originalLibraryClick != null));
+        }
     }
 
     /** Walks the subtree because the stock action can sit on a child of the button. */
