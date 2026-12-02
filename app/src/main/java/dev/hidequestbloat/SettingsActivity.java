@@ -149,6 +149,24 @@ public class SettingsActivity extends Activity {
                         "One view tree dump per resume, tag HideQuestBloat."),
                 Keys.DEBUG_VIEWS);
 
+        Button restart = new Button(this);
+        restart.setText(t("Перезапустить System UX", "Restart System UX"));
+        restart.setOnClickListener(v -> {
+            restart.setEnabled(false);
+            status.setText(t("Перезапускаю System UX…", "Restarting System UX…"));
+            new Thread(() -> {
+                final boolean ok = restartSystemUx();
+                runOnUiThread(() -> {
+                    restart.setEnabled(true);
+                    status.setText(ok
+                            ? t("System UX перезапущен.", "System UX restarted.")
+                            : t("Не удалось перезапустить. Нужен root (su).",
+                                "Restart failed. Root (su) is required."));
+                });
+            }).start();
+        });
+        root.addView(restart, lp(20));
+
         grantButton = new Button(this);
         grantButton.setText(t("Разрешить изменение системных настроек",
                 "Allow modifying system settings"));
@@ -294,6 +312,61 @@ public class SettingsActivity extends Activity {
         }
         if (Prefs.read(this, key) == value) return true;
         return writeViaSu(key, value);
+    }
+
+    /**
+     * Kills the SystemUX process; the system restarts it with the module loaded. The dock comes
+     * back in a few seconds, so nothing else needs to be touched.
+     */
+    private boolean restartSystemUx() {
+        if (runSu("killall com.oculus.systemux")) return true;
+        // killall may be missing from the ROM's toybox: fall back to pidof + kill.
+        String pids = execSu("pidof com.oculus.systemux");
+        if (pids == null) return false;
+        pids = pids.trim();
+        if (pids.isEmpty()) return true;
+        for (String pid : pids.split("\\s+")) {
+            if (!pid.matches("\\d+")) continue;
+            runSu("kill -9 " + pid);
+        }
+        return true;
+    }
+
+    private boolean runSu(String cmd) {
+        Process p = null;
+        try {
+            p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            p.getOutputStream().close();
+            if (!p.waitFor(SU_TIMEOUT_SEC, TimeUnit.SECONDS)) {
+                p.destroy();
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            if (p != null) p.destroy();
+            return false;
+        }
+    }
+
+    private String execSu(String cmd) {
+        Process p = null;
+        try {
+            p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            p.getOutputStream().close();
+            if (!p.waitFor(SU_TIMEOUT_SEC, TimeUnit.SECONDS)) {
+                p.destroy();
+                return null;
+            }
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line).append('\n');
+            return sb.toString();
+        } catch (Throwable t) {
+            if (p != null) p.destroy();
+            return null;
+        }
     }
 
     private boolean writeViaSu(String key, int value) {
