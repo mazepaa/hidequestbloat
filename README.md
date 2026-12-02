@@ -20,6 +20,17 @@
 
 Changes are applied to the system interface after restarting System UX. The app includes a button to do this.
 
+The interface language can be switched in the header and is remembered between launches.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/settings-en.jpg" alt="HideQuestBloat, English interface" width="420"><br><sub>English interface</sub></td>
+    <td align="center"><img src="docs/screenshots/settings-ru.jpg" alt="HideQuestBloat, русский интерфейс" width="420"><br><sub>Русский интерфейс</sub></td>
+  </tr>
+</table>
+
 ## Compatibility
 
 - Meta Quest 3 and Quest 3S.
