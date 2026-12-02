@@ -909,8 +909,7 @@ public final class QuestHooks {
         // The room is reserved for the widest value ("100%") so the dock never reflows as digits change.
         int textW = (int) Math.ceil(pct.getPaint().measureText("100%")) + 2 * padPx;
         pct.setMinWidth(textW);
-        String initial = lastBatteryText;
-        pct.setText(initial != null ? initial : "");
+        pct.setText("");
 
         java.lang.reflect.Constructor<?> ctor = blp.getClass().getConstructor(int.class, int.class);
         ViewGroup.MarginLayoutParams plp = (ViewGroup.MarginLayoutParams) ctor.newInstance(
@@ -940,10 +939,6 @@ public final class QuestHooks {
         parent.addView(pct, plp);
         pct.setLayoutParams(plp); // resolves start/end for the layout direction
         bat.setLayoutParams(blp);
-        synchronized (BATTERY_TEXTS) {
-            BATTERY_TEXTS.put(pct, Boolean.TRUE);
-        }
-
         // Widen the pill, the hit target and the status row (the ones with a fixed width) by the
         // text, so the percentage is inside the pill instead of sticking out of it.
         View status = findStatusView(decor, pkg);
