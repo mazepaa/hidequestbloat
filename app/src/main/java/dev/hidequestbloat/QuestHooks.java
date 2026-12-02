@@ -758,6 +758,9 @@ public final class QuestHooks {
                                 if (Prefs.hideNotifications(decor.getContext())) {
                                     hideIds(decor, pkg, IDS_NOTIFICATIONS);
                                 }
+                                if (Prefs.hideNotificationBadge(decor.getContext())) {
+                                    hideNotificationBadge(decor, pkg);
+                                }
                                 if (Prefs.hidePassthrough(decor.getContext())) {
                                     hideIds(decor, pkg, IDS_PASSTHROUGH);
                                 }
