@@ -2,6 +2,8 @@ name: Build HideQuestBloat APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main, 'feature/**']
     tags: ['v*']
