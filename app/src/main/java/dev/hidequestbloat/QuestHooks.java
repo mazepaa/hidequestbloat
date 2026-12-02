@@ -713,9 +713,8 @@ public final class QuestHooks {
     }
 
     /**
-     * A call bar can be added after onResume (a call starts while the control bar is already
-     * visible), so a layout listener re-applies the dock customizations while a toggle is on.
-     * It is attached once per decor view.
+     * Dock elements can be recreated after onResume, so a layout listener reapplies enabled
+     * customizations. It is attached once per decor view.
      */
     private static void watchLayout(final View decor) {
         if (decor.getTag(TAG_LAYOUT) != null) return;
