@@ -82,8 +82,8 @@ public final class QuestHooks {
     };
 
     private static final String ID_LIBRARY = "navigation_button_library";
-    private static final String LIGHTNING_PKG = "com.threethan.launcher.metastore";
-    private static final String LIGHTNING_ACT = "com.threethan.LightningLauncher";
+    private static final String LIGHTNING_SIDELOAD_PKG = "com.threethan.launcher";
+    private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
     // Fallback if the tuning value is unreadable; Prefs.dockInset is the live value.
     private static final int STATUS_INSET_DP = 10;
 
@@ -1141,11 +1141,23 @@ public final class QuestHooks {
     }
 
     private static void launchLightning(Context ctx) {
+        // Prefer the regular sideloaded build. The Meta Store build uses the
+        // ".metastore" applicationId suffix; both share the same launcher code.
+        final String[] packages = {
+                LIGHTNING_SIDeload_PKG,
+                LIGHTNING_METASTORE_PKG
+        };
         try {
-            Intent intent = new Intent();
-            intent.setComponent(new ComponentName(LIGHTNING_PKG, LIGHTNING_ACT));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(intent);
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
+            for (String packageName : packages) {
+                Intent intent = pm.getLaunchIntentForPackage(packageName);
+                if (intent == null) continue;
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                XposedBridge.log(TAG + ": Lightning launched (" + packageName + ")");
+                return;
+            }
+            XposedBridge.log(TAG + ": Lightning Launcher is not installed");
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": Lightning launch failed: " + t);
         }
