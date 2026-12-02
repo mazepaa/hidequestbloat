@@ -15,6 +15,7 @@ final class Prefs {
     private static volatile boolean hideCallBar = false;
     private static volatile boolean debugViews = false;
     private static volatile boolean libraryRemap = true;
+    private static volatile int dockInset = 10;
     private static volatile long readAt = 0;
 
     private Prefs() {}
@@ -39,6 +40,11 @@ final class Prefs {
         return libraryRemap;
     }
 
+    static int dockInset(Context c) {
+        refresh(c);
+        return dockInset;
+    }
+
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
         long last = readAt;
@@ -50,6 +56,8 @@ final class Prefs {
         debugViews = read(c, Keys.DEBUG_VIEWS) == 1;
         // Default is on: the remap is the point of this build.
         libraryRemap = read(c, Keys.LIBRARY_REMAP, 1) == 1;
+        int inset = read(c, Keys.DOCK_INSET, 10);
+        dockInset = Math.max(0, Math.min(40, inset));
     }
 
     static int read(Context c, String key) {

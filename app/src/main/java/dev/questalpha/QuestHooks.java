@@ -59,8 +59,7 @@ public final class QuestHooks {
     private static final String ID_LIBRARY = "navigation_button_library";
     private static final String LIGHTNING_PKG = "com.threethan.launcher.metastore";
     private static final String LIGHTNING_ACT = "com.threethan.LightningLauncher";
-    // 10 dp keeps the pill clear of the dock's rounded end, matching the gap between the
-    // notification and passthrough buttons.
+    // Fallback if the tuning value is unreadable; Prefs.dockInset is the live value.
     private static final int STATUS_INSET_DP = 10;
 
     private static final int TAG_HIDDEN = 0x7ffa0201;
@@ -263,7 +262,9 @@ public final class QuestHooks {
     private static void insetStatus(View decor, String pkg) {
         View status = findById(decor, pkg, "system_status_view");
         if (status == null) return;
-        float inset = STATUS_INSET_DP * decor.getResources().getDisplayMetrics().density;
+        int dp = Prefs.dockInset(decor.getContext());
+        if (dp <= 0) dp = STATUS_INSET_DP;
+        float inset = dp * decor.getResources().getDisplayMetrics().density;
         if (Math.abs(status.getTranslationX() - inset) > 0.5f) {
             status.setTranslationX(inset);
         }
