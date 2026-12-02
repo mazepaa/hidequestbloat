@@ -193,7 +193,10 @@ public final class QuestHooks {
             // Hook every class that implements the interface directly in the dex. This works
             // without a live store instance, so max() is raised before the dock first asks.
             try {
-                java.util.List<String> impls = findPinImplementers(lpparam.appInfo, iface.getName());
+                android.content.pm.ApplicationInfo ai =
+                        lpparam.appInfo instanceof android.content.pm.ApplicationInfo
+                                ? (android.content.pm.ApplicationInfo) lpparam.appInfo : null;
+                java.util.List<String> impls = findPinImplementers(ai, iface.getName());
                 for (String name : impls) {
                     try {
                         hookPinMax(Class.forName(name, false, cl));
@@ -262,6 +265,7 @@ public final class QuestHooks {
     private static java.util.List<String> findPinImplementers(
             android.content.pm.ApplicationInfo ai, String ifaceName) {
         java.util.List<String> apks = new java.util.ArrayList<>();
+        if (ai == null) return apks;
         if (ai.sourceDir != null) apks.add(ai.sourceDir);
         if (ai.splitSourceDirs != null) {
             java.util.Collections.addAll(apks, ai.splitSourceDirs);
