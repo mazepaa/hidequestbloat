@@ -785,7 +785,7 @@ public final class QuestHooks {
             tv.setGravity(Gravity.CENTER);
             ConstraintLayout.LayoutParams lp = new ConstraintLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.startToEndOf = container.getId();
+            lp.startToEnd = container.getId();
             lp.topToTop = container.getId();
             lp.bottomToBottom = container.getId();
             lp.setMarginStart(Math.round(2 * decor.getResources().getDisplayMetrics().density));
