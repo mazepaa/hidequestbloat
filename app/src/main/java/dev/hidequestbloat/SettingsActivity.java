@@ -39,6 +39,7 @@ public class SettingsActivity extends Activity {
     private Switch notificationsSwitch;
     private Switch notificationBadgeSwitch;
     private Switch passthroughSwitch;
+    private Switch logsSwitch;
     private Button grantButton;
     private TextView grantNote;
     private SeekBar pinLimitSeek;
@@ -183,6 +184,12 @@ public class SettingsActivity extends Activity {
                 Keys.LIBRARY_REMAP);
 
         addPinLimitControl(root);
+
+        logsSwitch = addSwitchRow(root,
+                t("Диагностические логи", "Diagnostic logging"),
+                t("По умолчанию выключены. Включай только для поиска проблем; выключение останавливает новые записи.",
+                        "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
+                Keys.DIAGNOSTIC_LOGS);
 
         // Actions in one compact row: restart + permission grant.
         LinearLayout actions = new LinearLayout(this);
@@ -389,6 +396,9 @@ public class SettingsActivity extends Activity {
         }
         if (librarySwitch != null) {
             librarySwitch.setChecked(Prefs.read(this, Keys.LIBRARY_REMAP, 1) == 1);
+        }
+        if (logsSwitch != null) {
+            logsSwitch.setChecked(Prefs.read(this, Keys.DIAGNOSTIC_LOGS) == 1);
         }
         syncing = false;
     }
