@@ -78,29 +78,25 @@ public class SettingsActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(28), dp(20), dp(28));
+        root.setPadding(dp(14), dp(12), dp(14), dp(16));
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView title = text("HideQuestBloat", 26, true);
-        root.addView(title);
-
+        // Compact header: title and version on one line, no long intro paragraph.
         String version = "";
         try {
             version = "v" + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Throwable ignored) {
             // best effort
         }
-        TextView subtitle = text(t("Хуки для Horizon OS", "Hooks for Horizon OS") + "  " + version, 14, false);
-        subtitle.setTextColor(0xFF888888);
-        root.addView(subtitle, lp(4));
-
-        root.addView(text(t(
-                        "Скрывает кнопку профиля и плашку звонка в System UX. "
-                                + "Полоски «—/✕» у окон не затрагиваются.",
-                        "Hides the profile button and the call bar in System UX. "
-                                + "The per-window \"— / ✕\" controls are not touched."),
-                14, false), lp(16));
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.BOTTOM);
+        header.addView(text("HideQuestBloat", 22, true));
+        TextView versionText = text("  " + version, 12, false);
+        versionText.setTextColor(0xFF888888);
+        header.addView(versionText);
+        root.addView(header);
 
         profileSwitch = addSwitchRow(root,
                 t("Скрыть кнопку профиля", "Hide profile button"),
@@ -149,8 +145,13 @@ public class SettingsActivity extends Activity {
                         "One view tree dump per resume, tag HideQuestBloat."),
                 Keys.DEBUG_VIEWS);
 
+        // Actions in one compact row: restart + permission grant.
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+
         Button restart = new Button(this);
-        restart.setText(t("Перезапустить System UX", "Restart System UX"));
+        restart.setText(t("Перезапуск System UX", "Restart System UX"));
+        restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         restart.setOnClickListener(v -> {
             restart.setEnabled(false);
             status.setText(t("Перезапускаю System UX…", "Restarting System UX…"));
@@ -165,39 +166,37 @@ public class SettingsActivity extends Activity {
                 });
             }).start();
         });
-        root.addView(restart, lp(20));
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rLp.setMarginEnd(dp(8));
+        actions.addView(restart, rLp);
 
         grantButton = new Button(this);
-        grantButton.setText(t("Разрешить изменение системных настроек",
-                "Allow modifying system settings"));
+        grantButton.setText(t("Разрешить запись настроек", "Allow settings write"));
+        grantButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         grantButton.setOnClickListener(v -> openWriteSettings());
-        root.addView(grantButton, lp(20));
+        actions.addView(grantButton, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(actions, lp(12));
 
-        grantNote = text(t(
-                        "Без этого разрешения переключатели пробуют сохраниться через su. "
-                                + "На гарнитуре удобнее выдать разрешение один раз.",
-                        "Without this permission the switches try to save through su. "
-                                + "On the headset it is easier to grant the permission once."),
-                13, false);
+        grantNote = text(t("Разрешение на запись системных настроек (иначе через su).",
+                        "System settings write permission (otherwise su)."),
+                12, false);
         grantNote.setTextColor(0xFF888888);
-        root.addView(grantNote, lp(6));
+        root.addView(grantNote, lp(4));
 
-        status = text("", 14, false);
-        status.setPadding(0, dp(16), 0, 0);
+        status = text("", 13, false);
+        status.setPadding(0, dp(8), 0, 0);
         root.addView(status);
 
         TextView note = text(t(
-                        "1. Включи модуль в LSPosed/Vector и добавь в область com.oculus.systemux "
-                                + "и com.oculus.vrshell.\n"
-                                + "2. Переключи нужное и перезапусти System UX (или гарнитуру).\n"
-                                + "3. Логи: adb logcat -s HideQuestBloat или журнал LSPosed.",
-                        "1. Enable the module in LSPosed/Vector and add com.oculus.systemux and "
-                                + "com.oculus.vrshell to the scope.\n"
-                                + "2. Flip the switches and restart System UX (or the headset).\n"
-                                + "3. Logs: adb logcat -s HideQuestBloat or the LSPosed log."),
-                13, false);
+                        "Scope LSPosed: com.oculus.systemux, com.oculus.vrshell. "
+                                + "Логи: adb logcat -s HideQuestBloat.",
+                        "LSPosed scope: com.oculus.systemux, com.oculus.vrshell. "
+                                + "Logs: adb logcat -s HideQuestBloat."),
+                12, false);
         note.setTextColor(0xFF888888);
-        root.addView(note, lp(20));
+        root.addView(note, lp(10));
 
         return scroll;
     }
@@ -213,12 +212,12 @@ public class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(14), 0, dp(14));
+        row.setPadding(0, dp(6), 0, dp(6));
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.addView(text(title, 18, true));
-        TextView sub = text(subtitle, 13, false);
+        column.addView(text(title, 15, true));
+        TextView sub = text(subtitle, 11, false);
         sub.setTextColor(0xFF888888);
         column.addView(sub);
         row.addView(column, new LinearLayout.LayoutParams(
@@ -244,8 +243,8 @@ public class SettingsActivity extends Activity {
                             syncing = true;
                             button.setChecked(!checked);
                             syncing = false;
-                            status.setText(t("Не удалось сохранить. Выдай разрешение или root.",
-                                    "Could not save. Grant the permission or root."));
+                            status.setText(t("Не сохранено: нет доступа или root.",
+                                    "Not saved: no permission or root."));
                         } else {
                             status.setText(t("Сохранено. Перезапусти System UX.",
                                     "Saved. Restart System UX."));
@@ -257,7 +256,12 @@ public class SettingsActivity extends Activity {
         });
 
         row.setOnClickListener(v -> sw.toggle());
-        root.addView(row);
+        root.addView(row, lp(0));
+        // Thin divider so compact rows stay readable.
+        View divider = new View(this);
+        divider.setBackgroundColor(0x22888888);
+        root.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
         return sw;
     }
 

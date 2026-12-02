@@ -22,8 +22,8 @@ android {
         applicationId "dev.hidequestbloat"
         minSdk 31
         targetSdk 36
-        versionCode 4
-        versionName "1.1.2"
+        versionCode 6
+        versionName "1.2.0"
         resConfigs "en", "ru"
     }
 
@@ -46,7 +46,8 @@ android {
 dependencies {
     // LSPosed provides the Xposed API at runtime. The stub must stay compile-only: a copy inside
     // the APK would shadow the framework classes and break the hooks.
+    // No ConstraintLayout dependency on purpose: SystemUX ships its own obfuscated copy that this
+    // module's class loader cannot see, so the battery label is built through plain ViewGroup
+    // and reflection (see QuestHooks.setupBattery).
     compileOnly project(':xposed-stub')
-    // Present in SystemUX at runtime; only the LayoutParams type is needed at compile time.
-    compileOnly 'androidx.constraintlayout:constraintlayout:2.1.4'
 }

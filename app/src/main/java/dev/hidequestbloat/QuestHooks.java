@@ -10,13 +10,10 @@ import android.content.IntentFilter;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.BatteryManager;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
-
-import androidx.constraintlayout.widget.ConstraintLayout;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -689,13 +686,19 @@ public final class QuestHooks {
         if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
         if (Prefs.hidePassthrough(decor.getContext())) hideIds(decor, pkg, IDS_PASSTHROUGH);
         if (Prefs.batteryPercent(decor.getContext()) || Prefs.hideBatteryIcon(decor.getContext())) {
-            setupBattery(decor, pkg);
+            // A failure here must never stop the layout watcher below from being installed.
+            try {
+                setupBattery(decor, pkg);
+            } catch (Throwable t) {
+                XposedBridge.log(TAG + ": battery setup failed: " + t);
+            }
         }
         if (debug) dumpTree(decor, pkg);
         if (hideProfile || hideCallBar || debug || Prefs.libraryRemap(decor.getContext())
                 || Prefs.hideNotifications(decor.getContext())
                 || Prefs.hidePassthrough(decor.getContext())
-                || Prefs.batteryPercent(decor.getContext())) {
+                || Prefs.batteryPercent(decor.getContext())
+                || Prefs.hideBatteryIcon(decor.getContext())) {
             watchLayout(decor);
         }
     }
@@ -734,7 +737,11 @@ public final class QuestHooks {
                                 }
                                 if (Prefs.batteryPercent(decor.getContext())
                                         || Prefs.hideBatteryIcon(decor.getContext())) {
-                                    setupBattery(decor, pkg);
+                                    try {
+                                        setupBattery(decor, pkg);
+                                    } catch (Throwable t) {
+                                        logBatteryFailure(t);
+                                    }
                                 }
                                 if (Prefs.debugViews(decor.getContext())) {
                                     dumpThrottled(decor, pkg);
@@ -753,53 +760,226 @@ public final class QuestHooks {
         for (String id : ids) setVisibilityById(decor, pkg, id, View.GONE);
     }
 
+    // ── Battery percentage ───────────────────────────────────────────────────────────────
+
+    private static final String ID_BATTERY_CONTAINER = "battery_icon_container";
+    private static final String ID_STATUS_VIEW = "system_status_view";
+    private static final int BATTERY_GAP_DP = 3;
+    private static final int BATTERY_END_PAD_DP = 9;
+    private static final int BATTERY_LOOSEN_DP = 8;
+
     private static final java.util.WeakHashMap<TextView, Boolean> BATTERY_TEXTS =
             new java.util.WeakHashMap<>();
     private static boolean batteryReceiverRegistered;
+    private static volatile String lastBatteryText;
+    private static int batteryFailLogs = 0;
+
+    /** What was done to one battery container, so later layout passes can keep it that way. */
+    private static final class BatteryState {
+        final View[] views;
+        final int[] widths;
+        final boolean hideIcon;
+
+        BatteryState(View[] views, int[] widths, boolean hideIcon) {
+            this.views = views;
+            this.widths = widths;
+            this.hideIcon = hideIcon;
+        }
+    }
+
+    private static void logBatteryFailure(Throwable t) {
+        if (batteryFailLogs++ < 3) XposedBridge.log(TAG + ": battery setup failed: " + t);
+    }
 
     /**
-     * Adds a battery percentage label to the right of {@code battery_icon_container}. The
-     * broadcast is sticky, so the first value arrives immediately; later changes update every
-     * attached label (the dock is recreated often).
+     * Adds a battery percentage label to the right of {@code battery_icon_container}.
+     *
+     * <p>The dock lives in SystemUX's own (obfuscated) ConstraintLayout, so this module's classes
+     * must never be compiled against or cast to ConstraintLayout: that class is not visible from
+     * the module's class loader and an {@code instanceof} against it throws or is always false.
+     * Everything goes through plain {@link ViewGroup} and reflection on the battery's own
+     * LayoutParams instead.
      */
-    private static void setupBattery(View decor, String pkg) {
-        View container = findById(decor, pkg, "battery_icon_container");
-        if (container == null) return;
+    private static void setupBattery(View decor, String pkg) throws Throwable {
+        View bat = findById(decor, pkg, ID_BATTERY_CONTAINER);
+        if (bat == null) return;
         Context ctx = decor.getContext();
         boolean showPercent = Prefs.batteryPercent(ctx);
-        if (Prefs.hideBatteryIcon(ctx)) hideIds(decor, pkg, IDS_BATTERY_ICONS);
-
-        ViewGroup parent = container.getParent() instanceof ViewGroup
-                ? (ViewGroup) container.getParent() : null;
-        if (!showPercent || !(parent instanceof ConstraintLayout)) return;
-        if (container.getId() == View.NO_ID) container.setId(View.generateViewId());
-
-        TextView tv = null;
-        Object tag = parent.getTag(TAG_BATTERY_TEXT);
-        if (tag instanceof TextView) tv = (TextView) tag;
-        if (tv == null) {
-            tv = new TextView(ctx);
-            tv.setTextSize(10f);
-            tv.setTextColor(Color.WHITE);
-            tv.setIncludeFontPadding(false);
-            tv.setGravity(Gravity.CENTER);
-            ConstraintLayout.LayoutParams lp = new ConstraintLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.startToEnd = container.getId();
-            lp.topToTop = container.getId();
-            lp.bottomToBottom = container.getId();
-            lp.setMarginStart(Math.round(2 * decor.getResources().getDisplayMetrics().density));
-            parent.addView(tv, lp);
-            parent.setTag(TAG_BATTERY_TEXT, tv);
-            BATTERY_TEXTS.put(tv, Boolean.TRUE);
-            registerBatteryReceiver(ctx);
-            XposedBridge.log(TAG + ": battery percentage added");
+        boolean hideIcon = Prefs.hideBatteryIcon(ctx);
+        if (!showPercent) {
+            if (hideIcon) hideIds(decor, pkg, IDS_BATTERY_ICONS);
+            return;
         }
-        tv.setVisibility(View.VISIBLE);
+        Object state = bat.getTag(TAG_BATTERY_TEXT);
+        if (state instanceof BatteryState) {
+            keepBatteryLayout((BatteryState) state, bat);
+            return;
+        }
+        if (!(bat.getParent() instanceof ViewGroup) || bat.getLayoutParams() == null) return;
+        BatteryState created = addBatteryPercent(decor, pkg, (ViewGroup) bat.getParent(), bat, hideIcon);
+        if (created != null) bat.setTag(TAG_BATTERY_TEXT, created);
+    }
+
+    /** The app can reset widths when it relayouts the dock, so they are re-applied each pass. */
+    private static void keepBatteryLayout(BatteryState s, View bat) {
+        for (int i = 0; i < s.views.length; i++) {
+            View x = s.views[i];
+            ViewGroup.LayoutParams xl = x.getLayoutParams();
+            if (xl != null && xl.width != s.widths[i]) {
+                xl.width = s.widths[i];
+                x.setLayoutParams(xl);
+            }
+        }
+        if (s.hideIcon && bat.getVisibility() != View.INVISIBLE) bat.setVisibility(View.INVISIBLE);
+    }
+
+    private static BatteryState addBatteryPercent(View decor, String pkg, ViewGroup parent,
+                                                  View bat, boolean hideIcon) throws Throwable {
+        Context ctx = bat.getContext();
+        float density = bat.getResources().getDisplayMetrics().density;
+        ViewGroup.LayoutParams blp = bat.getLayoutParams();
+        if (bat.getId() == View.NO_ID) bat.setId(View.generateViewId());
+        int batId = bat.getId();
+
+        // The constraint fields of the obfuscated LayoutParams have no stable names, so they are
+        // told apart by what they point at: an ImageView is the start anchor, the plain View
+        // (the status pill) is the end anchor, anything else is the top/bottom hit target.
+        java.lang.reflect.Field fStart = null;
+        java.lang.reflect.Field fEnd = null;
+        java.util.List<java.lang.reflect.Field> fVert = new java.util.ArrayList<>();
+        View pill = null;
+        View hit = null;
+        StringBuilder cons = new StringBuilder();
+        for (java.lang.reflect.Field f : blp.getClass().getDeclaredFields()) {
+            if (f.getType() != int.class || java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+            f.setAccessible(true);
+            int v = f.getInt(blp);
+            if (v <= 0x01000000) continue; // too small to be a resource id
+            View t = parent.findViewById(v);
+            if (t == null || t == bat) continue;
+            cons.append(f.getName()).append("->").append(t.getClass().getSimpleName()).append(' ');
+            if (t instanceof android.widget.ImageView) {
+                fStart = f;
+            } else if (t.getClass() == View.class) {
+                fEnd = f;
+                pill = t;
+            } else {
+                fVert.add(f);
+                hit = t;
+            }
+        }
+        if (fStart == null || fEnd == null || fVert.isEmpty()) {
+            if (batteryFailLogs++ < 3) {
+                XposedBridge.log(TAG + ": battery constraints not recognised, nothing changed: "
+                        + blp.getClass().getName() + " " + cons);
+            }
+            return null;
+        }
+
+        TextView time = findTime(parent);
+        TextView pct = new TextView(ctx);
+        pct.setId(View.generateViewId());
+        pct.setSingleLine(true);
+        pct.setIncludeFontPadding(false);
+        if (time != null) {
+            pct.setTextColor(time.getTextColors());
+            pct.setTypeface(time.getTypeface());
+            pct.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, time.getTextSize() * 0.85f);
+        } else {
+            pct.setTextColor(Color.WHITE);
+            pct.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        }
+        int gap = Math.round(BATTERY_GAP_DP * density);
+        int padPx = Math.round(2 * density);
+        pct.setPadding(padPx, 0, padPx, 0);
+        // The room is reserved for the widest value ("100%") so the dock never reflows as digits change.
+        int textW = (int) Math.ceil(pct.getPaint().measureText("100%")) + 2 * padPx;
+        pct.setMinWidth(textW);
+        String initial = lastBatteryText;
+        pct.setText(initial != null ? initial : "");
+
+        java.lang.reflect.Constructor<?> ctor = blp.getClass().getConstructor(int.class, int.class);
+        ViewGroup.MarginLayoutParams plp = (ViewGroup.MarginLayoutParams) ctor.newInstance(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fStart.setInt(plp, batId);
+        fEnd.setInt(plp, fEnd.getInt(blp));
+        for (java.lang.reflect.Field f : fVert) f.setInt(plp, f.getInt(blp));
+
+        // The text sits between the battery and the pill end; the battery's end margin grows by the
+        // room the text needs, so the icon stays where it was.
+        int extra = textW + gap;
+        int endPad = Math.round(BATTERY_END_PAD_DP * density);
+        ViewGroup.MarginLayoutParams bm = (ViewGroup.MarginLayoutParams) blp;
+        int oldEndMargin = bm.getMarginEnd();
+        plp.setMarginStart(gap);
+        plp.setMarginEnd(oldEndMargin + endPad);
+        bm.setMarginEnd(oldEndMargin + extra + endPad);
+
+        // Hide the icon by shrinking it to 1 px; the pill gets narrower by the same amount.
+        int iconW = blp.width > 0 ? blp.width : bat.getWidth();
+        int iconCut = hideIcon ? Math.max(0, iconW - 1) : 0;
+        if (hideIcon && iconCut > 0) {
+            blp.width = 1;
+            bat.setVisibility(View.INVISIBLE);
+        }
+
+        parent.addView(pct, plp);
+        pct.setLayoutParams(plp); // resolves start/end for the layout direction
+        bat.setLayoutParams(blp);
+        synchronized (BATTERY_TEXTS) {
+            BATTERY_TEXTS.put(pct, Boolean.TRUE);
+        }
+
+        // Widen the pill, the hit target and the status row (the ones with a fixed width) by the
+        // text, so the percentage is inside the pill instead of sticking out of it.
+        View status = findById(decor, pkg, ID_STATUS_VIEW);
+        int grow = extra + Math.round(BATTERY_LOOSEN_DP * density);
+        java.util.List<View> vs = new java.util.ArrayList<>();
+        java.util.List<Integer> ws = new java.util.ArrayList<>();
+        for (View x : new View[]{pill, hit, parent}) {
+            if (x == null) continue;
+            ViewGroup.LayoutParams xl = x.getLayoutParams();
+            if (xl == null || xl.width <= 0) continue;
+            int want = xl.width + grow - iconCut;
+            xl.width = want;
+            x.setLayoutParams(xl);
+            // pinStatusWidth() restores this width on every pass; keep it in step.
+            if (x == status || x.getTag(TAG_STATUS_WIDTH) instanceof Integer) {
+                x.setTag(TAG_STATUS_WIDTH, want);
+            }
+            vs.add(x);
+            ws.add(want);
+        }
+        int[] widths = new int[ws.size()];
+        for (int i = 0; i < widths.length; i++) widths[i] = ws.get(i);
+
+        registerBatteryReceiver(ctx);
+        XposedBridge.log(TAG + ": battery percentage added (text " + textW + "px, widened "
+                + vs.size() + " view(s) by " + (grow - iconCut) + "px) " + cons);
+        return new BatteryState(vs.toArray(new View[0]), widths, hideIcon && iconCut > 0);
+    }
+
+    /** The clock: the TextView whose text has ':', else the first TextView with text. */
+    private static TextView findTime(ViewGroup root) {
+        TextView first = null;
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View c = root.getChildAt(i);
+            if (!(c instanceof TextView)) continue;
+            CharSequence t = ((TextView) c).getText();
+            if (t == null || t.length() == 0) continue;
+            if (t.toString().indexOf(':') >= 0) return (TextView) c;
+            if (first == null) first = (TextView) c;
+        }
+        return first;
     }
 
     private static void registerBatteryReceiver(Context ctx) {
-        if (batteryReceiverRegistered) return;
+        if (batteryReceiverRegistered) {
+            // Already listening: new labels just take the last known value.
+            String last = lastBatteryText;
+            if (last != null) applyBatteryText(last);
+            return;
+        }
         batteryReceiverRegistered = true;
         try {
             BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -811,6 +991,7 @@ public final class QuestHooks {
             Intent initial = ctx.getApplicationContext().registerReceiver(receiver, filter);
             if (initial != null) updateBatteryTexts(initial);
         } catch (Throwable t) {
+            batteryReceiverRegistered = false;
             XposedBridge.log(TAG + ": battery receiver failed: " + t);
         }
     }
@@ -821,6 +1002,11 @@ public final class QuestHooks {
         int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         if (level < 0 || scale <= 0) return;
         String text = (level * 100 / scale) + "%";
+        lastBatteryText = text;
+        applyBatteryText(text);
+    }
+
+    private static void applyBatteryText(String text) {
         synchronized (BATTERY_TEXTS) {
             for (TextView tv : BATTERY_TEXTS.keySet()) {
                 if (tv != null && !text.contentEquals(tv.getText())) tv.setText(text);
@@ -858,7 +1044,7 @@ public final class QuestHooks {
      * avatar widens the status row instead of shortening the whole dock bar.
      */
     private static void pinStatusWidth(View decor, String pkg) {
-        View status = findById(decor, pkg, "system_status_view");
+        View status = findById(decor, pkg, ID_STATUS_VIEW);
         if (status == null) return;
         Object saved = status.getTag(TAG_STATUS_WIDTH);
         if (saved instanceof Integer) {
@@ -885,7 +1071,7 @@ public final class QuestHooks {
 
     /** The pill must not touch the rounded left edge of the dock bar. */
     private static void insetStatus(View decor, String pkg) {
-        View status = findById(decor, pkg, "system_status_view");
+        View status = findById(decor, pkg, ID_STATUS_VIEW);
         if (status == null) return;
         int dp = Prefs.dockInset(decor.getContext());
         if (dp <= 0) dp = STATUS_INSET_DP;
