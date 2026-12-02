@@ -4,89 +4,176 @@
 
 <a id="english"></a>
 
-**HideQuestBloat** is an LSPosed module for customizing the Meta Quest dock on Horizon OS. It runs in the headset's system processes and lets you hide selected dock elements, change battery display, and configure the number of pinned apps.
+# English
+
+**HideQuestBloat** is an LSPosed module for customizing the system dock and selected interface elements on Meta Quest running Horizon OS. It works inside the headset's system processes and applies changes directly to the existing interface — no replacement launcher or modified system APK is required.
+
+The module is designed to let you remove dock elements you do not use, make the battery level easier to read, adjust the pinned-app area, and change what the Library button does.
+
+> **Requirements:** a rooted headset, Zygisk, and an active LSPosed framework. This app does not root the headset or install the framework for you.
 
 ## Features
 
-- Hide the avatar and profile button from the dock.
-- Remap the **Library** button: tap to open Lightning Launcher, long-press to open the stock Horizon OS Library.
-- Display the battery level as a percentage.
-- Hide the battery icon while keeping the percentage visible.
-- Independently hide the Notifications button or only its unread counter.
-- Hide the passthrough button.
-- Hide the floating call indicator dot without affecting window control buttons.
-- Set the pinned-app limit from **5 to 8**. The default is 8.
-- Remove four built-in entries (Browser, Store, Messenger, and Share) from the dynamic pinned-app list.
+### Dock appearance
 
-Changes are applied to the system interface after restarting System UX. The app includes a button to do this.
+- **Hide profile button** — hides the avatar/profile element from the dock.
+- **Hide Notifications button** — removes the Notifications button from the dock.
+- **Hide unread counter** — hides only the unread-count badge while leaving the Notifications button visible.
+- **Hide passthrough** — removes the passthrough button from the dock.
+- **Hide call indicator** — hides the floating call-indicator dot. Window control buttons are not affected.
 
-The interface language can be switched in the header and is remembered between launches.
+### Battery display
+
+- **Battery percentage** — adds a numeric battery level next to the battery icon.
+- **Hide battery icon** — hides the battery icon while keeping the percentage visible. Enable **Battery percentage** as well; this option is intended to work together with it.
+- **Adaptive width** — the percentage area follows the actual text width. For example, a low value such as 9% does not reserve the same space as 100%.
+
+### Pinned apps and Library
+
+- **Pinned-app limit** — choose a maximum of 5, 6, 7, or 8 pinned apps. The default is 8. Values above 8 are intentionally not offered because they can make dock icons overlap the clock.
+- **Built-in app filtering** — removes Browser, Store, Messenger, and Share entries from the dynamic pinned-app list.
+- **Library button remapping** — a short tap opens Lightning Launcher; a long press opens the stock Horizon OS Library.
+
+Lightning Launcher can be installed either as a sideloaded APK or from the Meta Quest Store. Supported package names:
+- Sideloaded version: `com.threethan.launcher`
+- Meta Quest Store version: `com.threethan.launcher.metastore`
+
+If both versions are installed, the sideloaded version is preferred. The Library remapping option is enabled by default; install Lightning Launcher if you want to use the remapped short-tap action.
+
+### App settings
+
+- **Russian / English interface** — switch the language from the button in the settings header. The selection is saved between launches.
+- **Restart System UX** — restarts the relevant Horizon OS interface processes so that changed settings can take effect without a full headset reboot.
+- **Diagnostic logging** — optional troubleshooting logs. Logging is off by default; enable it only when investigating a problem. Turning it off stops new diagnostic entries.
 
 ## Screenshots
 
-![HideQuestBloat settings in English](docs/screenshots/settings-en.jpg)
+| English | Русский |
+|---|---|
+| ![HideQuestBloat settings in English](docs/screenshots/settings-en.jpg) | ![HideQuestBloat settings in Russian](docs/screenshots/settings-ru.jpg) |
 
 ## Compatibility
 
-- Meta Quest 3 and Quest 3S.
-- Horizon OS.
-- Root access through Singularity.
-- Magisk/Zygisk and LSPosed 1.9.x or a compatible fork.
+- **Headsets:** Meta Quest 3 and Meta Quest 3S.
+- **Operating system:** Horizon OS.
+- **Root:** root access is required. The module does not provide root itself.
+- **Framework:** Zygisk and LSPosed 1.9.x or a compatible fork.
+- **Android API level:** the app declares Android 12 (API 31) as its minimum platform level.
 
 Tested on **Meta Quest 3S**, Horizon OS build `3697600032300610`.
 
-The module does not provide root access. Root and LSPosed must be installed and running separately.
+Horizon OS is proprietary software and its internal interface can change between system updates. Compatibility with every headset model or future Horizon OS release is not guaranteed.
 
 ## Installation
 
-1. Install and launch Singularity Magisk to obtain root access.
-2. Enable Zygisk.
-3. Install LSPosed (Zygisk version) and make sure the framework is active.
-4. Install the HideQuestBloat APK.
-5. Open LSPosed and enable the module for both system packages:
+### Before you start
+
+Make sure that:
+1. The headset has working root access.
+2. Zygisk is enabled in your root manager.
+3. LSPosed is installed and its framework is active.
+
+HideQuestBloat is a configuration app plus an LSPosed module. Installing the APK alone is not enough: LSPosed must load the module into the Horizon OS processes listed below.
+
+### Install and activate
+
+1. Install the latest **HideQuestBloat APK** from the [Releases](https://github.com/mazepaa/hidequestbloat/releases) page.
+2. Open LSPosed and find HideQuestBloat in the module list.
+3. Enable the module.
+4. Open the module's scope settings and select both system packages:
    - `com.oculus.systemux`
    - `com.oculus.vrshell`
-6. Open HideQuestBloat and grant the system-settings modification permission if Android requests it.
-7. Enable the features you need and tap **Restart System UX**.
+5. Make sure the LSPosed framework is active. If you have just enabled the module or changed its scope, reboot the headset so the framework can load it into the target processes.
+6. Launch HideQuestBloat.
+7. If Android asks for permission to modify system settings, grant it. The app can also try to write settings through root access.
+8. Enable the features you want.
+9. Press **Restart System UX** to apply the changes.
 
-**Upgrade note:** Version 1.3.4 switches to the private release signing key. If you are updating from 1.3.3 or an earlier build, uninstall the old app before installing 1.3.4; Android cannot update an app signed with a different certificate. Future releases signed with the same private key can be installed normally.
+The app displays a status message after attempting to save a setting or restart the interface. If a setting cannot be saved, check root access and the system-settings permission.
 
-## Settings
+## Settings reference
 
-| Setting | Description | Default |
+| Setting | What it does | Default |
 |---|---|---|
-| Hide profile button | Removes the avatar and its dock area | Off |
-| Battery percentage | Adds a numeric battery level | Off |
-| Hide battery icon | Shows the percentage without the battery icon | Off |
-| Hide Notifications button | Removes the Notifications button | Off |
-| Hide unread counter | Hides the badge while keeping the Notifications button | Off |
-| Hide passthrough | Removes the passthrough button | Off |
-| Hide call indicator | Hides the floating call dot without affecting window controls | Off |
-| Library button | Tap: Lightning Launcher; long-press: stock Library | On |
-| Pinned-app limit | Maximum number of pinned dock apps, from 5 to 8 | 8 |
-| Diagnostic logging | Enables optional LSPosed diagnostic messages; off by default | Off |
+| Hide profile button | Hides the avatar/profile area in the dock | Off |
+| Battery percentage | Displays the battery level as text | Off |
+| Hide battery icon | Hides the icon while leaving the percentage | Off |
+| Hide Notifications button | Hides the Notifications button | Off |
+| Hide unread counter | Hides only the unread badge | Off |
+| Hide passthrough | Hides the passthrough button | Off |
+| Hide call indicator | Hides the floating call dot, not window controls | Off |
+| Library button | Tap: Lightning Launcher; long press: stock Library | On |
+| Pinned-app limit | Sets the maximum to 5–8 pinned apps | 8 |
+| Diagnostic logging | Enables additional troubleshooting messages | Off |
 
-The app interface can be switched between Russian and English. The selected language is saved across restarts.
+### How settings are applied
 
-Either version of Lightning Launcher can be used for the Library button remapping:
-- Sideloaded APK: `com.threethan.launcher`.
-- Meta Quest Store version: `com.threethan.launcher.metastore`.
+The settings screen stores values in Android's system settings so that the hooked Horizon OS processes can read them. Depending on the headset's permission state, the app uses the system-settings write permission or falls back to root.
 
-If both versions are installed, the module prefers the sideloaded build.
+Most switches and the pinned-app limit show a reminder to restart System UX after saving. The restart button stops the relevant interface processes in a specific order; Horizon OS brings the dock and panels back automatically after a short delay.
+
+A full headset reboot is normally not needed just to apply a changed option once the module is already active. A reboot may still be necessary after first enabling the LSPosed module or changing its scope.
+
+## Troubleshooting
+
+### The settings change, but the dock does not
+
+- Confirm that HideQuestBloat is enabled in LSPosed.
+- Confirm that **both** `com.oculus.systemux` and `com.oculus.vrshell` are selected in the module scope.
+- Make sure the LSPosed framework is active.
+- Press **Restart System UX**. If the module was just activated or its scope changed, reboot the headset.
+
+### A setting does not save
+
+- Confirm that root access is working.
+- If Android shows a system-settings permission prompt, grant the permission to HideQuestBloat.
+- Try changing the setting again. The app reports whether the value was saved.
+
+### The Library button does not open Lightning Launcher
+
+- Install Lightning Launcher.
+- Check that the installed version is either the sideloaded package `com.threethan.launcher` or the Meta Quest Store package `com.threethan.launcher.metastore`.
+- If both are installed, the module tries the sideloaded version first.
+- The long-press action is reserved for the stock Horizon OS Library.
+
+### Something stopped working after a Horizon OS update
+
+Horizon OS updates can change internal view identifiers or layouts used by the system dock. This can affect individual hooks even if the module itself still loads. Check for a newer HideQuestBloat release before assuming that the headset or LSPosed installation is broken.
+
+### How to collect diagnostic information
+
+1. Open HideQuestBloat.
+2. Enable **Diagnostic logging**.
+3. Reproduce the issue.
+4. Collect the relevant LSPosed logs and include your headset model, Horizon OS build number, and the steps that caused the problem.
+5. Turn diagnostic logging off again when finished.
+
+Diagnostic logging is disabled by default to avoid unnecessary log entries during normal use. Do not share personal data or unrelated system logs when reporting an issue.
 
 ## Known limitations
 
-- Horizon OS updates may change internal dock element identifiers. Individual features may need adjustments after such updates.
-- Lightning Launcher is required for Library button remapping.
-- The list of built-in apps that can be filtered is hard-coded and cannot be edited in the app.
+- The module modifies internal Horizon OS interface components. A system update can change those components and require a compatibility update.
+- The tested configuration is Meta Quest 3S on Horizon OS build `3697600032300610`; other builds and models may behave differently.
+- Library remapping requires a supported Lightning Launcher package for the short-tap action.
+- The built-in app filter is fixed to Browser, Store, Messenger, and Share; its entries cannot currently be edited in the app.
+- The pinned-app limit is intentionally restricted to 5–8.
+- The module requires root, Zygisk, and LSPosed. It cannot work as a regular standalone Android app.
+
+## Updating
+
+Install newer releases from the [GitHub Releases](https://github.com/mazepaa/hidequestbloat/releases) page.
+
+**One-time signing-key migration:** version **1.3.4** introduced the project's private release signing key. If you are upgrading from **1.3.3 or any earlier build**, uninstall the old app before installing 1.3.4. Android does not allow an app signed with a different certificate to be installed as an in-place update. Uninstalling the old app also clears its app-local preferences, such as the selected interface language.
+
+After moving to 1.3.4, future releases signed with the same project key can be installed normally, without uninstalling first. Your LSPosed module scope may need to be checked again after reinstalling.
 
 ## Credits
 
-Some technical approaches to working with the dock are based on research and ideas from [Quest-UX-Patcher](https://github.com/Lumince/Quest-UX-Patcher). HideQuestBloat is developed independently. Thanks to Lumince for the published research and original project.
+Some of the technical approaches used to inspect and modify the Horizon OS dock are based on research and ideas from [Quest-UX-Patcher](https://github.com/Lumince/Quest-UX-Patcher). HideQuestBloat is an independent implementation. Thanks to Lumince for sharing the original research and project.
 
 ## Disclaimer
 
-This module modifies the Horizon OS system interface and uses root/LSPosed. Use it at your own risk. If enabling a feature causes problems, disable the module in LSPosed and reboot the headset.
+HideQuestBloat modifies the Horizon OS system interface through root access and LSPosed. Use it at your own risk. Features may behave differently across Horizon OS versions. If enabling the module causes problems, disable it in LSPosed and reboot the headset.
 
 ---
 
@@ -94,86 +181,171 @@ This module modifies the Horizon OS system interface and uses root/LSPosed. Use 
 
 # Русский
 
-**HideQuestBloat** — LSPosed-модуль для настройки док-панели Meta Quest на Horizon OS. Он работает в системных процессах гарнитуры и позволяет скрывать отдельные элементы дока, менять отображение заряда и настраивать количество закреплённых приложений.
+**HideQuestBloat** — LSPosed-модуль для настройки системной док-панели и отдельных элементов интерфейса Meta Quest на Horizon OS. Он работает внутри системных процессов гарнитуры и изменяет существующий интерфейс — без установки стороннего лаунчера вместо системного и без модификации системных APK.
+
+Модуль позволяет убрать ненужные элементы док-панели, сделать отображение заряда удобнее, настроить область закреплённых приложений и изменить действие кнопки «Библиотека».
+
+> **Что потребуется:** root-доступ, Zygisk и работающий фреймворк LSPosed. Само приложение не получает root и не устанавливает фреймворк за тебя.
 
 ## Возможности
 
-- Скрытие аватара и кнопки профиля в док-панели.
-- Переназначение кнопки **«Библиотека»**: короткое нажатие открывает Lightning Launcher, долгое — штатную библиотеку Horizon OS.
-- Отображение заряда батареи в процентах.
-- Возможность скрыть значок батареи, оставив процент.
-- Отдельное скрытие кнопки уведомлений или только счётчика непрочитанных.
-- Скрытие кнопки passthrough.
-- Скрытие плавающей точки-индикатора звонка без затрагивания кнопок управления окнами.
-- Настройка количества закреплённых приложений от **5 до 8**. Значение по умолчанию — 8.
-- Удаление четырёх предустановленных пунктов (Browser, Store, Messenger и Share) из динамического списка закреплённых приложений.
+### Внешний вид док-панели
 
-Настройки применяются в системном интерфейсе после перезапуска System UX. Для этого в приложении есть соответствующая кнопка.
+- **Скрытие кнопки профиля** — убирает аватар и элемент профиля из док-панели.
+- **Скрытие кнопки уведомлений** — полностью убирает кнопку уведомлений.
+- **Скрытие счётчика непрочитанных** — скрывает только бейдж со счётчиком, оставляя саму кнопку уведомлений.
+- **Скрытие passthrough** — убирает кнопку passthrough из док-панели.
+- **Скрытие индикатора звонка** — убирает плавающую точку-индикатор звонка. Кнопки управления окнами не затрагиваются.
 
-Язык интерфейса переключается кнопкой в шапке настроек и сохраняется между запусками.
+### Отображение заряда батареи
+
+- **Батарея в процентах** — добавляет числовое значение заряда рядом со значком батареи.
+- **Скрыть иконку батареи** — убирает значок, оставляя процент. Для этого также нужно включить пункт «Батарея в процентах»: настройка предназначена для совместной работы с ним.
+- **Адаптивная ширина** — область процента подстраивается под фактическую ширину текста. Например, при 9% не резервируется столько же места, сколько потребовалось бы для 100%.
+
+### Закреплённые приложения и «Библиотека»
+
+- **Лимит закреплённых приложений** — позволяет выбрать максимум 5, 6, 7 или 8 приложений. По умолчанию установлено 8. Значения выше 8 намеренно недоступны: при большем количестве иконки могут налезать на часы.
+- **Фильтрация встроенных приложений** — убирает Browser, Store, Messenger и Share из динамического списка закреплённых приложений.
+- **Переназначение кнопки «Библиотека»** — короткое нажатие открывает Lightning Launcher, долгое нажатие — штатную библиотеку Horizon OS.
+
+Lightning Launcher можно установить обычным APK-файлом или из Meta Quest Store. Поддерживаются следующие идентификаторы пакетов:
+- Обычная версия (sideload): `com.threethan.launcher`
+- Версия из Meta Quest Store: `com.threethan.launcher.metastore`
+
+Если установлены обе версии, приоритет отдаётся обычной APK-сборке. Переназначение кнопки «Библиотека» включено по умолчанию; для действия по короткому нажатию установи Lightning Launcher.
+
+### Настройки приложения
+
+- **Русский / английский язык** — переключается кнопкой в шапке настроек. Выбор сохраняется между запусками.
+- **Перезапуск System UX** — перезапускает необходимые процессы интерфейса Horizon OS, чтобы применить изменения без полной перезагрузки гарнитуры.
+- **Диагностические логи** — дополнительные записи для поиска проблем. По умолчанию выключены; включай их только при диагностике. После отключения новые диагностические записи прекращаются.
 
 ## Скриншоты
 
-![Настройки HideQuestBloat на русском](docs/screenshots/settings-ru.jpg)
+| English | Русский |
+|---|---|
+| ![Настройки HideQuestBloat на английском](docs/screenshots/settings-en.jpg) | ![Настройки HideQuestBloat на русском](docs/screenshots/settings-ru.jpg) |
 
 ## Совместимость
 
-- Meta Quest 3 и Quest 3S.
-- Horizon OS.
-- Root-доступ через Singularity.
-- Magisk/Zygisk и LSPosed 1.9.x либо совместимый форк.
+- **Гарнитуры:** Meta Quest 3 и Meta Quest 3S.
+- **Операционная система:** Horizon OS.
+- **Root:** необходим root-доступ. Модуль не предоставляет его самостоятельно.
+- **Фреймворк:** Zygisk и LSPosed 1.9.x либо совместимый форк.
+- **Минимальная версия Android:** Android 12 (API 31).
 
 Проверено на **Meta Quest 3S**, Horizon OS build `3697600032300610`.
 
-Модуль не предоставляет root самостоятельно. Root и LSPosed должны быть установлены и запущены отдельно.
+Horizon OS — закрытая система, а её внутренний интерфейс может меняться после обновлений. Совместимость со всеми моделями гарнитур и будущими версиями Horizon OS не гарантируется.
 
 ## Установка
 
-1. Установи и запусти Singularity Magisk, получив root-доступ.
-2. Включи Zygisk.
-3. Установи LSPosed (Zygisk-версию) и убедись, что фреймворк активен.
-4. Установи APK HideQuestBloat.
-5. Открой LSPosed и включи модуль для двух системных пакетов:
+### Перед установкой
+
+Убедись, что:
+1. На гарнитуре работает root-доступ.
+2. В менеджере root включён Zygisk.
+3. LSPosed установлен, а его фреймворк активен.
+
+HideQuestBloat состоит из приложения с настройками и LSPosed-модуля. Просто установить APK недостаточно: LSPosed должен загрузить модуль в указанные ниже системные процессы Horizon OS.
+
+### Установка и активация
+
+1. Скачай последнюю версию **HideQuestBloat APK** со страницы [Releases](https://github.com/mazepaa/hidequestbloat/releases).
+2. Открой LSPosed и найди HideQuestBloat в списке модулей.
+3. Включи модуль.
+4. Открой настройки области действия модуля и отметь оба системных пакета:
    - `com.oculus.systemux`
    - `com.oculus.vrshell`
-6. Открой HideQuestBloat и предоставь разрешение на изменение системных настроек, если система его запросит.
-7. Включи необходимые функции и нажми **«Перезапустить System UX»**.
+5. Убедись, что фреймворк LSPosed активен. Если ты только что включил модуль или изменил его область действия, перезагрузи гарнитуру, чтобы фреймворк загрузил модуль в нужные процессы.
+6. Запусти HideQuestBloat.
+7. Если Android запросит разрешение на изменение системных настроек, предоставь его. При необходимости приложение также пытается записывать настройки через root.
+8. Включи нужные функции.
+9. Нажми **«Перезапустить System UX»**, чтобы применить изменения.
 
-**Важно при обновлении:** начиная с версии 1.3.4 используется приватный ключ подписи релизов. Если обновляешься с версии 1.3.3 или более ранней сборки, сначала удали старое приложение, а затем установи 1.3.4: Android не позволяет обновить приложение, подписанное другим сертификатом. Последующие релизы с тем же приватным ключом можно будет устанавливать обычным обновлением.
+После попытки сохранить настройку или перезапустить интерфейс приложение показывает статус операции. Если настройка не сохраняется, проверь root-доступ и разрешение на изменение системных настроек.
 
-## Настройки
+## Справочник настроек
 
-| Настройка | Назначение | По умолчанию |
+| Настройка | Что делает | По умолчанию |
 |---|---|---|
-| Скрыть кнопку профиля | Убирает аватар и его область на док-панели | Выкл. |
-| Батарея в процентах | Добавляет числовое значение заряда | Выкл. |
-| Скрыть иконку батареи | Оставляет процент без значка батареи | Выкл. |
+| Скрыть кнопку профиля | Убирает аватар и область профиля из док-панели | Выкл. |
+| Батарея в процентах | Показывает заряд числом | Выкл. |
+| Скрыть иконку батареи | Убирает значок, оставляя процент | Выкл. |
 | Скрыть кнопку уведомлений | Убирает кнопку уведомлений | Выкл. |
-| Скрыть счётчик непрочитанных | Убирает бейдж, не скрывая кнопку уведомлений | Выкл. |
+| Скрыть счётчик непрочитанных | Убирает только бейдж со счётчиком | Выкл. |
 | Скрыть passthrough | Убирает кнопку passthrough | Выкл. |
-| Скрыть индикатор звонка | Убирает плавающую точку звонка, не затрагивая кнопки окон | Выкл. |
-| Кнопка «Библиотека» | Короткое нажатие — Lightning Launcher, удержание — штатная библиотека | Вкл. |
-| Лимит закреплённых приложений | Максимум закреплённых приложений в доке, от 5 до 8 | 8 |
-| Диагностические логи | Включает дополнительные диагностические сообщения LSPosed; по умолчанию выключены | Выкл. |
+| Скрыть плашку звонка | Убирает плавающую точку звонка, не затрагивая кнопки окон | Выкл. |
+| Кнопка «Библиотека» | Нажатие — Lightning Launcher; удержание — штатная библиотека | Вкл. |
+| Лимит закреплённых приложений | Максимум от 5 до 8 приложений в доке | 8 |
+| Диагностические логи | Включает дополнительные сообщения для поиска проблем | Выкл. |
 
-Язык интерфейса приложения можно переключать между русским и английским; выбор сохраняется после перезапуска.
+### Как применяются настройки
 
-Для переназначения кнопки «Библиотека» подходит любая версия Lightning Launcher:
-- Обычная версия, установленная APK-файлом: `com.threethan.launcher`.
-- Версия из Meta Quest Store: `com.threethan.launcher.metastore`.
+Экран настроек сохраняет значения в системных настройках Android, чтобы системные процессы Horizon OS, в которые загружен модуль, могли их прочитать. В зависимости от разрешений гарнитуры приложение использует разрешение на запись системных настроек или пытается выполнить запись через root.
 
-Если установлены обе версии, модуль сначала откроет обычную (sideload) сборку.
+После сохранения большинства переключателей и лимита приложений приложение напоминает перезапустить System UX. Кнопка перезапуска останавливает необходимые процессы интерфейса в определённом порядке; Horizon OS автоматически поднимает док-панель и системные панели обратно через несколько секунд.
+
+Для обычного применения изменённых параметров полная перезагрузка гарнитуры, как правило, не нужна, если модуль уже активен. Перезагрузка может потребоваться после первой активации модуля в LSPosed или изменения его области действия.
+
+## Решение проблем
+
+### Настройки меняются, но док-панель не обновляется
+
+- Проверь, что HideQuestBloat включён в LSPosed.
+- Убедись, что в области действия модуля выбраны **оба** пакета: `com.oculus.systemux` и `com.oculus.vrshell`.
+- Проверь, что фреймворк LSPosed активен.
+- Нажми **«Перезапустить System UX»**. Если модуль только что был включён или менялась область действия, перезагрузи гарнитуру.
+
+### Настройка не сохраняется
+
+- Проверь, что root-доступ работает.
+- Если Android показывает запрос на разрешение изменения системных настроек, выдай его приложению HideQuestBloat.
+- Попробуй изменить настройку ещё раз. Приложение сообщает, удалось ли сохранить значение.
+
+### Кнопка «Библиотека» не открывает Lightning Launcher
+
+- Установи Lightning Launcher.
+- Проверь, что установлен один из поддерживаемых пакетов: `com.threethan.launcher` или `com.threethan.launcher.metastore`.
+- Если установлены обе версии, модуль сначала пытается открыть обычную APK-сборку.
+- Долгое нажатие предназначено для открытия штатной библиотеки Horizon OS.
+
+### После обновления Horizon OS что-то перестало работать
+
+Обновления Horizon OS могут менять внутренние идентификаторы элементов или структуру системной док-панели. Из-за этого отдельные функции могут перестать работать, даже если сам модуль продолжает загружаться. Перед тем как искать проблему в гарнитуре или LSPosed, проверь, не вышла ли новая версия HideQuestBloat.
+
+### Как собрать диагностическую информацию
+
+1. Открой HideQuestBloat.
+2. Включи **«Диагностические логи»**.
+3. Повтори действие, при котором возникает проблема.
+4. Собери соответствующие логи LSPosed и приложи модель гарнитуры, номер сборки Horizon OS и последовательность действий, приводящую к ошибке.
+5. После диагностики снова выключи логирование.
+
+По умолчанию диагностические логи отключены, чтобы не создавать лишние записи при обычном использовании. Не прикладывай к отчёту личные данные и посторонние системные логи, не относящиеся к проблеме.
 
 ## Известные ограничения
 
-- После обновлений Horizon OS внутренние идентификаторы элементов док-панели могут измениться. В таком случае отдельные функции могут потребовать адаптации.
-- Для переназначения кнопки «Библиотека» нужен Lightning Launcher.
-- Список скрываемых предустановленных приложений задан в коде и не редактируется из интерфейса.
+- Модуль изменяет внутренние компоненты интерфейса Horizon OS. После обновления системы их структура может измениться, и модулю потребуется адаптация.
+- Проверенная конфигурация — Meta Quest 3S с Horizon OS build `3697600032300610`; на других моделях и сборках поведение может отличаться.
+- Для короткого нажатия кнопки «Библиотека» с переназначением нужен поддерживаемый пакет Lightning Launcher.
+- Список встроенных приложений для фильтрации фиксированный: Browser, Store, Messenger и Share. Изменить его через приложение пока нельзя.
+- Лимит закреплённых приложений намеренно ограничен диапазоном 5–8.
+- Для работы необходимы root, Zygisk и LSPosed. Как обычное самостоятельное Android-приложение модуль не работает.
+
+## Обновление
+
+Устанавливай новые версии со страницы [GitHub Releases](https://github.com/mazepaa/hidequestbloat/releases).
+
+**Однократный переход на новый ключ подписи:** в версии **1.3.4** был введён приватный ключ подписи релизов проекта. Если обновляешься с **1.3.3 или любой более ранней сборки**, сначала удали старое приложение, а затем установи 1.3.4. Android не позволяет установить поверх приложение, подписанное другим сертификатом. Удаление старой версии также сбросит локальные настройки самого приложения, например выбранный язык интерфейса.
+
+После перехода на 1.3.4 последующие релизы с тем же ключом можно устанавливать обычным обновлением, без предварительного удаления. После переустановки проверь, что область действия модуля в LSPosed осталась включена.
 
 ## Благодарности
 
-Некоторые технические подходы к работе с док-панелью основаны на исследовании и идеях проекта [Quest-UX-Patcher](https://github.com/Lumince/Quest-UX-Patcher). Реализация HideQuestBloat развивается отдельно. Спасибо Lumince за опубликованные исследования и исходный проект.
+Некоторые технические подходы к исследованию и изменению док-панели Horizon OS основаны на исследованиях и идеях проекта [Quest-UX-Patcher](https://github.com/Lumince/Quest-UX-Patcher). HideQuestBloat — самостоятельная реализация. Спасибо Lumince за опубликованные исследования и исходный проект.
 
 ## Предупреждение
 
-Модуль изменяет системный интерфейс Horizon OS и использует root/LSPosed. Используй его на свой риск. Если после включения функции возникнут проблемы, отключи модуль в LSPosed и перезапусти гарнитуру.
+HideQuestBloat изменяет системный интерфейс Horizon OS с помощью root-доступа и LSPosed. Используй модуль на свой риск. Поведение функций может различаться в зависимости от версии Horizon OS. Если после включения модуля возникнут проблемы, отключи его в LSPosed и перезагрузи гарнитуру.
