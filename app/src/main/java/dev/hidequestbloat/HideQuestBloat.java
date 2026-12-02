@@ -1,4 +1,4 @@
-﻿package dev.hidequestbloat;
+package dev.hidequestbloat;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;

@@ -1,4 +1,4 @@
-﻿name: Build HideQuestBloat APK
+name: Build HideQuestBloat APK
 
 on:
   workflow_dispatch:

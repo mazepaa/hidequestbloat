@@ -1,4 +1,4 @@
-﻿package dev.hidequestbloat;
+package dev.hidequestbloat;
 
 import android.app.Activity;
 import android.content.Intent;

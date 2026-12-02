@@ -1,4 +1,4 @@
-﻿# HideQuestBloat
+# HideQuestBloat
 
 Отдельный LSPosed-модуль для Meta Quest (Horizon OS). Репозиторий — `hidequestbloat`.
 С ShadeAlpha не связан: только хуки для `com.oculus.systemux` и `com.oculus.vrshell`.
