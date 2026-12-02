@@ -1,5 +1,9 @@
 # HideQuestBloat
 
+[English](#english) | [Русский](#русский)
+
+<a id="english"></a>
+
 **HideQuestBloat** is an LSPosed module for customizing the Meta Quest dock on Horizon OS. It runs in the headset's system processes and lets you hide selected dock elements, change battery display, and configure the number of pinned apps.
 
 ## Features
@@ -63,17 +67,6 @@ Either version of Lightning Launcher can be used for the Library button remappin
 
 If both versions are installed, the module prefers the sideloaded build.
 
-## Build
-
-Builds are handled by GitHub Actions:
-
-- A push to `main` or `feature/**` creates an APK artifact.
-- A pull request targeting `main` runs a validation build.
-- Pushing a tag matching `v*` builds the APK and publishes a GitHub Release.
-- You can also start the workflow manually via **Actions → Build HideQuestBloat APK → Run workflow**.
-
-The APK is signed with the project's persistent signing key so updates can be installed over previous versions. This key is intended for manual installation on a device, not for Google Play publishing.
-
 ## Known limitations
 
 - Horizon OS updates may change internal dock element identifiers. Individual features may need adjustments after such updates.
@@ -89,6 +82,8 @@ Some technical approaches to working with the dock are based on research and ide
 This module modifies the Horizon OS system interface and uses root/LSPosed. Use it at your own risk. If enabling a feature causes problems, disable the module in LSPosed and reboot the headset.
 
 ---
+
+<a id="русский"></a>
 
 # Русский
 
@@ -154,17 +149,6 @@ This module modifies the Horizon OS system interface and uses root/LSPosed. Use 
 - Версия из Meta Quest Store: `com.threethan.launcher.metastore`.
 
 Если установлены обе версии, модуль сначала откроет обычную (sideload) сборку.
-
-## Сборка
-
-Сборка выполняется GitHub Actions:
-
-- Push в `main` или `feature/**` создаёт APK-артефакт.
-- Pull request в `main` запускает проверочную сборку.
-- Push тега формата `v*` запускает сборку и публикацию GitHub Release.
-- Workflow также можно запустить вручную через **Actions → Build HideQuestBloat APK → Run workflow**.
-
-APK подписывается постоянным ключом проекта, чтобы обновления устанавливались поверх предыдущей версии. Это ключ для установки на устройство вручную, не ключ публикации в Google Play.
 
 ## Известные ограничения
 
