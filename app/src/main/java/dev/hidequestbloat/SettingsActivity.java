@@ -13,6 +13,7 @@ import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -40,6 +41,8 @@ public class SettingsActivity extends Activity {
     private Switch passthroughSwitch;
     private Button grantButton;
     private TextView grantNote;
+    private SeekBar pinLimitSeek;
+    private TextView pinLimitValue;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -139,6 +142,8 @@ public class SettingsActivity extends Activity {
                         "Tap opens Lightning Launcher, long press opens the Library."),
                 Keys.LIBRARY_REMAP);
 
+        addPinLimitControl(root);
+
         debugSwitch = addSwitchRow(root,
                 t("Логировать id view", "Log view ids"),
                 t("Один дамп дерева при каждом resume, тег HideQuestBloat.",
@@ -207,6 +212,66 @@ public class SettingsActivity extends Activity {
         root.addView(note, lp(10));
 
         return scroll;
+    }
+
+    private void addPinLimitControl(LinearLayout root) {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(0, dp(10), 0, dp(8));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text(t("Закреплённые приложения", "Pinned apps limit"), 15, true);
+        heading.addView(title, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pinLimitValue = text("8", 15, true);
+        heading.addView(pinLimitValue);
+        section.addView(heading);
+
+        TextView subtitle = text(t("От 5 до 12 приложений в доке.",
+                "Choose between 5 and 12 apps in the dock."), 11, false);
+        subtitle.setTextColor(0xFF888888);
+        section.addView(subtitle);
+
+        pinLimitSeek = new SeekBar(this);
+        pinLimitSeek.setMax(7);
+        pinLimitSeek.setProgress(Math.max(0, Math.min(7,
+                Prefs.read(this, Keys.DOCK_PIN_LIMIT, 8) - 5)));
+        pinLimitValue.setText(String.valueOf(pinLimitSeek.getProgress() + 5));
+        pinLimitSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                pinLimitValue.setText(String.valueOf(progress + 5));
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                final int value = seekBar.getProgress() + 5;
+                seekBar.setEnabled(false);
+                new Thread(() -> {
+                    final boolean ok = writeSetting(Keys.DOCK_PIN_LIMIT, value);
+                    runOnUiThread(() -> {
+                        seekBar.setEnabled(true);
+                        status.setText(ok
+                                ? t("Лимит сохранён. Перезапусти System UX.",
+                                    "Limit saved. Restart System UX.")
+                                : t("Не удалось сохранить лимит.",
+                                    "Could not save the limit."));
+                        if (!ok) {
+                            int saved = Prefs.read(SettingsActivity.this, Keys.DOCK_PIN_LIMIT, 8);
+                            seekBar.setProgress(Math.max(0, Math.min(7, saved - 5)));
+                            pinLimitValue.setText(String.valueOf(seekBar.getProgress() + 5));
+                        }
+                        updatePermission();
+                    });
+                }, "hqb-pin-limit").start();
+            }
+        });
+        section.addView(pinLimitSeek);
+        root.addView(section, lp(2));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(0x22888888);
+        root.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
     }
 
     private LinearLayout.LayoutParams lp(int topDp) {
