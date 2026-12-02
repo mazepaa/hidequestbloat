@@ -765,8 +765,9 @@ public final class QuestHooks {
     private static final String ID_BATTERY_CONTAINER = "battery_icon_container";
     private static final String ID_STATUS_VIEW = "system_status_view";
     private static final int BATTERY_GAP_DP = 3;
-    private static final int BATTERY_END_PAD_DP = 9;
-    private static final int BATTERY_LOOSEN_DP = 8;
+    // No extra room after the percentage: the text should sit flush against the pill's edge.
+    private static final int BATTERY_END_PAD_DP = 0;
+    private static final int BATTERY_LOOSEN_DP = 0;
 
     private static final java.util.WeakHashMap<TextView, Boolean> BATTERY_TEXTS =
             new java.util.WeakHashMap<>();
@@ -912,7 +913,7 @@ public final class QuestHooks {
         ViewGroup.MarginLayoutParams bm = (ViewGroup.MarginLayoutParams) blp;
         int oldEndMargin = bm.getMarginEnd();
         plp.setMarginStart(gap);
-        plp.setMarginEnd(oldEndMargin + endPad);
+        plp.setMarginEnd(endPad);
         bm.setMarginEnd(oldEndMargin + extra + endPad);
 
         // Hide the icon by shrinking it to 1 px; the pill gets narrower by the same amount.
