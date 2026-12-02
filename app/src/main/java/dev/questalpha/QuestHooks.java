@@ -70,12 +70,15 @@ public final class QuestHooks {
 
     private static boolean installed = false;
     private static volatile long lastLayoutDumpAt = 0;
-    /** The live library button and its stock click action (used for long press). */
+    /** The live library button (kept for logging) and the cached id used to find new instances. */
     private static volatile View libraryView;
-    private static volatile View.OnClickListener stockLibraryClick;
+    private static volatile int libraryId = 0;
+    private static volatile String libraryPkg = "";
     private static final View.OnLongClickListener LIBRARY_LONG = new View.OnLongClickListener() {
         @Override public boolean onLongClick(View v) {
-            View.OnClickListener stock = stockLibraryClick;
+            // Read the stock action from this exact instance: the bar (and the button) is
+            // recreated after the Launcher/Library closes, so a cached listener would go stale.
+            View.OnClickListener stock = findClickListener(v);
             if (stock != null) {
                 XposedBridge.log(TAG + ": long press -> stock library");
                 stock.onClick(v);
@@ -149,18 +152,51 @@ public final class QuestHooks {
                     param.setResult(Boolean.TRUE);
                 }
             });
+            XposedBridge.hookAllMethods(View.class, "onAttachedToWindow", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    View v = param.thisObject instanceof View ? (View) param.thisObject : null;
+                    if (v == null || !isLibraryView(v)) return;
+                    v.setOnLongClickListener(LIBRARY_LONG);
+                    v.setLongClickable(true);
+                    libraryView = v;
+                    XposedBridge.log(TAG + ": library armed on attach");
+                }
+            });
             XposedBridge.log(TAG + ": library clicks hooked");
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": library click hook failed: " + t);
         }
     }
 
+    private static int libraryIdFor(Context c) {
+        if (c == null) return 0;
+        String pkg = c.getPackageName();
+        int cached = libraryId;
+        if (cached != 0 && pkg.equals(libraryPkg)) return cached;
+        try {
+            int id = c.getResources().getIdentifier(ID_LIBRARY, "id", pkg);
+            if (id != 0) {
+                libraryId = id;
+                libraryPkg = pkg;
+            }
+            return id;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static boolean isLibraryView(View v) {
+        int id = libraryIdFor(v.getContext());
+        return id != 0 && v.getId() == id;
+    }
+
     private static boolean isLibraryTarget(View v) {
-        View lib = libraryView;
-        if (v == null || lib == null) return false;
+        if (v == null) return false;
+        int id = libraryIdFor(v.getContext());
+        if (id == 0) return false;
         View p = v;
         for (int i = 0; i < 12 && p != null; i++) {
-            if (p == lib) return true;
+            if (p.getId() == id) return true;
             android.view.ViewParent parent = p.getParent();
             p = parent instanceof View ? (View) parent : null;
         }
@@ -326,18 +362,10 @@ public final class QuestHooks {
         if (lib == null) return;
         if (lib != libraryView) {
             libraryView = lib;
-            View.OnClickListener stock = findClickListener(lib);
-            if (stock != null) stockLibraryClick = stock;
-            XposedBridge.log(TAG + ": library armed, stock listener="
-                    + (stockLibraryClick != null));
-        } else if (stockLibraryClick == null) {
-            View.OnClickListener stock = findClickListener(lib);
-            if (stock != null) {
-                stockLibraryClick = stock;
-                XposedBridge.log(TAG + ": stock library listener found");
-            }
+            XposedBridge.log(TAG + ": library armed");
         }
-        // The app may reset listeners on rebuild; re-arm the long press on every pass.
+        // The app may reset listeners on rebuild; re-arm the long press on every pass, and
+        // onAttachedToWindow arms freshly created bars even without a new layout pass here.
         lib.setOnLongClickListener(LIBRARY_LONG);
         lib.setLongClickable(true);
     }
