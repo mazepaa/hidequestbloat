@@ -50,11 +50,6 @@ public final class QuestHooks {
             "profile_button_hit_target",
     };
     /**
-     * Call bar candidates. Only the family of the call bar itself is listed: the CALL item of the
-     * active task bar is "active_task_bar_collapsed_item_CALL" and is deliberately not matched.
-     * The real ids are confirmed from the debug dump and the list is trimmed afterwards.
-     */
-    /**
      * Call-banner view ids. The active-task-bar CALL item is intentionally excluded.
      * Each candidate is resolved by resource name; missing ids are safely ignored.
      */
