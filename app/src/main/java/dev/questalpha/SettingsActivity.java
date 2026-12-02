@@ -33,6 +33,7 @@ public class SettingsActivity extends Activity {
     private Switch profileSwitch;
     private Switch callBarSwitch;
     private Switch debugSwitch;
+    private Switch librarySwitch;
     private Button grantButton;
     private TextView grantNote;
 
@@ -107,6 +108,12 @@ public class SettingsActivity extends Activity {
                 t("Скрывает только известные id; настоящие id подтверждаются по логу.",
                         "Hides known ids only; the real ids are confirmed from the log."),
                 Keys.HIDE_CALLBAR);
+
+        librarySwitch = addSwitchRow(root,
+                t("Кнопка «Библиотека»", "Library button"),
+                t("Нажатие — Lightning Launcher, удержание — библиотека.",
+                        "Tap opens Lightning Launcher, long press opens the Library."),
+                Keys.LIBRARY_REMAP);
 
         debugSwitch = addSwitchRow(root,
                 t("Логировать id view", "Log view ids"),
@@ -213,6 +220,9 @@ public class SettingsActivity extends Activity {
         if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
         if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
         if (debugSwitch != null) debugSwitch.setChecked(Prefs.read(this, Keys.DEBUG_VIEWS) == 1);
+        if (librarySwitch != null) {
+            librarySwitch.setChecked(Prefs.read(this, Keys.LIBRARY_REMAP, 1) == 1);
+        }
         syncing = false;
     }
 

@@ -2,6 +2,9 @@ package dev.questalpha;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
 import android.content.res.Resources;
 import android.view.View;
 import android.view.ViewGroup;
@@ -9,6 +12,7 @@ import android.view.ViewTreeObserver;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
@@ -52,14 +56,22 @@ public final class QuestHooks {
             "call_bar",
     };
 
+    private static final String ID_LIBRARY = "navigation_button_library";
+    private static final String LIGHTNING_PKG = "com.threethan.launcher.metastore";
+    private static final String LIGHTNING_ACT = "com.threethan.LightningLauncher";
+    private static final int STATUS_INSET_DP = 8;
+
     private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_LAYOUT = 0x7ffa0203;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
+    private static final int TAG_LIBRARY_REMAP = 0x7ffa0205;
     private static final int MAX_DUMP_DEPTH = 40;
     private static final long LAYOUT_DUMP_INTERVAL_MS = 5_000;
 
     private static boolean installed = false;
     private static volatile long lastLayoutDumpAt = 0;
+    /** The stock library action, kept so a long press still opens the real Library. */
+    private static View.OnClickListener originalLibraryClick;
 
     private QuestHooks() {}
 
@@ -146,6 +158,7 @@ public final class QuestHooks {
         if (hideCallBar) {
             for (String id : IDS_CALL_BAR) setVisibilityById(decor, pkg, id, View.GONE);
         }
+        if (Prefs.libraryRemap(decor.getContext())) remapLibraryButton(decor, pkg);
         if (debug) dumpTree(decor, pkg);
         if (hideProfile || hideCallBar || debug) watchLayout(decor);
     }
@@ -173,6 +186,9 @@ public final class QuestHooks {
                                         setVisibilityById(decor, pkg, id, View.GONE);
                                     }
                                 }
+                                if (Prefs.libraryRemap(decor.getContext())) {
+                                    remapLibraryButton(decor, pkg);
+                                }
                                 if (Prefs.debugViews(decor.getContext())) {
                                     dumpThrottled(decor, pkg);
                                 }
@@ -195,6 +211,7 @@ public final class QuestHooks {
         // Capture the width while the avatar is still in the layout, then keep it after GONE.
         // The status pill gets the freed 78 px instead of the whole dock shrinking.
         pinStatusWidth(decor, pkg);
+        insetStatus(decor, pkg);
         View photo = findById(decor, pkg, ID_PROFILE_PHOTO);
         if (photo != null) {
             View parent = photo.getParent() instanceof View ? (View) photo.getParent() : null;
@@ -237,6 +254,82 @@ public final class QuestHooks {
             }
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": width pin failed: " + t);
+        }
+    }
+
+    /** The pill must not touch the rounded left edge of the dock bar. */
+    private static void insetStatus(View decor, String pkg) {
+        View status = findById(decor, pkg, "system_status_view");
+        if (status == null) return;
+        float inset = STATUS_INSET_DP * decor.getResources().getDisplayMetrics().density;
+        if (Math.abs(status.getTranslationX() - inset) > 0.5f) {
+            status.setTranslationX(inset);
+        }
+    }
+
+    /**
+     * Tap on the library button opens Lightning Launcher; long press runs the stock library
+     * action, which is captured before the click listener is replaced.
+     */
+    private static void remapLibraryButton(View decor, String pkg) {
+        View lib = findById(decor, pkg, ID_LIBRARY);
+        if (lib == null || lib.getTag(TAG_LIBRARY_REMAP) != null) return;
+
+        View.OnClickListener stock = findClickListener(lib);
+        if (stock != null) originalLibraryClick = stock;
+
+        lib.setTag(TAG_LIBRARY_REMAP, Boolean.TRUE);
+        lib.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                launchLightning(v.getContext());
+            }
+        });
+        lib.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View v) {
+                if (originalLibraryClick != null) {
+                    originalLibraryClick.onClick(v);
+                } else {
+                    XposedBridge.log(TAG + ": long press: stock library listener is missing");
+                }
+                return true;
+            }
+        });
+        lib.setLongClickable(true);
+        XposedBridge.log(TAG + ": library remapped to Lightning, stock listener="
+                + (originalLibraryClick != null));
+    }
+
+    /** Walks the subtree because the stock action can sit on a child of the button. */
+    private static View.OnClickListener findClickListener(View v) {
+        try {
+            Object info = XposedHelpers.getObjectField(v, "mListenerInfo");
+            if (info != null) {
+                Object listener = XposedHelpers.getObjectField(info, "mOnClickListener");
+                if (listener instanceof View.OnClickListener) {
+                    return (View.OnClickListener) listener;
+                }
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": listener read failed: " + t);
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View.OnClickListener found = findClickListener(g.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void launchLightning(Context ctx) {
+        try {
+            Intent intent = new Intent();
+            intent.setComponent(new ComponentName(LIGHTNING_PKG, LIGHTNING_ACT));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": Lightning launch failed: " + t);
         }
     }
 

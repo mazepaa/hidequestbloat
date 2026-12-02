@@ -8,6 +8,8 @@ public final class Keys {
     public static final String HIDE_CALLBAR = "questalpha_hide_callbar";
     /** Dump the systemux / vrshell view id tree to the log (1 = on). */
     public static final String DEBUG_VIEWS = "questalpha_debug_views";
+    /** Library button: tap opens Lightning Launcher, long press opens the stock library (1 = on). */
+    public static final String LIBRARY_REMAP = "questalpha_library_remap";
 
     private Keys() {}
 }
