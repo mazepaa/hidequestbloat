@@ -25,8 +25,17 @@ public final class QuestHooks {
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
 
-    /** Profile / avatar hit target in the System UX dock bar. */
-    private static final String ID_PROFILE = "profile_button_hit_target";
+    /**
+     * The avatar is three sibling views in SystemStatusView: the photo, the round button behind
+     * it and the transparent hit target. Hiding only the hit target reflows the ConstraintLayout
+     * and moves the photo onto the clock, so all three are concealed with INVISIBLE: the avatar
+     * disappears while its slot keeps the clock and the status icons in place.
+     */
+    private static final String[] IDS_PROFILE = {
+            "profile_photo",
+            "profile_button",
+            "profile_button_hit_target",
+    };
     /**
      * Call bar candidates. Only the family of the call bar itself is listed: the CALL item of the
      * active task bar is "active_task_bar_collapsed_item_CALL" and is deliberately not matched.
@@ -40,11 +49,12 @@ public final class QuestHooks {
     };
 
     private static final int TAG_HIDDEN = 0x7ffa0201;
-    private static final int TAG_DUMPED = 0x7ffa0202;
     private static final int TAG_LAYOUT = 0x7ffa0203;
     private static final int MAX_DUMP_DEPTH = 40;
+    private static final long LAYOUT_DUMP_INTERVAL_MS = 5_000;
 
     private static boolean installed = false;
+    private static volatile long lastLayoutDumpAt = 0;
 
     private QuestHooks() {}
 
@@ -125,19 +135,23 @@ public final class QuestHooks {
     private static void apply(View decor, String pkg) {
         boolean hideProfile = Prefs.hideProfile(decor.getContext());
         boolean hideCallBar = Prefs.hideCallBar(decor.getContext());
+        boolean debug = Prefs.debugViews(decor.getContext());
 
-        if (hideProfile) hideById(decor, pkg, ID_PROFILE);
-        if (hideCallBar) {
-            for (String id : IDS_CALL_BAR) hideById(decor, pkg, id);
+        if (hideProfile) {
+            for (String id : IDS_PROFILE) setVisibilityById(decor, pkg, id, View.INVISIBLE);
         }
-        if (Prefs.debugViews(decor.getContext())) dumpOnce(decor, pkg);
-        if (hideProfile || hideCallBar) watchLayout(decor);
+        if (hideCallBar) {
+            for (String id : IDS_CALL_BAR) setVisibilityById(decor, pkg, id, View.GONE);
+        }
+        if (debug) dumpTree(decor, pkg);
+        if (hideProfile || hideCallBar || debug) watchLayout(decor);
     }
 
     /**
      * A call bar can be added after onResume (a call starts while the control bar is already
-     * visible), so a layout listener re-applies the hiding while either toggle is on. It is
-     * attached once per decor view.
+     * visible), so a layout listener re-applies the hiding while a toggle is on. It is attached
+     * once per decor view. With the debug toggle on it also dumps the tree on layout changes
+     * (throttled), which is how the call bar ids are captured.
      */
     private static void watchLayout(final View decor) {
         if (decor.getTag(TAG_LAYOUT) != null) return;
@@ -149,10 +163,17 @@ public final class QuestHooks {
                             try {
                                 String pkg = decor.getContext().getPackageName();
                                 if (Prefs.hideProfile(decor.getContext())) {
-                                    hideById(decor, pkg, ID_PROFILE);
+                                    for (String id : IDS_PROFILE) {
+                                        setVisibilityById(decor, pkg, id, View.INVISIBLE);
+                                    }
                                 }
                                 if (Prefs.hideCallBar(decor.getContext())) {
-                                    for (String id : IDS_CALL_BAR) hideById(decor, pkg, id);
+                                    for (String id : IDS_CALL_BAR) {
+                                        setVisibilityById(decor, pkg, id, View.GONE);
+                                    }
+                                }
+                                if (Prefs.debugViews(decor.getContext())) {
+                                    dumpThrottled(decor, pkg);
                                 }
                             } catch (Throwable t) {
                                 XposedBridge.log(TAG + ": layout pass failed: " + t);
@@ -164,28 +185,33 @@ public final class QuestHooks {
         }
     }
 
-    private static void hideById(View root, String pkg, String idName) {
+    private static void setVisibilityById(View root, String pkg, String idName, int visibility) {
         try {
             Resources res = root.getResources();
             int id = res.getIdentifier(idName, "id", pkg);
             if (id == 0) return;
             View v = root.findViewById(id);
-            if (v == null || v.getVisibility() == View.GONE) return;
-            v.setVisibility(View.GONE);
+            if (v == null || v.getVisibility() == visibility) return;
+            v.setVisibility(visibility);
             if (v.getTag(TAG_HIDDEN) == null) {
                 v.setTag(TAG_HIDDEN, Boolean.TRUE);
-                XposedBridge.log(TAG + ": hid " + idName + " in " + pkg
-                        + " (" + v.getClass().getName() + ")");
+                XposedBridge.log(TAG + ": " + (visibility == View.GONE ? "gone " : "invisible ")
+                        + idName + " in " + pkg + " (" + v.getClass().getName() + ")");
             }
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": hide " + idName + " failed: " + t);
         }
     }
 
-    /** Dumps the id tree once per decor view, so one resume produces one readable block. */
-    private static void dumpOnce(View decor, String pkg) {
-        if (decor.getTag(TAG_DUMPED) != null) return;
-        decor.setTag(TAG_DUMPED, Boolean.TRUE);
+    /** A call bar can appear without a new resume; dumps while the UI is being debugged. */
+    private static void dumpThrottled(View decor, String pkg) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastLayoutDumpAt < LAYOUT_DUMP_INTERVAL_MS) return;
+        lastLayoutDumpAt = now;
+        dumpTree(decor, pkg);
+    }
+
+    private static void dumpTree(View decor, String pkg) {
         XposedBridge.log(TAG + ": --- view tree " + pkg + " ---");
         dumpIds(decor, 0);
         XposedBridge.log(TAG + ": --- end " + pkg + " ---");
