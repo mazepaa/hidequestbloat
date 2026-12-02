@@ -1144,7 +1144,7 @@ public final class QuestHooks {
         // Prefer the regular sideloaded build. The Meta Store build uses the
         // ".metastore" applicationId suffix; both share the same launcher code.
         final String[] packages = {
-                LIGHTNING_SIDeload_PKG,
+                LIGHTNING_SIDELOAD_PKG,
                 LIGHTNING_METASTORE_PKG
         };
         try {
