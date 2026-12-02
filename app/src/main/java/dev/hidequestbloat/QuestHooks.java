@@ -1,4 +1,4 @@
-package dev.questalpha;
+﻿package dev.hidequestbloat;
 
 import android.app.Activity;
 import android.app.Instrumentation;
@@ -25,7 +25,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  */
 public final class QuestHooks {
 
-    private static final String TAG = "QuestAlpha";
+    private static final String TAG = "HideQuestBloat";
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
 

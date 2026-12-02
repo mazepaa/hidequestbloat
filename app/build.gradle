@@ -1,9 +1,9 @@
-plugins {
+﻿plugins {
     id 'com.android.application'
 }
 
 android {
-    namespace 'dev.questalpha'
+    namespace 'dev.hidequestbloat'
     compileSdk 36
 
     signingConfigs {
@@ -19,11 +19,11 @@ android {
     }
 
     defaultConfig {
-        applicationId "dev.questalpha"
+        applicationId "dev.hidequestbloat"
         minSdk 31
         targetSdk 36
-        versionCode 24
-        versionName "1.0.0"
+        versionCode 26
+        versionName "1.1.0"
         resConfigs "en", "ru"
     }
 

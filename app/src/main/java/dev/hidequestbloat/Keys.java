@@ -1,4 +1,4 @@
-package dev.questalpha;
+﻿package dev.hidequestbloat;
 
 /** Settings.System keys shared by the settings screen and the hooks. */
 public final class Keys {

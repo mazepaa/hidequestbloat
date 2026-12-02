@@ -1,4 +1,4 @@
-package dev.questalpha;
+﻿package dev.hidequestbloat;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -78,7 +78,7 @@ public class SettingsActivity extends Activity {
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView title = text("QuestAlpha", 26, true);
+        TextView title = text("HideQuestBloat", 26, true);
         root.addView(title);
 
         String version = "";
@@ -117,8 +117,8 @@ public class SettingsActivity extends Activity {
 
         debugSwitch = addSwitchRow(root,
                 t("Логировать id view", "Log view ids"),
-                t("Один дамп дерева при каждом resume, тег QuestAlpha.",
-                        "One view tree dump per resume, tag QuestAlpha."),
+                t("Один дамп дерева при каждом resume, тег HideQuestBloat.",
+                        "One view tree dump per resume, tag HideQuestBloat."),
                 Keys.DEBUG_VIEWS);
 
         grantButton = new Button(this);
@@ -144,11 +144,11 @@ public class SettingsActivity extends Activity {
                         "1. Включи модуль в LSPosed/Vector и добавь в область com.oculus.systemux "
                                 + "и com.oculus.vrshell.\n"
                                 + "2. Переключи нужное и перезапусти System UX (или гарнитуру).\n"
-                                + "3. Логи: adb logcat -s QuestAlpha или журнал LSPosed.",
+                                + "3. Логи: adb logcat -s HideQuestBloat или журнал LSPosed.",
                         "1. Enable the module in LSPosed/Vector and add com.oculus.systemux and "
                                 + "com.oculus.vrshell to the scope.\n"
                                 + "2. Flip the switches and restart System UX (or the headset).\n"
-                                + "3. Logs: adb logcat -s QuestAlpha or the LSPosed log."),
+                                + "3. Logs: adb logcat -s HideQuestBloat or the LSPosed log."),
                 13, false);
         note.setTextColor(0xFF888888);
         root.addView(note, lp(20));

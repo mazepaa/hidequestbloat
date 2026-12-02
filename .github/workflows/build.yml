@@ -1,4 +1,4 @@
-name: Build APK
+﻿name: Build HideQuestBloat APK
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build QuestAlpha debug APK
+    name: Build HideQuestBloat debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -39,7 +39,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Build APK
+      - name: Build HideQuestBloat APK
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Name APK after the version
@@ -53,7 +53,7 @@ jobs:
             exit 1
           fi
           version="$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle)"
-          name="QuestAlpha-${version}-debug.apk"
+          name="HideQuestBloat-${version}-debug.apk"
           cp "$src" "$name"
           echo "path=$name" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -61,7 +61,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: QuestAlpha-${{ steps.apk.outputs.version }}-debug
+          name: HideQuestBloat-${{ steps.apk.outputs.version }}-debug
           path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
@@ -72,4 +72,4 @@ jobs:
         with:
           files: ${{ steps.apk.outputs.path }}
           generate_release_notes: true
-          name: QuestAlpha ${{ github.ref_name }}
+          name: HideQuestBloat ${{ github.ref_name }}

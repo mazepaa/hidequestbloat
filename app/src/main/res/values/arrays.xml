@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">QuestAlpha</string>
-    <string name="xposed_description">Quest / Horizon OS tweaks: hide the system UX profile button and call bar</string>
+    <string name="app_name">HideQuestBloat</string>
+    <string name="xposed_description">HideQuestBloat: Horizon OS tweaks for the dock, profile button and call bar</string>
 
     <!-- Scope for LSPosed / Vector. Only the two Quest system packages are hooked. -->
     <string-array name="xposed_scope">

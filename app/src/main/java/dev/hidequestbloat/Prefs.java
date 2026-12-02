@@ -1,4 +1,4 @@
-package dev.questalpha;
+﻿package dev.hidequestbloat;
 
 import android.content.Context;
 import android.provider.Settings;

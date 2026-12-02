@@ -1,7 +1,11 @@
-# QuestAlpha
+﻿# HideQuestBloat
 
-Отдельный LSPosed-модуль для Meta Quest (Horizon OS). С ShadeAlpha не связан: только хуки
-для `com.oculus.systemux` и `com.oculus.vrshell`.
+Отдельный LSPosed-модуль для Meta Quest (Horizon OS). Репозиторий — `hidequestbloat`.
+С ShadeAlpha не связан: только хуки для `com.oculus.systemux` и `com.oculus.vrshell`.
+
+Пакет приложения — `dev.hidequestbloat`. Старая версия с пакетом `dev.HideQuestBloat`
+(1.0.x) ставится отдельно: перед установкой 1.1.0 её нужно удалить и заново включить
+модуль в LSPosed (область сбрасывается при смене пакета).
 
 ## Возможности
 
@@ -19,7 +23,7 @@
 - **Скрыть плашку звонка (каркас).** Прячет известные id плашки, не трогая полоски «—/✕»
   у окон и `active_task_bar_collapsed_item_CALL`.
 - **Дамп view для отладки.** Один дамп дерева id при resume и throttled-дамп при изменениях
-  layout с тегом `QuestAlpha` — по нему подтверждаются id плашки звонка.
+  layout с тегом `HideQuestBloat` — по нему подтверждаются id плашки звонка.
 
 Классы systemux/vrshell обфусцированы, поэтому модуль не ссылается на имена классов и полей:
 жизненный цикл ловится через `Instrumentation`/`Activity`, view ищутся по строковому id через
@@ -29,48 +33,58 @@
 ## Требования
 
 - Quest 3 / 3S (проверено на Quest 3S, Horizon OS build `3697600032300610`).
+- **Root от Singularity.** Модуль не даёт root. На Quest используется временный root
+  от Singularity Magisk (`com.singularity.magisk`).
 - Magisk/Zygisk + LSPosed 1.9.x (или совместимый форк).
-- Root на гарнитуре.
+
+### Root от Singularity
+
+1. Установить Singularity Magisk и поднять root (на тестовой гарнитуре — временный root,
+   который нужно запускать после каждой перезагрузки).
+2. Включить Zygisk.
+3. Установить LSPosed (`zygisk_lsposed`) и включить его.
+4. Без поднятого root LSPosed не инжектит модуль — сначала root, потом System UX.
 
 ## Установка
 
-1. Установить APK на гарнитуру (debug-подпись, ставится поверх предыдущих версий).
-2. В LSPosed/Vector включить модуль и добавить в область:
+1. Поднять root от Singularity (см. выше).
+2. Установить APK на гарнитуру (debug-подпись, ставится поверх предыдущих версий).
+3. В LSPosed/Vector включить модуль и добавить в область:
    - `com.oculus.systemux`
    - `com.oculus.vrshell`
-3. Открыть QuestAlpha и выдать «Изменение системных настроек» (кнопка в приложении).
+4. Открыть HideQuestBloat и выдать «Изменение системных настроек» (кнопка в приложении).
    Без разрешения переключатели пробуют записать через `su`.
-4. Включить нужные переключатели и перезапустить System UX (или гарнитуру).
+5. Включить нужные переключатели и перезапустить System UX (или гарнитуру).
 
 ### Переключатели и ключи `Settings.System`
 
 | Переключатель | Ключ | По умолчанию |
 |---|---|---|
-| Скрыть кнопку профиля | `questalpha_hide_profile` | выкл |
-| Скрыть плашку звонка | `questalpha_hide_callbar` | выкл |
-| Кнопка «Библиотека» | `questalpha_library_remap` | вкл |
-| Логировать id view | `questalpha_debug_views` | выкл |
+| Скрыть кнопку профиля | `HideQuestBloat_hide_profile` | выкл |
+| Скрыть плашку звонка | `HideQuestBloat_hide_callbar` | выкл |
+| Кнопка «Библиотека» | `HideQuestBloat_library_remap` | вкл |
+| Логировать id view | `HideQuestBloat_debug_views` | выкл |
 
 Служебные значения:
 
-- `questalpha_dock_inset` — отступ пилюли часов в dp (по умолчанию 10, 0–40);
+- `HideQuestBloat_dock_inset` — отступ пилюли часов в dp (по умолчанию 10, 0–40);
 - лимит пинов и список скрытых системных приложений сейчас зашиты в коде (8 и четыре пакета).
 
 ## Логи
 
 ```bash
-adb logcat -s QuestAlpha
+adb logcat -s HideQuestBloat
 ```
 
 или журнал LSPosed. Полезные строки:
 
 ```
-QuestAlpha: library clicks hooked
-QuestAlpha: library armed on attach
-QuestAlpha: long press -> stock library
-QuestAlpha: pin dex implementers=1
-QuestAlpha: dock pin limit 5 -> 8
-QuestAlpha: dynamic pins filtered
+HideQuestBloat: library clicks hooked
+HideQuestBloat: library armed on attach
+HideQuestBloat: long press -> stock library
+HideQuestBloat: pin dex implementers=1
+HideQuestBloat: dock pin limit 5 -> 8
+HideQuestBloat: dynamic pins filtered
 ```
 
 ## Сборка и релизы
@@ -80,6 +94,8 @@ QuestAlpha: dynamic pins filtered
 - push в `main` → debug APK в артефактах;
 - push тега `v*` → сборка и публикация GitHub Release с APK;
 - ручной запуск → **Run workflow**.
+
+Артефакт и файл релиза называются `HideQuestBloat-<версия>-debug`.
 
 Debug-сборки подписываются ключом `keystore/debug.jks`, поэтому новая версия ставится поверх
 предыдущей без удаления и без потери области модуля в LSPosed. Это debug-ключ, не для релизной
@@ -98,7 +114,7 @@ Debug-сборки подписываются ключом `keystore/debug.jks`,
 
 Идея и подсмотренные формы для pin-store (`max()` / `list()`), ширины дока и скрытия
 системных кнопок — из открытого проекта
-[Quest-UX-Patcher](https://github.com/Lumince/Quest-UX-Patcher). Код QuestAlpha написан
+[Quest-UX-Patcher](https://github.com/Lumince/Quest-UX-Patcher). Код HideQuestBloat написан
 самостоятельно.
 
 ## Дисклеймер
