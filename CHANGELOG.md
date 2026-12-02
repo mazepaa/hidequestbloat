@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.3
+
+- Improved battery percentage discovery and receiver lifecycle for more reliable updates.
+  Улучшен поиск элемента процента заряда и жизненный цикл приёмника батареи для более стабильного обновления.
+- Made the battery percentage area resize dynamically to the current charge, without reserving space for `100%` at lower values.
+  Ширина области процента теперь динамически зависит от текущего заряда: при низком проценте не резервируется место под `100%`.
+
+
 ## 1.3.2
 
 - Added a persistent Russian/English language selector in the app settings.
