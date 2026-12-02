@@ -221,8 +221,12 @@ public final class QuestHooks {
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
     /** Default pin limit; the user can tune it from 5 to 12 in the settings screen. */
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
+    private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
+    private static volatile long pinLimitReadAt = 0;
 
     private static int configuredDockPinLimit() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (pinLimitReadAt != 0 && now - pinLimitReadAt < 300) return cachedDockPinLimit;
         try {
             Class<?> thread = Class.forName("android.app.ActivityThread");
             java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
@@ -231,12 +235,14 @@ public final class QuestHooks {
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
                         DEFAULT_DOCK_PIN_LIMIT);
-                return Math.max(5, Math.min(12, value));
+                cachedDockPinLimit = Math.max(5, Math.min(12, value));
+                pinLimitReadAt = now;
+                return cachedDockPinLimit;
             }
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": cannot read configured pin limit: " + t);
         }
-        return DEFAULT_DOCK_PIN_LIMIT;
+        return cachedDockPinLimit;
     }
 
     private static volatile Class<?> pinStoreIface;
