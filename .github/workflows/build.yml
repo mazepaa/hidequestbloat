@@ -122,11 +122,21 @@ jobs:
           set -euo pipefail
           bt="$ANDROID_HOME/build-tools/36.0.0"
           [ -d "$bt" ] || bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)"
-          "$bt/apksigner" verify --print-certs "${{ steps.apk.outputs.path }}" | tee verify.txt
+          signature_output="$("$bt/apksigner" verify --print-certs "${{ steps.apk.outputs.path }}")"
+          printf '%s\n' "$signature_output" | tee verify.txt
+
           if grep -qi "Android Debug" verify.txt; then
             echo "::error::APK is signed with the Android debug key"
             exit 1
           fi
+
+          expected_sha256="48662c205060a398e4cb6426924398cbd9e8b22e75bae4ef5242fca2fdeb983f"
+          actual_sha256="$(printf '%s\n' "$signature_output" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { gsub(/:/, "", $2); print tolower($2); exit }')"
+          if [ "$actual_sha256" != "$expected_sha256" ]; then
+            echo "::error::Unexpected release signing certificate SHA-256: $actual_sha256"
+            exit 1
+          fi
+          echo "Release certificate fingerprint matches the pinned project certificate."
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
