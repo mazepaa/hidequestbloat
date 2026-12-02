@@ -7,14 +7,14 @@ android {
     compileSdk 36
 
     signingConfigs {
-        // Committed debug key: every CI build is signed with the same certificate, so a new
-        // debug APK installs over the previous one without uninstalling (and without losing
-        // the LSPosed module scope).
-        debug {
-            storeFile file("${rootDir}/keystore/debug.jks")
-            storePassword "questalpha"
-            keyAlias "questalpha"
-            keyPassword "questalpha"
+        release {
+            def keystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
+            if (keystorePath != null && !keystorePath.isEmpty()) {
+                storeFile file(keystorePath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
         }
     }
 
@@ -29,9 +29,10 @@ android {
 
     buildTypes {
         debug {
-            signingConfig signingConfigs.debug
+            // Use Gradle's local debug key for development and PR validation.
         }
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
