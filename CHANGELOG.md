@@ -4,8 +4,8 @@
 
 - Added an opt-in diagnostic logging switch; logging is disabled by default and stops when switched off.
   Добавлен переключатель диагностических логов: по умолчанию они выключены и прекращают записываться после отключения.
-- Removed the `-debug` suffix from the APK and build artifact filenames.
-  Убран суффикс `-debug` из названий APK и артефактов сборки.
+- Removed the `-debug` suffix from APK filenames; CI artifact names continue to identify the build type.
+  Убран суффикс `-debug` из имени APK; название CI-артефакта по-прежнему указывает тип сборки.
 
 ## 1.3.3
 
