@@ -48,9 +48,7 @@ If both versions are installed, the sideloaded version is preferred. The Library
 
 ## Screenshots
 
-| English | Русский |
-|---|---|
-| ![HideQuestBloat settings in English](docs/screenshots/settings-en.jpg) | ![HideQuestBloat settings in Russian](docs/screenshots/settings-ru.jpg) |
+![HideQuestBloat settings in English](docs/screenshots/settings-en.jpg)
 
 ## Compatibility
 
@@ -220,6 +218,10 @@ Lightning Launcher можно установить обычным APK-файло
 - **Русский / английский язык** — переключается кнопкой в шапке настроек. Выбор сохраняется между запусками.
 - **Перезапуск System UX** — перезапускает необходимые процессы интерфейса Horizon OS, чтобы применить изменения без полной перезагрузки гарнитуры.
 - **Диагностические логи** — дополнительные записи для поиска проблем. По умолчанию выключены; включай их только при диагностике. После отключения новые диагностические записи прекращаются.
+
+## Скриншоты
+
+![Настройки HideQuestBloat на русском](docs/screenshots/settings-ru.jpg)
 
 ## Совместимость
 
