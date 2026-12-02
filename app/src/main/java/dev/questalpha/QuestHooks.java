@@ -54,6 +54,7 @@ public final class QuestHooks {
 
     private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_LAYOUT = 0x7ffa0203;
+    private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int MAX_DUMP_DEPTH = 40;
     private static final long LAYOUT_DUMP_INTERVAL_MS = 5_000;
 
@@ -191,6 +192,9 @@ public final class QuestHooks {
      * background and the hit target. INVISIBLE keeps the slot, so nothing shifts.
      */
     private static void concealProfile(View decor, String pkg) {
+        // Capture the width while the avatar is still in the layout, then keep it after GONE.
+        // The status pill gets the freed 78 px instead of the whole dock shrinking.
+        pinStatusWidth(decor, pkg);
         View photo = findById(decor, pkg, ID_PROFILE_PHOTO);
         if (photo != null) {
             View parent = photo.getParent() instanceof View ? (View) photo.getParent() : null;
@@ -204,6 +208,36 @@ public final class QuestHooks {
             setVisibility(photo, PROFILE_VISIBILITY, ID_PROFILE_PHOTO);
         }
         for (String id : IDS_PROFILE) setVisibilityById(decor, pkg, id, PROFILE_VISIBILITY);
+    }
+
+    /**
+     * Freezes {@code system_status_view} at the width it had with the avatar, so hiding the
+     * avatar widens the status row instead of shortening the whole dock bar.
+     */
+    private static void pinStatusWidth(View decor, String pkg) {
+        View status = findById(decor, pkg, "system_status_view");
+        if (status == null) return;
+        Object saved = status.getTag(TAG_STATUS_WIDTH);
+        if (saved instanceof Integer) {
+            setWidth(status, (Integer) saved);
+            return;
+        }
+        int width = status.getWidth();
+        if (width <= 0) return;
+        status.setTag(TAG_STATUS_WIDTH, width);
+        setWidth(status, width);
+    }
+
+    private static void setWidth(View v, int width) {
+        try {
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp != null && lp.width != width) {
+                lp.width = width;
+                v.setLayoutParams(lp);
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": width pin failed: " + t);
+        }
     }
 
     private static View findById(View root, String pkg, String idName) {
