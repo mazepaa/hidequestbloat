@@ -1,12 +1,5 @@
 # Changelog
 
-## 1.1.0
-
-- Приложение переименовано в **HideQuestBloat**.
-- Пакет сменён на `dev.hidequestbloat` (старый `dev.questalpha` нужно удалить).
-- README: добавлен раздел про обязательный временный root от Singularity.
-- Артефакты и релиз называются `HideQuestBloat-*`.
-
 ## 1.0.0
 
 - Скрытие аватара в док-баре: фото, кнопка, hit-target и CardView-подложка.

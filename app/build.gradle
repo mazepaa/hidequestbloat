@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     id 'com.android.application'
 }
 
@@ -22,8 +22,8 @@ android {
         applicationId "dev.hidequestbloat"
         minSdk 31
         targetSdk 36
-        versionCode 26
-        versionName "1.1.0"
+        versionCode 1
+        versionName "1.0.0"
         resConfigs "en", "ru"
     }
 

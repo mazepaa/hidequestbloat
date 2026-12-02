@@ -3,9 +3,9 @@
 Отдельный LSPosed-модуль для Meta Quest (Horizon OS). Репозиторий — `hidequestbloat`.
 С ShadeAlpha не связан: только хуки для `com.oculus.systemux` и `com.oculus.vrshell`.
 
-Пакет приложения — `dev.hidequestbloat`. Старая версия с пакетом `dev.HideQuestBloat`
-(1.0.x) ставится отдельно: перед установкой 1.1.0 её нужно удалить и заново включить
-модуль в LSPosed (область сбрасывается при смене пакета).
+Пакет приложения — `dev.hidequestbloat`. Это первый публичный релиз 1.0.0: если на
+гарнитуре остался старый `dev.questalpha`, его нужно удалить и заново включить модуль
+в LSPosed.
 
 ## Возможности
 
@@ -60,14 +60,14 @@
 
 | Переключатель | Ключ | По умолчанию |
 |---|---|---|
-| Скрыть кнопку профиля | `HideQuestBloat_hide_profile` | выкл |
-| Скрыть плашку звонка | `HideQuestBloat_hide_callbar` | выкл |
-| Кнопка «Библиотека» | `HideQuestBloat_library_remap` | вкл |
-| Логировать id view | `HideQuestBloat_debug_views` | выкл |
+| Скрыть кнопку профиля | `questalpha_hide_profile` | выкл |
+| Скрыть плашку звонка | `questalpha_hide_callbar` | выкл |
+| Кнопка «Библиотека» | `questalpha_library_remap` | вкл |
+| Логировать id view | `questalpha_debug_views` | выкл |
 
 Служебные значения:
 
-- `HideQuestBloat_dock_inset` — отступ пилюли часов в dp (по умолчанию 10, 0–40);
+- `questalpha_dock_inset` — отступ пилюли часов в dp (по умолчанию 10, 0–40);
 - лимит пинов и список скрытых системных приложений сейчас зашиты в коде (8 и четыре пакета).
 
 ## Логи
