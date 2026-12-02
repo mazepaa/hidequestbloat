@@ -32,6 +32,7 @@ public class SettingsActivity extends Activity {
     private boolean syncing = false;
     private TextView status;
     private Switch profileSwitch;
+    private Switch callBarSwitch;
     private Switch librarySwitch;
     private Switch batterySwitch;
     private Switch batteryIconSwitch;
@@ -134,6 +135,12 @@ public class SettingsActivity extends Activity {
                 t("Убирает кнопку passthrough из дока.",
                         "Removes the passthrough button from the dock."),
                 Keys.HIDE_PASSTHROUGH);
+
+        callBarSwitch = addSwitchRow(root,
+                t("Скрыть плашку звонка", "Hide call banner"),
+                t("Убирает плашку звонка из дока, не затрагивая кнопки управления окнами.",
+                        "Hides the call banner without affecting window controls."),
+                Keys.HIDE_CALLBAR);
 
         librarySwitch = addSwitchRow(root,
                 t("Кнопка «Библиотека»", "Library button"),
@@ -334,6 +341,7 @@ public class SettingsActivity extends Activity {
     private void syncSwitches() {
         syncing = true;
         if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
+        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
         if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT) == 1);
         if (batteryIconSwitch != null) {
             batteryIconSwitch.setChecked(Prefs.read(this, Keys.HIDE_BATTERY_ICON) == 1);
