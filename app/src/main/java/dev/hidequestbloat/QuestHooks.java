@@ -54,13 +54,6 @@ public final class QuestHooks {
      * active task bar is "active_task_bar_collapsed_item_CALL" and is deliberately not matched.
      * The real ids are confirmed from the debug dump and the list is trimmed afterwards.
      */
-    private static final String[] IDS_CALL_BAR = {
-            "call_bar_root",
-            "call_bar_container",
-            "call_bar_view",
-            "call_bar",
-    };
-
     private static final String[] IDS_NOTIFICATIONS = {
             "notifications_button_hit_target",
             "notifications_button",
@@ -92,11 +85,7 @@ public final class QuestHooks {
     private static final int TAG_LAYOUT = 0x7ffa0203;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_BATTERY_TEXT = 0x7ffa0207;
-    private static final int MAX_DUMP_DEPTH = 40;
-    private static final long LAYOUT_DUMP_INTERVAL_MS = 5_000;
-
     private static boolean installed = false;
-    private static volatile long lastLayoutDumpAt = 0;
     /** The live library button (kept for logging) and the cached id used to find new instances. */
     private static volatile View libraryView;
     private static volatile int libraryId = 0;
@@ -219,8 +208,31 @@ public final class QuestHooks {
     private static final String PIN_BINDER =
             "com.oculus.common.navigatoritempinningservice"
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
-    /** The stock dock keeps 4 pinned apps; raise the gate to 8. */
-    private static final int DOCK_PIN_LIMIT = 8;
+    /** Default pin limit; the user can tune it from 5 to 8 in the settings screen. */
+    private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
+    private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
+    private static volatile long pinLimitReadAt = 0;
+
+    private static int configuredDockPinLimit() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (pinLimitReadAt != 0 && now - pinLimitReadAt < 300) return cachedDockPinLimit;
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
+            current.setAccessible(true);
+            Object app = current.invoke(null);
+            if (app instanceof android.content.Context) {
+                int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
+                        DEFAULT_DOCK_PIN_LIMIT);
+                cachedDockPinLimit = Math.max(5, Math.min(8, value));
+                pinLimitReadAt = now;
+                return cachedDockPinLimit;
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": cannot read configured pin limit: " + t);
+        }
+        return cachedDockPinLimit;
+    }
 
     private static volatile Class<?> pinStoreIface;
     private static volatile String pinMaxMethod;
@@ -338,7 +350,7 @@ public final class QuestHooks {
                 XposedBridge.log(TAG + ": pin binder constructor hook failed: " + t);
             }
             XposedBridge.log(TAG + ": pin limit armed (iface=" + iface.getName()
-                    + ", max=" + maxMethod + ", limit=" + DOCK_PIN_LIMIT
+                    + ", max=" + maxMethod + ", limit=" + configuredDockPinLimit()
                     + ", binder methods=" + armed + ")");
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": pin limit install failed: " + t);
@@ -519,11 +531,12 @@ public final class QuestHooks {
             XC_MethodHook raise = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     Object r = param.getResult();
-                    if (r instanceof Integer && ((Integer) r) < DOCK_PIN_LIMIT) {
-                        param.setResult(DOCK_PIN_LIMIT);
+                    int limit = configuredDockPinLimit();
+                    if (r instanceof Integer && ((Integer) r) < limit) {
+                        param.setResult(limit);
                         if (!pinLimitLogged) {
                             pinLimitLogged = true;
-                            XposedBridge.log(TAG + ": dock pin limit " + r + " -> " + DOCK_PIN_LIMIT);
+                            XposedBridge.log(TAG + ": dock pin limit " + r + " -> " + limit);
                         }
                     }
                 }
@@ -675,15 +688,11 @@ public final class QuestHooks {
 
     private static void apply(View decor, String pkg) {
         boolean hideProfile = Prefs.hideProfile(decor.getContext());
-        boolean hideCallBar = Prefs.hideCallBar(decor.getContext());
-        boolean debug = Prefs.debugViews(decor.getContext());
 
         if (hideProfile) concealProfile(decor, pkg);
-        if (hideCallBar) {
-            for (String id : IDS_CALL_BAR) setVisibilityById(decor, pkg, id, View.GONE);
-        }
         if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
         if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
+        if (Prefs.hideNotificationBadge(decor.getContext())) hideNotificationBadge(decor, pkg);
         if (Prefs.hidePassthrough(decor.getContext())) hideIds(decor, pkg, IDS_PASSTHROUGH);
         if (Prefs.batteryPercent(decor.getContext()) || Prefs.hideBatteryIcon(decor.getContext())) {
             // A failure here must never stop the layout watcher below from being installed.
@@ -693,9 +702,9 @@ public final class QuestHooks {
                 XposedBridge.log(TAG + ": battery setup failed: " + t);
             }
         }
-        if (debug) dumpTree(decor, pkg);
-        if (hideProfile || hideCallBar || debug || Prefs.libraryRemap(decor.getContext())
+        if (hideProfile || Prefs.libraryRemap(decor.getContext())
                 || Prefs.hideNotifications(decor.getContext())
+                || Prefs.hideNotificationBadge(decor.getContext())
                 || Prefs.hidePassthrough(decor.getContext())
                 || Prefs.batteryPercent(decor.getContext())
                 || Prefs.hideBatteryIcon(decor.getContext())) {
@@ -704,10 +713,8 @@ public final class QuestHooks {
     }
 
     /**
-     * A call bar can be added after onResume (a call starts while the control bar is already
-     * visible), so a layout listener re-applies the hiding while a toggle is on. It is attached
-     * once per decor view. With the debug toggle on it also dumps the tree on layout changes
-     * (throttled), which is how the call bar ids are captured.
+     * Dock elements can be recreated after onResume, so a layout listener reapplies enabled
+     * customizations. It is attached once per decor view.
      */
     private static void watchLayout(final View decor) {
         if (decor.getTag(TAG_LAYOUT) != null) return;
@@ -721,16 +728,14 @@ public final class QuestHooks {
                                 if (Prefs.hideProfile(decor.getContext())) {
                                     concealProfile(decor, pkg);
                                 }
-                                if (Prefs.hideCallBar(decor.getContext())) {
-                                    for (String id : IDS_CALL_BAR) {
-                                        setVisibilityById(decor, pkg, id, View.GONE);
-                                    }
-                                }
                                 if (Prefs.libraryRemap(decor.getContext())) {
                                     armLibraryButton(decor, pkg);
                                 }
                                 if (Prefs.hideNotifications(decor.getContext())) {
                                     hideIds(decor, pkg, IDS_NOTIFICATIONS);
+                                }
+                                if (Prefs.hideNotificationBadge(decor.getContext())) {
+                                    hideNotificationBadge(decor, pkg);
                                 }
                                 if (Prefs.hidePassthrough(decor.getContext())) {
                                     hideIds(decor, pkg, IDS_PASSTHROUGH);
@@ -743,9 +748,6 @@ public final class QuestHooks {
                                         logBatteryFailure(t);
                                     }
                                 }
-                                if (Prefs.debugViews(decor.getContext())) {
-                                    dumpThrottled(decor, pkg);
-                                }
                             } catch (Throwable t) {
                                 XposedBridge.log(TAG + ": layout pass failed: " + t);
                             }
@@ -754,6 +756,11 @@ public final class QuestHooks {
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": layout listener failed: " + t);
         }
+    }
+
+    private static void hideNotificationBadge(View decor, String pkg) {
+        setVisibilityById(decor, pkg, "notifications_badge", View.GONE);
+        setVisibilityById(decor, pkg, "notifications_badge_container", View.GONE);
     }
 
     private static void hideIds(View decor, String pkg, String[] ids) {
@@ -1164,51 +1171,6 @@ public final class QuestHooks {
         }
     }
 
-    /** A call bar can appear without a new resume; dumps while the UI is being debugged. */
-    private static void dumpThrottled(View decor, String pkg) {
-        long now = android.os.SystemClock.uptimeMillis();
-        if (now - lastLayoutDumpAt < LAYOUT_DUMP_INTERVAL_MS) return;
-        lastLayoutDumpAt = now;
-        dumpTree(decor, pkg);
-    }
-
-    private static void dumpTree(View decor, String pkg) {
-        XposedBridge.log(TAG + ": --- view tree " + pkg + " ---");
-        dumpIds(decor, 0);
-        XposedBridge.log(TAG + ": --- end " + pkg + " ---");
-    }
-
-    private static void dumpIds(View v, int depth) {
-        if (v == null || depth > MAX_DUMP_DEPTH) return;
-        try {
-            String id = idName(v);
-            if (!"(no-id)".equals(id)) {
-                XposedBridge.log(TAG + ": " + indent(depth) + v.getClass().getName()
-                        + " id=" + id
-                        + " vis=" + visibility(v.getVisibility())
-                        + " " + v.getWidth() + "x" + v.getHeight());
-            }
-        } catch (Throwable ignored) {
-            // One unreadable child must not cut off the rest of the tree.
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) dumpIds(g.getChildAt(i), depth + 1);
-        }
-    }
-
-    private static String indent(int depth) {
-        StringBuilder sb = new StringBuilder(depth * 2);
-        for (int i = 0; i < depth; i++) sb.append(' ');
-        return sb.toString();
-    }
-
-    private static String visibility(int v) {
-        if (v == View.VISIBLE) return "V";
-        if (v == View.INVISIBLE) return "I";
-        if (v == View.GONE) return "G";
-        return String.valueOf(v);
-    }
 
     private static String idName(View v) {
         int id = v.getId();

@@ -12,12 +12,11 @@ final class Prefs {
     private static final long TTL_MS = 300;
 
     private static volatile boolean hideProfile = false;
-    private static volatile boolean hideCallBar = false;
-    private static volatile boolean debugViews = false;
     private static volatile boolean libraryRemap = true;
     private static volatile boolean batteryPercent = false;
     private static volatile boolean hideBatteryIcon = false;
     private static volatile boolean hideNotifications = false;
+    private static volatile boolean hideNotificationBadge = false;
     private static volatile boolean hidePassthrough = false;
     private static volatile int dockInset = 10;
     private static volatile long readAt = 0;
@@ -27,16 +26,6 @@ final class Prefs {
     static boolean hideProfile(Context c) {
         refresh(c);
         return hideProfile;
-    }
-
-    static boolean hideCallBar(Context c) {
-        refresh(c);
-        return hideCallBar;
-    }
-
-    static boolean debugViews(Context c) {
-        refresh(c);
-        return debugViews;
     }
 
     static boolean libraryRemap(Context c) {
@@ -64,6 +53,11 @@ final class Prefs {
         return hideNotifications;
     }
 
+    static boolean hideNotificationBadge(Context c) {
+        refresh(c);
+        return hideNotificationBadge;
+    }
+
     static boolean hidePassthrough(Context c) {
         refresh(c);
         return hidePassthrough;
@@ -76,13 +70,12 @@ final class Prefs {
         if (c == null) return;
         readAt = now;
         hideProfile = read(c, Keys.HIDE_PROFILE) == 1;
-        hideCallBar = read(c, Keys.HIDE_CALLBAR) == 1;
-        debugViews = read(c, Keys.DEBUG_VIEWS) == 1;
         // Default is on: the remap is the point of this build.
         libraryRemap = read(c, Keys.LIBRARY_REMAP, 1) == 1;
         batteryPercent = read(c, Keys.BATTERY_PERCENT) == 1;
         hideBatteryIcon = read(c, Keys.HIDE_BATTERY_ICON) == 1;
         hideNotifications = read(c, Keys.HIDE_NOTIFICATIONS) == 1;
+        hideNotificationBadge = read(c, Keys.HIDE_NOTIFICATION_BADGE) == 1;
         hidePassthrough = read(c, Keys.HIDE_PASSTHROUGH) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));

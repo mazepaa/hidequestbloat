@@ -13,6 +13,7 @@ import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -31,15 +32,16 @@ public class SettingsActivity extends Activity {
     private boolean syncing = false;
     private TextView status;
     private Switch profileSwitch;
-    private Switch callBarSwitch;
-    private Switch debugSwitch;
     private Switch librarySwitch;
     private Switch batterySwitch;
     private Switch batteryIconSwitch;
     private Switch notificationsSwitch;
+    private Switch notificationBadgeSwitch;
     private Switch passthroughSwitch;
     private Button grantButton;
     private TextView grantNote;
+    private SeekBar pinLimitSeek;
+    private TextView pinLimitValue;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -121,17 +123,17 @@ public class SettingsActivity extends Activity {
                         "Removes the notifications button from the dock."),
                 Keys.HIDE_NOTIFICATIONS);
 
+        notificationBadgeSwitch = addSwitchRow(root,
+                t("Скрыть счётчик непрочитанных", "Hide unread counter"),
+                t("Убирает бейдж со счётчиком на кнопке уведомлений.",
+                        "Hides the unread-count badge on the notifications button."),
+                Keys.HIDE_NOTIFICATION_BADGE);
+
         passthroughSwitch = addSwitchRow(root,
                 t("Скрыть passthrough", "Hide passthrough"),
                 t("Убирает кнопку passthrough из дока.",
                         "Removes the passthrough button from the dock."),
                 Keys.HIDE_PASSTHROUGH);
-
-        callBarSwitch = addSwitchRow(root,
-                t("Скрыть плашку звонка", "Hide call bar"),
-                t("Скрывает только известные id; настоящие id подтверждаются по логу.",
-                        "Hides known ids only; the real ids are confirmed from the log."),
-                Keys.HIDE_CALLBAR);
 
         librarySwitch = addSwitchRow(root,
                 t("Кнопка «Библиотека»", "Library button"),
@@ -139,11 +141,7 @@ public class SettingsActivity extends Activity {
                         "Tap opens Lightning Launcher, long press opens the Library."),
                 Keys.LIBRARY_REMAP);
 
-        debugSwitch = addSwitchRow(root,
-                t("Логировать id view", "Log view ids"),
-                t("Один дамп дерева при каждом resume, тег HideQuestBloat.",
-                        "One view tree dump per resume, tag HideQuestBloat."),
-                Keys.DEBUG_VIEWS);
+        addPinLimitControl(root);
 
         // Actions in one compact row: restart + permission grant.
         LinearLayout actions = new LinearLayout(this);
@@ -207,6 +205,66 @@ public class SettingsActivity extends Activity {
         root.addView(note, lp(10));
 
         return scroll;
+    }
+
+    private void addPinLimitControl(LinearLayout root) {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(0, dp(10), 0, dp(8));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text(t("Закреплённые приложения", "Pinned apps limit"), 15, true);
+        heading.addView(title, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pinLimitValue = text("8", 15, true);
+        heading.addView(pinLimitValue);
+        section.addView(heading);
+
+        TextView subtitle = text(t("От 5 до 8 приложений в доке.",
+                "Choose between 5 and 8 apps in the dock."), 11, false);
+        subtitle.setTextColor(0xFF888888);
+        section.addView(subtitle);
+
+        pinLimitSeek = new SeekBar(this);
+        pinLimitSeek.setMax(3);
+        pinLimitSeek.setProgress(Math.max(0, Math.min(3,
+                Prefs.read(this, Keys.DOCK_PIN_LIMIT, 8) - 5)));
+        pinLimitValue.setText(String.valueOf(pinLimitSeek.getProgress() + 5));
+        pinLimitSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                pinLimitValue.setText(String.valueOf(progress + 5));
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                final int value = seekBar.getProgress() + 5;
+                seekBar.setEnabled(false);
+                new Thread(() -> {
+                    final boolean ok = writeSetting(Keys.DOCK_PIN_LIMIT, value);
+                    runOnUiThread(() -> {
+                        seekBar.setEnabled(true);
+                        status.setText(ok
+                                ? t("Лимит сохранён. Перезапусти System UX.",
+                                    "Limit saved. Restart System UX.")
+                                : t("Не удалось сохранить лимит.",
+                                    "Could not save the limit."));
+                        if (!ok) {
+                            int saved = Prefs.read(SettingsActivity.this, Keys.DOCK_PIN_LIMIT, 8);
+                            seekBar.setProgress(Math.max(0, Math.min(3, saved - 5)));
+                            pinLimitValue.setText(String.valueOf(seekBar.getProgress() + 5));
+                        }
+                        updatePermission();
+                    });
+                }, "hqb-pin-limit").start();
+            }
+        });
+        section.addView(pinLimitSeek);
+        root.addView(section, lp(2));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(0x22888888);
+        root.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
     }
 
     private LinearLayout.LayoutParams lp(int topDp) {
@@ -276,7 +334,6 @@ public class SettingsActivity extends Activity {
     private void syncSwitches() {
         syncing = true;
         if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
-        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
         if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT) == 1);
         if (batteryIconSwitch != null) {
             batteryIconSwitch.setChecked(Prefs.read(this, Keys.HIDE_BATTERY_ICON) == 1);
@@ -284,10 +341,12 @@ public class SettingsActivity extends Activity {
         if (notificationsSwitch != null) {
             notificationsSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATIONS) == 1);
         }
+        if (notificationBadgeSwitch != null) {
+            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE) == 1);
+        }
         if (passthroughSwitch != null) {
             passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH) == 1);
         }
-        if (debugSwitch != null) debugSwitch.setChecked(Prefs.read(this, Keys.DEBUG_VIEWS) == 1);
         if (librarySwitch != null) {
             librarySwitch.setChecked(Prefs.read(this, Keys.LIBRARY_REMAP, 1) == 1);
         }
