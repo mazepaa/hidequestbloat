@@ -101,10 +101,10 @@ public final class QuestHooks {
             // recreated after the Launcher/Library closes, so a cached listener would go stale.
             View.OnClickListener stock = findClickListener(v);
             if (stock != null) {
-                XposedBridge.log(TAG + ": long press -> stock library");
+                LogGate.log(TAG + ": long press -> stock library");
                 stock.onClick(v);
             } else {
-                XposedBridge.log(TAG + ": long press: no stock listener");
+                LogGate.log(TAG + ": long press: no stock listener");
             }
             return true;
         }
@@ -141,18 +141,18 @@ public final class QuestHooks {
         try {
             java.util.Set<XC_MethodHook.Unhook> hooks =
                     XposedBridge.hookAllMethods(Instrumentation.class, "callActivityOnResume", resume);
-            XposedBridge.log(TAG + ": instrumentation hooks=" + (hooks == null ? 0 : hooks.size())
+            LogGate.log(TAG + ": instrumentation hooks=" + (hooks == null ? 0 : hooks.size())
                     + " for " + pkg);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": instrumentation hook failed for " + pkg + ": " + t);
+            LogGate.log(TAG + ": instrumentation hook failed for " + pkg + ": " + t);
         }
         try {
             java.util.Set<XC_MethodHook.Unhook> hooks =
                     XposedBridge.hookAllMethods(Activity.class, "onResume", resume);
-            XposedBridge.log(TAG + ": activity hooks=" + (hooks == null ? 0 : hooks.size())
+            LogGate.log(TAG + ": activity hooks=" + (hooks == null ? 0 : hooks.size())
                     + " for " + pkg);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": activity hook failed for " + pkg + ": " + t);
+            LogGate.log(TAG + ": activity hook failed for " + pkg + ": " + t);
         }
         hookLibraryClicks();
         if (PKG_SYSTEMUX.equals(pkg)) {
@@ -174,13 +174,13 @@ public final class QuestHooks {
                     String filtered = filterPinnedJson((String) r);
                     if (filtered != null && !filtered.equals(r)) {
                         param.setResult(filtered);
-                        XposedBridge.log(TAG + ": dynamic pins filtered");
+                        LogGate.log(TAG + ": dynamic pins filtered");
                     }
                 }
             });
-            XposedBridge.log(TAG + ": dynamic pin filter installed");
+            LogGate.log(TAG + ": dynamic pin filter installed");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": dynamic pin filter failed: " + t);
+            LogGate.log(TAG + ": dynamic pin filter failed: " + t);
         }
     }
 
@@ -234,7 +234,7 @@ public final class QuestHooks {
                 return cachedDockPinLimit;
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": cannot read configured pin limit: " + t);
+            LogGate.log(TAG + ": cannot read configured pin limit: " + t);
         }
         return cachedDockPinLimit;
     }
@@ -288,7 +288,7 @@ public final class QuestHooks {
                 }
             }
             if (iface == null) {
-                XposedBridge.log(TAG + ": pin store interface not found in " + PIN_BINDER);
+                LogGate.log(TAG + ": pin store interface not found in " + PIN_BINDER);
                 return;
             }
             pinStoreIface = iface;
@@ -302,19 +302,19 @@ public final class QuestHooks {
                     try {
                         hookPinMax(Class.forName(name, false, cl));
                     } catch (Throwable t) {
-                        XposedBridge.log(TAG + ": pin implementer " + name + " failed: " + t);
+                        LogGate.log(TAG + ": pin implementer " + name + " failed: " + t);
                     }
                 }
-                XposedBridge.log(TAG + ": pin dex implementers=" + impls.size());
+                LogGate.log(TAG + ": pin dex implementers=" + impls.size());
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": pin dex scan failed: " + t);
+                LogGate.log(TAG + ": pin dex scan failed: " + t);
             }
 
             // The store can be a static singleton; scan those before any binder call happens.
             for (Class<?> c = binder; c != null && c != Object.class; c = c.getSuperclass()) {
                 for (java.lang.reflect.Field f : c.getDeclaredFields()) {
                     try {
-                        XposedBridge.log(TAG + ": pin binder field " + c.getSimpleName() + "."
+                        LogGate.log(TAG + ": pin binder field " + c.getSimpleName() + "."
                                 + f.getName() + " : " + f.getType().getSimpleName()
                                 + (java.lang.reflect.Modifier.isStatic(f.getModifiers()) ? " static" : ""));
                         if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
@@ -352,13 +352,13 @@ public final class QuestHooks {
                     }
                 });
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": pin binder constructor hook failed: " + t);
+                LogGate.log(TAG + ": pin binder constructor hook failed: " + t);
             }
-            XposedBridge.log(TAG + ": pin limit armed (iface=" + iface.getName()
+            LogGate.log(TAG + ": pin limit armed (iface=" + iface.getName()
                     + ", max=" + maxMethod + ", limit=" + configuredDockPinLimit()
                     + ", binder methods=" + armed + ")");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": pin limit install failed: " + t);
+            LogGate.log(TAG + ": pin limit install failed: " + t);
         }
     }
 
@@ -526,7 +526,7 @@ public final class QuestHooks {
             }
             if (store != null) hookPinMax(store.getClass());
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": pin store scan failed: " + t);
+            LogGate.log(TAG + ": pin store scan failed: " + t);
         }
     }
 
@@ -541,7 +541,7 @@ public final class QuestHooks {
                         param.setResult(limit);
                         if (!pinLimitLogged) {
                             pinLimitLogged = true;
-                            XposedBridge.log(TAG + ": dock pin limit " + r + " -> " + limit);
+                            LogGate.log(TAG + ": dock pin limit " + r + " -> " + limit);
                         }
                     }
                 }
@@ -574,7 +574,7 @@ public final class QuestHooks {
                                     } catch (Throwable ignored) { }
                                 }
                             }
-                            XposedBridge.log(TAG + ": pin item " + first.getClass().getName()
+                            LogGate.log(TAG + ": pin item " + first.getClass().getName()
                                     + " " + sb + "| " + first);
                         }
                         for (java.util.Iterator<?> it = list.iterator(); it.hasNext(); ) {
@@ -588,9 +588,9 @@ public final class QuestHooks {
             }
 
             pinStoreHooked = true;
-            XposedBridge.log(TAG + ": pin max hooked on " + impl.getName());
+            LogGate.log(TAG + ": pin max hooked on " + impl.getName());
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": pin max hook failed on " + impl.getName() + ": " + t);
+            LogGate.log(TAG + ": pin max hook failed on " + impl.getName() + ": " + t);
         }
     }
 
@@ -617,12 +617,12 @@ public final class QuestHooks {
                     v.setOnLongClickListener(LIBRARY_LONG);
                     v.setLongClickable(true);
                     libraryView = v;
-                    XposedBridge.log(TAG + ": library armed on attach");
+                    LogGate.log(TAG + ": library armed on attach");
                 }
             });
-            XposedBridge.log(TAG + ": library clicks hooked");
+            LogGate.log(TAG + ": library clicks hooked");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": library click hook failed: " + t);
+            LogGate.log(TAG + ": library click hook failed: " + t);
         }
     }
 
@@ -674,12 +674,12 @@ public final class QuestHooks {
                     try {
                         apply(decor, packageName);
                     } catch (Throwable t) {
-                        XposedBridge.log(TAG + ": apply failed: " + t);
+                        LogGate.log(TAG + ": apply failed: " + t);
                     }
                 }
             });
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": resume hook failed: " + t);
+            LogGate.log(TAG + ": resume hook failed: " + t);
         }
     }
 
@@ -706,7 +706,7 @@ public final class QuestHooks {
             try {
                 setupBattery(decor, pkg);
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": battery setup failed: " + t);
+                LogGate.log(TAG + ": battery setup failed: " + t);
             }
         }
         if (hideProfile || hideCallBar || Prefs.libraryRemap(decor.getContext())
@@ -759,12 +759,12 @@ public final class QuestHooks {
                                     }
                                 }
                             } catch (Throwable t) {
-                                XposedBridge.log(TAG + ": layout pass failed: " + t);
+                                LogGate.log(TAG + ": layout pass failed: " + t);
                             }
                         }
                     });
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": layout listener failed: " + t);
+            LogGate.log(TAG + ": layout listener failed: " + t);
         }
     }
 
@@ -809,7 +809,7 @@ public final class QuestHooks {
     }
 
     private static void logBatteryFailure(Throwable t) {
-        if (batteryFailLogs++ < 3) XposedBridge.log(TAG + ": battery setup failed: " + t);
+        if (batteryFailLogs++ < 3) LogGate.log(TAG + ": battery setup failed: " + t);
     }
 
     /**
@@ -894,7 +894,7 @@ public final class QuestHooks {
         }
         if (fStart == null || fEnd == null || fVert.isEmpty()) {
             if (batteryFailLogs++ < 3) {
-                XposedBridge.log(TAG + ": battery constraints not recognised, nothing changed: "
+                LogGate.log(TAG + ": battery constraints not recognised, nothing changed: "
                         + blp.getClass().getName() + " " + cons);
             }
             return null;
@@ -975,7 +975,7 @@ public final class QuestHooks {
         int[] widths = new int[ws.size()];
         for (int i = 0; i < widths.length; i++) widths[i] = ws.get(i);
 
-        XposedBridge.log(TAG + ": battery percentage added (initial text " + textW
+        LogGate.log(TAG + ": battery percentage added (initial text " + textW
                 + "px, widened " + vs.size() + " view(s) by " + (grow - iconCut)
                 + "px) " + cons);
         return new BatteryState(vs.toArray(new View[0]), widths,
@@ -1017,7 +1017,7 @@ public final class QuestHooks {
                     registered[0] = true;
                     updateBatteryText(state, initial);
                 } catch (Throwable t) {
-                    XposedBridge.log(TAG + ": battery receiver registration failed: " + t);
+                    LogGate.log(TAG + ": battery receiver registration failed: " + t);
                 }
             }
         };
@@ -1031,7 +1031,7 @@ public final class QuestHooks {
                 try {
                     appContext.unregisterReceiver(receiver);
                 } catch (Throwable t) {
-                    XposedBridge.log(TAG + ": battery receiver cleanup failed: " + t);
+                    LogGate.log(TAG + ": battery receiver cleanup failed: " + t);
                 } finally {
                     registered[0] = false;
                 }
@@ -1079,7 +1079,7 @@ public final class QuestHooks {
             margins.setMarginEnd(margins.getMarginEnd() + delta);
             state.battery.setLayoutParams(margins);
         }
-        XposedBridge.log(TAG + ": battery label width adjusted by " + delta
+        LogGate.log(TAG + ": battery label width adjusted by " + delta
                 + "px for " + text);
     }
 
@@ -1100,7 +1100,7 @@ public final class QuestHooks {
                     && parent.getClass().getName().toLowerCase().contains("cardview")) {
                 setVisibility(parent, PROFILE_VISIBILITY, "profile card");
             } else if (parent != null) {
-                XposedBridge.log(TAG + ": profile photo parent=" + parent.getClass().getName()
+                LogGate.log(TAG + ": profile photo parent=" + parent.getClass().getName()
                         + " id=" + idName(parent));
             }
             setVisibility(photo, PROFILE_VISIBILITY, ID_PROFILE_PHOTO);
@@ -1134,7 +1134,7 @@ public final class QuestHooks {
                 v.setLayoutParams(lp);
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": width pin failed: " + t);
+            LogGate.log(TAG + ": width pin failed: " + t);
         }
     }
 
@@ -1159,7 +1159,7 @@ public final class QuestHooks {
         if (lib == null) return;
         if (lib != libraryView) {
             libraryView = lib;
-            XposedBridge.log(TAG + ": library armed");
+            LogGate.log(TAG + ": library armed");
         }
         // The app may reset listeners on rebuild; re-arm the long press on every pass, and
         // onAttachedToWindow arms freshly created bars even without a new layout pass here.
@@ -1178,7 +1178,7 @@ public final class QuestHooks {
                 }
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": listener read failed: " + t);
+            LogGate.log(TAG + ": listener read failed: " + t);
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
@@ -1204,12 +1204,12 @@ public final class QuestHooks {
                 if (intent == null) continue;
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 ctx.startActivity(intent);
-                XposedBridge.log(TAG + ": Lightning launched (" + packageName + ")");
+                LogGate.log(TAG + ": Lightning launched (" + packageName + ")");
                 return;
             }
-            XposedBridge.log(TAG + ": Lightning Launcher is not installed");
+            LogGate.log(TAG + ": Lightning Launcher is not installed");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": Lightning launch failed: " + t);
+            LogGate.log(TAG + ": Lightning launch failed: " + t);
         }
     }
 
@@ -1224,7 +1224,7 @@ public final class QuestHooks {
         if (!(status instanceof ViewGroup)) return null;
         View found = findBatteryContainerByShape((ViewGroup) status);
         if (found != null) {
-            XposedBridge.log(TAG + ": battery container found by layout structure");
+            LogGate.log(TAG + ": battery container found by layout structure");
         }
         return found;
     }
@@ -1276,7 +1276,7 @@ public final class QuestHooks {
             if (id == 0) return null;
             return root.findViewById(id);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": find " + idName + " failed: " + t);
+            LogGate.log(TAG + ": find " + idName + " failed: " + t);
             return null;
         }
     }
@@ -1292,11 +1292,11 @@ public final class QuestHooks {
             v.setVisibility(visibility);
             if (v.getTag(TAG_HIDDEN) == null) {
                 v.setTag(TAG_HIDDEN, Boolean.TRUE);
-                XposedBridge.log(TAG + ": " + (visibility == View.GONE ? "gone " : "invisible ")
+                LogGate.log(TAG + ": " + (visibility == View.GONE ? "gone " : "invisible ")
                         + label + " (" + v.getClass().getName() + ")");
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": hide " + label + " failed: " + t);
+            LogGate.log(TAG + ": hide " + label + " failed: " + t);
         }
     }
 
