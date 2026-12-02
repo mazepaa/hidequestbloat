@@ -100,3 +100,38 @@ final class Prefs {
         }
     }
 }
+
+
+/** Central switch for module diagnostics. Logging is opt-in and checked at most once per second. */
+final class LogGate {
+    private static volatile android.content.Context appContext;
+    private static volatile boolean enabled = false;
+    private static volatile long checkedAt = 0;
+
+    private LogGate() {}
+
+    static void log(String message) {
+        try {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - checkedAt >= 1000) {
+                android.content.Context context = appContext;
+                if (context == null) {
+                    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+                    if (application instanceof android.content.Context) {
+                        context = (android.content.Context) application;
+                        appContext = context;
+                    }
+                }
+                if (context != null) {
+                    enabled = Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
+                } else {
+                    enabled = false;
+                }
+                checkedAt = now;
+            }
+            if (enabled) de.robv.android.xposed.XposedBridge.log(message);
+        } catch (Throwable ignored) {
+            // Diagnostics must never interfere with System UX hooks.
+        }
+    }
+}
