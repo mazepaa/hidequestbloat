@@ -59,8 +59,9 @@ public final class QuestHooks {
     private static final String ID_LIBRARY = "navigation_button_library";
     private static final String LIGHTNING_PKG = "com.threethan.launcher.metastore";
     private static final String LIGHTNING_ACT = "com.threethan.LightningLauncher";
-    // Same inset as the dock icon buttons: a 50 px icon inside a 60 px hit target.
-    private static final int STATUS_INSET_DP = 5;
+    // 10 dp keeps the pill clear of the dock's rounded end, matching the gap between the
+    // notification and passthrough buttons.
+    private static final int STATUS_INSET_DP = 10;
 
     private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_LAYOUT = 0x7ffa0203;
