@@ -49,7 +49,7 @@ The module does not provide root access. Root and LSPosed must be installed and 
 6. Open HideQuestBloat and grant the system-settings modification permission if Android requests it.
 7. Enable the features you need and tap **Restart System UX**.
 
-After updating the APK, simply reopen the app and restart System UX. Uninstalling the previous version is usually unnecessary: project builds use the same signing key.
+**Upgrade note:** Version 1.3.4 switches to the private release signing key. If you are updating from 1.3.3 or an earlier build, uninstall the old app before installing 1.3.4; Android cannot update an app signed with a different certificate. Future releases signed with the same private key can be installed normally.
 
 ## Settings
 
@@ -64,6 +64,7 @@ After updating the APK, simply reopen the app and restart System UX. Uninstallin
 | Hide call indicator | Hides the floating call dot without affecting window controls | Off |
 | Library button | Tap: Lightning Launcher; long-press: stock Library | On |
 | Pinned-app limit | Maximum number of pinned dock apps, from 5 to 8 | 8 |
+| Diagnostic logging | Enables optional LSPosed diagnostic messages; off by default | Off |
 
 The app interface can be switched between Russian and English. The selected language is saved across restarts.
 
@@ -138,7 +139,7 @@ This module modifies the Horizon OS system interface and uses root/LSPosed. Use 
 6. Открой HideQuestBloat и предоставь разрешение на изменение системных настроек, если система его запросит.
 7. Включи необходимые функции и нажми **«Перезапустить System UX»**.
 
-После обновления APK обычно достаточно снова открыть приложение и перезапустить System UX. Удалять предыдущую версию не требуется: сборки проекта используют один и тот же ключ подписи.
+**Важно при обновлении:** начиная с версии 1.3.4 используется приватный ключ подписи релизов. Если обновляешься с версии 1.3.3 или более ранней сборки, сначала удали старое приложение, а затем установи 1.3.4: Android не позволяет обновить приложение, подписанное другим сертификатом. Последующие релизы с тем же приватным ключом можно будет устанавливать обычным обновлением.
 
 ## Настройки
 
@@ -153,6 +154,7 @@ This module modifies the Horizon OS system interface and uses root/LSPosed. Use 
 | Скрыть индикатор звонка | Убирает плавающую точку звонка, не затрагивая кнопки окон | Выкл. |
 | Кнопка «Библиотека» | Короткое нажатие — Lightning Launcher, удержание — штатная библиотека | Вкл. |
 | Лимит закреплённых приложений | Максимум закреплённых приложений в доке, от 5 до 8 | 8 |
+| Диагностические логи | Включает дополнительные диагностические сообщения LSPosed; по умолчанию выключены | Выкл. |
 
 Язык интерфейса приложения можно переключать между русским и английским; выбор сохраняется после перезапуска.
 
