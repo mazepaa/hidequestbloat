@@ -208,6 +208,15 @@ public final class QuestHooks {
                     armed++;
                 } catch (Throwable ignored) { }
             }
+            try {
+                XposedBridge.hookAllConstructors(binder, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam param) {
+                        findAndHookPinStore(param.thisObject, param.args);
+                    }
+                });
+            } catch (Throwable t) {
+                XposedBridge.log(TAG + ": pin binder constructor hook failed: " + t);
+            }
             XposedBridge.log(TAG + ": pin limit armed (iface=" + iface.getName()
                     + ", max=" + maxMethod + ", limit=" + DOCK_PIN_LIMIT
                     + ", binder methods=" + armed + ")");
