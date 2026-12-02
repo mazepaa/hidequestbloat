@@ -4,33 +4,32 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- dock bar -->
+    <!-- Minimal headset silhouette -->
     <path
-        android:fillColor="#2A3442"
-        android:strokeColor="#4A5A70"
+        android:fillColor="#263449"
+        android:strokeColor="#91A7C4"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M18,46 C18,27 32,15 54,15 C76,15 90,27 90,46 L90,57 C90,62 86,66 81,66 L74,66 C70,66 67,63 67,59 L67,48 C67,44 70,41 74,41 L82,41 C80,28 69,22 54,22 C39,22 28,28 26,41 L34,41 C38,41 41,44 41,48 L41,59 C41,63 38,66 34,66 L27,66 C22,66 18,62 18,57 Z" />
+
+    <!-- Dock surface -->
+    <path
+        android:fillColor="#182333"
+        android:strokeColor="#4A607D"
         android:strokeWidth="2"
-        android:pathData="M30,64 H78 A12,12 0 0 1 90,76 A12,12 0 0 1 78,88 H30 A12,12 0 0 1 18,76 A12,12 0 0 1 30,64 Z" />
+        android:pathData="M19,70 H89 A9,9 0 0 1 98,79 V84 A9,9 0 0 1 89,93 H19 A9,9 0 0 1 10,84 V79 A9,9 0 0 1 19,70 Z" />
 
-    <!-- hidden app slot -->
-    <path
-        android:fillColor="#3A4658"
-        android:pathData="M24,71 h12 v10 h-12 z" />
+    <!-- Dock tiles -->
+    <path android:fillColor="#5BD6C0" android:pathData="M22,77 H33 V87 H22 Z" />
+    <path android:fillColor="#7AA8FF" android:pathData="M39,77 H50 V87 H39 Z" />
+    <path android:fillColor="#B49AFF" android:pathData="M56,77 H67 V87 H56 Z" />
+    <path android:fillColor="#F2B66D" android:pathData="M73,77 H84 V87 H73 Z" />
 
-    <!-- visible app tiles -->
+    <!-- Hide marker -->
     <path
-        android:fillColor="#4CC2FF"
-        android:pathData="M40,71 h12 v10 h-12 z" />
-    <path
-        android:fillColor="#A78BFA"
-        android:pathData="M56,71 h12 v10 h-12 z" />
-    <path
-        android:fillColor="#5BE3A0"
-        android:pathData="M72,71 h12 v10 h-12 z" />
-
-    <!-- crossed-out marker over the hidden slot -->
-    <path
-        android:pathData="M21,67 L39,85"
-        android:strokeColor="#FF5C7A"
-        android:strokeWidth="5"
-        android:strokeLineCap="round" />
+        android:strokeColor="#FF718A"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M13,68 L27,82" />
 </vector>
