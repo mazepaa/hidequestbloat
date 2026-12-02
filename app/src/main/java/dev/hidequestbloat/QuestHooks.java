@@ -2,13 +2,21 @@ package dev.hidequestbloat;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Resources;
+import android.graphics.Color;
+import android.os.BatteryManager;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.TextView;
+
+import androidx.constraintlayout.widget.ConstraintLayout;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -56,6 +64,27 @@ public final class QuestHooks {
             "call_bar",
     };
 
+    private static final String[] IDS_NOTIFICATIONS = {
+            "notifications_button_hit_target",
+            "notifications_button",
+            "notifications_icon",
+            "notifications_badge_container",
+            "notifications_badge",
+            "notifications_badge_text",
+            "notifications_premium_badge",
+    };
+    private static final String[] IDS_PASSTHROUGH = {
+            "mrvr_switcher_button_hit_target",
+            "mrvr_switcher_button",
+            "mrvr_switcher_icon",
+    };
+    private static final String[] IDS_BATTERY_ICONS = {
+            "battery_icon",
+            "battery_fill",
+            "battery_charging_bolt_icon",
+            "battery_charging_bolt_outline",
+    };
+
     private static final String ID_LIBRARY = "navigation_button_library";
     private static final String LIGHTNING_PKG = "com.threethan.launcher.metastore";
     private static final String LIGHTNING_ACT = "com.threethan.LightningLauncher";
@@ -65,6 +94,7 @@ public final class QuestHooks {
     private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_LAYOUT = 0x7ffa0203;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
+    private static final int TAG_BATTERY_TEXT = 0x7ffa0207;
     private static final int MAX_DUMP_DEPTH = 40;
     private static final long LAYOUT_DUMP_INTERVAL_MS = 5_000;
 
@@ -656,8 +686,18 @@ public final class QuestHooks {
             for (String id : IDS_CALL_BAR) setVisibilityById(decor, pkg, id, View.GONE);
         }
         if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
+        if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
+        if (Prefs.hidePassthrough(decor.getContext())) hideIds(decor, pkg, IDS_PASSTHROUGH);
+        if (Prefs.batteryPercent(decor.getContext()) || Prefs.hideBatteryIcon(decor.getContext())) {
+            setupBattery(decor, pkg);
+        }
         if (debug) dumpTree(decor, pkg);
-        if (hideProfile || hideCallBar || debug) watchLayout(decor);
+        if (hideProfile || hideCallBar || debug || Prefs.libraryRemap(decor.getContext())
+                || Prefs.hideNotifications(decor.getContext())
+                || Prefs.hidePassthrough(decor.getContext())
+                || Prefs.batteryPercent(decor.getContext())) {
+            watchLayout(decor);
+        }
     }
 
     /**
@@ -686,6 +726,16 @@ public final class QuestHooks {
                                 if (Prefs.libraryRemap(decor.getContext())) {
                                     armLibraryButton(decor, pkg);
                                 }
+                                if (Prefs.hideNotifications(decor.getContext())) {
+                                    hideIds(decor, pkg, IDS_NOTIFICATIONS);
+                                }
+                                if (Prefs.hidePassthrough(decor.getContext())) {
+                                    hideIds(decor, pkg, IDS_PASSTHROUGH);
+                                }
+                                if (Prefs.batteryPercent(decor.getContext())
+                                        || Prefs.hideBatteryIcon(decor.getContext())) {
+                                    setupBattery(decor, pkg);
+                                }
                                 if (Prefs.debugViews(decor.getContext())) {
                                     dumpThrottled(decor, pkg);
                                 }
@@ -696,6 +746,85 @@ public final class QuestHooks {
                     });
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": layout listener failed: " + t);
+        }
+    }
+
+    private static void hideIds(View decor, String pkg, String[] ids) {
+        for (String id : ids) setVisibilityById(decor, pkg, id, View.GONE);
+    }
+
+    private static final java.util.WeakHashMap<TextView, Boolean> BATTERY_TEXTS =
+            new java.util.WeakHashMap<>();
+    private static boolean batteryReceiverRegistered;
+
+    /**
+     * Adds a battery percentage label to the right of {@code battery_icon_container}. The
+     * broadcast is sticky, so the first value arrives immediately; later changes update every
+     * attached label (the dock is recreated often).
+     */
+    private static void setupBattery(View decor, String pkg) {
+        View container = findById(decor, pkg, "battery_icon_container");
+        if (container == null) return;
+        Context ctx = decor.getContext();
+        boolean showPercent = Prefs.batteryPercent(ctx);
+        if (Prefs.hideBatteryIcon(ctx)) hideIds(decor, pkg, IDS_BATTERY_ICONS);
+
+        ViewGroup parent = container.getParent() instanceof ViewGroup
+                ? (ViewGroup) container.getParent() : null;
+        if (!showPercent || !(parent instanceof ConstraintLayout)) return;
+        if (container.getId() == View.NO_ID) container.setId(View.generateViewId());
+
+        TextView tv = null;
+        Object tag = parent.getTag(TAG_BATTERY_TEXT);
+        if (tag instanceof TextView) tv = (TextView) tag;
+        if (tv == null) {
+            tv = new TextView(ctx);
+            tv.setTextSize(10f);
+            tv.setTextColor(Color.WHITE);
+            tv.setIncludeFontPadding(false);
+            tv.setGravity(Gravity.CENTER);
+            ConstraintLayout.LayoutParams lp = new ConstraintLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.startToEndOf = container.getId();
+            lp.topToTop = container.getId();
+            lp.bottomToBottom = container.getId();
+            lp.setMarginStart(Math.round(2 * decor.getResources().getDisplayMetrics().density));
+            parent.addView(tv, lp);
+            parent.setTag(TAG_BATTERY_TEXT, tv);
+            BATTERY_TEXTS.put(tv, Boolean.TRUE);
+            registerBatteryReceiver(ctx);
+            XposedBridge.log(TAG + ": battery percentage added");
+        }
+        tv.setVisibility(View.VISIBLE);
+    }
+
+    private static void registerBatteryReceiver(Context ctx) {
+        if (batteryReceiverRegistered) return;
+        batteryReceiverRegistered = true;
+        try {
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent intent) {
+                    updateBatteryTexts(intent);
+                }
+            };
+            IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+            Intent initial = ctx.getApplicationContext().registerReceiver(receiver, filter);
+            if (initial != null) updateBatteryTexts(initial);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": battery receiver failed: " + t);
+        }
+    }
+
+    private static void updateBatteryTexts(Intent intent) {
+        if (intent == null) return;
+        int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        if (level < 0 || scale <= 0) return;
+        String text = (level * 100 / scale) + "%";
+        synchronized (BATTERY_TEXTS) {
+            for (TextView tv : BATTERY_TEXTS.keySet()) {
+                if (tv != null && !text.contentEquals(tv.getText())) tv.setText(text);
+            }
         }
     }
 

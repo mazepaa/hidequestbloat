@@ -34,6 +34,10 @@ public class SettingsActivity extends Activity {
     private Switch callBarSwitch;
     private Switch debugSwitch;
     private Switch librarySwitch;
+    private Switch batterySwitch;
+    private Switch batteryIconSwitch;
+    private Switch notificationsSwitch;
+    private Switch passthroughSwitch;
     private Button grantButton;
     private TextView grantNote;
 
@@ -102,6 +106,30 @@ public class SettingsActivity extends Activity {
                 t("Скрыть кнопку профиля", "Hide profile button"),
                 t("Аватар в док-баре System UX.", "Avatar in the System UX dock bar."),
                 Keys.HIDE_PROFILE);
+
+        batterySwitch = addSwitchRow(root,
+                t("Батарея в процентах", "Battery percentage"),
+                t("Показывает процент справа от иконки батареи.",
+                        "Shows the percentage next to the battery icon."),
+                Keys.BATTERY_PERCENT);
+
+        batteryIconSwitch = addSwitchRow(root,
+                t("Скрыть иконку батареи", "Hide battery icon"),
+                t("Оставляет только процент (работает вместе с пунктом выше).",
+                        "Keeps only the percentage (works together with the item above)."),
+                Keys.HIDE_BATTERY_ICON);
+
+        notificationsSwitch = addSwitchRow(root,
+                t("Скрыть кнопку уведомлений", "Hide notifications button"),
+                t("Убирает кнопку уведомлений из дока.",
+                        "Removes the notifications button from the dock."),
+                Keys.HIDE_NOTIFICATIONS);
+
+        passthroughSwitch = addSwitchRow(root,
+                t("Скрыть passthrough", "Hide passthrough"),
+                t("Убирает кнопку passthrough из дока.",
+                        "Removes the passthrough button from the dock."),
+                Keys.HIDE_PASSTHROUGH);
 
         callBarSwitch = addSwitchRow(root,
                 t("Скрыть плашку звонка", "Hide call bar"),
@@ -219,6 +247,16 @@ public class SettingsActivity extends Activity {
         syncing = true;
         if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
         if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
+        if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT) == 1);
+        if (batteryIconSwitch != null) {
+            batteryIconSwitch.setChecked(Prefs.read(this, Keys.HIDE_BATTERY_ICON) == 1);
+        }
+        if (notificationsSwitch != null) {
+            notificationsSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATIONS) == 1);
+        }
+        if (passthroughSwitch != null) {
+            passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH) == 1);
+        }
         if (debugSwitch != null) debugSwitch.setChecked(Prefs.read(this, Keys.DEBUG_VIEWS) == 1);
         if (librarySwitch != null) {
             librarySwitch.setChecked(Prefs.read(this, Keys.LIBRARY_REMAP, 1) == 1);

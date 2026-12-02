@@ -22,8 +22,8 @@ android {
         applicationId "dev.hidequestbloat"
         minSdk 31
         targetSdk 36
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 2
+        versionName "1.1.0"
         resConfigs "en", "ru"
     }
 
@@ -47,4 +47,6 @@ dependencies {
     // LSPosed provides the Xposed API at runtime. The stub must stay compile-only: a copy inside
     // the APK would shadow the framework classes and break the hooks.
     compileOnly project(':xposed-stub')
+    // Present in SystemUX at runtime; only the LayoutParams type is needed at compile time.
+    compileOnly 'androidx.constraintlayout:constraintlayout:2.1.4'
 }

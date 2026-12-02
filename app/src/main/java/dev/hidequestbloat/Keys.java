@@ -10,6 +10,14 @@ public final class Keys {
     public static final String DEBUG_VIEWS = "questalpha_debug_views";
     /** Library button: tap opens Lightning Launcher, long press opens the stock library (1 = on). */
     public static final String LIBRARY_REMAP = "questalpha_library_remap";
+    /** Show the battery percentage in the dock status pill (1 = on). */
+    public static final String BATTERY_PERCENT = "questalpha_battery_percent";
+    /** Hide the battery icon; only meaningful together with the percentage (1 = on). */
+    public static final String HIDE_BATTERY_ICON = "questalpha_hide_battery_icon";
+    /** Hide the dock's notifications button (1 = on). */
+    public static final String HIDE_NOTIFICATIONS = "questalpha_hide_notifications";
+    /** Hide the dock's passthrough button (1 = on). */
+    public static final String HIDE_PASSTHROUGH = "questalpha_hide_passthrough";
     /** Left inset of the clock pill, dp; hidden tuning value (default 10). */
     public static final String DOCK_INSET = "questalpha_dock_inset";
 

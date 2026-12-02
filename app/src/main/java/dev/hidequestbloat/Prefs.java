@@ -15,6 +15,10 @@ final class Prefs {
     private static volatile boolean hideCallBar = false;
     private static volatile boolean debugViews = false;
     private static volatile boolean libraryRemap = true;
+    private static volatile boolean batteryPercent = false;
+    private static volatile boolean hideBatteryIcon = false;
+    private static volatile boolean hideNotifications = false;
+    private static volatile boolean hidePassthrough = false;
     private static volatile int dockInset = 10;
     private static volatile long readAt = 0;
 
@@ -45,6 +49,26 @@ final class Prefs {
         return dockInset;
     }
 
+    static boolean batteryPercent(Context c) {
+        refresh(c);
+        return batteryPercent;
+    }
+
+    static boolean hideBatteryIcon(Context c) {
+        refresh(c);
+        return hideBatteryIcon;
+    }
+
+    static boolean hideNotifications(Context c) {
+        refresh(c);
+        return hideNotifications;
+    }
+
+    static boolean hidePassthrough(Context c) {
+        refresh(c);
+        return hidePassthrough;
+    }
+
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
         long last = readAt;
@@ -56,6 +80,10 @@ final class Prefs {
         debugViews = read(c, Keys.DEBUG_VIEWS) == 1;
         // Default is on: the remap is the point of this build.
         libraryRemap = read(c, Keys.LIBRARY_REMAP, 1) == 1;
+        batteryPercent = read(c, Keys.BATTERY_PERCENT) == 1;
+        hideBatteryIcon = read(c, Keys.HIDE_BATTERY_ICON) == 1;
+        hideNotifications = read(c, Keys.HIDE_NOTIFICATIONS) == 1;
+        hidePassthrough = read(c, Keys.HIDE_PASSTHROUGH) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));
     }
