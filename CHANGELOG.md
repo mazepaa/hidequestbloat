@@ -3,50 +3,74 @@
 ## 1.3.2
 
 - Added a persistent Russian/English language selector in the app settings.
+  Добавлен постоянный переключатель русского и английского языков в настройках приложения.
 - Clarified call indicator hiding: it hides the floating call dot that normally remains in the user's field of view.
-- Added support for both sideloaded and Meta Store Lightning Launcher packages; sideloaded build is preferred when both are installed.
+  Уточнено описание скрытия индикатора звонка: скрывается плавающая точка, которая обычно постоянно находится перед глазами.
+- Added support for both sideloaded and Meta Store Lightning Launcher packages; the sideloaded build is preferred when both are installed.
+  Добавлена поддержка обычной APK-версии Lightning Launcher и версии из Meta Quest Store; если установлены обе, приоритет отдаётся APK-версии.
 
 ## 1.3.1
 
-- Ограничен диапазон лимита закреплённых приложений: 5–8. Значение выше 8 может привести к перекрытию иконок с часами.
-- Добавлено отдельное управление бейджем непрочитанных уведомлений.
-- Обновлена иконка приложения: чёрно-серая шахматная сетка.
-- Возвращена настройка скрытия плашки звонка без затрагивания кнопок управления окнами.
-- Удалён диагностический дамп дерева View.
+- Limited the pinned-app count to 5–8. Values above 8 may cause icons to overlap the clock.
+  Ограничен диапазон количества закреплённых приложений: 5–8. Значения выше 8 могут привести к перекрытию иконок с часами.
+- Added separate control over the unread notification badge.
+  Добавлено отдельное управление бейджем непрочитанных уведомлений.
+- Updated the app icon to a black-and-gray checkerboard.
+  Обновлена иконка приложения: чёрно-серая шахматная сетка.
+- Restored the option to hide the floating call indicator without affecting window control buttons.
+  Возвращена настройка скрытия плавающего индикатора звонка без затрагивания кнопок управления окнами.
+- Removed the View hierarchy diagnostic dump.
+  Удалён диагностический дамп дерева View.
 
 ## 1.2.2
 
-- Исправлен порядок перезапуска системных панелей: сначала завершаются отдельные панели, VrShell перезапускается последним.
+- Fixed the system panel restart order: individual panels are stopped first, and VrShell is restarted last.
+  Исправлен порядок перезапуска системных панелей: сначала завершаются отдельные панели, VrShell перезапускается последним.
 
 ## 1.2.1
 
-- Исправлена кнопка перезапуска System UX: интерфейс больше не зависает в состоянии ожидания.
-- Убран лишний отступ справа от процента батареи.
+- Fixed the Restart System UX button so the interface no longer remains stuck in a waiting state.
+  Исправлена кнопка перезапуска System UX: интерфейс больше не зависает в состоянии ожидания.
+- Removed the unnecessary right-side spacing next to the battery percentage.
+  Убран лишний отступ справа от процента батареи.
 
 ## 1.2.0
 
-- Исправлено отображение процента батареи.
-- Упрощён и уплотнён экран настроек.
+- Fixed battery percentage display.
+  Исправлено отображение процента батареи.
+- Simplified and compacted the settings screen.
+  Упрощён и уплотнён экран настроек.
 
 ## 1.1.2
 
-- Добавлена кнопка перезапуска System UX в настройках.
+- Added a Restart System UX button to settings.
+  Добавлена кнопка перезапуска System UX в настройках.
 
 ## 1.1.1
 
-- Исправлена загрузка модуля LSPosed из-за некорректного BOM в `xposed_init`.
+- Fixed LSPosed module loading caused by an invalid BOM in `xposed_init`.
+  Исправлена загрузка модуля LSPosed из-за некорректного BOM в `xposed_init`.
 
 ## 1.1.0
 
-- Добавлено отображение заряда батареи в процентах.
-- Добавлена возможность скрыть значок батареи.
-- Добавлены отдельные переключатели для кнопки уведомлений и passthrough.
+- Added battery percentage display.
+  Добавлено отображение заряда батареи в процентах.
+- Added an option to hide the battery icon.
+  Добавлена возможность скрыть значок батареи.
+- Added separate toggles for the Notifications and passthrough buttons.
+  Добавлены отдельные переключатели для кнопок уведомлений и passthrough.
 
 ## 1.0.0
 
-- Скрытие аватара и кнопки профиля в док-панели.
-- Настраиваемый отступ области часов.
-- Переназначение кнопки «Библиотека».
-- Увеличение лимита закреплённых приложений до 8.
-- Фильтрация четырёх предустановленных приложений из списка закреплённых.
-- Добавлена сборка APK через GitHub Actions.
+- Added the ability to hide the avatar and profile button in the dock.
+  Добавлено скрытие аватара и кнопки профиля в док-панели.
+- Added configurable spacing for the clock area.
+  Добавлен настраиваемый отступ области часов.
+- Added Library button remapping.
+  Добавлено переназначение кнопки «Библиотека».
+- Increased the pinned-app limit to 8.
+  Увеличен лимит закреплённых приложений до 8.
+- Added filtering for four built-in apps from the pinned-app list.
+  Добавлена фильтрация четырёх предустановленных приложений из списка закреплённых.
+- Added APK builds through GitHub Actions.
+  Добавлена сборка APK через GitHub Actions.
