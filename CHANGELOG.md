@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.4
+
+- Added an opt-in diagnostic logging switch; logging is disabled by default and stops when switched off.
+  Добавлен переключатель диагностических логов: по умолчанию они выключены и прекращают записываться после отключения.
+- Removed the `-debug` suffix from the APK and build artifact filenames.
+  Убран суффикс `-debug` из названий APK и артефактов сборки.
+
 ## 1.3.3
 
 - Improved battery percentage discovery and receiver lifecycle for more reliable updates.
