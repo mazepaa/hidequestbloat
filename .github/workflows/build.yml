@@ -55,7 +55,7 @@ jobs:
             exit 1
           fi
           version="$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle)"
-          name="HideQuestBloat-${version}-debug.apk"
+          name="HideQuestBloat-${version}.apk"
           cp "$src" "$name"
           echo "path=$name" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -63,7 +63,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HideQuestBloat-${{ steps.apk.outputs.version }}-debug
+          name: HideQuestBloat-${{ steps.apk.outputs.version }}
           path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
