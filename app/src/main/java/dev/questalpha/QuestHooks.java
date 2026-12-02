@@ -147,6 +147,11 @@ public final class QuestHooks {
 
     private static volatile Class<?> pinStoreIface;
     private static volatile String pinMaxMethod;
+    private static volatile String pinListMethod;
+    private static volatile boolean pinListLogged;
+    private static final java.util.Set<String> HIDDEN_PINS = new java.util.HashSet<>(
+            java.util.Arrays.asList("com.oculus.browser", "com.oculus.store",
+                    "messenger_system_app", "share_system_app"));
     private static volatile boolean pinStoreHooked;
     private static volatile boolean pinLimitLogged;
     private static final java.util.Set<Class<?>> PIN_HOOKED =
@@ -169,17 +174,22 @@ public final class QuestHooks {
                 int ints = 0;
                 boolean hasList = false;
                 String intName = null;
+                String listName = null;
                 for (java.lang.reflect.Method m : t.getDeclaredMethods()) {
                     if (m.getParameterTypes().length != 0) continue;
                     if (m.getReturnType() == int.class) {
                         intName = m.getName();
                         ints++;
                     }
-                    if (m.getReturnType() == java.util.ArrayList.class) hasList = true;
+                    if (m.getReturnType() == java.util.ArrayList.class) {
+                        hasList = true;
+                        listName = m.getName();
+                    }
                 }
                 if (ints == 1 && hasList) {
                     iface = t;
                     maxMethod = intName;
+                    pinListMethod = listName;
                     break;
                 }
             }
@@ -256,6 +266,25 @@ public final class QuestHooks {
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": pin limit install failed: " + t);
         }
+    }
+
+    private static boolean isHiddenPin(Object item) {
+        if (item == null) return false;
+        String text = String.valueOf(item);
+        for (String pkg : HIDDEN_PINS) {
+            if (text.contains(pkg)) return true;
+        }
+        for (Class<?> c = item.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                try {
+                    if (f.getType() != String.class) continue;
+                    f.setAccessible(true);
+                    Object v = f.get(item);
+                    if (v instanceof String && HIDDEN_PINS.contains(v)) return true;
+                } catch (Throwable ignored) { }
+            }
+        }
+        return false;
     }
 
     /** Reads the APK dex directly and returns classes that implement {@code ifaceName}. */
@@ -429,6 +458,40 @@ public final class QuestHooks {
                 if (set != null) hooked += set.size();
             }
             if (hooked == 0) throw new NoSuchMethodException(pinMaxMethod);
+
+            if (pinListMethod != null) {
+                XC_MethodHook filter = new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam param) {
+                        Object r = param.getResult();
+                        if (!(r instanceof java.util.List)) return;
+                        java.util.List<?> list = (java.util.List<?>) r;
+                        if (!pinListLogged && !list.isEmpty()) {
+                            pinListLogged = true;
+                            Object first = list.get(0);
+                            if (first == null) return;
+                            StringBuilder sb = new StringBuilder();
+                            for (Class<?> c = first.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                                    try {
+                                        f.setAccessible(true);
+                                        Object v = f.get(first);
+                                        if (v instanceof String) sb.append(f.getName()).append('=').append(v).append(' ');
+                                    } catch (Throwable ignored) { }
+                                }
+                            }
+                            XposedBridge.log(TAG + ": pin item " + first.getClass().getName()
+                                    + " " + sb + "| " + first);
+                        }
+                        for (java.util.Iterator<?> it = list.iterator(); it.hasNext(); ) {
+                            if (isHiddenPin(it.next())) it.remove();
+                        }
+                    }
+                };
+                for (Class<?> c = impl; c != null && c != Object.class; c = c.getSuperclass()) {
+                    XposedBridge.hookAllMethods(c, pinListMethod, filter);
+                }
+            }
+
             pinStoreHooked = true;
             XposedBridge.log(TAG + ": pin max hooked on " + impl.getName());
         } catch (Throwable t) {
