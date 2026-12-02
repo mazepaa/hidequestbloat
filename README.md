@@ -50,7 +50,9 @@ QuestAlpha:   android.widget.FrameLayout id=profile_button_hit_target vis=V 96x9
 ## Сборка
 
 GitHub Actions собирает debug APK на каждый push в `main` и по кнопке **Run workflow**.
-Артефакт называется `QuestAlpha-<версия>-debug` (zip с APK).
+Артефакт называется `QuestAlpha-<версия>-debug` (zip с APK). Debug-сборки подписываются
+ключом `keystore/debug.jks`, поэтому новая версия ставится поверх предыдущей без удаления
+(и без потери области модуля в LSPosed).
 
 Локально:
 

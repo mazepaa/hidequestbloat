@@ -6,16 +6,31 @@ android {
     namespace 'dev.questalpha'
     compileSdk 36
 
+    signingConfigs {
+        // Committed debug key: every CI build is signed with the same certificate, so a new
+        // debug APK installs over the previous one without uninstalling (and without losing
+        // the LSPosed module scope).
+        debug {
+            storeFile file("${rootDir}/keystore/debug.jks")
+            storePassword "questalpha"
+            keyAlias "questalpha"
+            keyPassword "questalpha"
+        }
+    }
+
     defaultConfig {
         applicationId "dev.questalpha"
         minSdk 31
         targetSdk 36
-        versionCode 3
-        versionName "0.1.2"
+        versionCode 4
+        versionName "0.1.3"
         resConfigs "en", "ru"
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

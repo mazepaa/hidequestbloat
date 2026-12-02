@@ -26,13 +26,14 @@ public final class QuestHooks {
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
 
     /**
-     * The avatar is three sibling views in SystemStatusView: the photo, the round button behind
-     * it and the transparent hit target. Hiding only the hit target reflows the ConstraintLayout
-     * and moves the photo onto the clock, so all three are concealed with INVISIBLE: the avatar
-     * disappears while its slot keeps the clock and the status icons in place.
+     * The avatar is a no-id CardView wrapping {@code profile_photo}, plus the round
+     * {@code profile_button} background and the transparent hit target. Hiding only the photo
+     * leaves the gray CardView behind, so the CardView parent is concealed as well. Everything
+     * is INVISIBLE rather than GONE: the slot keeps its size, so the clock and the status icons
+     * do not shift.
      */
+    private static final String ID_PROFILE_PHOTO = "profile_photo";
     private static final String[] IDS_PROFILE = {
-            "profile_photo",
             "profile_button",
             "profile_button_hit_target",
     };
@@ -137,9 +138,7 @@ public final class QuestHooks {
         boolean hideCallBar = Prefs.hideCallBar(decor.getContext());
         boolean debug = Prefs.debugViews(decor.getContext());
 
-        if (hideProfile) {
-            for (String id : IDS_PROFILE) setVisibilityById(decor, pkg, id, View.INVISIBLE);
-        }
+        if (hideProfile) concealProfile(decor, pkg);
         if (hideCallBar) {
             for (String id : IDS_CALL_BAR) setVisibilityById(decor, pkg, id, View.GONE);
         }
@@ -163,9 +162,7 @@ public final class QuestHooks {
                             try {
                                 String pkg = decor.getContext().getPackageName();
                                 if (Prefs.hideProfile(decor.getContext())) {
-                                    for (String id : IDS_PROFILE) {
-                                        setVisibilityById(decor, pkg, id, View.INVISIBLE);
-                                    }
+                                    concealProfile(decor, pkg);
                                 }
                                 if (Prefs.hideCallBar(decor.getContext())) {
                                     for (String id : IDS_CALL_BAR) {
@@ -185,21 +182,51 @@ public final class QuestHooks {
         }
     }
 
-    private static void setVisibilityById(View root, String pkg, String idName, int visibility) {
+    /**
+     * Hides the whole avatar: the no-id CardView that wraps {@code profile_photo} (this is the
+     * gray circle that stayed after hiding only the photo), the photo itself, the round button
+     * background and the hit target. INVISIBLE keeps the slot, so nothing shifts.
+     */
+    private static void concealProfile(View decor, String pkg) {
+        View photo = findById(decor, pkg, ID_PROFILE_PHOTO);
+        if (photo != null) {
+            View parent = photo.getParent() instanceof View ? (View) photo.getParent() : null;
+            if (parent != null && parent != decor && parent.getId() == View.NO_ID) {
+                setVisibility(parent, View.INVISIBLE, "profile card");
+            }
+            setVisibility(photo, View.INVISIBLE, ID_PROFILE_PHOTO);
+        }
+        for (String id : IDS_PROFILE) setVisibilityById(decor, pkg, id, View.INVISIBLE);
+    }
+
+    private static View findById(View root, String pkg, String idName) {
         try {
             Resources res = root.getResources();
             int id = res.getIdentifier(idName, "id", pkg);
-            if (id == 0) return;
-            View v = root.findViewById(id);
+            if (id == 0) return null;
+            return root.findViewById(id);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": find " + idName + " failed: " + t);
+            return null;
+        }
+    }
+
+    private static void setVisibilityById(View root, String pkg, String idName, int visibility) {
+        View v = findById(root, pkg, idName);
+        if (v != null) setVisibility(v, visibility, idName);
+    }
+
+    private static void setVisibility(View v, int visibility, String label) {
+        try {
             if (v == null || v.getVisibility() == visibility) return;
             v.setVisibility(visibility);
             if (v.getTag(TAG_HIDDEN) == null) {
                 v.setTag(TAG_HIDDEN, Boolean.TRUE);
                 XposedBridge.log(TAG + ": " + (visibility == View.GONE ? "gone " : "invisible ")
-                        + idName + " in " + pkg + " (" + v.getClass().getName() + ")");
+                        + label + " (" + v.getClass().getName() + ")");
             }
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": hide " + idName + " failed: " + t);
+            XposedBridge.log(TAG + ": hide " + label + " failed: " + t);
         }
     }
 
