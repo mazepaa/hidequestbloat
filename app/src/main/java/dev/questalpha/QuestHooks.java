@@ -134,7 +134,57 @@ public final class QuestHooks {
             XposedBridge.log(TAG + ": activity hook failed for " + pkg + ": " + t);
         }
         hookLibraryClicks();
-        if (PKG_SYSTEMUX.equals(pkg)) installPinLimit(lpparam);
+        if (PKG_SYSTEMUX.equals(pkg)) {
+            installPinLimit(lpparam);
+            installDynamicPinFilter(lpparam.classLoader);
+        }
+    }
+
+    /** Drops browser/store/messenger/share from the dynamic pinned apps JSON before the dock parses it. */
+    private static void installDynamicPinFilter(ClassLoader cl) {
+        try {
+            Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
+            XposedBridge.hookAllMethods(sp, "getString", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length < 1) return;
+                    if (!"pinned_apps".equals(param.args[0])) return;
+                    Object r = param.getResult();
+                    if (!(r instanceof String)) return;
+                    String filtered = filterPinnedJson((String) r);
+                    if (filtered != null && !filtered.equals(r)) {
+                        param.setResult(filtered);
+                        XposedBridge.log(TAG + ": dynamic pins filtered");
+                    }
+                }
+            });
+            XposedBridge.log(TAG + ": dynamic pin filter installed");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": dynamic pin filter failed: " + t);
+        }
+    }
+
+    private static String filterPinnedJson(String json) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(json);
+            org.json.JSONArray out = new org.json.JSONArray();
+            int removed = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    out.put(arr.get(i));
+                    continue;
+                }
+                String pkg = o.optString("appPackageName", o.optString("packageName", ""));
+                if (HIDDEN_PINS.contains(pkg)) {
+                    removed++;
+                } else {
+                    out.put(o);
+                }
+            }
+            return removed > 0 ? out.toString() : json;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     // ── Dock pin limit ───────────────────────────────────────────────────────────────────
