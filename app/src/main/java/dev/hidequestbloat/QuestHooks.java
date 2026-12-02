@@ -219,8 +219,25 @@ public final class QuestHooks {
     private static final String PIN_BINDER =
             "com.oculus.common.navigatoritempinningservice"
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
-    /** The stock dock keeps 4 pinned apps; raise the gate to 8. */
-    private static final int DOCK_PIN_LIMIT = 8;
+    /** Default pin limit; the user can tune it from 5 to 12 in the settings screen. */
+    private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
+
+    private static int configuredDockPinLimit() {
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
+            current.setAccessible(true);
+            Object app = current.invoke(null);
+            if (app instanceof android.content.Context) {
+                int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
+                        DEFAULT_DOCK_PIN_LIMIT);
+                return Math.max(5, Math.min(12, value));
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": cannot read configured pin limit: " + t);
+        }
+        return DEFAULT_DOCK_PIN_LIMIT;
+    }
 
     private static volatile Class<?> pinStoreIface;
     private static volatile String pinMaxMethod;
@@ -338,7 +355,7 @@ public final class QuestHooks {
                 XposedBridge.log(TAG + ": pin binder constructor hook failed: " + t);
             }
             XposedBridge.log(TAG + ": pin limit armed (iface=" + iface.getName()
-                    + ", max=" + maxMethod + ", limit=" + DOCK_PIN_LIMIT
+                    + ", max=" + maxMethod + ", limit=" + configuredDockPinLimit()
                     + ", binder methods=" + armed + ")");
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": pin limit install failed: " + t);
@@ -519,11 +536,12 @@ public final class QuestHooks {
             XC_MethodHook raise = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     Object r = param.getResult();
-                    if (r instanceof Integer && ((Integer) r) < DOCK_PIN_LIMIT) {
-                        param.setResult(DOCK_PIN_LIMIT);
+                    int limit = configuredDockPinLimit();
+                    if (r instanceof Integer && ((Integer) r) < limit) {
+                        param.setResult(limit);
                         if (!pinLimitLogged) {
                             pinLimitLogged = true;
-                            XposedBridge.log(TAG + ": dock pin limit " + r + " -> " + DOCK_PIN_LIMIT);
+                            XposedBridge.log(TAG + ": dock pin limit " + r + " -> " + limit);
                         }
                     }
                 }
