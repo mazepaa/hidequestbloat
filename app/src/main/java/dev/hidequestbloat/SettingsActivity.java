@@ -315,6 +315,22 @@ public class SettingsActivity extends Activity {
         buttons.addView(pathwayRestoreButton, restoreLp);
         section.addView(buttons, lp(2));
 
+        Button pathwayCheckButton = new Button(this);
+        pathwayCheckButton.setText(t("Проверить перехват VrShell", "Check VrShell hook"));
+        pathwayCheckButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        pathwayCheckButton.setOnClickListener(v -> {
+            pathwayCheckButton.setEnabled(false);
+            status.setText(t("Читаю состояние перехватчика…", "Reading hook status…"));
+            new Thread(() -> {
+                String diagnostic = VrshellPathway.getRuntimeStatus();
+                runOnUiThread(() -> {
+                    pathwayCheckButton.setEnabled(true);
+                    status.setText(t("Диагностика VrShell:\\n", "VrShell diagnostics:\\n") + diagnostic);
+                });
+            }, "hqb-vrshell-status").start();
+        });
+        section.addView(pathwayCheckButton, lp(2));
+
         View divider = new View(this);
         divider.setBackgroundColor(0x22888888);
         section.addView(divider, lp(8));
