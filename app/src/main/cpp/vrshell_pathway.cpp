@@ -59,17 +59,11 @@ std::atomic<int> g_imports_seen{0};
 std::atomic<int> g_slots_patched{0};
 std::atomic<int> g_asset_requests{0};
 std::atomic<int> g_asset_intercepts{0};
-const char* kStatusPath = "/data/user/0/com.oculus.vrshell/files/vrshell_pathway_status.txt";
-
 void write_status(const char* stage) {
-    char buffer[512];
-    const int n = std::snprintf(buffer, sizeof(buffer),
-            "stage=%s\\nlibrary_seen=%d\\nimports_seen=%d\\nslots_patched=%d\\nasset_requests=%d\\nasset_intercepts=%d\\nreplacement_loaded=%d\\n",
+    LOGI("NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d asset_requests=%d asset_intercepts=%d replacement_loaded=%d",
             stage, g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
             g_slots_patched.load(), g_asset_requests.load(), g_asset_intercepts.load(),
             g_replacement ? 1 : 0);
-    const int fd = open(kStatusPath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-    if (fd >= 0) { (void)write(fd, buffer, static_cast<size_t>(n)); close(fd); }
 }
 
 constexpr size_t kHeaderSize = 24;
@@ -433,7 +427,11 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
 bool load_replacement() {
     if (g_replacement) return true;
     const int fd = open(g_replacement_path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return false;
+    if (fd < 0) {
+        LOGE("cannot open replacement '%s': errno=%d (%s)",
+                g_replacement_path.c_str(), errno, std::strerror(errno));
+        return false;
+    }
     struct stat st {};
     if (fstat(fd, &st) != 0 || st.st_size < 64) { close(fd); return false; }
     void* mapped = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
