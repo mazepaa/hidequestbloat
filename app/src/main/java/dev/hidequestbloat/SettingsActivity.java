@@ -246,8 +246,8 @@ public class SettingsActivity extends Activity {
         root.addView(status);
 
         TextView note = text(t(
-                        "Область LSPosed: com.oculus.systemux, com.oculus.vrshell.",
-                        "LSPosed scope: com.oculus.systemux, com.oculus.vrshell."),
+                        "Если оболочка не запускается: отключи модуль в LSPosed Safe Mode и перезагрузи шлем.",
+                        "If the shell fails to start: disable the module in LSPosed Safe Mode and reboot the headset."),
                 12, false);
         note.setTextColor(0xFF888888);
         root.addView(note, lp(10));
@@ -437,8 +437,8 @@ public class SettingsActivity extends Activity {
                     runOnUiThread(() -> {
                         seekBar.setEnabled(true);
                         status.setText(ok
-                                ? t("Лимит сохранён. Перезапусти System UX.",
-                                    "Limit saved. Restart System UX.")
+                                ? t("Лимит сохранён. Перезагрузи шлем обычным способом.",
+                                    "Limit saved. Reboot the headset normally.")
                                 : t("Не удалось сохранить лимит.",
                                     "Could not save the limit."));
                         if (!ok) {
