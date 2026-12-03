@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.util.Log;
 
+import de.robv.android.xposed.XposedBridge;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,6 +35,7 @@ final class VrshellPathway {
         // VrShell's private data directory is not writable by the LSPosed hook process.
         // Keep diagnostics in logcat instead of trying to create files under another UID.
         Log.i(TAG, "JAVA_STATUS " + value);
+        XposedBridge.log(TAG + ": JAVA_STATUS " + value);
     }
 
     static void install() {
@@ -201,7 +204,7 @@ final class VrshellPathway {
             String command = "echo === override directory ===; ls -ldZ /data/user/0/com.oculus.vrshell/files 2>&1"
                     + "; echo === override file ===; ls -lZ " + DEST + " 2>&1"
                     + "; stat -c 'owner=%u:%g mode=%a size=%s readable=%A' '" + DEST + "' 2>&1"
-                    + "; echo === pathway logcat ===; logcat -d -t 300 -s HideQuestBloat/Pathway:I HideQuestBloat/Pathway:W HideQuestBloat/Pathway:E 2>&1"
+                    + "; echo === pathway logcat ===; logcat -d -t 1200 2>&1 | grep -E 'HideQuestBloat|LSPosed|lspd' | tail -n 120 || true"
                     + "; echo === process ===; ps -A -o USER,PID,NAME | grep com.oculus.vrshell";
             process = new ProcessBuilder("su", "-c", command)
                     .redirectErrorStream(true).start();
