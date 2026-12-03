@@ -328,7 +328,7 @@ public class SettingsActivity extends Activity {
                 ? t("Подготавливаю ресурс VrShell на устройстве…", "Preparing the VrShell resource on-device…")
                 : t("Удаляю замену и возвращаю оригинал…", "Removing the replacement and restoring the original…"));
         new Thread(() -> {
-            boolean ok = enable ? VrshellPathway.apply(this) : VrshellPathway.restore();
+            String pathwayError = enable ? VrshellPathway.apply(this) : null;\n            boolean ok = enable ? pathwayError == null : VrshellPathway.restore();
             runOnUiThread(() -> {
                 if (pathwayApplyButton != null) pathwayApplyButton.setEnabled(true);
                 if (pathwayRestoreButton != null) pathwayRestoreButton.setEnabled(true);
