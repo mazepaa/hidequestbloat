@@ -115,6 +115,16 @@ jobs:
           echo "path=$name" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+          awk -v version="$version" '
+            $0 == "## " version { printing=1; next }
+            printing && /^## / { exit }
+            printing { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::No CHANGELOG.md section found for version $version"
+            exit 1
+          fi
+
       - name: Verify release APK signature
         if: env.BUILD_TYPE == 'release'
         shell: bash
@@ -151,5 +161,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ steps.apk.outputs.path }}
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
           name: HideQuestBloat ${{ github.ref_name }}
