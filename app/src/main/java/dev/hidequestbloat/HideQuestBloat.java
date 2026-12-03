@@ -11,7 +11,7 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
         if (lpparam == null) return;
         if (!QuestHooks.isTarget(lpparam.packageName)) return;
         QuestHooks.install(lpparam);
-        // DestinationProbe now captures only the target pause card after layout.
+        // Pause destination surface hook clears only the card background drawable.
         // The broad activity-tree Diag hook is intentionally not installed.
     }
 }
