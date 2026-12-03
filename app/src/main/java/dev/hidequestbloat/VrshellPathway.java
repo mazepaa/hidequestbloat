@@ -168,6 +168,32 @@ final class VrshellPathway {
         return true;
     }
 
+    static String getRuntimeStatus() {
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c",
+                    "cat /data/user/0/com.oculus.vrshell/files/vrshell_pathway_status.txt 2>/dev/null || echo status_file_not_created")
+                    .redirectErrorStream(true).start();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            try (InputStream in = process.getInputStream()) {
+                byte[] buffer = new byte[1024];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    if (output.size() < 8192) output.write(buffer, 0, n);
+                }
+            }
+            if (!process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroy();
+                return "Root status read timed out";
+            }
+            String result = output.toString("UTF-8").trim();
+            return process.exitValue() == 0 ? result : "Root status read failed: " + result;
+        } catch (Throwable t) {
+            if (process != null) process.destroy();
+            return "Status read error: " + t.getClass().getSimpleName() + ": " + t.getMessage();
+        }
+    }
+
     static String getLastError() {
         return lastError;
     }
