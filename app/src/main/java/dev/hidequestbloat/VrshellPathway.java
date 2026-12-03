@@ -30,13 +30,9 @@ final class VrshellPathway {
     }
 
     private static void writeJavaStatus(String value) {
-        File status = new File("/data/user/0/com.oculus.vrshell/files/vrshell_pathway_java_status.txt");
-        try (FileOutputStream out = new FileOutputStream(status, false)) {
-            out.write((value + "\\n").getBytes("UTF-8"));
-            out.flush();
-        } catch (Throwable t) {
-            Log.e(TAG, "Could not write Java pathway status", t);
-        }
+        // VrShell's private data directory is not writable by the LSPosed hook process.
+        // Keep diagnostics in logcat instead of trying to create files under another UID.
+        Log.i(TAG, "JAVA_STATUS " + value);
     }
 
     static void install() {
@@ -50,6 +46,10 @@ final class VrshellPathway {
         }
         if (!override.isFile()) {
             writeJavaStatus("install_skipped_override_missing");
+            return;
+        }
+        if (!override.canRead()) {
+            writeJavaStatus("install_skipped_override_not_readable");
             return;
         }
         started = true;
@@ -104,9 +104,11 @@ final class VrshellPathway {
                     "group=$(stat -c %g /data/user/0/com.oculus.vrshell); " +
                     "cp '" + source + "' '" + DEST + "'; " +
                     "chown \"$owner:$group\" '" + DEST + "'; " +
-                    "chmod 600 '" + DEST + "'; " +
+                    "chmod 644 '" + DEST + "'; " +
                     "restorecon '" + DEST + "' 2>/dev/null || true; " +
-                    "test -s '" + DEST + "'";
+                    "test -s '" + DEST + "'; " +
+                    "test -r '" + DEST + "'; " +
+                    "stat -c 'override=%n owner=%u:%g mode=%a size=%s' '" + DEST + "'";
             String rootError = rootError(command);
             if (rootError != null) return "Root install step failed: " + rootError;
             return null;
@@ -196,9 +198,10 @@ final class VrshellPathway {
     static String getRuntimeStatus() {
         Process process = null;
         try {
-            String command = "echo === override ===; ls -lZ " + DEST
-                    + " 2>&1; echo === java ===; cat /data/user/0/com.oculus.vrshell/files/vrshell_pathway_java_status.txt 2>&1"
-                    + "; echo === native ===; cat /data/user/0/com.oculus.vrshell/files/vrshell_pathway_status.txt 2>&1"
+            String command = "echo === override directory ===; ls -ldZ /data/user/0/com.oculus.vrshell/files 2>&1"
+                    + "; echo === override file ===; ls -lZ " + DEST + " 2>&1"
+                    + "; stat -c 'owner=%u:%g mode=%a size=%s readable=%A' '" + DEST + "' 2>&1"
+                    + "; echo === pathway logcat ===; logcat -d -t 300 -s HideQuestBloat/Pathway:I HideQuestBloat/Pathway:W HideQuestBloat/Pathway:E 2>&1"
                     + "; echo === process ===; ps -A -o USER,PID,NAME | grep com.oculus.vrshell";
             process = new ProcessBuilder("su", "-c", command)
                     .redirectErrorStream(true).start();
