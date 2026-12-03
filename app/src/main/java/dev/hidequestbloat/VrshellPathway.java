@@ -155,3 +155,24 @@ final class VrshellPathway {
             return t.getClass().getSimpleName() + ": " + t.getMessage();
         }
     }
+
+    static boolean restore() {
+        String error = rootError("rm -f '" + DEST + "'; test ! -e '" + DEST + "'");
+        if (error != null) {
+            lastError = "Could not remove VrShell override: " + error;
+            Log.e(TAG, lastError);
+            return false;
+        }
+        started = false;
+        lastError = "";
+        return true;
+    }
+
+    static String getLastError() {
+        return lastError;
+    }
+
+    private static void XposedLog(Throwable t) {
+        Log.e(TAG, "Could not install VrShell asset hook", t);
+    }
+}
