@@ -38,7 +38,11 @@ final class VrshellPathway {
         XposedBridge.log(TAG + ": JAVA_STATUS " + value);
     }
 
-    static void install() {
+    static void install(android.content.Context context) {
+        if (!Prefs.vrShellPathwayEnabled(context)) {
+            writeJavaStatus("install_skipped_safety_gate_disabled");
+            return;
+        }
         File override = new File(DEST);
         writeJavaStatus("install_entered started=" + started
                 + " override_exists=" + override.isFile()
