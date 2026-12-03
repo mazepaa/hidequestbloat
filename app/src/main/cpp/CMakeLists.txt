@@ -11,7 +11,9 @@ set(ZSTD_BUILD_CONTRIB OFF CACHE BOOL "" FORCE)
 set(ZSTD_MULTITHREAD_SUPPORT OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     zstd
-    URL https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz
+    GIT_REPOSITORY https://github.com/facebook/zstd.git
+    GIT_TAG v1.5.7
+    GIT_SHALLOW TRUE
 )
 FetchContent_GetProperties(zstd)
 if(NOT zstd_POPULATED)
