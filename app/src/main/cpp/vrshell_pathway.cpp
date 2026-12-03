@@ -1,4 +1,5 @@
 #include <android/asset_manager.h>
+#include <jni.h>
 #include <android/log.h>
 #include <dlfcn.h>
 #include <elf.h>
@@ -131,6 +132,17 @@ static void* resolve_android(const char* name) {
     return android ? dlsym(android, name) : nullptr;
 }
 
+static bool resolve_originals() {
+    g_open = reinterpret_cast<OpenFn>(resolve_android("AAssetManager_open"));
+    g_get_buffer = reinterpret_cast<BufferFn>(resolve_android("AAsset_getBuffer"));
+    g_get_length = reinterpret_cast<LengthFn>(resolve_android("AAsset_getLength64"));
+    g_read = reinterpret_cast<ReadFn>(resolve_android("AAsset_read"));
+    g_remaining = reinterpret_cast<RemainingFn>(resolve_android("AAsset_getRemainingLength64"));
+    g_seek = reinterpret_cast<SeekFn>(resolve_android("AAsset_seek64"));
+    g_close = reinterpret_cast<CloseFn>(resolve_android("AAsset_close"));
+    return g_open && g_get_buffer && g_get_length && g_read && g_remaining && g_seek && g_close;
+}
+
 static bool make_slot_writable(ElfW(Addr)* slot) {
     const long page_size = sysconf(_SC_PAGESIZE);
     if (page_size <= 0) return false;
@@ -252,8 +264,11 @@ static bool load_replacement() {
 
 static void* worker(void*) {
     for (int attempt = 0; attempt < 600 && !g_patched.load(); ++attempt) {
-        if (load_replacement()) {
+        if (load_replacement() && resolve_originals()) {
             dl_iterate_phdr(patch_relocations, nullptr);
+        } else if (g_replacement) {
+            LOGE("could not resolve required libandroid AAsset functions");
+            return nullptr;
         }
         if (!g_patched.load()) usleep(100000);
     }
