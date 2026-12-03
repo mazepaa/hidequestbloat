@@ -1,9 +1,27 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(vrshell_pathway)
 
+include(FetchContent)
+set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_CONTRIB OFF CACHE BOOL "" FORCE)
+set(ZSTD_MULTITHREAD_SUPPORT OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    zstd
+    URL https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_GetProperties(zstd)
+if(NOT zstd_POPULATED)
+    FetchContent_Populate(zstd)
+endif()
+add_subdirectory(${zstd_SOURCE_DIR}/build/cmake ${zstd_BINARY_DIR} EXCLUDE_FROM_ALL)
+
 add_library(vrshell_pathway SHARED vrshell_pathway.cpp)
 find_library(log-lib log)
 find_library(android-lib android)
 target_compile_features(vrshell_pathway PRIVATE cxx_std_17)
 target_compile_options(vrshell_pathway PRIVATE -Wall -Wextra -Werror=return-type)
-target_link_libraries(vrshell_pathway PRIVATE ${android-lib} ${log-lib} dl)
+target_link_libraries(vrshell_pathway PRIVATE ${android-lib} ${log-lib} dl libzstd_static)

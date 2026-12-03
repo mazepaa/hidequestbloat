@@ -3,6 +3,10 @@
 
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
+    <queries>
+        <package android:name="com.oculus.vrshell" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

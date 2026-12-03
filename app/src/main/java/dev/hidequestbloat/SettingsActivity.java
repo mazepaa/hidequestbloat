@@ -46,6 +46,9 @@ public class SettingsActivity extends Activity {
     private SeekBar pinLimitSeek;
     private TextView pinLimitValue;
     private Button languageButton;
+    private Switch pathwaySwitch;
+    private Button pathwayApplyButton;
+    private Button pathwayRestoreButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -190,6 +193,7 @@ public class SettingsActivity extends Activity {
                         "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
+        addVrshellPathwayControls(root);
         addPinLimitControl(root);
 
         logsSwitch = addSwitchRow(root,
@@ -258,6 +262,97 @@ public class SettingsActivity extends Activity {
         root.addView(note, lp(10));
 
         return scroll;
+    }
+
+    /** In-app patcher for the VrShell launch transition. No PC or external resource file needed. */
+    private void addVrshellPathwayControls(LinearLayout root) {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(0, dp(12), 0, dp(10));
+
+        section.addView(text(t("Анимация загрузки VrShell", "VrShell loading animation"), 16, true));
+        TextView subtitle = text(t(
+                "Тёмный фон #121214 и скрытие боковых потоков. Логотип, три точки и частицы сохраняются.",
+                "Dark #121214 background and hidden side streams. The logo, three dots and particles stay unchanged."),
+                11, false);
+        subtitle.setTextColor(0xFF888888);
+        section.addView(subtitle);
+
+        pathwaySwitch = new Switch(this);
+        pathwaySwitch.setText(t("Изменить анимацию", "Modify loading animation"));
+        pathwaySwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        pathwaySwitch.setChecked(getSharedPreferences("settings", MODE_PRIVATE)
+                .getBoolean("vrshell_pathway_enabled", false));
+        pathwaySwitch.setOnCheckedChangeListener((button, checked) ->
+                getSharedPreferences("settings", MODE_PRIVATE).edit()
+                        .putBoolean("vrshell_pathway_enabled", checked).apply());
+        section.addView(pathwaySwitch, lp(4));
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+
+        pathwayApplyButton = new Button(this);
+        pathwayApplyButton.setText(t("Применить", "Apply"));
+        pathwayApplyButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        pathwayApplyButton.setOnClickListener(v -> {
+            if (pathwaySwitch == null || !pathwaySwitch.isChecked()) {
+                status.setText(t("Сначала включи «Изменить анимацию».",
+                        "Enable “Modify loading animation” first."));
+                return;
+            }
+            runPathwayOperation(true);
+        });
+        buttons.addView(pathwayApplyButton, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        pathwayRestoreButton = new Button(this);
+        pathwayRestoreButton.setText(t("Вернуть оригинал", "Restore original"));
+        pathwayRestoreButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        pathwayRestoreButton.setOnClickListener(v -> runPathwayOperation(false));
+        LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        restoreLp.setMarginStart(dp(8));
+        buttons.addView(pathwayRestoreButton, restoreLp);
+        section.addView(buttons, lp(2));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(0x22888888);
+        section.addView(divider, lp(8));
+        root.addView(section);
+    }
+
+    private void runPathwayOperation(boolean enable) {
+        if (pathwayApplyButton != null) pathwayApplyButton.setEnabled(false);
+        if (pathwayRestoreButton != null) pathwayRestoreButton.setEnabled(false);
+        status.setText(enable
+                ? t("Подготавливаю ресурс VrShell на устройстве…", "Preparing the VrShell resource on-device…")
+                : t("Удаляю замену и возвращаю оригинал…", "Removing the replacement and restoring the original…"));
+        new Thread(() -> {
+            boolean ok = enable ? VrshellPathway.apply(this) : VrshellPathway.restore();
+            runOnUiThread(() -> {
+                if (pathwayApplyButton != null) pathwayApplyButton.setEnabled(true);
+                if (pathwayRestoreButton != null) pathwayRestoreButton.setEnabled(true);
+                if (ok) {
+                    getSharedPreferences("settings", MODE_PRIVATE).edit()
+                            .putBoolean("vrshell_pathway_enabled", enable).apply();
+                    if (pathwaySwitch != null) {
+                        pathwaySwitch.setOnCheckedChangeListener(null);
+                        pathwaySwitch.setChecked(enable);
+                        pathwaySwitch.setOnCheckedChangeListener((button, checked) ->
+                                getSharedPreferences("settings", MODE_PRIVATE).edit()
+                                        .putBoolean("vrshell_pathway_enabled", checked).apply());
+                    }
+                    status.setText(enable
+                            ? t("Готово. Перезапусти System UX, чтобы увидеть изменённую анимацию.",
+                                "Done. Restart System UX to see the modified animation.")
+                            : t("Оригинальный ресурс восстановлен. Перезапусти System UX.",
+                                "Original resource restored. Restart System UX."));
+                } else {
+                    status.setText(t("Не удалось. Проверь, что root доступен и VrShell установлен.",
+                            "Failed. Check that root is available and VrShell is installed."));
+                }
+            });
+        }, "hqb-vrshell-pathway").start();
     }
 
     private void addPinLimitControl(LinearLayout root) {
