@@ -1,16 +1,22 @@
 # Changelog
 
+## 1.3.14
+
+- **New setting — Transparent pause placeholder.** Enable it to make the pause destination card's surface transparent and hide its separate dark image overlay. Disable it to restore the original Horizon OS placeholder appearance. The destination image, title, and action buttons are preserved.
+- The setting is enabled by default to keep the transparent appearance from the previous build. After changing it, press **Restart System UX** or reopen the pause card to apply the change.
+- The APK is now named **HideQuestBloat-1.3.14.apk**; the temporary `-hide-gradient` suffix has been removed from the version and filename.
+- **Help wanted — Horizon OS Transition colour:** the Transition animation is a separate system effect and is not modified by the pause-placeholder switch. If you know where its colour is controlled (resource, shader/material parameter, or hook), please share a reproducible technical explanation or open an issue. Useful details include the Horizon OS build, class/resource name, and a minimal example.
+
+- **Новая настройка — «Прозрачная заглушка паузы».** При включении фон карточки назначения становится прозрачным, а отдельный тёмный слой поверх изображения скрывается. При выключении возвращается исходный вид заглушки Horizon OS. Изображение назначения, заголовок и кнопки действий сохраняются.
+- По умолчанию настройка включена, чтобы сохранить прозрачный вид предыдущей сборки. После изменения нажми **«Перезапуск System UX»** или заново открой карточку паузы.
+- Имя APK теперь **HideQuestBloat-1.3.14.apk** — временный суффикс `-hide-gradient` удалён из версии и имени файла.
+- **Нужна помощь с цветом Horizon OS Transition:** анимация Transition — отдельный системный эффект, переключатель заглушки её не меняет. Если знаешь, где задаётся её цвет (ресурс, параметр шейдера/материала или хук), поделись воспроизводимым техническим объяснением или создай issue. Особенно полезны версия Horizon OS, имя класса/ресурса и минимальный пример.
+
 ## 1.3.13-hide-gradient
 
 - Made the pause destination card surface transparent and removed its separate dark image overlay. The destination image, title, and action controls remain available.
-- The Horizon OS Transition animation gradient/colour is **not changed** by this release and remains visible.
-- Removed unused diagnostic probe classes from the APK; no background view-tree or destination-probe logging is installed.
-- **Help wanted:** If you know how to change the colour used by the Horizon OS Transition animation, please explain the correct resource, shader/material parameter, or hook, or open an issue with technical details. The current investigation has not identified the colour source.
-
-- Сделан прозрачным фон карточки назначения на экране паузы и убран отдельный тёмный слой поверх изображения. Само изображение, заголовок и кнопки действий остаются на месте.
-- Градиент/цвет анимации Horizon OS Transition этим релизом **не изменяется** и остаётся видимым.
-- Из APK удалены неиспользуемые диагностические классы; сборка не устанавливает фоновый сбор дампов дерева View или диагностику карточки назначения.
-- **Нужна помощь:** если вы знаете, как изменить цвет анимации Horizon OS Transition, пожалуйста, объясните, где задаётся нужный цвет (ресурс, параметр шейдера/материала или хук), либо создайте issue с техническими подробностями. Пока источник этого цвета найти не удалось.
+- Removed unused diagnostic probe classes from the APK.
+- Earlier build name used the temporary `-hide-gradient` suffix; this is no longer used.
 
 ## 1.3.4
 
