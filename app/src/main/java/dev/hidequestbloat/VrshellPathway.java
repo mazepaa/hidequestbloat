@@ -100,31 +100,31 @@ final class VrshellPathway {
                     "dir=/data/user/0/com.oculus.vrshell/files; " +
                     "echo '[1] resolving VrShell UID'; " +
                     "uid=$(cmd package list packages -U 2>/dev/null | sed -n 's/^package:com\\.oculus\\.vrshell uid:\\([0-9][0-9]*\\).*$/\\1/p' | head -n 1); " +
-                    "if [ -z \\"$uid\\" ]; then uid=$(dumpsys package com.oculus.vrshell 2>/dev/null | grep -Eo '(userId|appId)=[0-9]+' | head -n 1 | cut -d= -f2); fi; " +
-                    "echo \\"resolved_uid=$uid\\"; " +
-                    "test -n \\"$uid\\" || { echo 'ERROR: could not resolve VrShell UID'; exit 21; }; " +
+                    "if [ -z \"$uid\" ]; then uid=$(dumpsys package com.oculus.vrshell 2>/dev/null | grep -Eo '(userId|appId)=[0-9]+' | head -n 1 | cut -d= -f2); fi; " +
+                    "echo \"resolved_uid=$uid\"; " +
+                    "test -n \"$uid\" || { echo 'ERROR: could not resolve VrShell UID'; exit 21; }; " +
                     "echo '[2] locating the exact VrShell process'; " +
-                    "pid=; attempt=0; while [ $attempt -lt 20 ] && [ -z \\"$pid\\" ]; do " +
+                    "pid=; attempt=0; while [ $attempt -lt 20 ] && [ -z \"$pid\" ]; do " +
                     "for candidate in $(pidof com.oculus.vrshell 2>/dev/null); do " +
                     "name=$(tr '\\000' ' ' < /proc/$candidate/cmdline 2>/dev/null | cut -d' ' -f1); " +
-                    "if [ \\"$name\\" = 'com.oculus.vrshell' ] && [ -d /proc/$candidate/root/data/user/0/com.oculus.vrshell/files ]; then pid=$candidate; break; fi; " +
+                    "if [ \"$name\" = 'com.oculus.vrshell' ] && [ -d /proc/$candidate/root/data/user/0/com.oculus.vrshell/files ]; then pid=$candidate; break; fi; " +
                     "done; " +
-                    "if [ -z \\"$pid\\" ]; then sleep 1; fi; attempt=$((attempt+1)); done; " +
-                    "echo \\"resolved_pid=$pid\\"; " +
-                    "test -n \\"$pid\\" || { echo 'ERROR: VrShell process not found or its private files directory is not mounted'; exit 22; }; " +
+                    "if [ -z \"$pid\" ]; then sleep 1; fi; attempt=$((attempt+1)); done; " +
+                    "echo \"resolved_pid=$pid\"; " +
+                    "test -n \"$pid\" || { echo 'ERROR: VrShell process not found or its private files directory is not mounted'; exit 22; }; " +
                     "target=/proc/$pid/root/data/user/0/com.oculus.vrshell/files/vrshell_override.fbclay; " +
                     "echo '[3] verifying target process namespace'; " +
                     "readlink /proc/$pid/ns/mnt; " +
                     "echo '[4] copying patched FBCLAY through the target process root'; " +
-                    "cp '" + source + "' \\"$target\\"; " +
-                    "echo '[5] setting file owner and mode'; chown \\"$uid:$uid\\" \\"$target\\"; chmod 600 \\"$target\\"; " +
+                    "cp '" + source + "' \"$target\"; " +
+                    "echo '[5] setting file owner and mode'; chown \"$uid:$uid\" \"$target\"; chmod 600 \"$target\"; " +
                     "echo '[6] verifying file from the target process root'; " +
-                    "test -s \\"$target\\"; " +
-                    "actual=$(stat -c '%s' \\"$target\\"); " +
+                    "test -s \"$target\"; " +
+                    "actual=$(stat -c '%s' \"$target\"); " +
                     "expected=$(stat -c '%s' '" + source + "'); " +
-                    "echo \\"target_size=$actual expected_size=$expected\\"; " +
-                    "test \\"$actual\\" = \\"$expected\\" || { echo 'ERROR: copied file size mismatch'; exit 23; }; " +
-                    "ls -lZ \\"$target\\"; " +
+                    "echo \"target_size=$actual expected_size=$expected\"; " +
+                    "test \"$actual\" = \"$expected\" || { echo 'ERROR: copied file size mismatch'; exit 23; }; " +
+                    "ls -lZ \"$target\"; " +
                     "echo '[7] verifying the same path through the target root'; " +
                     "test -s /proc/$pid/root/data/user/0/com.oculus.vrshell/files/vrshell_override.fbclay";
             String rootError = rootError(command);
