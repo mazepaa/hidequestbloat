@@ -328,7 +328,9 @@ public class SettingsActivity extends Activity {
                 ? t("Подготавливаю ресурс VrShell на устройстве…", "Preparing the VrShell resource on-device…")
                 : t("Удаляю замену и возвращаю оригинал…", "Removing the replacement and restoring the original…"));
         new Thread(() -> {
-            String pathwayError = enable ? VrshellPathway.apply(this) : null;\n            boolean ok = enable ? pathwayError == null : VrshellPathway.restore();
+            String pathwayError = enable ? VrshellPathway.apply(this) : null;
+            boolean ok = enable ? pathwayError == null : VrshellPathway.restore();
+            String error = enable ? pathwayError : VrshellPathway.getLastError();
             runOnUiThread(() -> {
                 if (pathwayApplyButton != null) pathwayApplyButton.setEnabled(true);
                 if (pathwayRestoreButton != null) pathwayRestoreButton.setEnabled(true);
@@ -348,8 +350,9 @@ public class SettingsActivity extends Activity {
                             : t("Оригинальный ресурс восстановлен. Перезапусти System UX.",
                                 "Original resource restored. Restart System UX."));
                 } else {
-                    status.setText(t("Не удалось. Проверь, что root доступен и VrShell установлен.",
-                            "Failed. Check that root is available and VrShell is installed."));
+                    status.setText(t("Ошибка: ", "Error: ") +
+                            (error == null || error.isEmpty()
+                                    ? t("неизвестная ошибка", "unknown error") : error));
                 }
             });
         }, "hqb-vrshell-pathway").start();
