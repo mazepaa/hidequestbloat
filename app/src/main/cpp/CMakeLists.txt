@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.22.1)
 project(vrshell_pathway)
 
 include(FetchContent)
+# Keep this compatible with the Android SDK's pinned CMake 3.22.1.
 set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(ZSTD_BUILD_STATIC ON CACHE BOOL "" FORCE)
 set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
