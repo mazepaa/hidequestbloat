@@ -79,6 +79,8 @@ bool patch_texture(std::vector<uint8_t>& raw) {
     // Their payload is a 360x640 ASTC 8x8 image: 45*80 16-byte blocks.
     if (raw.size() != 77600 || raw.size() < 64 ||
         std::memcmp(raw.data() + 4, "TXTR", 4) != 0 ||
+        raw[48] != 0x68 || raw[49] != 0x01 ||
+        raw[50] != 0x80 || raw[51] != 0x02 ||
         (raw.size() - 64) % 16 != 0) {
         return false;
     }
