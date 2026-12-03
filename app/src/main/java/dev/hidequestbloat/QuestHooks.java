@@ -159,6 +159,47 @@ public final class QuestHooks {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
             // DestinationProbe intentionally disabled: no diagnostic log collection.
+            installDestinationPanelBackgroundHook(lpparam.classLoader);
+        }
+    }
+
+    /** Makes only the pause destination card's panel surface transparent; child controls remain intact. */
+    private static void installDestinationPanelBackgroundHook(ClassLoader cl) {
+        final String pauseClassName =
+                "com.oculus.panelapp.destinationui.pause.PauseDestinationView";
+        try {
+            Class<?> pause = Class.forName(pauseClassName, false, cl);
+            XposedBridge.hookAllMethods(pause, "A00", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.args == null) return;
+                    for (Object arg : param.args) {
+                        if (!(arg instanceof View)) continue;
+                        final View candidate = (View) arg;
+                        Runnable clearSurface = new Runnable() {
+                            @Override public void run() {
+                                try {
+                                    View current = candidate;
+                                    // The background belongs to DestinationUIViewBase, not to
+                                    // the pause card's text/buttons. Clear that one drawable only.
+                                    for (int i = 0; i < 16 && current != null; i++) {
+                                        if (current.getClass().getName().contains("DestinationUIViewBase")) {
+                                            if (current.getBackground() != null) {
+                                                current.setBackground(null);
+                                            }
+                                            return;
+                                        }
+                                        if (!(current.getParent() instanceof View)) break;
+                                        current = (View) current.getParent();
+                                    }
+                                } catch (Throwable ignored) { }
+                            }
+                        };
+                        if (!candidate.post(clearSurface)) clearSurface.run();
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+            // Some Horizon OS builds may not expose this pause-card implementation.
         }
     }
 
