@@ -59,6 +59,7 @@ std::atomic<int> g_imports_seen{0};
 std::atomic<int> g_slots_patched{0};
 std::atomic<int> g_asset_requests{0};
 std::atomic<int> g_asset_intercepts{0};
+std::atomic<int> g_open_failures{0};
 void write_status(const char* stage) {
     LOGI("NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d asset_requests=%d asset_intercepts=%d replacement_loaded=%d",
             stage, g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
@@ -426,12 +427,36 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
 
 bool load_replacement() {
     if (g_replacement) return true;
-    const int fd = open(g_replacement_path.c_str(), O_RDONLY | O_CLOEXEC);
+    // Android may expose the same app data through different aliases/namespaces.
+    // Try the configured path plus canonical /data/data and proc-root aliases.
+    std::vector<std::string> candidates;
+    candidates.push_back(g_replacement_path);
+    const std::string user_prefix = "/data/user/0/";
+    if (g_replacement_path.compare(0, user_prefix.size(), user_prefix) == 0) {
+        candidates.push_back("/data/data/" + g_replacement_path.substr(user_prefix.size()));
+    }
+    candidates.push_back("/proc/self/root" + g_replacement_path);
+    if (g_replacement_path.compare(0, user_prefix.size(), user_prefix) == 0) {
+        candidates.push_back("/proc/self/root/data/data/" + g_replacement_path.substr(user_prefix.size()));
+    }
+    int fd = -1;
+    std::string opened_path;
+    int last_errno = ENOENT;
+    for (const auto& candidate : candidates) {
+        fd = open(candidate.c_str(), O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) { opened_path = candidate; break; }
+        last_errno = errno;
+    }
     if (fd < 0) {
-        LOGE("cannot open replacement '%s': errno=%d (%s)",
-                g_replacement_path.c_str(), errno, std::strerror(errno));
+        const int failures = ++g_open_failures;
+        // The watcher retries while VrShell loads; don't flood logcat every 100 ms.
+        if (failures == 1 || failures % 50 == 0) {
+            LOGE("cannot open replacement after %d attempts; path='%s' last_errno=%d (%s)",
+                    failures, g_replacement_path.c_str(), last_errno, std::strerror(last_errno));
+        }
         return false;
     }
+    LOGI("replacement opened through '%s'", opened_path.c_str());
     struct stat st {};
     if (fstat(fd, &st) != 0 || st.st_size < 64) { close(fd); return false; }
     void* mapped = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
