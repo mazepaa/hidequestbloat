@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.16
+
+- Restored the in-app **Restart System UX** action and added a separate **Reboot headset** action.
+- Both recovery actions first persist the global HideQuestBloat switch as OFF. The switch is never automatically re-enabled after restart; the user must confirm the stock shell is working and turn it back on manually.
+- If the safety switch cannot be written, the restart is cancelled. This prevents a restart from relaunching the same hooks after a failure.
+- The System UX restart uses the existing panel-first / VrShell-last order, but now runs only after the hook kill-switch is verified.
+
+- Возвращена кнопка **Перезапустить System UX** и добавлена отдельная кнопка **Перезагрузить шлем**.
+- Перед обоими действиями главный переключатель HideQuestBloat надёжно сохраняется в положении «выключено». После перезапуска он автоматически не включается — сначала нужно убедиться, что штатная оболочка работает, и только потом включить модуль вручную.
+- Если не удалось записать защитный выключатель, перезапуск отменяется. Так после сбоя те же хуки не запустятся повторно автоматически.
+- System UX перезапускается в прежнем порядке: панели сначала, VrShell последним; команда выполняется только после проверки защитного выключателя.
+
 ## 1.3.15
 
 - **Fail-closed hook activation:** the global module switch, System UX hooks, and VrShell hooks are all off by default and must be enabled separately. Missing or unreadable settings mean hooks stay disabled.
