@@ -11,7 +11,7 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
         if (lpparam == null) return;
         if (!QuestHooks.isTarget(lpparam.packageName)) return;
         QuestHooks.install(lpparam);
-        // TEMPORARY: capture activity view trees and drawable/background state for diagnostics.
-        Diag.install(lpparam.packageName);
+        // DestinationProbe now captures only the target pause card after layout.
+        // The broad activity-tree Diag hook is intentionally not installed.
     }
 }
