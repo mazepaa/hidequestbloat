@@ -40,23 +40,37 @@ final class VrshellPathway {
         }
     }
 
-    static boolean apply(Context context) {
+    /** Returns null on success, otherwise a concise actionable diagnostic. */
+    static String apply(Context context) {
         File staged = null;
+        String stage = "initialization";
         try {
+            stage = "loading native patcher";
             loadNative();
+
+            stage = "locating VrShell package";
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
-            byte[] original = readAsset(info.sourceDir);
-            byte[] patched = nativePatchPackage(original);
-            if (patched == null || patched.length < original.length / 2) {
-                Log.e(TAG, "Native FBCLAY patcher rejected the VrShell asset");
-                return false;
+
+            stage = "reading FBCLAY resource";
+            byte[] original = readAsset(info);
+            if (original.length < 1024 * 1024) {
+                return "VrShell resource is unexpectedly small (" + original.length + " bytes)";
             }
 
+            stage = "patching FBCLAY resource";
+            byte[] patched = nativePatchPackage(original);
+            if (patched == null || patched.length < original.length / 2) {
+                return "FBCLAY patcher rejected this VrShell version. Details: logcat tag " + TAG;
+            }
+
+            stage = "writing temporary patched resource";
             staged = new File(context.getFilesDir(), "vrshell_override.fbclay");
             try (FileOutputStream out = new FileOutputStream(staged, false)) {
                 out.write(patched);
                 out.getFD().sync();
             }
+
+            stage = "installing resource with root";
             String source = staged.getAbsolutePath();
             String command = "set -e; " +
                     "test -d /data/user/0/com.oculus.vrshell/files; " +
@@ -67,64 +81,76 @@ final class VrshellPathway {
                     "chmod 600 '" + DEST + "'; " +
                     "restorecon '" + DEST + "' 2>/dev/null || true; " +
                     "test -s '" + DEST + "'";
-            return root(command);
+            String rootError = rootError(command);
+            if (rootError != null) return "Root install step failed: " + rootError;
+            return null;
         } catch (Throwable t) {
-            Log.e(TAG, "Could not prepare/install pathway", t);
-            return false;
+            Log.e(TAG, "Pathway failed during " + stage, t);
+            String detail = t.getClass().getSimpleName();
+            if (t.getMessage() != null) detail += ": " + t.getMessage();
+            return "Failed at " + stage + " (" + detail + ")";
         } finally {
             if (staged != null) {
-                // Keep no extra resource file in the app's private directory.
                 //noinspection ResultOfMethodCallIgnored
                 staged.delete();
             }
         }
     }
 
-    static boolean restore() {
-        return root("rm -f '" + DEST + "'");
-    }
-
-    static boolean isInstalled() {
-        return root("test -s '" + DEST + "'");
-    }
-
-    private static byte[] readAsset(String apkPath) throws Exception {
-        try (ZipFile apk = new ZipFile(apkPath)) {
-            ZipEntry entry = apk.getEntry(ASSET);
-            if (entry == null) throw new IllegalStateException("VrShell pathway asset not found");
-            try (InputStream in = apk.getInputStream(entry);
-                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[64 * 1024];
-                int n;
-                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-                return out.toByteArray();
+    private static byte[] readAsset(ApplicationInfo info) throws Exception {
+        java.util.ArrayList<String> apkPaths = new java.util.ArrayList<>();
+        apkPaths.add(info.sourceDir);
+        if (info.splitSourceDirs != null) {
+            java.util.Collections.addAll(apkPaths, info.splitSourceDirs);
+        }
+        Exception last = null;
+        for (String apkPath : apkPaths) {
+            try (ZipFile apk = new ZipFile(apkPath)) {
+                ZipEntry entry = apk.getEntry(ASSET);
+                if (entry == null) continue;
+                try (InputStream in = apk.getInputStream(entry);
+                     ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    Log.i(TAG, "Loaded pathway asset from " + apkPath + " (" + out.size() + " bytes)");
+                    return out.toByteArray();
+                }
+            } catch (Exception e) {
+                last = e;
             }
         }
+        if (last != null) throw new IllegalStateException(
+                "FBCLAY asset not found in base or split APKs; last error: " + last.getMessage(), last);
+        throw new IllegalStateException("FBCLAY asset " + ASSET + " not found in base or split VrShell APKs");
     }
 
     private static boolean root(String command) {
+        return rootError(command) == null;
+    }
+
+    private static String rootError(String command) {
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
             try (InputStream in = process.getInputStream()) {
-                byte[] buffer = new byte[4096];
-                while (in.read(buffer) != -1) { /* drain root output */ }
+                byte[] buffer = new byte[1024];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    if (output.size() < 8192) output.write(buffer, 0, n);
+                }
             }
-            return process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
-                    && process.exitValue() == 0;
+            if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroy();
+                return "su command timed out";
+            }
+            int code = process.exitValue();
+            String detail = output.toString("UTF-8").trim();
+            return code == 0 ? null : "exit " + code + (detail.isEmpty() ? "" : ": " + detail);
         } catch (Throwable t) {
             Log.e(TAG, "Root command failed", t);
             if (process != null) process.destroy();
-            return false;
+            return t.getClass().getSimpleName() + ": " + t.getMessage();
         }
     }
-
-    private static void XposedLog(Throwable t) {
-        try {
-            de.robv.android.xposed.XposedBridge.log(
-                    "HideQuestBloat: VrShell pathway native hook failed: " + t);
-        } catch (Throwable ignored) {
-            Log.e(TAG, "Native hook failed", t);
-        }
-    }
-}
