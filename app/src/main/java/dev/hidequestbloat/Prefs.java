@@ -25,6 +25,24 @@ final class Prefs {
 
     private Prefs() {}
 
+    /** Every hook is opt-in. Missing or unreadable settings always mean disabled. */
+    static boolean moduleEnabled(Context c) {
+        return c != null && read(c, Keys.MODULE_ENABLED, 0) == 1;
+    }
+
+    static boolean systemUxEnabled(Context c) {
+        return c != null && moduleEnabled(c) && read(c, Keys.SYSTEMUX_ENABLED, 0) == 1;
+    }
+
+    static boolean vrShellEnabled(Context c) {
+        return c != null && moduleEnabled(c) && read(c, Keys.VRSHELL_ENABLED, 0) == 1;
+    }
+
+    static boolean vrShellPathwayEnabled(Context c) {
+        return c != null && vrShellEnabled(c)
+                && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 0) == 1;
+    }
+
     static boolean hideProfile(Context c) {
         refresh(c);
         return hideProfile;
