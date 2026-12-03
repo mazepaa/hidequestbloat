@@ -37,6 +37,7 @@ static LengthFn g_get_length = nullptr;
 static ReadFn g_read = nullptr;
 static RemainingFn g_remaining = nullptr;
 static SeekFn g_seek = nullptr;
+static SeekFn g_seek_legacy = nullptr;
 static CloseFn g_close = nullptr;
 
 static std::mutex g_asset_mutex;
@@ -105,10 +106,10 @@ static off64_t hook_remaining(const AAsset* asset) {
     return g_remaining ? g_remaining(asset) : 0;
 }
 
-static off64_t hook_seek(AAsset* asset, off64_t offset, int whence) {
+static off64_t hook_seek_common(AAsset* asset, off64_t offset, int whence, SeekFn original) {
     std::lock_guard<std::mutex> lock(g_asset_mutex);
     auto it = g_cursors.find(asset);
-    if (it == g_cursors.end()) return g_seek ? g_seek(asset, offset, whence) : -1;
+    if (it == g_cursors.end()) return original ? original(asset, offset, whence) : -1;
     off64_t base = 0;
     if (whence == SEEK_CUR) base = it->second;
     else if (whence == SEEK_END) base = static_cast<off64_t>(g_replacement_size);
@@ -117,6 +118,14 @@ static off64_t hook_seek(AAsset* asset, off64_t offset, int whence) {
     if (next < 0 || next > static_cast<off64_t>(g_replacement_size)) return -1;
     it->second = next;
     return next;
+}
+
+static off64_t hook_seek64(AAsset* asset, off64_t offset, int whence) {
+    return hook_seek_common(asset, offset, whence, g_seek);
+}
+
+static off64_t hook_seek_legacy(AAsset* asset, off64_t offset, int whence) {
+    return hook_seek_common(asset, offset, whence, g_seek_legacy);
 }
 
 static void hook_close(AAsset* asset) {
@@ -139,8 +148,9 @@ static bool resolve_originals() {
     g_read = reinterpret_cast<ReadFn>(resolve_android("AAsset_read"));
     g_remaining = reinterpret_cast<RemainingFn>(resolve_android("AAsset_getRemainingLength64"));
     g_seek = reinterpret_cast<SeekFn>(resolve_android("AAsset_seek64"));
+    g_seek_legacy = reinterpret_cast<SeekFn>(resolve_android("AAsset_seek"));
     g_close = reinterpret_cast<CloseFn>(resolve_android("AAsset_close"));
-    return g_open && g_get_buffer && g_get_length && g_read && g_remaining && g_seek && g_close;
+    return g_open && g_get_buffer && g_get_length && g_read && g_remaining && g_seek && g_seek_legacy && g_close;
 }
 
 static bool make_slot_writable(ElfW(Addr)* slot) {
@@ -210,7 +220,8 @@ static int patch_relocations(dl_phdr_info* info, size_t, void*) {
         else if (std::strcmp(name, "AAsset_getLength64") == 0) replacement = reinterpret_cast<void*>(hook_get_length);
         else if (std::strcmp(name, "AAsset_read") == 0) replacement = reinterpret_cast<void*>(hook_read);
         else if (std::strcmp(name, "AAsset_getRemainingLength64") == 0) replacement = reinterpret_cast<void*>(hook_remaining);
-        else if (std::strcmp(name, "AAsset_seek64") == 0) replacement = reinterpret_cast<void*>(hook_seek);
+        else if (std::strcmp(name, "AAsset_seek64") == 0) replacement = reinterpret_cast<void*>(hook_seek64);
+        else if (std::strcmp(name, "AAsset_seek") == 0) replacement = reinterpret_cast<void*>(hook_seek_legacy);
         else if (std::strcmp(name, "AAsset_close") == 0) replacement = reinterpret_cast<void*>(hook_close);
         if (!replacement) return;
         auto* slot = reinterpret_cast<ElfW(Addr)*>(base + offset);
