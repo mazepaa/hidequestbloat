@@ -401,7 +401,25 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
         } else LOGE("could not patch GOT slot for %s", name);
     };
 
-    // Scan both .rela.dyn/.rel.dyn and the PLT table. AAsset imports may be GLOB_DAT\n    // when the library is built with -fno-plt, not only JUMP_SLOT entries.\n    if (rela_table && relasz) {\n        const auto* entries = static_cast<const ElfW(Rela)*>(rela_table);\n        for (size_t i = 0; i < relasz / sizeof(ElfW(Rela)); ++i) apply(entries[i].r_offset, entries[i].r_info);\n    }\n    if (rel_table && relsz) {\n        const auto* entries = static_cast<const ElfW(Rel)*>(rel_table);\n        for (size_t i = 0; i < relsz / sizeof(ElfW(Rel)); ++i) apply(entries[i].r_offset, entries[i].r_info);\n    }\n    if (jmprel && pltrelsz) {\n        if (pltrel == DT_RELA) {\n            const auto* entries = static_cast<const ElfW(Rela)*>(jmprel);\n            for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rela)); ++i) apply(entries[i].r_offset, entries[i].r_info);\n        } else if (pltrel == DT_REL) {\n            const auto* entries = static_cast<const ElfW(Rel)*>(jmprel);\n            for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rel)); ++i) apply(entries[i].r_offset, entries[i].r_info);\n        }\n    }
+    // Scan both .rela.dyn/.rel.dyn and the PLT table. AAsset imports may be GLOB_DAT
+    // when the library is built with -fno-plt, not only JUMP_SLOT entries.
+    if (rela_table && relasz) {
+        const auto* entries = static_cast<const ElfW(Rela)*>(rela_table);
+        for (size_t i = 0; i < relasz / sizeof(ElfW(Rela)); ++i) apply(entries[i].r_offset, entries[i].r_info);
+    }
+    if (rel_table && relsz) {
+        const auto* entries = static_cast<const ElfW(Rel)*>(rel_table);
+        for (size_t i = 0; i < relsz / sizeof(ElfW(Rel)); ++i) apply(entries[i].r_offset, entries[i].r_info);
+    }
+    if (jmprel && pltrelsz) {
+        if (pltrel == DT_RELA) {
+            const auto* entries = static_cast<const ElfW(Rela)*>(jmprel);
+            for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rela)); ++i) apply(entries[i].r_offset, entries[i].r_info);
+        } else if (pltrel == DT_REL) {
+            const auto* entries = static_cast<const ElfW(Rel)*>(jmprel);
+            for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rel)); ++i) apply(entries[i].r_offset, entries[i].r_info);
+        }
+    }
     if (patched > 0) {
         LOGI("libshell pathway asset hooks installed (%d GOT entries)", patched);
         g_patched.store(true);
