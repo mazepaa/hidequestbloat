@@ -2,6 +2,8 @@ package dev.hidequestbloat;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -49,6 +51,8 @@ public class SettingsActivity extends Activity {
     private Switch pathwaySwitch;
     private Button pathwayApplyButton;
     private Button pathwayRestoreButton;
+    private Button pathwayCopyLogsButton;
+    private String lastPathwayDiagnostic = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -325,11 +329,36 @@ public class SettingsActivity extends Activity {
                 String diagnostic = VrshellPathway.getRuntimeStatus();
                 runOnUiThread(() -> {
                     pathwayCheckButton.setEnabled(true);
-                    status.setText(t("Диагностика VrShell:\\n", "VrShell diagnostics:\\n") + diagnostic);
+                    lastPathwayDiagnostic = t("Диагностика VrShell:\\n", "VrShell diagnostics:\\n") + diagnostic;
+                    status.setText(lastPathwayDiagnostic);
+                    if (pathwayCopyLogsButton != null) pathwayCopyLogsButton.setEnabled(!lastPathwayDiagnostic.isEmpty());
                 });
             }, "hqb-vrshell-status").start();
         });
         section.addView(pathwayCheckButton, lp(2));
+
+        pathwayCopyLogsButton = new Button(this);
+        pathwayCopyLogsButton.setText(t("Скопировать логи", "Copy logs"));
+        pathwayCopyLogsButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        pathwayCopyLogsButton.setEnabled(false);
+        pathwayCopyLogsButton.setOnClickListener(v -> {
+            if (lastPathwayDiagnostic == null || lastPathwayDiagnostic.isEmpty()) {
+                status.setText(t("Сначала нажми «Проверить перехват VrShell».",
+                        "Run “Check VrShell hook” first."));
+                return;
+            }
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("HideQuestBloat VrShell logs",
+                        lastPathwayDiagnostic));
+                status.setText(t("Логи скопированы. Теперь просто вставь их в чат.",
+                        "Logs copied. You can now paste them into the chat."));
+            } else {
+                status.setText(t("Не удалось открыть буфер обмена.",
+                        "Could not access the clipboard."));
+            }
+        });
+        section.addView(pathwayCopyLogsButton, lp(2));
 
         View divider = new View(this);
         divider.setBackgroundColor(0x22888888);
