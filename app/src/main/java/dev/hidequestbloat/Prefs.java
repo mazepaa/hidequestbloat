@@ -4,7 +4,7 @@ import android.content.Context;
 import android.provider.Settings;
 
 /**
- * Cached read of the three Settings.System flags inside the hooked Quest processes.
+ * Cached read of Settings.System options inside the hooked Quest processes.
  * A layout pass can ask for them many times per second, so the values live for 300 ms.
  */
 final class Prefs {
@@ -19,6 +19,7 @@ final class Prefs {
     private static volatile boolean hideNotifications = false;
     private static volatile boolean hideNotificationBadge = false;
     private static volatile boolean hidePassthrough = false;
+    private static volatile boolean transparentDestinationCard = true;
     private static volatile int dockInset = 10;
     private static volatile long readAt = 0;
 
@@ -69,6 +70,11 @@ final class Prefs {
         return hidePassthrough;
     }
 
+    static boolean transparentDestinationCard(Context c) {
+        refresh(c);
+        return transparentDestinationCard;
+    }
+
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
         long last = readAt;
@@ -84,6 +90,8 @@ final class Prefs {
         hideNotifications = read(c, Keys.HIDE_NOTIFICATIONS) == 1;
         hideNotificationBadge = read(c, Keys.HIDE_NOTIFICATION_BADGE) == 1;
         hidePassthrough = read(c, Keys.HIDE_PASSTHROUGH) == 1;
+        // Default on to preserve the transparent pause-card appearance of 1.3.13.
+        transparentDestinationCard = read(c, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));
     }

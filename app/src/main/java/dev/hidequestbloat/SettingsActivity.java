@@ -21,7 +21,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Small standalone settings screen: three switches, a permission shortcut and a short note.
+ * Standalone settings screen for dock, pause-card and diagnostic options.
  * Values live in Settings.System because the hooked Quest processes cannot read this app's
  * private SharedPreferences.
  */
@@ -40,6 +40,7 @@ public class SettingsActivity extends Activity {
     private Switch notificationBadgeSwitch;
     private Switch passthroughSwitch;
     private Switch logsSwitch;
+    private Switch destinationCardSwitch;
     private Button grantButton;
     private TextView grantNote;
     private SeekBar pinLimitSeek;
@@ -182,6 +183,12 @@ public class SettingsActivity extends Activity {
                 t("Нажатие — Lightning Launcher, удержание — библиотека.",
                         "Tap opens Lightning Launcher, long press opens the Library."),
                 Keys.LIBRARY_REMAP);
+
+        destinationCardSwitch = addSwitchRow(root,
+                t("Прозрачная заглушка паузы", "Transparent pause placeholder"),
+                t("Убирает цветной фон и затемняющий слой карточки. Выключи, чтобы вернуть обычный вид.",
+                        "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
+                Keys.TRANSPARENT_DESTINATION_CARD);
 
         addPinLimitControl(root);
 
@@ -399,6 +406,9 @@ public class SettingsActivity extends Activity {
         }
         if (logsSwitch != null) {
             logsSwitch.setChecked(Prefs.read(this, Keys.DIAGNOSTIC_LOGS) == 1);
+        }
+        if (destinationCardSwitch != null) {
+            destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
         }
         syncing = false;
     }
