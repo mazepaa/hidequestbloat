@@ -74,7 +74,7 @@ final class VrshellPathway {
             stage = "installing resource with root";
             String source = staged.getAbsolutePath();
             String command = "set -e; " +
-                    "test -d /data/user/0/com.oculus.vrshell/files; " +
+                    "mkdir -p /data/user/0/com.oculus.vrshell/files; " +
                     "owner=$(stat -c %u /data/user/0/com.oculus.vrshell); " +
                     "group=$(stat -c %g /data/user/0/com.oculus.vrshell); " +
                     "cp '" + source + "' '" + DEST + "'; " +
