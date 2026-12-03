@@ -90,6 +90,10 @@ public final class QuestHooks {
     private static final int TAG_LAYOUT = 0x7ffa0203;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_BATTERY_TEXT = 0x7ffa0207;
+    private static final int TAG_DESTINATION_BG_SAVED = 0x7ffa0208;
+    private static final int TAG_DESTINATION_BG = 0x7ffa0209;
+    private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
+    private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
     private static boolean installed = false;
     /** The live library button (kept for logging) and the cached id used to find new instances. */
     private static volatile View libraryView;
@@ -162,7 +166,7 @@ public final class QuestHooks {
         }
     }
 
-    /** Makes only the pause destination card's panel surface transparent; child controls remain intact. */
+    /** Toggles only the pause destination card placeholder; image, title and actions stay intact. */
     private static void installDestinationPanelBackgroundHook(ClassLoader cl) {
         final String pauseClassName =
                 "com.oculus.panelapp.destinationui.pause.PauseDestinationView";
@@ -174,24 +178,50 @@ public final class QuestHooks {
                     for (Object arg : param.args) {
                         if (!(arg instanceof View)) continue;
                         final View candidate = (View) arg;
-                        Runnable clearSurface = new Runnable() {
+                        Runnable applyCardStyle = new Runnable() {
                             @Override public void run() {
                                 try {
-                                    // The remaining black fade is a separate overlay above the
-                                    // destination image. Hide that view only; keep title/actions.
+                                    boolean transparent =
+                                            Prefs.transparentDestinationCard(candidate.getContext());
+
+                                    // Save the original state once so disabling the option restores
+                                    // Horizon OS's own placeholder instead of leaving it invisible.
                                     int overlayId = candidate.getResources().getIdentifier(
                                             "background_image_overlay", "id", PKG_SYSTEMUX);
                                     if (overlayId != 0) {
                                         View overlay = candidate.findViewById(overlayId);
-                                        if (overlay != null) overlay.setVisibility(View.INVISIBLE);
+                                        if (overlay != null) {
+                                            if (!Boolean.TRUE.equals(
+                                                    overlay.getTag(TAG_DESTINATION_OVERLAY_SAVED))) {
+                                                overlay.setTag(TAG_DESTINATION_OVERLAY_VISIBILITY,
+                                                        overlay.getVisibility());
+                                                overlay.setTag(TAG_DESTINATION_OVERLAY_SAVED, Boolean.TRUE);
+                                            }
+                                            if (transparent) {
+                                                overlay.setVisibility(View.INVISIBLE);
+                                            } else {
+                                                Object original = overlay.getTag(
+                                                        TAG_DESTINATION_OVERLAY_VISIBILITY);
+                                                if (original instanceof Integer) {
+                                                    overlay.setVisibility((Integer) original);
+                                                }
+                                            }
+                                        }
                                     }
 
                                     View current = candidate;
-                                    // The base surface and the image fade are separate layers.
                                     for (int i = 0; i < 16 && current != null; i++) {
                                         if (current.getClass().getName().contains("DestinationUIViewBase")) {
-                                            if (current.getBackground() != null) {
+                                            if (!Boolean.TRUE.equals(
+                                                    current.getTag(TAG_DESTINATION_BG_SAVED))) {
+                                                current.setTag(TAG_DESTINATION_BG, current.getBackground());
+                                                current.setTag(TAG_DESTINATION_BG_SAVED, Boolean.TRUE);
+                                            }
+                                            if (transparent) {
                                                 current.setBackground(null);
+                                            } else {
+                                                current.setBackground((android.graphics.drawable.Drawable)
+                                                        current.getTag(TAG_DESTINATION_BG));
                                             }
                                             break;
                                         }
@@ -201,7 +231,7 @@ public final class QuestHooks {
                                 } catch (Throwable ignored) { }
                             }
                         };
-                        if (!candidate.post(clearSurface)) clearSurface.run();
+                        if (!candidate.post(applyCardStyle)) applyCardStyle.run();
                     }
                 }
             });
