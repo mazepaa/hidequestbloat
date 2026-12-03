@@ -678,15 +678,9 @@ public class SettingsActivity extends Activity {
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c", command)
-                    .redirectErrorStream(true).start();
-            java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
-            try (java.io.InputStream in = process.getInputStream()) {
-                byte[] buffer = new byte[512];
-                int n;
-                while ((n = in.read(buffer)) != -1) {
-                    if (output.size() < 4096) output.write(buffer, 0, Math.min(n, 4096 - output.size()));
-                }
-            }
+                    .redirectErrorStream(true)
+                    .redirectOutput(new java.io.File("/dev/null"))
+                    .start();
             if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                 process.destroy();
                 return false;
