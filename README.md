@@ -40,6 +40,10 @@ Lightning Launcher can be installed either as a sideloaded APK or from the Meta 
 
 If both versions are installed, the sideloaded version is preferred. The Library remapping option is enabled by default; install Lightning Launcher if you want to use the remapped short-tap action.
 
+### Pause destination card
+
+- **Transparent card surface** — clears the pause destination card background and hides its separate dark image overlay. The destination image, title, and action controls remain visible. This does **not** change the Horizon OS Transition animation gradient or colour.
+
 ### App settings
 
 - **Russian / English interface** — switch the language from the button in the settings header. The selection is saved between launches.
@@ -155,6 +159,7 @@ Diagnostic logging is disabled by default to avoid unnecessary log entries durin
 - Library remapping requires a supported Lightning Launcher package for the short-tap action.
 - The built-in app filter is fixed to Browser, Store, Messenger, and Share; its entries cannot currently be edited in the app.
 - The pinned-app limit is intentionally restricted to 5–8.
+- The pause-card transparency hook does not alter the separate Horizon OS Transition animation gradient; changing that animation colour is still under investigation.
 - The module requires root, Zygisk, and LSPosed. It cannot work as a regular standalone Android app.
 
 ## Updating
@@ -212,6 +217,10 @@ Lightning Launcher можно установить обычным APK-файло
 - Версия из Meta Quest Store: `com.threethan.launcher.metastore`
 
 Если установлены обе версии, приоритет отдаётся обычной APK-сборке. Переназначение кнопки «Библиотека» включено по умолчанию; для действия по короткому нажатию установи Lightning Launcher.
+
+### Карточка назначения на экране паузы
+
+- **Прозрачный фон карточки** — убирает фон карточки назначения и отдельный тёмный слой поверх изображения. Само изображение, заголовок и кнопки действий остаются видимыми. Градиент/цвет анимации Horizon OS Transition эта функция **не изменяет**.
 
 ### Настройки приложения
 
@@ -328,6 +337,7 @@ HideQuestBloat состоит из приложения с настройкам�
 - Для короткого нажатия кнопки «Библиотека» с переназначением нужен поддерживаемый пакет Lightning Launcher.
 - Список встроенных приложений для фильтрации фиксированный: Browser, Store, Messenger и Share. Изменить его через приложение пока нельзя.
 - Лимит закреплённых приложений намеренно ограничен диапазоном 5–8.
+- Прозрачность карточки паузы не меняет отдельный градиент анимации Horizon OS Transition; способ изменения цвета самой анимации пока исследуется.
 - Для работы необходимы root, Zygisk и LSPosed. Как обычное самостоятельное Android-приложение модуль не работает.
 
 ## Обновление
