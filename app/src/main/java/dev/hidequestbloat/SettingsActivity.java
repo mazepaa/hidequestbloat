@@ -21,7 +21,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Small standalone settings screen: three switches, a permission shortcut and a short note.
+ * Standalone settings screen for dock, pause-card and diagnostic options.
  * Values live in Settings.System because the hooked Quest processes cannot read this app's
  * private SharedPreferences.
  */
