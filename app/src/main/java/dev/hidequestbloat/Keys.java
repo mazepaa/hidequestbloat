@@ -2,6 +2,15 @@ package dev.hidequestbloat;
 
 /** Settings.System keys shared by the settings screen and the hooks. */
 public final class Keys {
+    /** Global fail-closed master switch; default off. */
+    public static final String MODULE_ENABLED = "questalpha_module_enabled";
+    /** System UX hooks are independently opt-in; default off. */
+    public static final String SYSTEMUX_ENABLED = "questalpha_systemux_enabled";
+    /** VrShell hooks are independently opt-in; default off. */
+    public static final String VRSHELL_ENABLED = "questalpha_vrshell_enabled";
+    /** VrShell native transition replacement is opt-in; default off. */
+    public static final String VRSHELL_PATHWAY_ENABLED = "questalpha_vrshell_pathway_enabled";
+
     /** Hide the profile / avatar button in the System UX dock bar (1 = on). */
     public static final String HIDE_PROFILE = "questalpha_hide_profile";
     /** Hide the dock call banner while leaving per-window controls untouched (1 = on). */
