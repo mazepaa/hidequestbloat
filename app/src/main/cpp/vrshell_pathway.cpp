@@ -217,8 +217,11 @@ bool is_target_asset(const char* name) {
 }
 
 AAsset* hook_open(AAssetManager* manager, const char* filename, int mode) {
+    if (is_target_asset(filename)) g_asset_requests.fetch_add(1);
     AAsset* asset = g_open ? g_open(manager, filename, mode) : nullptr;
     if (asset && is_target_asset(filename)) {
+        g_asset_intercepts.fetch_add(1);
+        write_status("asset_intercepted");
         std::lock_guard<std::mutex> lock(g_asset_mutex);
         g_cursors[asset] = 0;
         LOGI("intercepted asset open: %s", filename);
@@ -337,6 +340,8 @@ bool replace_slot(ElfW(Addr)* slot, void* replacement) {
 
 int patch_relocations(dl_phdr_info* info, size_t, void*) {
     if (!info || !info->dlpi_name || std::strstr(info->dlpi_name, "libshell.so") == nullptr) return 0;
+    g_library_seen.store(true);
+    write_status("libshell_found");
     const uintptr_t base = static_cast<uintptr_t>(info->dlpi_addr);
     const ElfW(Dyn)* dynamic = nullptr;
     for (ElfW(Half) i = 0; i < info->dlpi_phnum; ++i) {
@@ -365,7 +370,8 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
 
     int patched = 0;
     auto apply = [&](ElfW(Addr) offset, ElfW(Xword) info_value) {
-        const auto reloc_type = ELF64_R_TYPE(info_value);\n        if (reloc_type != R_AARCH64_JUMP_SLOT && reloc_type != R_AARCH64_GLOB_DAT) return;
+        const auto reloc_type = ELF64_R_TYPE(info_value);
+        if (reloc_type != R_AARCH64_JUMP_SLOT && reloc_type != R_AARCH64_GLOB_DAT) return;
         const size_t sym_index = ELF64_R_SYM(info_value);
         const char* name = strtab + symtab[sym_index].st_name;
         void* replacement = nullptr;
@@ -378,10 +384,12 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
         else if (std::strcmp(name, "AAsset_seek") == 0) replacement = reinterpret_cast<void*>(hook_seek_legacy);
         else if (std::strcmp(name, "AAsset_close") == 0) replacement = reinterpret_cast<void*>(hook_close);
         if (!replacement) return;
+        g_imports_seen.fetch_add(1);
         auto* slot = reinterpret_cast<ElfW(Addr)*>(base + offset);
         if (replace_slot(slot, replacement)) {
             ++patched;
-            LOGI("patched libshell import %s", name);
+            g_slots_patched.fetch_add(1);
+            LOGI("patched libshell import %s (reloc type %u)", name, static_cast<unsigned>(reloc_type));
         } else LOGE("could not patch GOT slot for %s", name);
     };
 
@@ -397,6 +405,9 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
     if (patched > 0) {
         LOGI("libshell pathway asset hooks installed (%d GOT entries)", patched);
         g_patched.store(true);
+        write_status("hooks_installed");
+    } else {
+        write_status("libshell_found_no_matching_imports");
     }
     return 1;
 }
@@ -419,11 +430,13 @@ bool load_replacement() {
     g_replacement = static_cast<const uint8_t*>(mapped);
     g_replacement_size = static_cast<size_t>(st.st_size);
     LOGI("replacement FBCLAY loaded (%zu bytes)", g_replacement_size);
+    write_status("replacement_loaded");
     return true;
 }
 
 void* worker(void*) {
-    write_status("watcher_started");\n    for (int attempt = 0; attempt < 600 && !g_patched.load(); ++attempt) {
+    write_status("watcher_started");
+    for (int attempt = 0; attempt < 600 && !g_patched.load(); ++attempt) {
         if (load_replacement() && resolve_originals()) {
             dl_iterate_phdr(patch_relocations, nullptr);
         } else if (g_replacement) {
@@ -432,7 +445,9 @@ void* worker(void*) {
         }
         if (!g_patched.load()) usleep(100000);
     }
-    if (!g_patched.load()) {\n        LOGE("timed out waiting for libshell.so or replacement package");\n        write_status("timeout_no_hooks");\n    }
+    if (!g_patched.load()) {
+        LOGE("timed out waiting for libshell.so or replacement package");\n        write_status("timeout_no_hooks");
+    }
     return nullptr;
 }
 
