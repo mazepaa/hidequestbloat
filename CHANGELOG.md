@@ -4,10 +4,12 @@
 
 - Made the pause destination card surface transparent and removed its separate dark image overlay. The destination image, title, and action controls remain available.
 - The Horizon OS Transition animation gradient/colour is **not changed** by this release and remains visible.
+- Removed unused diagnostic probe classes from the APK; no background view-tree or destination-probe logging is installed.
 - **Help wanted:** If you know how to change the colour used by the Horizon OS Transition animation, please explain the correct resource, shader/material parameter, or hook, or open an issue with technical details. The current investigation has not identified the colour source.
 
 - Сделан прозрачным фон карточки назначения на экране паузы и убран отдельный тёмный слой поверх изображения. Само изображение, заголовок и кнопки действий остаются на месте.
 - Градиент/цвет анимации Horizon OS Transition этим релизом **не изменяется** и остаётся видимым.
+- Из APK удалены неиспользуемые диагностические классы; сборка не устанавливает фоновый сбор дампов дерева View или диагностику карточки назначения.
 - **Нужна помощь:** если вы знаете, как изменить цвет анимации Horizon OS Transition, пожалуйста, объясните, где задаётся нужный цвет (ресурс, параметр шейдера/материала или хук), либо создайте issue с техническими подробностями. Пока источник этого цвета найти не удалось.
 
 ## 1.3.4
