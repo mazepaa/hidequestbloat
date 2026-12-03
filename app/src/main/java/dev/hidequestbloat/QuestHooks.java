@@ -178,15 +178,23 @@ public final class QuestHooks {
                         Runnable clearSurface = new Runnable() {
                             @Override public void run() {
                                 try {
+                                    // The remaining black fade is a separate overlay above the
+                                    // destination image. Hide that view only; keep title/actions.
+                                    int overlayId = candidate.getResources().getIdentifier(
+                                            "background_image_overlay", "id", PKG_SYSTEMUX);
+                                    if (overlayId != 0) {
+                                        View overlay = candidate.findViewById(overlayId);
+                                        if (overlay != null) overlay.setVisibility(View.INVISIBLE);
+                                    }
+
                                     View current = candidate;
-                                    // The background belongs to DestinationUIViewBase, not to
-                                    // the pause card's text/buttons. Clear that one drawable only.
+                                    // The base surface and the image fade are separate layers.
                                     for (int i = 0; i < 16 && current != null; i++) {
                                         if (current.getClass().getName().contains("DestinationUIViewBase")) {
                                             if (current.getBackground() != null) {
                                                 current.setBackground(null);
                                             }
-                                            return;
+                                            break;
                                         }
                                         if (!(current.getParent() instanceof View)) break;
                                         current = (View) current.getParent();
