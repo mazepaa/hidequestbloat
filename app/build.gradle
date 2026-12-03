@@ -22,8 +22,8 @@ android {
         applicationId "dev.hidequestbloat"
         minSdk 31
         targetSdk 36
-        versionCode 26
-        versionName "1.3.12-hide-panel"
+        versionCode 27
+        versionName "1.3.13-hide-gradient"
         resConfigs "en", "ru"
     }
 
