@@ -17,11 +17,17 @@
 #include <string>
 #include <unordered_map>
 #include <atomic>
+#include <vector>
+#include <algorithm>
+#include <limits>
+#include <zstd.h>
 
 #define LOG_TAG "HideQuestBloat/Pathway"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+namespace {
 
 using OpenFn = AAsset* (*)(AAssetManager*, const char*, int);
 using BufferFn = const void* (*)(const AAsset*);
@@ -31,28 +37,166 @@ using RemainingFn = off64_t (*)(const AAsset*);
 using SeekFn = off64_t (*)(AAsset*, off64_t, int);
 using CloseFn = void (*)(AAsset*);
 
-static OpenFn g_open = nullptr;
-static BufferFn g_get_buffer = nullptr;
-static LengthFn g_get_length = nullptr;
-static ReadFn g_read = nullptr;
-static RemainingFn g_remaining = nullptr;
-static SeekFn g_seek = nullptr;
-static SeekFn g_seek_legacy = nullptr;
-static CloseFn g_close = nullptr;
+OpenFn g_open = nullptr;
+BufferFn g_get_buffer = nullptr;
+LengthFn g_get_length = nullptr;
+ReadFn g_read = nullptr;
+RemainingFn g_remaining = nullptr;
+SeekFn g_seek = nullptr;
+SeekFn g_seek_legacy = nullptr;
+CloseFn g_close = nullptr;
 
-static std::mutex g_asset_mutex;
-static std::unordered_map<AAsset*, off64_t> g_cursors;
-static const uint8_t* g_replacement = nullptr;
-static size_t g_replacement_size = 0;
-static std::string g_replacement_path;
-static std::atomic<bool> g_started{false};
-static std::atomic<bool> g_patched{false};
+std::mutex g_asset_mutex;
+std::unordered_map<AAsset*, off64_t> g_cursors;
+const uint8_t* g_replacement = nullptr;
+size_t g_replacement_size = 0;
+std::string g_replacement_path;
+std::atomic<bool> g_started{false};
+std::atomic<bool> g_patched{false};
 
-static bool is_target_asset(const char* name) {
+constexpr size_t kHeaderSize = 24;
+constexpr uint32_t kBlockCount = 274;
+constexpr uint32_t kTextureBlockA = 23;
+constexpr uint32_t kTextureBlockB = 78;
+constexpr uint32_t kParticlesBlock = 242;
+
+uint32_t read_u32(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) |
+           (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
+}
+
+void write_u32(uint8_t* p, uint32_t v) {
+    p[0] = static_cast<uint8_t>(v);
+    p[1] = static_cast<uint8_t>(v >> 8);
+    p[2] = static_cast<uint8_t>(v >> 16);
+    p[3] = static_cast<uint8_t>(v >> 24);
+}
+
+bool patch_texture(std::vector<uint8_t>& raw) {
+    // FBCLAY TXTR blocks 23 and 78 are the two pathway fisheye maps.
+    // Their payload is a 360x640 ASTC 8x8 image: 45*80 16-byte blocks.
+    if (raw.size() != 77600 || raw.size() < 64 ||
+        std::memcmp(raw.data() + 4, "TXTR", 4) != 0 ||
+        (raw.size() - 64) % 16 != 0) {
+        return false;
+    }
+    static constexpr uint8_t solid_graphite[16] = {
+        0xfc, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0x12, 0x12, 0x12, 0x12, 0x14, 0x14, 0xff, 0xff
+    };
+    for (size_t offset = 64; offset < raw.size(); offset += 16) {
+        std::memcpy(raw.data() + offset, solid_graphite, sizeof(solid_graphite));
+    }
+    return true;
+}
+
+bool patch_particles(std::vector<uint8_t>& raw) {
+    const std::string source(raw.begin(), raw.end());
+    const std::string marker = "\"name\":\"wind_group\"";
+    const size_t group = source.find(marker);
+    if (group == std::string::npos) return false;
+    const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
+    const size_t found = source.find(scale, group);
+    if (found == std::string::npos) return false;
+    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
+    if (replacement.size() != scale.size()) return false;
+    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    return true;
+}
+
+bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
+                   std::string& error) {
+    static const char magic[] = "FBCLAYPACKAGE01";
+    if (!input || input_size < kHeaderSize ||
+        std::memcmp(input, magic, sizeof(magic)) != 0) {
+        error = "Invalid FBCLAY header";
+        return false;
+    }
+    const uint32_t old_index = read_u32(input + 16);
+    if (old_index < kHeaderSize || old_index >= input_size) {
+        error = "Invalid FBCLAY index offset";
+        return false;
+    }
+
+    output.assign(input, input + kHeaderSize);
+    size_t cursor = kHeaderSize;
+    uint32_t block = 0;
+    bool texture_a = false, texture_b = false, particles = false;
+
+    while (cursor < old_index && block < kBlockCount) {
+        if (old_index - cursor < 5 || input[cursor] != 0x90) {
+            error = "Invalid FBCLAY block marker";
+            return false;
+        }
+        const uint32_t raw_size = read_u32(input + cursor + 1);
+        const size_t frame_start = cursor + 5;
+        const size_t frame_size = ZSTD_findFrameCompressedSize(
+                input + frame_start, old_index - frame_start);
+        if (ZSTD_isError(frame_size) || frame_size == 0 ||
+            frame_size > old_index - frame_start || raw_size == 0 ||
+            raw_size > 64U * 1024U * 1024U) {
+            error = "Invalid Zstandard frame";
+            return false;
+        }
+
+        bool change = block == kTextureBlockA || block == kTextureBlockB ||
+                      block == kParticlesBlock;
+        if (!change) {
+            output.insert(output.end(), input + cursor, input + frame_start + frame_size);
+        } else {
+            std::vector<uint8_t> raw(raw_size);
+            const size_t decoded = ZSTD_decompress(raw.data(), raw.size(),
+                    input + frame_start, frame_size);
+            if (ZSTD_isError(decoded) || decoded != raw_size) {
+                error = "Could not decompress FBCLAY block " + std::to_string(block);
+                return false;
+            }
+            bool ok = false;
+            if (block == kTextureBlockA) { ok = patch_texture(raw); texture_a = ok; }
+            else if (block == kTextureBlockB) { ok = patch_texture(raw); texture_b = ok; }
+            else { ok = patch_particles(raw); particles = ok; }
+            if (!ok) {
+                error = "Unexpected data in FBCLAY block " + std::to_string(block);
+                return false;
+            }
+
+            const size_t bound = ZSTD_compressBound(raw.size());
+            std::vector<uint8_t> compressed(bound);
+            const size_t compressed_size = ZSTD_compress(compressed.data(), bound,
+                    raw.data(), raw.size(), 3);
+            if (ZSTD_isError(compressed_size)) {
+                error = "Could not recompress FBCLAY block " + std::to_string(block);
+                return false;
+            }
+            const size_t out_at = output.size();
+            output.resize(out_at + 5);
+            output[out_at] = 0x90;
+            write_u32(output.data() + out_at + 1, raw_size);
+            output.insert(output.end(), compressed.begin(), compressed.begin() + compressed_size);
+        }
+        cursor = frame_start + frame_size;
+        ++block;
+    }
+
+    if (block != kBlockCount || cursor != old_index ||
+        !texture_a || !texture_b || !particles) {
+        error = "FBCLAY block table did not match the expected VrShell build";
+        return false;
+    }
+
+    const uint32_t new_index = static_cast<uint32_t>(output.size());
+    write_u32(output.data() + 16, new_index);
+    output.insert(output.end(), input + old_index, input + input_size);
+    return true;
+}
+
+bool is_target_asset(const char* name) {
     return name && std::strstr(name, "com.oculus.vrshell.obb.png") != nullptr;
 }
 
-static AAsset* hook_open(AAssetManager* manager, const char* filename, int mode) {
+AAsset* hook_open(AAssetManager* manager, const char* filename, int mode) {
     AAsset* asset = g_open ? g_open(manager, filename, mode) : nullptr;
     if (asset && is_target_asset(filename)) {
         std::lock_guard<std::mutex> lock(g_asset_mutex);
@@ -62,27 +206,24 @@ static AAsset* hook_open(AAssetManager* manager, const char* filename, int mode)
     return asset;
 }
 
-static const void* hook_get_buffer(const AAsset* asset) {
+const void* hook_get_buffer(const AAsset* asset) {
     {
         std::lock_guard<std::mutex> lock(g_asset_mutex);
-        if (g_cursors.find(const_cast<AAsset*>(asset)) != g_cursors.end()) {
-            return g_replacement;
-        }
+        if (g_cursors.find(const_cast<AAsset*>(asset)) != g_cursors.end()) return g_replacement;
     }
     return g_get_buffer ? g_get_buffer(asset) : nullptr;
 }
 
-static off64_t hook_get_length(const AAsset* asset) {
+off64_t hook_get_length(const AAsset* asset) {
     {
         std::lock_guard<std::mutex> lock(g_asset_mutex);
-        if (g_cursors.find(const_cast<AAsset*>(asset)) != g_cursors.end()) {
+        if (g_cursors.find(const_cast<AAsset*>(asset)) != g_cursors.end())
             return static_cast<off64_t>(g_replacement_size);
-        }
     }
     return g_get_length ? g_get_length(asset) : 0;
 }
 
-static int hook_read(AAsset* asset, void* buffer, size_t count) {
+int hook_read(AAsset* asset, void* buffer, size_t count) {
     std::lock_guard<std::mutex> lock(g_asset_mutex);
     auto it = g_cursors.find(asset);
     if (it == g_cursors.end()) return g_read ? g_read(asset, buffer, count) : -1;
@@ -94,7 +235,7 @@ static int hook_read(AAsset* asset, void* buffer, size_t count) {
     return static_cast<int>(n);
 }
 
-static off64_t hook_remaining(const AAsset* asset) {
+off64_t hook_remaining(const AAsset* asset) {
     {
         std::lock_guard<std::mutex> lock(g_asset_mutex);
         auto it = g_cursors.find(const_cast<AAsset*>(asset));
@@ -106,7 +247,7 @@ static off64_t hook_remaining(const AAsset* asset) {
     return g_remaining ? g_remaining(asset) : 0;
 }
 
-static off64_t hook_seek_common(AAsset* asset, off64_t offset, int whence, SeekFn original) {
+off64_t hook_seek_common(AAsset* asset, off64_t offset, int whence, SeekFn original) {
     std::lock_guard<std::mutex> lock(g_asset_mutex);
     auto it = g_cursors.find(asset);
     if (it == g_cursors.end()) return original ? original(asset, offset, whence) : -1;
@@ -120,15 +261,13 @@ static off64_t hook_seek_common(AAsset* asset, off64_t offset, int whence, SeekF
     return next;
 }
 
-static off64_t hook_seek64(AAsset* asset, off64_t offset, int whence) {
+off64_t hook_seek64(AAsset* asset, off64_t offset, int whence) {
     return hook_seek_common(asset, offset, whence, g_seek);
 }
-
-static off64_t hook_seek_legacy(AAsset* asset, off64_t offset, int whence) {
+off64_t hook_seek_legacy(AAsset* asset, off64_t offset, int whence) {
     return hook_seek_common(asset, offset, whence, g_seek_legacy);
 }
-
-static void hook_close(AAsset* asset) {
+void hook_close(AAsset* asset) {
     {
         std::lock_guard<std::mutex> lock(g_asset_mutex);
         g_cursors.erase(asset);
@@ -136,12 +275,12 @@ static void hook_close(AAsset* asset) {
     if (g_close) g_close(asset);
 }
 
-static void* resolve_android(const char* name) {
+void* resolve_android(const char* name) {
     static void* android = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
     return android ? dlsym(android, name) : nullptr;
 }
 
-static bool resolve_originals() {
+bool resolve_originals() {
     g_open = reinterpret_cast<OpenFn>(resolve_android("AAssetManager_open"));
     g_get_buffer = reinterpret_cast<BufferFn>(resolve_android("AAsset_getBuffer"));
     g_get_length = reinterpret_cast<LengthFn>(resolve_android("AAsset_getLength64"));
@@ -150,10 +289,11 @@ static bool resolve_originals() {
     g_seek = reinterpret_cast<SeekFn>(resolve_android("AAsset_seek64"));
     g_seek_legacy = reinterpret_cast<SeekFn>(resolve_android("AAsset_seek"));
     g_close = reinterpret_cast<CloseFn>(resolve_android("AAsset_close"));
-    return g_open && g_get_buffer && g_get_length && g_read && g_remaining && g_seek && g_seek_legacy && g_close;
+    return g_open && g_get_buffer && g_get_length && g_read && g_remaining &&
+           g_seek && g_seek_legacy && g_close;
 }
 
-static bool make_slot_writable(ElfW(Addr)* slot) {
+bool make_slot_writable(ElfW(Addr)* slot) {
     const long page_size = sysconf(_SC_PAGESIZE);
     if (page_size <= 0) return false;
     const uintptr_t page = reinterpret_cast<uintptr_t>(slot) &
@@ -161,28 +301,22 @@ static bool make_slot_writable(ElfW(Addr)* slot) {
     return mprotect(reinterpret_cast<void*>(page), static_cast<size_t>(page_size),
                     PROT_READ | PROT_WRITE) == 0;
 }
-
-static void restore_slot_readonly(ElfW(Addr)* slot) {
+void restore_slot_readonly(ElfW(Addr)* slot) {
     const long page_size = sysconf(_SC_PAGESIZE);
     if (page_size <= 0) return;
     const uintptr_t page = reinterpret_cast<uintptr_t>(slot) &
             ~static_cast<uintptr_t>(page_size - 1);
-    // libshell's PLT/GOT lies in its RELRO segment after relocation.
     mprotect(reinterpret_cast<void*>(page), static_cast<size_t>(page_size), PROT_READ);
 }
-
-static bool replace_slot(ElfW(Addr)* slot, void* replacement) {
+bool replace_slot(ElfW(Addr)* slot, void* replacement) {
     if (!slot || !replacement || !make_slot_writable(slot)) return false;
     *slot = reinterpret_cast<ElfW(Addr)>(replacement);
     restore_slot_readonly(slot);
     return true;
 }
 
-static int patch_relocations(dl_phdr_info* info, size_t, void*) {
-    if (!info || !info->dlpi_name || std::strstr(info->dlpi_name, "libshell.so") == nullptr) {
-        return 0;
-    }
-
+int patch_relocations(dl_phdr_info* info, size_t, void*) {
+    if (!info || !info->dlpi_name || std::strstr(info->dlpi_name, "libshell.so") == nullptr) return 0;
     const uintptr_t base = static_cast<uintptr_t>(info->dlpi_addr);
     const ElfW(Dyn)* dynamic = nullptr;
     for (ElfW(Half) i = 0; i < info->dlpi_phnum; ++i) {
@@ -228,9 +362,7 @@ static int patch_relocations(dl_phdr_info* info, size_t, void*) {
         if (replace_slot(slot, replacement)) {
             ++patched;
             LOGI("patched libshell import %s", name);
-        } else {
-            LOGE("could not patch GOT slot for %s", name);
-        }
+        } else LOGE("could not patch GOT slot for %s", name);
     };
 
     if (pltrel == DT_RELA) {
@@ -249,15 +381,12 @@ static int patch_relocations(dl_phdr_info* info, size_t, void*) {
     return 1;
 }
 
-static bool load_replacement() {
+bool load_replacement() {
     if (g_replacement) return true;
     const int fd = open(g_replacement_path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return false;
     struct stat st {};
-    if (fstat(fd, &st) != 0 || st.st_size < 64) {
-        close(fd);
-        return false;
-    }
+    if (fstat(fd, &st) != 0 || st.st_size < 64) { close(fd); return false; }
     void* mapped = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
     close(fd);
     if (mapped == MAP_FAILED) return false;
@@ -273,7 +402,7 @@ static bool load_replacement() {
     return true;
 }
 
-static void* worker(void*) {
+void* worker(void*) {
     for (int attempt = 0; attempt < 600 && !g_patched.load(); ++attempt) {
         if (load_replacement() && resolve_originals()) {
             dl_iterate_phdr(patch_relocations, nullptr);
@@ -287,17 +416,39 @@ static void* worker(void*) {
     return nullptr;
 }
 
+} // namespace
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
+        JNIEnv* env, jclass, jbyteArray source) {
+    if (!source) return nullptr;
+    const jsize length = env->GetArrayLength(source);
+    if (length <= 0) return nullptr;
+    std::vector<uint8_t> input(static_cast<size_t>(length));
+    env->GetByteArrayRegion(source, 0, length, reinterpret_cast<jbyte*>(input.data()));
+    if (env->ExceptionCheck()) return nullptr;
+
+    std::vector<uint8_t> output;
+    std::string error;
+    if (!patch_package(input.data(), input.size(), output, error)) {
+        LOGE("FBCLAY patch failed: %s", error.c_str());
+        return nullptr;
+    }
+    if (output.size() > static_cast<size_t>(std::numeric_limits<jsize>::max())) return nullptr;
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(output.size()));
+    if (!result) return nullptr;
+    env->SetByteArrayRegion(result, 0, static_cast<jsize>(output.size()),
+                            reinterpret_cast<const jbyte*>(output.data()));
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativeInstall(JNIEnv* env, jclass, jstring path) {
     if (g_started.exchange(true)) return;
     const char* value = env->GetStringUTFChars(path, nullptr);
-    if (!value) {
-        g_started.store(false);
-        return;
-    }
+    if (!value) { g_started.store(false); return; }
     g_replacement_path.assign(value);
     env->ReleaseStringUTFChars(path, value);
-
     pthread_t thread;
     const int rc = pthread_create(&thread, nullptr, worker, nullptr);
     if (rc != 0) {
