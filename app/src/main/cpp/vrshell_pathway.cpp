@@ -168,7 +168,7 @@ static bool replace_slot(ElfW(Addr)* slot, void* replacement) {
     return true;
 }
 
-static int patch_relocations(const dl_phdr_info* info, size_t) {
+static int patch_relocations(dl_phdr_info* info, size_t, void*) {
     if (!info || !info->dlpi_name || std::strstr(info->dlpi_name, "libshell.so") == nullptr) {
         return 0;
     }
