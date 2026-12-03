@@ -18,6 +18,7 @@ final class VrshellPathway {
     private static final String ASSET = "assets/main.1.com.oculus.vrshell.obb.png";
     private static final String DEST = "/data/user/0/com.oculus.vrshell/files/vrshell_override.fbclay";
     private static volatile boolean started;
+    private static volatile String lastError = "";
 
     private VrshellPathway() {}
 
