@@ -99,18 +99,18 @@ final class VrshellPathway {
             String command = "set -e; " +
                     "dir=/data/user/0/com.oculus.vrshell/files; " +
                     "uid=$(dumpsys package com.oculus.vrshell | sed -n 's/.*userId=\\([0-9]*\\).*/\\1/p' | head -n 1); " +
-                    "test -n \\"$uid\\"; " +
-                    "mkdir -p \\"$dir\\"; " +
-                    "chown \\"$uid:$uid\\" \\"$dir\\"; " +
-                    "chmod 700 \\"$dir\\"; " +
-                    "restorecon -RF \\"$dir\\"; " +
+                    "test -n \"$uid\"; " +
+                    "mkdir -p \"$dir\"; " +
+                    "chown \"$uid:$uid\" \"$dir\"; " +
+                    "chmod 700 \"$dir\"; " +
+                    "restorecon -RF \"$dir\"; " +
                     "cp '" + source + "' '" + DEST + "'; " +
-                    "chown \\"$uid:$uid\\" '" + DEST + "'; " +
+                    "chown \"$uid:$uid\" '" + DEST + "'; " +
                     "chmod 600 '" + DEST + "'; " +
                     "restorecon -F '" + DEST + "'; " +
                     "test -s '" + DEST + "'; " +
                     "stat -c 'override=%n owner=%u:%g mode=%a size=%s' '" + DEST + "'; " +
-                    "ls -ldZ \\"$dir\\"; ls -lZ '" + DEST + "'";
+                    "ls -ldZ \"$dir\"; ls -lZ '" + DEST + "'";
             String rootError = rootError(command);
             if (rootError != null) return "Root install step failed: " + rootError;
             return null;
