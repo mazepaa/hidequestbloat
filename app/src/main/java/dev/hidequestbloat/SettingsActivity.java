@@ -43,6 +43,9 @@ public class SettingsActivity extends Activity {
     private Switch passthroughSwitch;
     private Switch logsSwitch;
     private Switch destinationCardSwitch;
+    private Switch moduleSwitch;
+    private Switch systemUxSwitch;
+    private Switch vrShellSwitch;
     private Button grantButton;
     private TextView grantNote;
     private SeekBar pinLimitSeek;
@@ -144,6 +147,24 @@ public class SettingsActivity extends Activity {
         updateLanguageButton();
         root.addView(header);
 
+        moduleSwitch = addSwitchRow(root,
+                t("Главный выключатель модуля", "Enable HideQuestBloat"),
+                t("По умолчанию выключен. Без него никакие хуки не устанавливаются.",
+                        "Off by default. No hooks are installed while this is off."),
+                Keys.MODULE_ENABLED);
+
+        systemUxSwitch = addSwitchRow(root,
+                t("Изменения System UX", "System UX hooks"),
+                t("Отдельное разрешение на изменение системной оболочки. По умолчанию выключено.",
+                        "Explicit permission to modify the system shell. Off by default."),
+                Keys.SYSTEMUX_ENABLED);
+
+        vrShellSwitch = addSwitchRow(root,
+                t("Изменения VrShell", "VrShell hooks"),
+                t("Отдельное разрешение на хуки VrShell. По умолчанию выключено.",
+                        "Explicit permission for VrShell hooks. Off by default."),
+                Keys.VRSHELL_ENABLED);
+
         profileSwitch = addSwitchRow(root,
                 t("Скрыть кнопку профиля", "Hide profile button"),
                 t("Аватар в док-баре System UX.", "Avatar in the System UX dock bar."),
@@ -206,47 +227,13 @@ public class SettingsActivity extends Activity {
                         "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
                 Keys.DIAGNOSTIC_LOGS);
 
-        // Actions in one compact row: restart + permission grant.
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-
-        Button restart = new Button(this);
-        restart.setText(t("Перезапуск System UX", "Restart System UX"));
-        restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        restart.setOnClickListener(v -> {
-            status.setText(t("Перезапускаю System UX…", "Restarting System UX…"));
-            restart.setEnabled(false);
-            new Thread(() -> {
-                // Same order as Quest-UX-Patcher: force-stop the panels first, VrShell last (it
-                // relaunches the whole shell). A plain kill of SystemUX alone does not restart it.
-                StringBuilder all = new StringBuilder("pids=''; ");
-                for (String pkg : RESTART_ORDER) {
-                    all.append("am force-stop ").append(pkg).append(" & pids=\"$pids $!\"; ");
-                }
-                all.append("rc=0; for p in $pids; do wait $p || rc=1; done; exit $rc");
-                final boolean ok = runAsRoot(all.toString());
-                runOnUiThread(() -> {
-                    restart.setEnabled(true);
-                    status.setText(ok
-                            ? t("Перезапущено. Док вернётся через несколько секунд.",
-                                "Restarted. The dock returns in a few seconds.")
-                            : t("Не удалось. Нужен root (su).",
-                                "Failed. Root (su) is required."));
-                });
-            }, "hqb-restart").start();
-        });
-        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        rLp.setMarginEnd(dp(8));
-        actions.addView(restart, rLp);
-
+        // Deliberately no force-stop/restart button: restarting System UX from here
+        // previously left the headset without a working shell. Use a normal headset reboot.
         grantButton = new Button(this);
         grantButton.setText(t("Разрешить запись настроек", "Allow settings write"));
         grantButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         grantButton.setOnClickListener(v -> openWriteSettings());
-        actions.addView(grantButton, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(actions, lp(12));
+        root.addView(grantButton, lp(12));
 
         grantNote = text(t("Разрешение на запись системных настроек (иначе через su).",
                         "System settings write permission (otherwise su)."),
@@ -285,8 +272,7 @@ public class SettingsActivity extends Activity {
         pathwaySwitch = new Switch(this);
         pathwaySwitch.setText(t("Изменить анимацию", "Modify loading animation"));
         pathwaySwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        pathwaySwitch.setChecked(getSharedPreferences("settings", MODE_PRIVATE)
-                .getBoolean("vrshell_pathway_enabled", false));
+        pathwaySwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 0) == 1);
         pathwaySwitch.setOnCheckedChangeListener((button, checked) ->
                 getSharedPreferences("settings", MODE_PRIVATE).edit()
                         .putBoolean("vrshell_pathway_enabled", checked).apply());
@@ -380,6 +366,11 @@ public class SettingsActivity extends Activity {
                 if (pathwayApplyButton != null) pathwayApplyButton.setEnabled(true);
                 if (pathwayRestoreButton != null) pathwayRestoreButton.setEnabled(true);
                 if (ok) {
+                    if (!writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, enable ? 1 : 0)) {
+                        status.setText(t("Не удалось сохранить переключатель VrShell.",
+                                "Could not save the VrShell safety setting."));
+                        return;
+                    }
                     getSharedPreferences("settings", MODE_PRIVATE).edit()
                             .putBoolean("vrshell_pathway_enabled", enable).apply();
                     if (pathwaySwitch != null) {
@@ -390,9 +381,9 @@ public class SettingsActivity extends Activity {
                                         .putBoolean("vrshell_pathway_enabled", checked).apply());
                     }
                     status.setText(enable
-                            ? t("Готово. Перезапусти System UX, чтобы увидеть изменённую анимацию.",
+                            ? t("Готово. Перезагрузи шлем обычным способом, чтобы применить изменение.",
                                 "Done. Restart System UX to see the modified animation.")
-                            : t("Оригинальный ресурс восстановлен. Перезапусти System UX.",
+                            : t("Оригинальный ресурс восстановлен. Перезагрузи шлем обычным способом.",
                                 "Original resource restored. Restart System UX."));
                 } else {
                     status.setText(t("Ошибка: ", "Error: ") +
@@ -508,8 +499,8 @@ public class SettingsActivity extends Activity {
                             status.setText(t("Не сохранено: нет доступа или root.",
                                     "Not saved: no permission or root."));
                         } else {
-                            status.setText(t("Сохранено. Перезапусти System UX.",
-                                    "Saved. Restart System UX."));
+                            status.setText(t("Сохранено. Перезагрузи шлем обычным способом для безопасного применения.",
+                                    "Saved. Reboot the headset normally to apply safely."));
                         }
                         updatePermission();
                     });
@@ -529,6 +520,9 @@ public class SettingsActivity extends Activity {
 
     private void syncSwitches() {
         syncing = true;
+        if (moduleSwitch != null) moduleSwitch.setChecked(Prefs.read(this, Keys.MODULE_ENABLED, 0) == 1);
+        if (systemUxSwitch != null) systemUxSwitch.setChecked(Prefs.read(this, Keys.SYSTEMUX_ENABLED, 0) == 1);
+        if (vrShellSwitch != null) vrShellSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ENABLED, 0) == 1);
         if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
         if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
         if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT) == 1);
@@ -552,6 +546,9 @@ public class SettingsActivity extends Activity {
         }
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
+        }
+        if (pathwaySwitch != null) {
+            pathwaySwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 0) == 1);
         }
         syncing = false;
     }
