@@ -382,9 +382,14 @@ public class SettingsActivity extends Activity {
                     if (pathwaySwitch != null) {
                         pathwaySwitch.setOnCheckedChangeListener(null);
                         pathwaySwitch.setChecked(enable);
-                        pathwaySwitch.setOnCheckedChangeListener((button, checked) ->
-                                getSharedPreferences("settings", MODE_PRIVATE).edit()
-                                        .putBoolean("vrshell_pathway_enabled", checked).apply());
+                        pathwaySwitch.setOnCheckedChangeListener((button, checked) -> {
+                            getSharedPreferences("settings", MODE_PRIVATE).edit()
+                                    .putBoolean("vrshell_pathway_enabled", checked).apply();
+                            if (!checked) {
+                                new Thread(() -> writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 0),
+                                        "hqb-disable-pathway").start();
+                            }
+                        });
                     }
                     status.setText(enable
                             ? t("Готово. Перезагрузи шлем обычным способом, чтобы применить изменение.",
