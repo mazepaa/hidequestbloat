@@ -29,14 +29,39 @@ final class VrshellPathway {
         System.loadLibrary("vrshell_pathway");
     }
 
+    private static void writeJavaStatus(String value) {
+        File status = new File("/data/user/0/com.oculus.vrshell/files/vrshell_pathway_java_status.txt");
+        try (FileOutputStream out = new FileOutputStream(status, false)) {
+            out.write((value + "\\n").getBytes("UTF-8"));
+            out.flush();
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not write Java pathway status", t);
+        }
+    }
+
     static void install() {
-        if (started || !new File(DEST).isFile()) return;
+        File override = new File(DEST);
+        writeJavaStatus("install_entered started=" + started
+                + " override_exists=" + override.isFile()
+                + " override_readable=" + override.canRead());
+        if (started) {
+            writeJavaStatus("install_skipped_already_started");
+            return;
+        }
+        if (!override.isFile()) {
+            writeJavaStatus("install_skipped_override_missing");
+            return;
+        }
         started = true;
         try {
             loadNative();
+            writeJavaStatus("native_library_loaded");
             nativeInstall(DEST);
+            writeJavaStatus("native_install_called");
         } catch (Throwable t) {
             started = false;
+            writeJavaStatus("native_install_failed " + t.getClass().getSimpleName()
+                    + ": " + String.valueOf(t.getMessage()));
             XposedLog(t);
         }
     }
@@ -171,8 +196,11 @@ final class VrshellPathway {
     static String getRuntimeStatus() {
         Process process = null;
         try {
-            process = new ProcessBuilder("su", "-c",
-                    "cat /data/user/0/com.oculus.vrshell/files/vrshell_pathway_status.txt 2>/dev/null || echo status_file_not_created")
+            String command = "echo === override ===; ls -lZ " + DEST
+                    + " 2>&1; echo === java ===; cat /data/user/0/com.oculus.vrshell/files/vrshell_pathway_java_status.txt 2>&1"
+                    + "; echo === native ===; cat /data/user/0/com.oculus.vrshell/files/vrshell_pathway_status.txt 2>&1"
+                    + "; echo === process ===; ps -A -o USER,PID,NAME | grep com.oculus.vrshell";
+            process = new ProcessBuilder("su", "-c", command)
                     .redirectErrorStream(true).start();
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             try (InputStream in = process.getInputStream()) {
