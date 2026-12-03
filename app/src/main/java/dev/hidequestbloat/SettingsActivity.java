@@ -243,7 +243,7 @@ public class SettingsActivity extends Activity {
         Button rebootHeadsetButton = new Button(this);
         rebootHeadsetButton.setText(t("Перезагрузить шлем", "Reboot headset"));
         rebootHeadsetButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        LinearLayout rebootLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams rebootLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         rebootLp.setMarginStart(dp(8));
         restartActions.addView(rebootHeadsetButton, rebootLp);
