@@ -169,7 +169,7 @@ final class VrshellPathway {
                 byte[] buffer = new byte[1024];
                 int n;
                 while ((n = in.read(buffer)) != -1) {
-                    if (output.size() < 8192) output.write(buffer, 0, n);
+                    if (output.size() < 65536) output.write(buffer, 0, Math.min(n, 65536 - output.size()));
                 }
             }
             if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
@@ -207,7 +207,9 @@ final class VrshellPathway {
                     + "; echo === package uid ===; cmd package list packages -U 2>&1 | grep 'package:com.oculus.vrshell' || dumpsys package com.oculus.vrshell | grep -E 'userId=|appId=' | head -n 3"
                     + "; echo === selinux ===; ls -ldZ /data/user/0/com.oculus.vrshell /data/user/0/com.oculus.vrshell/files 2>&1"
                     + "; ls -lZ '" + DEST + "' 2>&1"
-                    + "; echo === pathway logcat ===; logcat -d -t 1200 2>&1 | grep -E 'HideQuestBloat|LSPosed|lspd' | tail -n 120 || true"
+                    + "; echo === process namespace view ===; pid=$(pidof com.oculus.vrshell | awk '{print $1}'); echo pid=$pid; if [ -n \"$pid\" ]; then readlink /proc/$pid/ns/mnt 2>&1; ls -ldZ /proc/$pid/root/data/user/0/com.oculus.vrshell/files 2>&1; ls -lZ /proc/$pid/root/data/user/0/com.oculus.vrshell/files/vrshell_override.fbclay 2>&1; ls -lZ /proc/$pid/root/data/data/com.oculus.vrshell/files/vrshell_override.fbclay 2>&1; grep -E ' /data(/| )' /proc/$pid/mountinfo 2>/dev/null | head -n 12; fi"
+                    + "; echo === data alias ===; ls -ldZ /data/data/com.oculus.vrshell/files 2>&1; ls -lZ /data/data/com.oculus.vrshell/files/vrshell_override.fbclay 2>&1"
+                    + "; echo === pathway logcat ===; logcat -d -t 1800 2>&1 | grep -E 'HideQuestBloat|LSPosed|lspd' | tail -n 160 || true"
                     + "; echo === process ===; ps -A -o USER,PID,NAME | grep com.oculus.vrshell";
             process = new ProcessBuilder("su", "-c", command)
                     .redirectErrorStream(true).start();
