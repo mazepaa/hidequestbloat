@@ -11,7 +11,6 @@ set(ZSTD_MULTITHREAD_SUPPORT OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     zstd
     URL https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_GetProperties(zstd)
 if(NOT zstd_POPULATED)
