@@ -4,7 +4,7 @@ import android.content.Context;
 import android.provider.Settings;
 
 /**
- * Cached read of the three Settings.System flags inside the hooked Quest processes.
+ * Cached read of Settings.System options inside the hooked Quest processes.
  * A layout pass can ask for them many times per second, so the values live for 300 ms.
  */
 final class Prefs {
