@@ -18,6 +18,13 @@
 - Removed unused diagnostic probe classes from the APK.
 - Earlier build name used the temporary `-hide-gradient` suffix; this is no longer used.
 
+## 1.3.5
+
+- The call banner is now transparent instead of hidden: its text and controls stay, only the opaque background is removed.
+  Плашка звонка теперь прозрачная, а не скрытая: текст и кнопки остаются, убирается только непрозрачный фон.
+- Help wanted: how to change the colour of the Immersive Transition background. The violet background of the transition is not stored in the ClayPackage (`Pathway_1p` / `Pathway_3p` tint parameters were changed with no visible effect), is not set through the engine uniform setter (`augmentsParams.u_tintColor` is never called during a transition), and does not appear among the 24 uniforms the shell sets while transitioning. If you know where Horizon OS picks that colour, please open an issue.
+  Нужна помощь: как изменить цвет фона Immersive Transition. Фиолетовый фон перехода не хранится в ClayPackage (правка tint-параметров `Pathway_1p` / `Pathway_3p` не дала видимого эффекта), не задаётся через общий сеттер uniform'ов (`augmentsParams.u_tintColor` при переходе не вызывается) и не входит в 24 uniform'а, которые оболочка выставляет во время перехода. Если вы знаете, где Horizon OS берёт этот цвет — откройте issue.
+
 ## 1.3.4
 
 - Added an opt-in diagnostic logging switch; logging is disabled by default and stops when switched off.

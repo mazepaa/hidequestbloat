@@ -775,7 +775,7 @@ public final class QuestHooks {
         boolean hideCallBar = Prefs.hideCallBar(decor.getContext());
 
         if (hideProfile) concealProfile(decor, pkg);
-        if (hideCallBar) hideIds(decor, pkg, IDS_CALL_BAR);
+        if (hideCallBar) clearCallBarBackground(decor, pkg);
         if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
         if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
         if (Prefs.hideNotificationBadge(decor.getContext())) hideNotificationBadge(decor, pkg);
@@ -815,7 +815,7 @@ public final class QuestHooks {
                                     concealProfile(decor, pkg);
                                 }
                                 if (Prefs.hideCallBar(decor.getContext())) {
-                                    hideIds(decor, pkg, IDS_CALL_BAR);
+                                    clearCallBarBackground(decor, pkg);
                                 }
                                 if (Prefs.libraryRemap(decor.getContext())) {
                                     armLibraryButton(decor, pkg);
@@ -854,6 +854,45 @@ public final class QuestHooks {
 
     private static void hideIds(View decor, String pkg, String[] ids) {
         for (String id : ids) setVisibilityById(decor, pkg, id, View.GONE);
+    }
+
+    /**
+     * Makes the call banner transparent instead of hiding it.
+     *
+     * <p>The banner keeps its text and controls; only solid backgrounds are cleared, so the
+     * pill no longer draws an opaque plate over the scene. Idempotent: once cleared, the
+     * background is null and later passes do nothing.
+     */
+    private static void clearCallBarBackground(View decor, String pkg) {
+        int cleared = 0;
+        for (String id : IDS_CALL_BAR) {
+            View root = findById(decor, pkg, id);
+            if (root == null) continue;
+            cleared += clearBackgrounds(root, 0);
+        }
+        if (cleared > 0) {
+            LogGate.log(TAG + ": call banner background cleared (" + cleared + " view(s))");
+        }
+    }
+
+    private static int clearBackgrounds(View v, int depth) {
+        if (v == null || depth > 8) return 0;
+        int cleared = 0;
+        try {
+            if (v.getBackground() != null) {
+                v.setBackground(null);
+                cleared++;
+            }
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": clear background failed: " + t);
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                cleared += clearBackgrounds(group.getChildAt(i), depth + 1);
+            }
+        }
+        return cleared;
     }
 
     // ── Battery percentage ───────────────────────────────────────────────────────────────
