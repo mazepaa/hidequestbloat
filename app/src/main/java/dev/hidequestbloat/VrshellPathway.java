@@ -98,17 +98,18 @@ final class VrshellPathway {
             String source = staged.getAbsolutePath();
             String command = "set -e; " +
                     "dir=/data/user/0/com.oculus.vrshell/files; " +
-                    "uid=$(dumpsys package com.oculus.vrshell | sed -n 's/.*userId=\\([0-9]*\\).*/\\1/p' | head -n 1); " +
-                    "test -n \"$uid\"; " +
-                    "mkdir -p \"$dir\"; " +
-                    "chown \"$uid:$uid\" \"$dir\"; " +
-                    "chmod 700 \"$dir\"; " +
-                    "restorecon -RF \"$dir\"; " +
-                    "cp '" + source + "' '" + DEST + "'; " +
-                    "chown \"$uid:$uid\" '" + DEST + "'; " +
-                    "chmod 600 '" + DEST + "'; " +
-                    "restorecon -F '" + DEST + "'; " +
-                    "test -s '" + DEST + "'; " +
+                    "echo '[1] resolving VrShell UID'; " +
+                    "uid=$(cmd package list packages -U 2>/dev/null | sed -n 's/^package:com\\.oculus\\.vrshell uid:\\([0-9][0-9]*\\).*$/\\1/p' | head -n 1); " +
+                    "if [ -z \"$uid\" ]; then uid=$(dumpsys package com.oculus.vrshell 2>/dev/null | grep -Eo '(userId|appId)=[0-9]+' | head -n 1 | cut -d= -f2); fi; " +
+                    "echo \"resolved_uid=$uid\"; " +
+                    "test -n \"$uid\" || { echo 'ERROR: could not resolve VrShell UID'; exit 21; }; " +
+                    "echo '[2] creating app files directory'; mkdir -p \"$dir\"; " +
+                    "echo '[3] setting directory owner and mode'; chown \"$uid:$uid\" \"$dir\"; chmod 700 \"$dir\"; " +
+                    "echo '[4] restoring directory SELinux label'; restorecon -RF \"$dir\"; " +
+                    "echo '[5] copying patched FBCLAY'; cp '" + source + "' '" + DEST + "'; " +
+                    "echo '[6] setting file owner and mode'; chown \"$uid:$uid\" '" + DEST + "'; chmod 600 '" + DEST + "'; " +
+                    "echo '[7] restoring file SELinux label'; restorecon -F '" + DEST + "'; " +
+                    "echo '[8] verifying installed file'; test -s '" + DEST + "'; " +
                     "stat -c 'override=%n owner=%u:%g mode=%a size=%s' '" + DEST + "'; " +
                     "ls -ldZ \"$dir\"; ls -lZ '" + DEST + "'";
             String rootError = rootError(command);
@@ -203,7 +204,7 @@ final class VrshellPathway {
             String command = "echo === override directory ===; ls -ldZ /data/user/0/com.oculus.vrshell/files 2>&1"
                     + "; echo === override file ===; ls -lZ " + DEST + " 2>&1"
                     + "; stat -c 'owner=%u:%g mode=%a size=%s readable=%A' '" + DEST + "' 2>&1"
-                    + "; echo === package uid ===; dumpsys package com.oculus.vrshell | grep -m 1 userId= 2>&1"
+                    + "; echo === package uid ===; cmd package list packages -U 2>&1 | grep 'package:com.oculus.vrshell' || dumpsys package com.oculus.vrshell | grep -E 'userId=|appId=' | head -n 3"
                     + "; echo === selinux ===; ls -ldZ /data/user/0/com.oculus.vrshell /data/user/0/com.oculus.vrshell/files 2>&1"
                     + "; ls -lZ '" + DEST + "' 2>&1"
                     + "; echo === pathway logcat ===; logcat -d -t 1200 2>&1 | grep -E 'HideQuestBloat|LSPosed|lspd' | tail -n 120 || true"
