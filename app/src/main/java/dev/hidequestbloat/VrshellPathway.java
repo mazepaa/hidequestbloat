@@ -29,7 +29,7 @@ final class VrshellPathway {
     }
 
     static void install() {
-        if (started) return;
+        if (started || !new File(DEST).isFile()) return;
         started = true;
         try {
             loadNative();
