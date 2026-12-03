@@ -227,8 +227,29 @@ public class SettingsActivity extends Activity {
                         "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
                 Keys.DIAGNOSTIC_LOGS);
 
-        // Deliberately no force-stop/restart button: restarting System UX from here
-        // previously left the headset without a working shell. Use a normal headset reboot.
+        // Safe recovery actions: the master hook gate is persisted OFF before any system
+        // process is stopped. It stays OFF after restart; the user must re-enable it manually
+        // only after confirming that the stock shell is healthy.
+        LinearLayout restartActions = new LinearLayout(this);
+        restartActions.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button restartSystemUxButton = new Button(this);
+        restartSystemUxButton.setText(t("Перезапустить System UX", "Restart System UX"));
+        restartSystemUxButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        restartSystemUxButton.setOnClickListener(v -> confirmSafeRestart(false));
+        restartActions.addView(restartSystemUxButton, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button rebootHeadsetButton = new Button(this);
+        rebootHeadsetButton.setText(t("Перезагрузить шлем", "Reboot headset"));
+        rebootHeadsetButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        LinearLayout rebootLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rebootLp.setMarginStart(dp(8));
+        restartActions.addView(rebootHeadsetButton, rebootLp);
+        rebootHeadsetButton.setOnClickListener(v -> confirmSafeRestart(true));
+        root.addView(restartActions, lp(12));
+
         grantButton = new Button(this);
         grantButton.setText(t("Разрешить запись настроек", "Allow settings write"));
         grantButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -581,6 +602,100 @@ public class SettingsActivity extends Activity {
                 status.setText(t("Настройки не открылись. Выдай разрешение через adb.",
                         "Settings did not open. Grant the permission through adb."));
             }
+        }
+    }
+
+    private void confirmSafeRestart(boolean rebootHeadset) {
+        String message = rebootHeadset
+                ? t("Перед перезагрузкой главный выключатель HideQuestBloat будет выключен. "
+                        + "Он останется выключенным после загрузки, чтобы шлем запустился без хуков.",
+                    "HideQuestBloat's master switch will be turned off before reboot and will "
+                        + "stay off after startup so the headset boots without hooks.")
+                : t("Перед перезапуском главный выключатель HideQuestBloat будет выключен. "
+                        + "Он останется выключенным после запуска System UX. Включишь его вручную "
+                        + "только после проверки, что оболочка работает.",
+                    "HideQuestBloat's master switch will be turned off before restarting System UX "
+                        + "and will stay off. Re-enable it manually only after confirming the shell works.");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(t("Безопасный перезапуск", "Safe restart"))
+                .setMessage(message)
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setPositiveButton(t("Продолжить", "Continue"), (dialog, which) -> {
+                    if (status != null) status.setText(t(
+                            "Отключаю хуки перед перезапуском…",
+                            "Disabling hooks before restart…"));
+                    new Thread(() -> {
+                        boolean disabled = writeSetting(Keys.MODULE_ENABLED, 0);
+                        if (!disabled) {
+                            runOnUiThread(() -> status.setText(t(
+                                    "ОШИБКА: не удалось отключить главный выключатель. Перезапуск отменён.",
+                                    "ERROR: could not disable the master switch. Restart cancelled.")));
+                            return;
+                        }
+                        runOnUiThread(() -> {
+                            if (moduleSwitch != null) {
+                                syncing = true;
+                                moduleSwitch.setChecked(false);
+                                syncing = false;
+                            }
+                        });
+
+                        String command;
+                        if (rebootHeadset) {
+                            command = "reboot";
+                        } else {
+                            command = "set -e; " +
+                                    "for p in com.oculus.vralertservice com.oculus.panelapp.settings " +
+                                    "com.oculus.browser com.oculus.metacam com.oculus.hzosgallery " +
+                                    "com.oculus.store com.oculus.tv com.oculus.helpcenter " +
+                                    "com.oculus.systemutilities com.oculus.socialplatform " +
+                                    "com.oculus.horizon com.oculus.systemux " +
+                                    "com.oculus.panelapp.library com.oculus.os.vrlockscreen; do " +
+                                    "am force-stop \"$p\" || true; done; " +
+                                    "am force-stop com.oculus.vrshell || true";
+                        }
+                        boolean ok = runRootCommand(command, rebootHeadset ? 12 : 20);
+                        runOnUiThread(() -> status.setText(ok
+                                ? (rebootHeadset
+                                    ? t("Перезагрузка запущена. Хуки останутся выключенными.",
+                                        "Reboot requested. Hooks will remain disabled.")
+                                    : t("Команды отправлены. Хуки останутся выключенными. "
+                                            + "Если оболочка не вернулась, используй кнопку питания "
+                                            + "для обычной перезагрузки.",
+                                        "Restart commands sent. Hooks will remain disabled. "
+                                            + "If the shell does not return, use the power button "
+                                            + "for a normal reboot."))
+                                : t("Не удалось выполнить команду. Хуки уже выключены; "
+                                        + "перезагрузи шлем кнопкой питания.",
+                                    "Command failed. Hooks are already disabled; reboot with "
+                                        + "the headset power button.")));
+                    }, rebootHeadset ? "hqb-safe-reboot" : "hqb-safe-systemux-restart").start();
+                })
+                .show();
+    }
+
+    private boolean runRootCommand(String command, int timeoutSeconds) {
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c", command)
+                    .redirectErrorStream(true).start();
+            java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = process.getInputStream()) {
+                byte[] buffer = new byte[512];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    if (output.size() < 4096) output.write(buffer, 0, Math.min(n, 4096 - output.size()));
+                }
+            }
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                process.destroy();
+                return false;
+            }
+            return process.exitValue() == 0;
+        } catch (Throwable t) {
+            android.util.Log.e("HideQuestBloat", "Safe restart command failed", t);
+            if (process != null) process.destroy();
+            return false;
         }
     }
 
