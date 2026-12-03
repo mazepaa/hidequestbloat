@@ -53,6 +53,23 @@ size_t g_replacement_size = 0;
 std::string g_replacement_path;
 std::atomic<bool> g_started{false};
 std::atomic<bool> g_patched{false};
+std::atomic<bool> g_library_seen{false};
+std::atomic<int> g_imports_seen{0};
+std::atomic<int> g_slots_patched{0};
+std::atomic<int> g_asset_requests{0};
+std::atomic<int> g_asset_intercepts{0};
+const char* kStatusPath = "/data/user/0/com.oculus.vrshell/files/vrshell_pathway_status.txt";
+
+void write_status(const char* stage) {
+    char buffer[512];
+    const int n = std::snprintf(buffer, sizeof(buffer),
+            "stage=%s\\nlibrary_seen=%d\\nimports_seen=%d\\nslots_patched=%d\\nasset_requests=%d\\nasset_intercepts=%d\\nreplacement_loaded=%d\\n",
+            stage, g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
+            g_slots_patched.load(), g_asset_requests.load(), g_asset_intercepts.load(),
+            g_replacement ? 1 : 0);
+    const int fd = open(kStatusPath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd >= 0) { (void)write(fd, buffer, static_cast<size_t>(n)); close(fd); }
+}
 
 constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
@@ -347,7 +364,7 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
 
     int patched = 0;
     auto apply = [&](ElfW(Addr) offset, ElfW(Xword) info_value) {
-        if (ELF64_R_TYPE(info_value) != R_AARCH64_JUMP_SLOT) return;
+        const auto reloc_type = ELF64_R_TYPE(info_value);\n        if (reloc_type != R_AARCH64_JUMP_SLOT && reloc_type != R_AARCH64_GLOB_DAT) return;
         const size_t sym_index = ELF64_R_SYM(info_value);
         const char* name = strtab + symtab[sym_index].st_name;
         void* replacement = nullptr;
@@ -405,7 +422,7 @@ bool load_replacement() {
 }
 
 void* worker(void*) {
-    for (int attempt = 0; attempt < 600 && !g_patched.load(); ++attempt) {
+    write_status("watcher_started");\n    for (int attempt = 0; attempt < 600 && !g_patched.load(); ++attempt) {
         if (load_replacement() && resolve_originals()) {
             dl_iterate_phdr(patch_relocations, nullptr);
         } else if (g_replacement) {
@@ -414,7 +431,7 @@ void* worker(void*) {
         }
         if (!g_patched.load()) usleep(100000);
     }
-    if (!g_patched.load()) LOGE("timed out waiting for libshell.so or replacement package");
+    if (!g_patched.load()) {\n        LOGE("timed out waiting for libshell.so or replacement package");\n        write_status("timeout_no_hooks");\n    }
     return nullptr;
 }
 
