@@ -273,9 +273,14 @@ public class SettingsActivity extends Activity {
         pathwaySwitch.setText(t("Изменить анимацию", "Modify loading animation"));
         pathwaySwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         pathwaySwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 0) == 1);
-        pathwaySwitch.setOnCheckedChangeListener((button, checked) ->
-                getSharedPreferences("settings", MODE_PRIVATE).edit()
-                        .putBoolean("vrshell_pathway_enabled", checked).apply());
+        pathwaySwitch.setOnCheckedChangeListener((button, checked) -> {
+            getSharedPreferences("settings", MODE_PRIVATE).edit()
+                    .putBoolean("vrshell_pathway_enabled", checked).apply();
+            if (!checked) {
+                new Thread(() -> writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 0),
+                        "hqb-disable-pathway").start();
+            }
+        });
         section.addView(pathwaySwitch, lp(4));
 
         LinearLayout buttons = new LinearLayout(this);
@@ -362,15 +367,16 @@ public class SettingsActivity extends Activity {
             String pathwayError = enable ? VrshellPathway.apply(this) : null;
             boolean ok = enable ? pathwayError == null : VrshellPathway.restore();
             String error = enable ? pathwayError : VrshellPathway.getLastError();
+            if (ok && !writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, enable ? 1 : 0)) {
+                ok = false;
+                error = "Could not save the VrShell safety setting";
+            }
+            final boolean operationOk = ok;
+            final String operationError = error;
             runOnUiThread(() -> {
                 if (pathwayApplyButton != null) pathwayApplyButton.setEnabled(true);
                 if (pathwayRestoreButton != null) pathwayRestoreButton.setEnabled(true);
-                if (ok) {
-                    if (!writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, enable ? 1 : 0)) {
-                        status.setText(t("Не удалось сохранить переключатель VrShell.",
-                                "Could not save the VrShell safety setting."));
-                        return;
-                    }
+                if (operationOk) {
                     getSharedPreferences("settings", MODE_PRIVATE).edit()
                             .putBoolean("vrshell_pathway_enabled", enable).apply();
                     if (pathwaySwitch != null) {
@@ -382,13 +388,13 @@ public class SettingsActivity extends Activity {
                     }
                     status.setText(enable
                             ? t("Готово. Перезагрузи шлем обычным способом, чтобы применить изменение.",
-                                "Done. Restart System UX to see the modified animation.")
+                                "Done. Reboot the headset normally to apply safely.")
                             : t("Оригинальный ресурс восстановлен. Перезагрузи шлем обычным способом.",
-                                "Original resource restored. Restart System UX."));
+                                "Original resource restored. Reboot the headset normally."));
                 } else {
                     status.setText(t("Ошибка: ", "Error: ") +
-                            (error == null || error.isEmpty()
-                                    ? t("неизвестная ошибка", "unknown error") : error));
+                            (operationError == null || operationError.isEmpty()
+                                    ? t("неизвестная ошибка", "unknown error") : operationError));
                 }
             });
         }, "hqb-vrshell-pathway").start();
@@ -583,54 +589,6 @@ public class SettingsActivity extends Activity {
         }
         if (Prefs.read(this, key) == value) return true;
         return writeViaSu(key, value);
-    }
-
-    /** Panels first, VrShell last: it relaunches SystemUX and the rest of the shell. */
-    private static final String[] RESTART_ORDER = {
-            "com.oculus.vralertservice",
-            "com.oculus.panelapp.settings",
-            "com.oculus.browser",
-            "com.oculus.metacam",
-            "com.oculus.hzosgallery",
-            "com.oculus.store",
-            "com.oculus.tv",
-            "com.oculus.helpcenter",
-            "com.oculus.systemutilities",
-            "com.oculus.socialplatform",
-            "com.oculus.horizon",
-            "com.oculus.systemux",
-            "com.oculus.panelapp.library",
-            "com.oculus.os.vrlockscreen",
-            "com.oculus.vrshell",
-    };
-
-    /** Runs `su -c cmd` and waits for the exit code; false on timeout or a missing su. */
-    private static boolean runAsRoot(String cmd) {
-        Process p = null;
-        try {
-            p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
-            try {
-                p.getOutputStream().close();
-            } catch (Throwable ignored) {
-                // already closed
-            }
-            java.io.BufferedReader out = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(p.getInputStream()));
-            java.io.BufferedReader err = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(p.getErrorStream()));
-            String line;
-            while ((line = out.readLine()) != null) android.util.Log.d("HideQuestBloat", "su: " + line);
-            while ((line = err.readLine()) != null) android.util.Log.w("HideQuestBloat", "su: " + line);
-            if (!p.waitFor(SU_TIMEOUT_SEC, TimeUnit.SECONDS)) {
-                p.destroy();
-                return false;
-            }
-            return p.exitValue() == 0;
-        } catch (Throwable t) {
-            android.util.Log.e("HideQuestBloat", "runAsRoot failed: " + cmd, t);
-            if (p != null) p.destroy();
-            return false;
-        }
     }
 
     private boolean writeViaSu(String key, int value) {
