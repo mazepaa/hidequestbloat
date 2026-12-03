@@ -47,14 +47,9 @@ final class VrshellPathway {
             writeJavaStatus("install_skipped_already_started");
             return;
         }
-        if (!override.isFile()) {
-            writeJavaStatus("install_skipped_override_missing");
-            return;
-        }
-        if (!override.canRead()) {
-            writeJavaStatus("install_skipped_override_not_readable");
-            return;
-        }
+        // Do not trust File.isFile()/canRead() here: LSPosed runs inside VrShell,
+        // but SELinux may hide a root-created file even when root can stat it.
+        // Let native open(2) make the attempt and report the exact errno.
         started = true;
         try {
             loadNative();
@@ -102,16 +97,20 @@ final class VrshellPathway {
             stage = "installing resource with root";
             String source = staged.getAbsolutePath();
             String command = "set -e; " +
-                    "mkdir -p /data/user/0/com.oculus.vrshell/files; " +
-                    "owner=$(stat -c %u /data/user/0/com.oculus.vrshell); " +
-                    "group=$(stat -c %g /data/user/0/com.oculus.vrshell); " +
+                    "dir=/data/user/0/com.oculus.vrshell/files; " +
+                    "uid=$(dumpsys package com.oculus.vrshell | sed -n 's/.*userId=\\([0-9]*\\).*/\\1/p' | head -n 1); " +
+                    "test -n \\"$uid\\"; " +
+                    "mkdir -p \\"$dir\\"; " +
+                    "chown \\"$uid:$uid\\" \\"$dir\\"; " +
+                    "chmod 700 \\"$dir\\"; " +
+                    "restorecon -RF \\"$dir\\"; " +
                     "cp '" + source + "' '" + DEST + "'; " +
-                    "chown \"$owner:$group\" '" + DEST + "'; " +
-                    "chmod 644 '" + DEST + "'; " +
-                    "restorecon '" + DEST + "' 2>/dev/null || true; " +
+                    "chown \\"$uid:$uid\\" '" + DEST + "'; " +
+                    "chmod 600 '" + DEST + "'; " +
+                    "restorecon -F '" + DEST + "'; " +
                     "test -s '" + DEST + "'; " +
-                    "test -r '" + DEST + "'; " +
-                    "stat -c 'override=%n owner=%u:%g mode=%a size=%s' '" + DEST + "'";
+                    "stat -c 'override=%n owner=%u:%g mode=%a size=%s' '" + DEST + "'; " +
+                    "ls -ldZ \\"$dir\\"; ls -lZ '" + DEST + "'";
             String rootError = rootError(command);
             if (rootError != null) return "Root install step failed: " + rootError;
             return null;
@@ -204,6 +203,9 @@ final class VrshellPathway {
             String command = "echo === override directory ===; ls -ldZ /data/user/0/com.oculus.vrshell/files 2>&1"
                     + "; echo === override file ===; ls -lZ " + DEST + " 2>&1"
                     + "; stat -c 'owner=%u:%g mode=%a size=%s readable=%A' '" + DEST + "' 2>&1"
+                    + "; echo === package uid ===; dumpsys package com.oculus.vrshell | grep -m 1 userId= 2>&1"
+                    + "; echo === selinux ===; ls -ldZ /data/user/0/com.oculus.vrshell /data/user/0/com.oculus.vrshell/files 2>&1"
+                    + "; ls -lZ '" + DEST + "' 2>&1"
                     + "; echo === pathway logcat ===; logcat -d -t 1200 2>&1 | grep -E 'HideQuestBloat|LSPosed|lspd' | tail -n 120 || true"
                     + "; echo === process ===; ps -A -o USER,PID,NAME | grep com.oculus.vrshell";
             process = new ProcessBuilder("su", "-c", command)
