@@ -26,7 +26,7 @@ final class DestinationProbe {
     private static final String TAG = "DestinationProbe";
     private static final String VIEW_CLASS =
             "com.oculus.panelapp.destinationui.pause.PauseDestinationView";
-    private static final int MAX_LOGS = 650;
+    private static final int MAX_LOGS = 900;
     private static final int MAX_TREE_NODES = 90;
     private static final int MAX_FIELDS_PER_OBJECT = 18;
     private static int logCount;
@@ -99,7 +99,7 @@ final class DestinationProbe {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     if (!(p.thisObject instanceof View)) return;
                     View view = (View) p.thisObject;
-                    if (!isDestinationView(view)) return;
+                    if (!isProbeSurface(view)) return;
                     log("BACKGROUND_SETTER " + name + " " + viewName(view)
                             + " bg=" + drawableSummary(view.getBackground()));
                     scheduleCapture(view, findBackgroundImage(view), name);
@@ -128,9 +128,17 @@ final class DestinationProbe {
         return false;
     }
 
+    private static boolean isProbeSurface(View view) {
+        if (view == null) return false;
+        String id = idName(view);
+        if ("background_image".equals(id) || "background_image_overlay".equals(id)) return true;
+        String name = view.getClass().getName();
+        return name.contains("DestinationUIViewBase") || name.contains("PauseDestinationView");
+    }
+
     private static void scheduleCapture(final View root, final ImageView image, final String reason) {
         if (root == null) return;
-        final long[] delays = {120, 650, 1600};
+        final long[] delays = {500, 1500};
         for (final long delay : delays) {
             root.postDelayed(new Runnable() {
                 @Override public void run() {
