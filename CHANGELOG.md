@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.15
+
+- **Fail-closed hook activation:** the global module switch, System UX hooks, and VrShell hooks are all off by default and must be enabled separately. Missing or unreadable settings mean hooks stay disabled.
+- The VrShell transition patch is independently opt-in and is installed only when its setting is enabled and the replacement file is available.
+- Removed the in-app force-stop/restart command for System UX. Apply changes with a normal headset reboot; use LSPosed Safe Mode or disable the module if recovery is needed.
+- Fixed duplicate unconditional VrShell pathway installation.
+
+- **Безопасное включение хуков:** главный переключатель, хуки System UX и хуки VrShell по умолчанию выключены и включаются отдельно. Если настройка отсутствует или недоступна, хуки не запускаются.
+- Патч анимации VrShell включается отдельно и устанавливается только при включённой настройке и наличии файла замены.
+- Удалена команда принудительного перезапуска System UX из приложения. Для применения настроек используется обычная перезагрузка шлема; для восстановления предусмотрен Safe Mode LSPosed или отключение модуля.
+- Убрана повторная безусловная установка перехватчика VrShell.
+
 ## 1.3.14
 
 - **New setting — Transparent pause placeholder.** Enable it to make the pause destination card's surface transparent and hide its separate dark image overlay. Disable it to restore the original Horizon OS placeholder appearance. The destination image, title, and action buttons are preserved.
