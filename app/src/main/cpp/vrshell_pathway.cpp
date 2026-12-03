@@ -355,6 +355,10 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
     const ElfW(Sym)* symtab = nullptr;
     const char* strtab = nullptr;
     const void* jmprel = nullptr;
+    const void* rela_table = nullptr;
+    const void* rel_table = nullptr;
+    size_t relasz = 0;
+    size_t relsz = 0;
     size_t pltrelsz = 0;
     ElfW(Sword) pltrel = DT_RELA;
     for (const ElfW(Dyn)* d = dynamic; d->d_tag != DT_NULL; ++d) {
@@ -362,11 +366,15 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
             case DT_SYMTAB: symtab = reinterpret_cast<const ElfW(Sym)*>(base + d->d_un.d_ptr); break;
             case DT_STRTAB: strtab = reinterpret_cast<const char*>(base + d->d_un.d_ptr); break;
             case DT_JMPREL: jmprel = reinterpret_cast<const void*>(base + d->d_un.d_ptr); break;
+            case DT_RELA: rela_table = reinterpret_cast<const void*>(base + d->d_un.d_ptr); break;
+            case DT_RELASZ: relasz = static_cast<size_t>(d->d_un.d_val); break;
+            case DT_REL: rel_table = reinterpret_cast<const void*>(base + d->d_un.d_ptr); break;
+            case DT_RELSZ: relsz = static_cast<size_t>(d->d_un.d_val); break;
             case DT_PLTRELSZ: pltrelsz = static_cast<size_t>(d->d_un.d_val); break;
             case DT_PLTREL: pltrel = static_cast<ElfW(Sword)>(d->d_un.d_val); break;
         }
     }
-    if (!symtab || !strtab || !jmprel || pltrelsz == 0) return 0;
+    if (!symtab || !strtab) return 0;
 
     int patched = 0;
     auto apply = [&](ElfW(Addr) offset, ElfW(Xword) info_value) {
@@ -393,15 +401,7 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
         } else LOGE("could not patch GOT slot for %s", name);
     };
 
-    if (pltrel == DT_RELA) {
-        const auto* rel = static_cast<const ElfW(Rela)*>(jmprel);
-        const size_t count = pltrelsz / sizeof(ElfW(Rela));
-        for (size_t i = 0; i < count; ++i) apply(rel[i].r_offset, rel[i].r_info);
-    } else if (pltrel == DT_REL) {
-        const auto* rel = static_cast<const ElfW(Rel)*>(jmprel);
-        const size_t count = pltrelsz / sizeof(ElfW(Rel));
-        for (size_t i = 0; i < count; ++i) apply(rel[i].r_offset, rel[i].r_info);
-    }
+    // Scan both .rela.dyn/.rel.dyn and the PLT table. AAsset imports may be GLOB_DAT\n    // when the library is built with -fno-plt, not only JUMP_SLOT entries.\n    if (rela_table && relasz) {\n        const auto* entries = static_cast<const ElfW(Rela)*>(rela_table);\n        for (size_t i = 0; i < relasz / sizeof(ElfW(Rela)); ++i) apply(entries[i].r_offset, entries[i].r_info);\n    }\n    if (rel_table && relsz) {\n        const auto* entries = static_cast<const ElfW(Rel)*>(rel_table);\n        for (size_t i = 0; i < relsz / sizeof(ElfW(Rel)); ++i) apply(entries[i].r_offset, entries[i].r_info);\n    }\n    if (jmprel && pltrelsz) {\n        if (pltrel == DT_RELA) {\n            const auto* entries = static_cast<const ElfW(Rela)*>(jmprel);\n            for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rela)); ++i) apply(entries[i].r_offset, entries[i].r_info);\n        } else if (pltrel == DT_REL) {\n            const auto* entries = static_cast<const ElfW(Rel)*>(jmprel);\n            for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rel)); ++i) apply(entries[i].r_offset, entries[i].r_info);\n        }\n    }
     if (patched > 0) {
         LOGI("libshell pathway asset hooks installed (%d GOT entries)", patched);
         g_patched.store(true);
@@ -446,7 +446,8 @@ void* worker(void*) {
         if (!g_patched.load()) usleep(100000);
     }
     if (!g_patched.load()) {
-        LOGE("timed out waiting for libshell.so or replacement package");\n        write_status("timeout_no_hooks");
+        LOGE("timed out waiting for libshell.so or replacement package");
+        write_status("timeout_no_hooks");
     }
     return nullptr;
 }
