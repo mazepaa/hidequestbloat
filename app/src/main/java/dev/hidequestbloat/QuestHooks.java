@@ -159,9 +159,6 @@ public final class QuestHooks {
             LogGate.log(TAG + ": activity hook failed for " + pkg + ": " + t);
         }
         hookLibraryClicks();
-        if (PKG_VRSHELL.equals(pkg)) {
-            VrshellPathway.install();
-        }
         if (PKG_SYSTEMUX.equals(pkg)) {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
