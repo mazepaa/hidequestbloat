@@ -113,13 +113,13 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
         }
     }
 
-    // #121211 is the closest byte-exact dark graphite that recompresses to
+    // #121214 is the closest byte-exact dark graphite that recompresses to
     // this build's original Zstd frame length; the original FBCLAY index stays put.
     for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
         const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
         raw[offset] = 0x12;
         raw[offset + 1] = 0x12;
-        raw[offset + 2] = 0x11;
+        raw[offset + 2] = 0x14;
         raw[offset + 3] = 0xff;
     }
     return true;
@@ -208,23 +208,63 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            static constexpr int kLevels[] = {20, 19, 21, 22, 17, 15, 9, 3};
-            for (const int level : kLevels) {
-                const size_t produced = ZSTD_compress(compressed.data(), bound,
-                        raw.data(), raw.size(), level);
-                if (ZSTD_isError(produced)) {
-                    error = "Could not recompress FBCLAY block " + std::to_string(block);
+            if (block == kSkyPaintMeshBlock) {
+                // Zstd 1.5.7 parameters verified to encode the exact #121214 mesh
+                // into this firmware's original 26,643-byte frame, with no padding.
+                ZSTD_CCtx* context = ZSTD_createCCtx();
+                if (context == nullptr) {
+                    error = "Could not allocate Zstd context for sky_paint mesh";
                     return false;
                 }
-                if (produced == frame_size) {
-                    compressed_size = produced;  // exact match, nothing to pad
-                    break;
+                const int parameters[][2] = {
+                    {ZSTD_c_compressionLevel, 20},
+                    {ZSTD_c_windowLog, 16},
+                    {ZSTD_c_hashLog, 14},
+                    {ZSTD_c_chainLog, 16},
+                    {ZSTD_c_searchLog, 3},
+                    {ZSTD_c_minMatch, 3},
+                    {ZSTD_c_strategy, 9}
+                };
+                bool parameters_ok = true;
+                for (const auto& parameter : parameters) {
+                    const size_t result = ZSTD_CCtx_setParameter(
+                            context, static_cast<ZSTD_cParameter>(parameter[0]), parameter[1]);
+                    if (ZSTD_isError(result)) {
+                        parameters_ok = false;
+                        break;
+                    }
                 }
-                if (produced < frame_size && frame_size - produced >= 8 &&
-                    (compressed_size == 0 || produced > compressed_size)) {
-                    compressed_size = produced;
+                size_t produced = 0;
+                if (parameters_ok) {
+                    produced = ZSTD_compress2(context, compressed.data(), bound,
+                            raw.data(), raw.size());
                 }
-                if (best_size == 0 || produced < best_size) best_size = produced;
+                ZSTD_freeCCtx(context);
+                if (!parameters_ok || ZSTD_isError(produced) || produced != frame_size) {
+                    error = "sky_paint mesh Zstd frame did not match original size (expected " +
+                            std::to_string(frame_size) + ", got " + std::to_string(produced) + ")";
+                    return false;
+                }
+                compressed_size = produced;
+            } else {
+                static constexpr int kLevels[] = {20, 19, 21, 22, 17, 15, 9, 3};
+                for (const int level : kLevels) {
+                    const size_t produced = ZSTD_compress(compressed.data(), bound,
+                            raw.data(), raw.size(), level);
+                    if (ZSTD_isError(produced)) {
+                        error = "Could not recompress FBCLAY block " + std::to_string(block);
+                        return false;
+                    }
+                    if (produced == frame_size) {
+                        compressed_size = produced;  // exact match, nothing to pad
+                        break;
+                    }
+                    if (produced < frame_size && frame_size - produced >= 8 &&
+                        (compressed_size == 0 || produced > compressed_size)) {
+                        compressed_size = produced;
+                    }
+                    if (best_size == 0 || produced < best_size) best_size = produced;
+                }
             }
             if (compressed_size == 0) {
                 if (best_size > frame_size) {
