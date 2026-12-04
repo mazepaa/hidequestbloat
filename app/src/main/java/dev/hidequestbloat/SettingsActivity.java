@@ -2,6 +2,8 @@ package dev.hidequestbloat;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -10,6 +12,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.Toast;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -18,6 +21,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import java.util.Locale;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -199,6 +205,8 @@ public class SettingsActivity extends Activity {
                         "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
                 Keys.DIAGNOSTIC_LOGS);
 
+        addDiagnosticControls(root);
+
         grantButton = new Button(this);
         grantButton.setText(t("Разрешить запись настроек", "Allow settings write"));
         grantButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -379,6 +387,121 @@ public class SettingsActivity extends Activity {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
         }
         syncing = false;
+    }
+
+
+    private void addDiagnosticControls(LinearLayout root) {
+        TextView hint = text(t(
+                "После включения логов воспроизведи переход, затем просмотри или скопируй журнал LSPosed.",
+                "Enable logging, reproduce the transition, then view or copy the LSPosed log."),
+                12, false);
+        hint.setTextColor(0xFF888888);
+        root.addView(hint, lp(4));
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        Button viewButton = new Button(this);
+        viewButton.setText(t("Просмотреть логи", "View logs"));
+        viewButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        viewButton.setOnClickListener(v -> loadDiagnostics(false));
+        buttons.addView(viewButton, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button copyButton = new Button(this);
+        copyButton.setText(t("Копировать логи", "Copy logs"));
+        copyButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        copyButton.setOnClickListener(v -> loadDiagnostics(true));
+        buttons.addView(copyButton, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(buttons, lp(2));
+    }
+
+    private void loadDiagnostics(boolean copy) {
+        status.setText(t("Читаю журнал через root…", "Reading logs through root…"));
+        new Thread(() -> {
+            String logs = collectDiagnostics();
+            runOnUiThread(() -> {
+                if (logs == null || logs.trim().isEmpty()) {
+                    logs = t("Журнал пуст или недоступен. Проверь root и включение диагностики.",
+                            "Log is empty or unavailable. Check root access and diagnostic logging.");
+                }
+                if (copy) {
+                    try {
+                        ClipboardManager clipboard = (ClipboardManager)
+                                getSystemService(CLIPBOARD_SERVICE);
+                        clipboard.setPrimaryClip(ClipData.newPlainText("HideQuestBloat logs", logs));
+                        status.setText(t("Логи скопированы. Отправь их сюда.",
+                                "Logs copied. Send them here."));
+                        Toast.makeText(this, t("Логи скопированы", "Logs copied"),
+                                Toast.LENGTH_SHORT).show();
+                    } catch (Throwable e) {
+                        status.setText(t("Не удалось скопировать: ", "Copy failed: ") + e);
+                    }
+                } else {
+                    TextView body = text(logs, 11, false);
+                    body.setTextIsSelectable(true);
+                    body.setTypeface(android.graphics.Typeface.MONOSPACE);
+                    body.setPadding(dp(10), dp(8), dp(10), dp(8));
+                    ScrollView logScroll = new ScrollView(this);
+                    logScroll.addView(body, new ScrollView.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle(t("Диагностические логи", "Diagnostic logs"))
+                            .setView(logScroll)
+                            .setPositiveButton(t("Копировать", "Copy"), (dialog, which) -> {
+                                ClipboardManager clipboard = (ClipboardManager)
+                                        getSystemService(CLIPBOARD_SERVICE);
+                                clipboard.setPrimaryClip(ClipData.newPlainText(
+                                        "HideQuestBloat logs", logs));
+                                Toast.makeText(this, t("Логи скопированы", "Logs copied"),
+                                        Toast.LENGTH_SHORT).show();
+                            })
+                            .setNegativeButton(t("Закрыть", "Close"), null)
+                            .show();
+                    status.setText(t("Журнал загружен.", "Log loaded."));
+                }
+            });
+        }, "hqb-read-logs").start();
+    }
+
+    private String collectDiagnostics() {
+        String script =
+                "echo '=== LSPosed module log ==='; " +
+                "if [ -r /data/adb/lspd/log/modules.log ]; then " +
+                "grep -E 'HideQuestBloat|TransitionProbe|LSPosed-Bridge|Xposed' " +
+                "/data/adb/lspd/log/modules.log | tail -n 500; " +
+                "else echo 'modules.log unavailable'; fi; " +
+                "echo '=== logcat ==='; " +
+                "logcat -d -v threadtime | grep -E " +
+                "'HideQuestBloat|TransitionProbe|LSPosed-Bridge|Xposed' | tail -n 500";
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c", script)
+                    .redirectErrorStream(true).start();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            InputStream input = process.getInputStream();
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                int allowed = Math.min(count, 512 * 1024 - total);
+                if (allowed > 0) output.write(buffer, 0, allowed);
+                total += allowed;
+                if (total >= 512 * 1024) {
+                    process.destroy();
+                    break;
+                }
+            }
+            if (!process.waitFor(20, TimeUnit.SECONDS)) {
+                process.destroy();
+                return "Timed out while reading logs.";
+            }
+            return output.toString(StandardCharsets.UTF_8.name());
+        } catch (Throwable e) {
+            if (process != null) process.destroy();
+            return "Could not read logs: " + e;
+        }
     }
 
     private void updatePermission() {
