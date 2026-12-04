@@ -260,6 +260,21 @@ public class SettingsActivity extends Activity {
 
 
     /** Applies only the VrShell FBCLAY transition replacement or restores the stock asset. */
+    private boolean requestReboot() {
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c", "sync; reboot")
+                    .redirectErrorStream(true)
+                    .redirectOutput(new java.io.File("/dev/null"))
+                    .start();
+            // Reboot may terminate the process before it can return an exit code.
+            return !process.waitFor(2, TimeUnit.SECONDS) || process.exitValue() == 0;
+        } catch (Throwable t) {
+            if (process != null) process.destroy();
+            return false;
+        }
+    }
+
     private void addTransitionControls(LinearLayout root) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
@@ -300,28 +315,21 @@ public class SettingsActivity extends Activity {
         apply.setEnabled(false);
         restore.setEnabled(false);
         status.setText(enable
-                ? t("Подготавливаю и устанавливаю изменённый FBCLAY…",
-                    "Preparing and installing the modified FBCLAY…")
-                : t("Удаляю замену FBCLAY…", "Removing the FBCLAY replacement…"));
+                ? t("Включаю изменение цвета перехода…", "Enabling the transition colour…")
+                : t("Отключаю изменение цвета перехода…", "Disabling the transition colour…"));
         new Thread(() -> {
-            String error = enable ? VrshellPathway.apply(this) : null;
-            boolean ok = enable ? error == null : VrshellPathway.restore();
-            if (ok && !writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, enable ? 1 : 0)) {
-                ok = false;
-                error = t("Не удалось сохранить настройку перехода.",
-                          "Could not save the transition setting.");
-            }
+            boolean ok = writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, enable ? 1 : 0);
+            String error = ok ? null
+                    : t("Не удалось сохранить настройку перехода.",
+                        "Could not save the transition setting.");
             final boolean success = ok;
             final String detail = error;
             runOnUiThread(() -> {
                 apply.setEnabled(true);
                 restore.setEnabled(true);
                 status.setText(success
-                        ? (enable
-                            ? t("Готово. Override установлен и проверен. Теперь перезагрузи шлем обычным способом.",
-                                "Done. The override is installed and verified. Reboot the headset normally to apply it.")
-                            : t("Оригинальный ресурс восстановлен. Перезагрузи шлем обычным способом.",
-                                "The original resource is restored. Reboot the headset normally."))
+                        ? t("Готово. Изменение применится после обычной перезагрузки шлема.",
+                            "Done. The change applies after a normal headset reboot.")
                         : t("Ошибка: ", "Error: ") +
                             (detail == null || detail.isEmpty()
                                 ? t("неизвестная ошибка", "unknown error") : detail));
@@ -329,22 +337,7 @@ public class SettingsActivity extends Activity {
         }, "hqb-transition-patch").start();
     }
 
-    private boolean requestReboot() {
-        Process process = null;
-        try {
-            process = new ProcessBuilder("su", "-c", "sync; reboot")
-                    .redirectErrorStream(true)
-                    .redirectOutput(new java.io.File("/dev/null"))
-                    .start();
-            // Reboot may terminate the process before it can return an exit code.
-            return !process.waitFor(2, TimeUnit.SECONDS) || process.exitValue() == 0;
-        } catch (Throwable t) {
-            if (process != null) process.destroy();
-            return false;
-        }
-    }
-
-    private void addPinLimitControl(LinearLayout root) {
+        private void addPinLimitControl(LinearLayout root) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(0, dp(10), 0, dp(8));

@@ -1,3 +1,10 @@
+## 1.3.25
+
+- The transition patch is now built entirely inside the VrShell process: the patched container is handed to the native interceptor as memory, so no file is written, no `su` is spawned and the shell can no longer stall or be killed by the watchdog while applying it.
+- Turning the transition colour on or off no longer runs anything privileged: the switch is stored, and the change takes effect after a normal headset reboot.
+- Патч перехода теперь собирается целиком внутри процесса VrShell: изменённый контейнер передаётся нативному перехватчику в памяти. Ничего не пишется на диск, `su` не запускается, и оболочка больше не может зависнуть или быть убита watchdog'ом во время применения.
+- Включение и выключение цвета перехода больше не выполняет привилегированных операций: сохраняется настройка, изменение применяется после обычной перезагрузки шлема.
+
 ## 1.3.24
 
 - Add an isolated VrShell FBCLAY transition patch: dark graphite background (#121214) and hidden side wind streams while preserving snowflakes, logo and dots.

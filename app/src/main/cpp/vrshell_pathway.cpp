@@ -13,6 +13,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <cstdio>
 #include <mutex>
 #include <string>
@@ -440,6 +441,28 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
     return 1;
 }
 
+/**
+ * Hands the replacement to the interceptor directly from a Java byte[].
+ *
+ * <p>The buffer is owned by the JNI layer after this call and lives as long as the process,
+ * so the hooks can keep serving it without copying. The header is validated here for the
+ * same reason {@link load_replacement} validates a mapped file: a wrong buffer must never
+ * reach the asset hooks.
+ */
+bool set_replacement_buffer(const uint8_t* data, size_t size) {
+    if (data == nullptr || size < 64) return false;
+    static const char magic[] = "FBCLAYPACKAGE01";
+    if (std::memcmp(data, magic, sizeof(magic)) != 0) {
+        LOGE("replacement buffer has invalid FBCLAY header");
+        return false;
+    }
+    g_replacement = data;
+    g_replacement_size = size;
+    LOGI("replacement FBCLAY adopted from memory (%zu bytes)", g_replacement_size);
+    write_status("replacement_loaded");
+    return true;
+}
+
 bool load_replacement() {
     if (g_replacement) return true;
     // Android may expose the same app data through different aliases/namespaces.
@@ -555,4 +578,49 @@ Java_dev_hidequestbloat_VrshellPathway_nativeInstall(JNIEnv* env, jclass, jstrin
     }
     pthread_detach(thread);
     LOGI("native pathway override watcher started");
+}
+
+/**
+ * In-process entry point: adopt the patched container from memory and start the watcher.
+ *
+ * <p>Nothing is read from disk and no other process is involved, so this cannot stall the
+ * shell. The watcher still waits for libshell.so to map before it patches relocations.
+ */
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeInstallBuffer(JNIEnv* env, jclass,
+                                                           jbyteArray replacement) {
+    if (replacement == nullptr) return JNI_FALSE;
+    const jsize length = env->GetArrayLength(replacement);
+    if (length < 64) {
+        LOGE("replacement buffer too small: %d bytes", length);
+        return JNI_FALSE;
+    }
+    // The hooks serve this buffer for the lifetime of the process, so it is copied into a
+    // native allocation that Java never frees.
+    auto* owned = static_cast<uint8_t*>(std::malloc(static_cast<size_t>(length)));
+    if (owned == nullptr) {
+        LOGE("could not allocate %d bytes for the replacement", length);
+        return JNI_FALSE;
+    }
+    env->GetByteArrayRegion(replacement, 0, length, reinterpret_cast<jbyte*>(owned));
+    if (env->ExceptionCheck()) {
+        std::free(owned);
+        return JNI_FALSE;
+    }
+    if (!set_replacement_buffer(owned, static_cast<size_t>(length))) {
+        std::free(owned);
+        return JNI_FALSE;
+    }
+    if (g_started.exchange(true)) return JNI_TRUE;
+
+    pthread_t thread;
+    const int rc = pthread_create(&thread, nullptr, worker, nullptr);
+    if (rc != 0) {
+        LOGE("pthread_create failed: %d", rc);
+        g_started.store(false);
+        return JNI_FALSE;
+    }
+    pthread_detach(thread);
+    LOGI("in-process pathway override watcher started");
+    return JNI_TRUE;
 }
