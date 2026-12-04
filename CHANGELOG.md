@@ -1,3 +1,8 @@
+## 1.3.32
+
+- Fix the block dispatch after removing the entry-sky patch.
+- Исправлена диспетчеризация блоков после удаления патча неба входа.
+
 ## 1.3.31
 
 - Collapse sky_paint_dark in the exit scene instead of the entry sky.
