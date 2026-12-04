@@ -2,6 +2,8 @@ package dev.hidequestbloat;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -199,6 +201,12 @@ public class SettingsActivity extends Activity {
                         "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
                 Keys.DIAGNOSTIC_LOGS);
 
+        Button copyLogs = new Button(this);
+        copyLogs.setText(t("Скопировать диагностические логи", "Copy diagnostic logs"));
+        copyLogs.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        copyLogs.setOnClickListener(v -> copyDiagnostics(copyLogs));
+        root.addView(copyLogs, lp(4));
+
         // Actions in one compact row: restart + permission grant.
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -258,6 +266,69 @@ public class SettingsActivity extends Activity {
         return scroll;
     }
 
+
+    /** Reads the LSPosed module log and relevant logcat entries through root, then copies them. */
+    private void copyDiagnostics(Button button) {
+        button.setEnabled(false);
+        status.setText(t("Собираю логи…", "Collecting logs…"));
+        new Thread(() -> {
+            String result;
+            Process process = null;
+            try {
+                String command = "for f in /data/adb/lspd/log/verbose.log /data/adb/lspd/log/modules.log; do "
+                        + "if [ -r \\"$f\\" ]; then echo '--- ' \\"$f\\"; tail -n 500 \\"$f\\"; fi; "
+                        + "done; logcat -d -v time -s LSPosed:* Xposed:* HideQuestBloat:* 2>/dev/null";
+                process = new ProcessBuilder("su", "-c", command)
+                        .redirectErrorStream(true).start();
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                java.io.InputStream in = process.getInputStream();
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    if (out.size() >= 1024 * 1024) break;
+                    out.write(buffer, 0, Math.min(n, 1024 * 1024 - out.size()));
+                }
+                if (!process.waitFor(12, TimeUnit.SECONDS)) {
+                    process.destroy();
+                    throw new IllegalStateException("log collection timed out");
+                }
+                String raw = out.toString("UTF-8");
+                StringBuilder filtered = new StringBuilder();
+                String[] lines = raw.split("\\r?\\n");
+                int kept = 0;
+                for (int i = Math.max(0, lines.length - 700); i < lines.length; i++) {
+                    String line = lines[i];
+                    if (line.contains("HideQuestBloat") || line.contains("LSPosed")
+                            || line.contains("Xposed") || line.startsWith("--- ")) {
+                        filtered.append(line).append('\\n');
+                        kept++;
+                    }
+                }
+                result = "HideQuestBloat diagnostics\\n"
+                        + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + "\\n"
+                        + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + "\\n\\n"
+                        + (kept == 0 ? "No matching entries found. Enable Diagnostic logging, reboot once, then copy again."
+                                : filtered.toString());
+            } catch (Throwable error) {
+                result = "HideQuestBloat diagnostics\\nCollection failed: "
+                        + error.getClass().getSimpleName() + ": " + error.getMessage();
+                if (process != null) process.destroy();
+            }
+            final String copied = result;
+            runOnUiThread(() -> {
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("HideQuestBloat logs", copied));
+                    status.setText(copied.contains("No matching entries")
+                            ? t("Скопировано, но подходящих записей нет.", "Copied, but no matching entries were found.")
+                            : t("Логи скопированы. Вставь их сюда сообщением.", "Logs copied. Paste them here."));
+                } else {
+                    status.setText(t("Не удалось открыть буфер обмена.", "Clipboard is unavailable."));
+                }
+                button.setEnabled(true);
+            });
+        }, "hqb-copy-diagnostics").start();
+    }
 
     /** Applies only the VrShell FBCLAY transition replacement or restores the stock asset. */
     private boolean requestReboot() {
