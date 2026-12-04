@@ -275,9 +275,9 @@ public class SettingsActivity extends Activity {
             String result;
             Process process = null;
             try {
-                String command = "for f in /data/adb/lspd/log/verbose.log /data/adb/lspd/log/modules.log; do "
-                        + "if [ -r \\"$f\\" ]; then echo '--- ' \\"$f\\"; tail -n 500 \\"$f\\"; fi; "
-                        + "done; logcat -d -v time -s LSPosed:* Xposed:* HideQuestBloat:* 2>/dev/null";
+                String command = "echo '--- LSPosed verbose.log'; tail -n 500 /data/adb/lspd/log/verbose.log 2>/dev/null; "
+                        + "echo '--- LSPosed modules.log'; tail -n 500 /data/adb/lspd/log/modules.log 2>/dev/null; "
+                        + "logcat -d -v time -s LSPosed:* Xposed:* HideQuestBloat:* 2>/dev/null";
                 process = new ProcessBuilder("su", "-c", command)
                         .redirectErrorStream(true).start();
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
