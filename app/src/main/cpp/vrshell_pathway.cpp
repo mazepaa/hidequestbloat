@@ -543,10 +543,9 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
             for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rel)); ++i) apply(entries[i].r_offset, entries[i].r_info);
         }
     }
-    // The supplied Quest 3S VrShell libshell.so imports exactly five AAsset functions:
-    // open, close, read, seek and seek64. getBuffer/getLength/getRemainingLength are
-    // exported by libandroid but are not imported by this libshell build.
-    // Require every import actually present in this build, not eight hypothetical imports.
+    // The supplied Quest 3S VrShell libshell.so imports eight hooked AAsset functions:
+    // open, getBuffer, getLength64, close, read, getRemainingLength64, seek and seek64.
+    // Require every import actually present in this build before declaring the hook ready.
     constexpr int kExpectedImports = 8;
     if (matched == kExpectedImports && patched == kExpectedImports) {
         LOGI("libshell pathway asset hooks installed (%d/%d GOT entries)", patched, matched);
