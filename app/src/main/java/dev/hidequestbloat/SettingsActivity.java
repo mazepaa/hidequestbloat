@@ -204,26 +204,26 @@ public class SettingsActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
         Button restart = new Button(this);
-        restart.setText(t("Перезагрузить шлем", "Reboot headset"));
+        restart.setText(t("Софт-ребут Android", "Android soft reboot"));
         restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         restart.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle(t("Перезагрузка шлема", "Reboot headset"))
-                .setMessage(t("Выполнится обычная перезагрузка. Настройки модуля и хуки не отключаются.",
-                        "A normal reboot will be requested. Module settings and hooks will not be disabled."))
+                .setTitle(t("Мягкая перезагрузка Android", "Android userspace reboot"))
+                .setMessage(t("Перезапустится Android userspace без полной перезагрузки ядра. Настройки модуля и хуки не отключаются.",
+                        "Android userspace will restart without a full kernel reboot. Module settings and hooks will not be disabled."))
                 .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setPositiveButton(t("Перезагрузить", "Reboot"), (dialog, which) -> {
+                .setPositiveButton(t("Софт-ребут", "Soft reboot"), (dialog, which) -> {
                     restart.setEnabled(false);
-                    status.setText(t("Отправляю команду перезагрузки…", "Requesting reboot…"));
+                    status.setText(t("Запрашиваю софт-ребут Android…", "Requesting Android userspace reboot…"));
                     new Thread(() -> {
-                        boolean ok = requestReboot();
+                        boolean ok = requestSoftReboot();
                         runOnUiThread(() -> {
                             restart.setEnabled(true);
                             status.setText(ok
-                                    ? t("Команда перезагрузки отправлена.", "Reboot command submitted.")
-                                    : t("Не удалось запросить перезагрузку. Нужен root (su).",
-                                        "Could not request reboot. Root (su) is required."));
+                                    ? t("Команда софт-ребута отправлена.", "Soft reboot command submitted.")
+                                    : t("Не удалось запросить софт-ребут. Нужен root (su).",
+                                        "Could not request soft reboot. Root (su) is required."));
                         });
-                    }, "hqb-reboot").start();
+                    }, "hqb-soft-reboot").start();
                 }).show());
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -329,14 +329,14 @@ public class SettingsActivity extends Activity {
         }, "hqb-transition-patch").start();
     }
 
-    private boolean requestReboot() {
+    private boolean requestSoftReboot() {
         Process process = null;
         try {
-            process = new ProcessBuilder("su", "-c", "sync; reboot")
+            process = new ProcessBuilder("su", "-c", "setprop sys.powerctl reboot,userspace")
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
                     .start();
-            // Reboot may terminate the process before it can return an exit code.
+            // init handles this property asynchronously; the caller may be terminated during userspace restart.
             return !process.waitFor(2, TimeUnit.SECONDS) || process.exitValue() == 0;
         } catch (Throwable t) {
             if (process != null) process.destroy();
