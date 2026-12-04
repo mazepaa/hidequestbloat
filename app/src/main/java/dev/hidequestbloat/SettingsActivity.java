@@ -275,9 +275,15 @@ public class SettingsActivity extends Activity {
             String result;
             Process process = null;
             try {
-                String command = "echo '--- LSPosed verbose.log'; tail -n 500 /data/adb/lspd/log/verbose.log 2>/dev/null; "
+                String command = "echo '--- HideQuestBloat VrShell process log'; "
+                        + "for f in /data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log "
+                        + "/data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log.1 "
+                        + "/data/data/com.oculus.vrshell/files/hidequestbloat-pathway.log; do "
+                        + "if [ -r \\"$f\\" ]; then echo \\"### $f\\"; tail -n 500 \\"$f\\"; fi; done; "
+                        + "echo '--- LSPosed verbose.log'; tail -n 500 /data/adb/lspd/log/verbose.log 2>/dev/null; "
                         + "echo '--- LSPosed modules.log'; tail -n 500 /data/adb/lspd/log/modules.log 2>/dev/null; "
-                        + "logcat -d -v time -s LSPosed:* Xposed:* HideQuestBloat:* 2>/dev/null";
+                        + "echo '--- relevant logcat'; logcat -d -v time 2>/dev/null | "
+                        + "grep -E 'HideQuestBloat|LSPosed|Xposed' | tail -n 700";
                 process = new ProcessBuilder("su", "-c", command)
                         .redirectErrorStream(true).start();
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
@@ -299,7 +305,8 @@ public class SettingsActivity extends Activity {
                 for (int i = Math.max(0, lines.length - 700); i < lines.length; i++) {
                     String line = lines[i];
                     if (line.contains("HideQuestBloat") || line.contains("LSPosed")
-                            || line.contains("Xposed") || line.startsWith("--- ")) {
+                            || line.contains("Xposed") || line.startsWith("--- ")
+                            || line.startsWith("### ")) {
                         filtered.append(line).append((char) 10);
                         kept++;
                     }
@@ -307,7 +314,7 @@ public class SettingsActivity extends Activity {
                 result = "HideQuestBloat diagnostics" + System.lineSeparator()
                         + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + System.lineSeparator()
                         + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
-                        + (kept == 0 ? "No matching entries found. Enable Diagnostic logging, reboot once, then copy again."
+                        + (kept == 0 ? "No matching entries found. Check that the module is enabled for com.oculus.vrshell in LSPosed and reboot the headset once."
                                 : filtered.toString());
             } catch (Throwable error) {
                 result = "HideQuestBloat diagnostics\\nCollection failed: "
