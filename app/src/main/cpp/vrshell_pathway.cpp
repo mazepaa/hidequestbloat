@@ -130,46 +130,43 @@ bool patch_particles(std::vector<uint8_t>& raw) {
 }
 
 /**
- * Neutralises the visible sky tint in the Pathway_1p scene.
+ * Hides the sky in the Pathway_1p scene.
  *
- * <p>The stock override stores (0.4, 0.1, 0.5, 0.0): the violet sky colour, applied with
- * zero alpha. Rewriting the three channels to a mid grey and raising alpha to 1.0 replaces
- * that violet with a neutral tone. Every number keeps its original character width so the
- * JSON stays byte-identical in length and still fits the block's compressed slot.
+ * <p>The visible violet background comes from pathway_light_sky, a mesh whose material draws
+ * the sky colour. Its matParams.tintColor override is stored with zero alpha and does not
+ * affect the render, so the entity is collapsed instead by zeroing its localScale, the same
+ * approach that removes the wind streams. The scene then shows the engine background.
+ *
+ * <p>Every number keeps its original character width so the JSON length is unchanged and the
+ * block still fits its compressed slot.
  */
-bool patch_scene_tint(std::vector<uint8_t>& raw) {
-    static const char anchor[] = "\"parameterName\":\"matParams.tintColor\"";
+bool patch_scene_sky(std::vector<uint8_t>& raw) {
+    static const char entity[] = "\"name\":\"pathway_light_sky\"";
     const std::string_view source(reinterpret_cast<const char*>(raw.data()), raw.size());
-    const size_t anchor_at = source.find(anchor);
-    if (anchor_at == std::string_view::npos) return false;
-    const size_t value_at = source.find("\"value\":{", anchor_at);
-    if (value_at == std::string_view::npos) return false;
-    const size_t value_end = source.find('}', value_at);
-    if (value_end == std::string_view::npos) return false;
+    const size_t entity_at = source.find(entity);
+    if (entity_at == std::string_view::npos) return false;
+    const size_t scale_at = source.find("\"localScale\"", entity_at);
+    if (scale_at == std::string_view::npos) return false;
 
-    struct Axis { const char* name; const char* value; };
-    static constexpr Axis kAxes[] = {
-            {"\"x\":", "0.2"}, {"\"y\":", "0.2"}, {"\"z\":", "0.2"}, {"\"w\":", "1.0"},
-    };
-    for (const Axis& axis : kAxes) {
-        const size_t name_len = std::strlen(axis.name);
-        // Search strictly inside the value object: the parameter name above it also
-        // contains a double quote, so an unbounded find can match outside the range.
-        const std::string_view window = source.substr(value_at, value_end - value_at);
-        const size_t offset = window.find(axis.name);
-        if (offset == std::string_view::npos) continue;
-        const size_t token_start = value_at + offset + name_len;
+    bool changed = false;
+    static const char* kAxes[] = {"\"x\":", "\"y\":", "\"z\":"};
+    for (const char* axis : kAxes) {
+        const size_t axis_at = source.find(axis, scale_at);
+        if (axis_at == std::string_view::npos) continue;
+        const size_t token_start = axis_at + std::strlen(axis);
         size_t token_end = token_start;
-        while (token_end < value_end && raw[token_end] != ',' && raw[token_end] != '}') {
+        // The scale object ends at its closing brace; a comma may follow the previous field.
+        while (token_end < raw.size() && raw[token_end] != ',' && raw[token_end] != '}') {
             ++token_end;
         }
         const size_t width = token_end - token_start;
-        const size_t value_len = std::strlen(axis.value);
-        if (value_len > width) continue;  // field too narrow; leave that channel alone
-        std::memcpy(raw.data() + token_start, axis.value, value_len);
-        std::memset(raw.data() + token_start + value_len, '0', width - value_len);
+        if (width < 3) continue;
+        raw[token_start] = '0';
+        raw[token_start + 1] = '.';
+        std::memset(raw.data() + token_start + 2, '0', width - 2);
+        changed = true;
     }
-    return true;
+    return changed;
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
@@ -222,7 +219,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             if (block == kTextureBlockA) { ok = patch_texture(raw); texture_a = ok; }
             else if (block == kTextureBlockB) { ok = patch_texture(raw); texture_b = ok; }
-            else if (block == kScene1pBlock) { ok = patch_scene_tint(raw); scene_tint = ok; }
+            else if (block == kScene1pBlock) { ok = patch_scene_sky(raw); scene_tint = ok; }
             else { ok = patch_particles(raw); particles = ok; }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -233,10 +230,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> compressed(bound);
             // The frame must keep its original compressed length: the loader validates the
             // container against its own size fields, so a shorter frame shifts every later
-            // offset and is rejected with ErrorBadVersion. Try progressively stronger
-            // levels until the payload fits, then pad with a skippable frame.
+            // offset and is rejected with ErrorBadVersion. Padding is only possible in whole
+            // skippable frames (8 bytes minimum), so a shortfall below that is a hard error
+            // rather than something to paper over.
             size_t compressed_size = 0;
-            static constexpr int kLevels[] = {3, 9, 15, 19, 22};
+            size_t best_size = 0;
+            static constexpr int kLevels[] = {20, 19, 21, 22, 17, 15, 9, 3};
             for (const int level : kLevels) {
                 const size_t produced = ZSTD_compress(compressed.data(), bound,
                         raw.data(), raw.size(), level);
@@ -244,13 +243,28 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     error = "Could not recompress FBCLAY block " + std::to_string(block);
                     return false;
                 }
-                compressed_size = produced;
-                if (compressed_size <= frame_size) break;
+                if (produced == frame_size) {
+                    compressed_size = produced;  // exact match, nothing to pad
+                    break;
+                }
+                if (produced < frame_size && frame_size - produced >= 8 &&
+                    (compressed_size == 0 || produced > compressed_size)) {
+                    compressed_size = produced;
+                }
+                if (best_size == 0 || produced < best_size) best_size = produced;
             }
-            if (compressed_size > frame_size) {
-                error = "FBCLAY block " + std::to_string(block) +
-                        " cannot fit into its original " + std::to_string(frame_size) +
-                        " bytes (needs " + std::to_string(compressed_size) + ")";
+            if (compressed_size == 0) {
+                if (best_size > frame_size) {
+                    error = "FBCLAY block " + std::to_string(block) +
+                            " cannot fit into its original " + std::to_string(frame_size) +
+                            " bytes (needs " + std::to_string(best_size) + ")";
+                } else {
+                    error = "FBCLAY block " + std::to_string(block) + " compresses to " +
+                            std::to_string(best_size) + " bytes, " +
+                            std::to_string(frame_size - best_size) +
+                            " short of " + std::to_string(frame_size) +
+                            " which is too few to pad";
+                }
                 return false;
             }
             const size_t out_at = output.size();

@@ -1,3 +1,8 @@
+## 1.3.30
+
+- Collapse the Pathway_1p sky mesh instead of recolouring it, so the entry transition no longer shows the violet background. The rewrite lands exactly on the block's original compressed size.
+- Сетка неба Pathway_1p теперь схлопывается вместо перекрашивания, поэтому переход на входе больше не показывает фиолетовый фон. Размер блока побайтово совпадает с исходным.
+
 ## 1.3.29
 
 - Report the exact rejection reason of the scene patcher through the module log.
