@@ -1,3 +1,12 @@
+## 1.3.15
+
+- Add an isolated VrShell FBCLAY transition patch: dark graphite background (#121214) and hidden side wind streams while preserving snowflakes, logo and dots.
+- Keep the existing System UX and VrShell hooks independent from the optional native transition interceptor.
+- Replace the force-stop shell restart action with a normal headset reboot that does not change module switches.
+- Добавлен отдельный патч FBCLAY для анимации перехода VrShell: графитовый фон (#121214), боковые потоки скрыты; снежинки, логотип и точки сохранены.
+- Основные хуки System UX и VrShell больше не зависят от дополнительного native-перехватчика перехода.
+- Опасный force-stop оболочки заменён обычной перезагрузкой шлема без изменения переключателей модуля.
+
 # Changelog
 
 ## 1.3.14
