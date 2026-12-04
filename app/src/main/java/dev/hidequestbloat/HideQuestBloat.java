@@ -13,7 +13,22 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) {
-        if (lpparam == null || !QuestHooks.isTarget(lpparam.packageName)) return;
+        if (lpparam == null) {
+            XposedBridge.log("HideQuestBloat: handleLoadPackage received null param");
+            return;
+        }
+
+        // Log every callback before filtering. The module's scope is intentionally limited
+        // to this app plus SystemUX and VrShell, so this gives us a definitive record of
+        // which scoped processes LSPosed actually dispatches to.
+        XposedBridge.log("HideQuestBloat: handleLoadPackage package="
+                + lpparam.packageName + " process=" + lpparam.processName
+                + " uid=" + lpparam.applicationInfo.uid);
+
+        if (!QuestHooks.isTarget(lpparam.packageName)) {
+            XposedBridge.log("HideQuestBloat: ignored package=" + lpparam.packageName);
+            return;
+        }
 
         // Keep all existing stable System UX / VrShell hooks independent from the
         // optional native FBCLAY replacement. A failure in the transition hook must
