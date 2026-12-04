@@ -1,3 +1,8 @@
+## 1.3.27
+
+- Test build: neutralises the violet sky tint from the Pathway_1p scene so the entry transition no longer uses that colour.
+- Тестовая сборка: нейтрализуется фиолетовый оттенок неба из сцены Pathway_1p, чтобы переход на входе больше не использовал этот цвет.
+
 ## 1.3.26
 
 - Fixed the crash loop that made the headset show only passthrough: every rewritten block is now padded back to its original compressed length, so the container keeps its exact size and the loader accepts it instead of aborting with `ErrorBadVersion`.
