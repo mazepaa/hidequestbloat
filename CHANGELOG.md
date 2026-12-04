@@ -1,4 +1,4 @@
-## 1.3.15
+## 1.3.24
 
 - Add an isolated VrShell FBCLAY transition patch: dark graphite background (#121214) and hidden side wind streams while preserving snowflakes, logo and dots.
 - Keep the existing System UX and VrShell hooks independent from the optional native transition interceptor.
