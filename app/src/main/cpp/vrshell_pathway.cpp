@@ -64,6 +64,8 @@ std::atomic<int> g_asset_requests{0};
 std::atomic<int> g_asset_intercepts{0};
 std::atomic<int> g_open_failures{0};
 std::atomic<int> g_incomplete_reports{0};
+// Reason the last patch attempt was rejected, published for the Java side.
+std::string g_last_error;
 void write_status(const char* stage) {
     LOGI("NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d asset_requests=%d asset_intercepts=%d replacement_loaded=%d",
             stage, g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
@@ -646,10 +648,12 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
-        // Surface the reason in the LSPosed module log too, which survives logcat rewrites.
-        char message[192];
-        std::snprintf(message, sizeof(message), "FBCLAY patch failed: %s", error.c_str());
-        __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "%s", message);
+        // The module log is the only reliable channel here: logcat is rewritten by the
+        // shell's own log buffer, and the reason is what makes a rejection diagnosable.
+        __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                            "HideQuestBloat/Pathway: FBCLAY rejected: %s", error.c_str());
+        // Publish the reason so Java can report it through LogGate as well.
+        g_last_error = error;
         return nullptr;
     }
     if (output.size() > static_cast<size_t>(std::numeric_limits<jsize>::max())) return nullptr;

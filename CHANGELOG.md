@@ -1,3 +1,8 @@
+## 1.3.29
+
+- Report the exact rejection reason of the scene patcher through the module log.
+- Причина отказа патчера сцены теперь пишется в лог модуля в явном виде.
+
 ## 1.3.28
 
 - Fix the scene tint patcher: it now searches strictly inside the tint value object, so the Pathway_1p build is accepted again.
