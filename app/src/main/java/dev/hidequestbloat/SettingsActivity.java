@@ -190,6 +190,7 @@ public class SettingsActivity extends Activity {
                         "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
+        addTransitionControls(root);
         addPinLimitControl(root);
 
         logsSwitch = addSwitchRow(root,
@@ -203,30 +204,27 @@ public class SettingsActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
         Button restart = new Button(this);
-        restart.setText(t("Перезапуск System UX", "Restart System UX"));
+        restart.setText(t("Перезагрузить шлем", "Reboot headset"));
         restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        restart.setOnClickListener(v -> {
-            status.setText(t("Перезапускаю System UX…", "Restarting System UX…"));
-            restart.setEnabled(false);
-            new Thread(() -> {
-                // Same order as Quest-UX-Patcher: force-stop the panels first, VrShell last (it
-                // relaunches the whole shell). A plain kill of SystemUX alone does not restart it.
-                StringBuilder all = new StringBuilder("pids=''; ");
-                for (String pkg : RESTART_ORDER) {
-                    all.append("am force-stop ").append(pkg).append(" & pids=\"$pids $!\"; ");
-                }
-                all.append("rc=0; for p in $pids; do wait $p || rc=1; done; exit $rc");
-                final boolean ok = runAsRoot(all.toString());
-                runOnUiThread(() -> {
-                    restart.setEnabled(true);
-                    status.setText(ok
-                            ? t("Перезапущено. Док вернётся через несколько секунд.",
-                                "Restarted. The dock returns in a few seconds.")
-                            : t("Не удалось. Нужен root (su).",
-                                "Failed. Root (su) is required."));
-                });
-            }, "hqb-restart").start();
-        });
+        restart.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle(t("Перезагрузка шлема", "Reboot headset"))
+                .setMessage(t("Выполнится обычная перезагрузка. Настройки модуля и хуки не отключаются.",
+                        "A normal reboot will be requested. Module settings and hooks will not be disabled."))
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setPositiveButton(t("Перезагрузить", "Reboot"), (dialog, which) -> {
+                    restart.setEnabled(false);
+                    status.setText(t("Отправляю команду перезагрузки…", "Requesting reboot…"));
+                    new Thread(() -> {
+                        boolean ok = requestReboot();
+                        runOnUiThread(() -> {
+                            restart.setEnabled(true);
+                            status.setText(ok
+                                    ? t("Команда перезагрузки отправлена.", "Reboot command submitted.")
+                                    : t("Не удалось запросить перезагрузку. Нужен root (su).",
+                                        "Could not request reboot. Root (su) is required."));
+                        });
+                    }, "hqb-reboot").start();
+                }).show());
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         rLp.setMarginEnd(dp(8));
@@ -258,6 +256,92 @@ public class SettingsActivity extends Activity {
         root.addView(note, lp(10));
 
         return scroll;
+    }
+
+
+    /** Applies only the VrShell FBCLAY transition replacement or restores the stock asset. */
+    private void addTransitionControls(LinearLayout root) {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(0, dp(12), 0, dp(10));
+
+        section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 16, true));
+        TextView subtitle = text(t(
+                "Фон #121214, боковые потоки скрыты. Снежинки, логотип и три точки остаются.",
+                "Background #121214; side streams hidden. Snowflakes, logo and three dots stay unchanged."),
+                11, false);
+        subtitle.setTextColor(0xFF888888);
+        section.addView(subtitle);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button apply = new Button(this);
+        apply.setText(t("Применить цвет", "Apply colour"));
+        apply.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        apply.setOnClickListener(v -> runTransitionOperation(true, apply, restore));
+        buttons.addView(apply, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button restore = new Button(this);
+        restore.setText(t("Вернуть оригинал", "Restore original"));
+        restore.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        restoreLp.setMarginStart(dp(8));
+        buttons.addView(restore, restoreLp);
+        restore.setOnClickListener(v -> runTransitionOperation(false, apply, restore));
+
+        section.addView(buttons, lp(4));
+        root.addView(section);
+    }
+
+    private void runTransitionOperation(boolean enable, Button apply, Button restore) {
+        apply.setEnabled(false);
+        restore.setEnabled(false);
+        status.setText(enable
+                ? t("Подготавливаю и устанавливаю изменённый FBCLAY…",
+                    "Preparing and installing the modified FBCLAY…")
+                : t("Удаляю замену FBCLAY…", "Removing the FBCLAY replacement…"));
+        new Thread(() -> {
+            String error = enable ? VrshellPathway.apply(this) : null;
+            boolean ok = enable ? error == null : VrshellPathway.restore();
+            if (ok && !writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, enable ? 1 : 0)) {
+                ok = false;
+                error = t("Не удалось сохранить настройку перехода.",
+                          "Could not save the transition setting.");
+            }
+            final boolean success = ok;
+            final String detail = error;
+            runOnUiThread(() -> {
+                apply.setEnabled(true);
+                restore.setEnabled(true);
+                status.setText(success
+                        ? (enable
+                            ? t("Готово. Override установлен и проверен. Теперь перезагрузи шлем обычным способом.",
+                                "Done. The override is installed and verified. Reboot the headset normally to apply it.")
+                            : t("Оригинальный ресурс восстановлен. Перезагрузи шлем обычным способом.",
+                                "The original resource is restored. Reboot the headset normally."))
+                        : t("Ошибка: ", "Error: ") +
+                            (detail == null || detail.isEmpty()
+                                ? t("неизвестная ошибка", "unknown error") : detail));
+            });
+        }, "hqb-transition-patch").start();
+    }
+
+    private boolean requestReboot() {
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c", "sync; reboot")
+                    .redirectErrorStream(true)
+                    .redirectOutput(new java.io.File("/dev/null"))
+                    .start();
+            // Reboot may terminate the process before it can return an exit code.
+            return !process.waitFor(2, TimeUnit.SECONDS) || process.exitValue() == 0;
+        } catch (Throwable t) {
+            if (process != null) process.destroy();
+            return false;
+        }
     }
 
     private void addPinLimitControl(LinearLayout root) {
