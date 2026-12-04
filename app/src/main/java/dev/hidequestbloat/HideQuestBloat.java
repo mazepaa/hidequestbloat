@@ -8,7 +8,9 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-/** Stable LSPosed entry point plus an isolated VrShell transition asset hook. */
+/** Stable LSPosed entry point plus an isolated VrShell transition asset hook.
+ * The native transition path is optional and cannot gate or disable the stable hooks.
+ */
 public class HideQuestBloat implements IXposedHookLoadPackage {
 
     @Override
