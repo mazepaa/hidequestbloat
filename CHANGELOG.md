@@ -3,6 +3,7 @@
 - Replace the experimental native VrShell asset interceptor with read-only LSPosed tracing of the Travel Pathway receiver and AssetManager bridge.
 - Remove the native pathway library from the APK build; no GOT/AAsset hooks are installed.
 - Disable the unverified Android userspace reboot control while the transition path is investigated.
+- Diagnostic build only: it records the existing LSPosed call path and does not change the transition.
 
 ## 1.3.24
 
