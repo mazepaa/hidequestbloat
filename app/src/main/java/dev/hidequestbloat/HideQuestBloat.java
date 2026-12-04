@@ -18,7 +18,12 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
         // Keep all existing stable System UX / VrShell hooks independent from the
         // optional native FBCLAY replacement. A failure in the transition hook must
         // never disable the rest of the module.
-        QuestHooks.install(lpparam);
+        try {
+            QuestHooks.install(lpparam);
+        } catch (Throwable t) {
+            XposedBridge.log("HideQuestBloat: QuestHooks.install failed for "
+                    + lpparam.packageName + ": " + t);
+        }
 
         if (!"com.oculus.vrshell".equals(lpparam.packageName)) return;
 
@@ -33,14 +38,23 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                     try {
                         Context context = (Context) param.args[0];
                         LogGate.setContext(context);
-                        if (Prefs.vrShellPathwayEnabled(context)) {
+                        LogGate.log("Application.attach reached for " + lpparam.packageName
+                                + " process=" + lpparam.processName);
+                        boolean enabled = Prefs.vrShellPathwayEnabled(context);
+                        LogGate.log("pathway setting=" + enabled);
+                        if (enabled) {
+                            LogGate.log("calling VrshellPathway.install");
                             VrshellPathway.install(context);
+                        } else {
+                            LogGate.log("pathway install skipped: setting disabled");
                         }
                     } catch (Throwable t) {
                         XposedBridge.log("HideQuestBloat: transition hook startup failed: " + t);
                     }
                 }
             });
+            XposedBridge.log("HideQuestBloat: registered Application.attach hook for "
+                    + lpparam.packageName);
         } catch (Throwable t) {
             XposedBridge.log("HideQuestBloat: could not attach VrShell transition hook: " + t);
         }
