@@ -421,15 +421,15 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String logs = collectDiagnostics();
             runOnUiThread(() -> {
-                if (logs == null || logs.trim().isEmpty()) {
-                    logs = t("Журнал пуст или недоступен. Проверь root и включение диагностики.",
-                            "Log is empty or unavailable. Check root access and diagnostic logging.");
-                }
+                final String logText = (logs == null || logs.trim().isEmpty())
+                        ? t("Журнал пуст или недоступен. Проверь root и включение диагностики.",
+                            "Log is empty or unavailable. Check root access and diagnostic logging.")
+                        : logs;
                 if (copy) {
                     try {
                         ClipboardManager clipboard = (ClipboardManager)
                                 getSystemService(CLIPBOARD_SERVICE);
-                        clipboard.setPrimaryClip(ClipData.newPlainText("HideQuestBloat logs", logs));
+                        clipboard.setPrimaryClip(ClipData.newPlainText("HideQuestBloat logs", logText));
                         status.setText(t("Логи скопированы. Отправь их сюда.",
                                 "Logs copied. Send them here."));
                         Toast.makeText(this, t("Логи скопированы", "Logs copied"),
@@ -438,7 +438,7 @@ public class SettingsActivity extends Activity {
                         status.setText(t("Не удалось скопировать: ", "Copy failed: ") + e);
                     }
                 } else {
-                    TextView body = text(logs, 11, false);
+                    TextView body = text(logText, 11, false);
                     body.setTextIsSelectable(true);
                     body.setTypeface(android.graphics.Typeface.MONOSPACE);
                     body.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -453,7 +453,7 @@ public class SettingsActivity extends Activity {
                                 ClipboardManager clipboard = (ClipboardManager)
                                         getSystemService(CLIPBOARD_SERVICE);
                                 clipboard.setPrimaryClip(ClipData.newPlainText(
-                                        "HideQuestBloat logs", logs));
+                                        "HideQuestBloat logs", logText));
                                 Toast.makeText(this, t("Логи скопированы", "Logs copied"),
                                         Toast.LENGTH_SHORT).show();
                             })
