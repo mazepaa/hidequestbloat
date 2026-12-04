@@ -474,14 +474,14 @@ public class SettingsActivity extends Activity {
                 "echo '=== LSPOSED PATHS ==='; " +
                 "for d in /data/adb/lspd /data/adb/lspd/log " +
                 "/data/adb/modules/zygisk_lsposed /data/adb/modules/lsposed; do " +
-                "if [ -e \\"$d\\" ]; then ls -ld \\"$d\\"; " +
-                "else echo \\"missing: $d\\"; fi; done; " +
+                "if [ -e \"$d\" ]; then ls -ld \"$d\"; " +
+                "else echo \"missing: $d\"; fi; done; " +
                 "echo '=== LSPOSED LOG FILES ==='; " +
                 "for f in /data/adb/lspd/log/*.log " +
                 "/data/adb/modules/zygisk_lsposed/*.log " +
                 "/data/adb/modules/lsposed/*.log; do " +
-                "[ -f \\"$f\\" ] || continue; " +
-                "echo \\"--- $f ---\\"; tail -n 400 \\"$f\\"; done; " +
+                "[ -f \"$f\" ] || continue; " +
+                "echo \"--- $f ---\"; tail -n 400 \"$f\"; done; " +
                 "echo '=== LOGCAT LSPOSED / XPOSED / MODULE ==='; " +
                 "logcat -b all -d -v threadtime | grep -iE " +
                 "'lsposed|lspd|zygisk|xposed|HideQuestBloat|TransitionProbe|dev\\.hidequestbloat' " +
