@@ -529,54 +529,6 @@ public class SettingsActivity extends Activity {
         return writeViaSu(key, value);
     }
 
-    /** Panels first, VrShell last: it relaunches SystemUX and the rest of the shell. */
-    private static final String[] RESTART_ORDER = {
-            "com.oculus.vralertservice",
-            "com.oculus.panelapp.settings",
-            "com.oculus.browser",
-            "com.oculus.metacam",
-            "com.oculus.hzosgallery",
-            "com.oculus.store",
-            "com.oculus.tv",
-            "com.oculus.helpcenter",
-            "com.oculus.systemutilities",
-            "com.oculus.socialplatform",
-            "com.oculus.horizon",
-            "com.oculus.systemux",
-            "com.oculus.panelapp.library",
-            "com.oculus.os.vrlockscreen",
-            "com.oculus.vrshell",
-    };
-
-    /** Runs `su -c cmd` and waits for the exit code; false on timeout or a missing su. */
-    private static boolean runAsRoot(String cmd) {
-        Process p = null;
-        try {
-            p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
-            try {
-                p.getOutputStream().close();
-            } catch (Throwable ignored) {
-                // already closed
-            }
-            java.io.BufferedReader out = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(p.getInputStream()));
-            java.io.BufferedReader err = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(p.getErrorStream()));
-            String line;
-            while ((line = out.readLine()) != null) android.util.Log.d("HideQuestBloat", "su: " + line);
-            while ((line = err.readLine()) != null) android.util.Log.w("HideQuestBloat", "su: " + line);
-            if (!p.waitFor(SU_TIMEOUT_SEC, TimeUnit.SECONDS)) {
-                p.destroy();
-                return false;
-            }
-            return p.exitValue() == 0;
-        } catch (Throwable t) {
-            android.util.Log.e("HideQuestBloat", "runAsRoot failed: " + cmd, t);
-            if (p != null) p.destroy();
-            return false;
-        }
-    }
-
     private boolean writeViaSu(String key, int value) {
         Process p = null;
         try {
