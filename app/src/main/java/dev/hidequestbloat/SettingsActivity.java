@@ -199,27 +199,13 @@ public class SettingsActivity extends Activity {
                         "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
                 Keys.DIAGNOSTIC_LOGS);
 
-        // Actions in one compact row: restart + permission grant.
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-
-        Button restart = new Button(this);
-        restart.setText(t("Софт-ребут Android", "Android soft reboot"));
-        restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        restart.setText(t("Перезапуск отключён", "Restart disabled"));
-        restart.setEnabled(false);
-        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        rLp.setMarginEnd(dp(8));
-        actions.addView(restart, rLp);
-
         grantButton = new Button(this);
         grantButton.setText(t("Разрешить запись настроек", "Allow settings write"));
         grantButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         grantButton.setOnClickListener(v -> openWriteSettings());
-        actions.addView(grantButton, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(actions, lp(12));
+        root.addView(grantButton, lp(12));
+
+
 
         grantNote = text(t("Разрешение на запись системных настроек (иначе через su).",
                         "System settings write permission (otherwise su)."),
@@ -241,91 +227,6 @@ public class SettingsActivity extends Activity {
         return scroll;
     }
 
-
-    /** Applies only the VrShell FBCLAY transition replacement or restores the stock asset. */
-    private void addTransitionControls(LinearLayout root) {
-        LinearLayout section = new LinearLayout(this);
-        section.setOrientation(LinearLayout.VERTICAL);
-        section.setPadding(0, dp(12), 0, dp(10));
-
-        section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 16, true));
-        TextView subtitle = text(t(
-                "Фон #121214, боковые потоки скрыты. Снежинки, логотип и три точки остаются.",
-                "Background #121214; side streams hidden. Snowflakes, logo and three dots stay unchanged."),
-                11, false);
-        subtitle.setTextColor(0xFF888888);
-        section.addView(subtitle);
-
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-
-        Button apply = new Button(this);
-        apply.setText(t("Применить цвет", "Apply colour"));
-        apply.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        buttons.addView(apply, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button restore = new Button(this);
-        restore.setText(t("Вернуть оригинал", "Restore original"));
-        apply.setOnClickListener(v -> runTransitionOperation(true, apply, restore));
-        restore.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        restoreLp.setMarginStart(dp(8));
-        buttons.addView(restore, restoreLp);
-        restore.setOnClickListener(v -> runTransitionOperation(false, apply, restore));
-
-        section.addView(buttons, lp(4));
-        root.addView(section);
-    }
-
-    private void runTransitionOperation(boolean enable, Button apply, Button restore) {
-        apply.setEnabled(false);
-        restore.setEnabled(false);
-        status.setText(enable
-                ? t("Подготавливаю и устанавливаю изменённый FBCLAY…",
-                    "Preparing and installing the modified FBCLAY…")
-                : t("Удаляю замену FBCLAY…", "Removing the FBCLAY replacement…"));
-        new Thread(() -> {
-            String error = enable ? VrshellPathway.apply(this) : null;
-            boolean ok = enable ? error == null : VrshellPathway.restore();
-            if (ok && !writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, enable ? 1 : 0)) {
-                ok = false;
-                error = t("Не удалось сохранить настройку перехода.",
-                          "Could not save the transition setting.");
-            }
-            final boolean success = ok;
-            final String detail = error;
-            runOnUiThread(() -> {
-                apply.setEnabled(true);
-                restore.setEnabled(true);
-                status.setText(success
-                        ? (enable
-                            ? t("Готово. Override установлен и проверен. Теперь перезагрузи шлем обычным способом.",
-                                "Done. The override is installed and verified. Reboot the headset normally to apply it.")
-                            : t("Оригинальный ресурс восстановлен. Перезагрузи шлем обычным способом.",
-                                "The original resource is restored. Reboot the headset normally."))
-                        : t("Ошибка: ", "Error: ") +
-                            (detail == null || detail.isEmpty()
-                                ? t("неизвестная ошибка", "unknown error") : detail));
-            });
-        }, "hqb-transition-patch").start();
-    }
-
-    private boolean requestSoftReboot() {
-        Process process = null;
-        try {
-            process = new ProcessBuilder("su", "-c", "setprop sys.powerctl reboot,userspace")
-                    .redirectErrorStream(true)
-                    .redirectOutput(new java.io.File("/dev/null"))
-                    .start();
-            // init handles this property asynchronously; the caller may be terminated during userspace restart.
-            return !process.waitFor(2, TimeUnit.SECONDS) || process.exitValue() == 0;
-        } catch (Throwable t) {
-            if (process != null) process.destroy();
-            return false;
-        }
-    }
 
     private void addPinLimitControl(LinearLayout root) {
         LinearLayout section = new LinearLayout(this);

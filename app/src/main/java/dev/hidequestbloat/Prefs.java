@@ -75,10 +75,6 @@ final class Prefs {
         return transparentDestinationCard;
     }
 
-    static boolean vrShellPathwayEnabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 0) == 1;
-    }
-
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
         long last = readAt;
