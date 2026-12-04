@@ -210,8 +210,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool change = block == kTextureBlockA || block == kTextureBlockB ||
-                      block == kParticlesBlock ||
-                      block == kScene3pBlock;
+                      block == kParticlesBlock;
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -225,7 +224,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             if (block == kTextureBlockA) { ok = patch_texture(raw); texture_a = ok; }
             else if (block == kTextureBlockB) { ok = patch_texture(raw); texture_b = ok; }
-            else if (block == kScene3pBlock) { ok = patch_scene_3p(raw); scene_3p = ok; }
             else { ok = patch_particles(raw); particles = ok; }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -302,7 +300,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        !texture_a || !texture_b || !particles || !scene_3p) {
+        !texture_a || !texture_b || !particles) {
         error = "FBCLAY block table did not match the expected VrShell build";
         return false;
     }

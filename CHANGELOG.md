@@ -1,3 +1,8 @@
+## 1.3.33
+
+- Keep only the wind removal; the entry and exit sky patches made the transition worse.
+- Осталось только удаление ветра; патчи неба входа и выхода ухудшали переход.
+
 ## 1.3.32
 
 - Fix the block dispatch after removing the entry-sky patch.
