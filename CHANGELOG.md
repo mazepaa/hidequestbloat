@@ -1,3 +1,10 @@
+## 1.3.26
+
+- Fixed the crash loop that made the headset show only passthrough: every rewritten block is now padded back to its original compressed length, so the container keeps its exact size and the loader accepts it instead of aborting with `ErrorBadVersion`.
+- The patched container is verified before it is used: all 274 block offsets must line up and the total size must equal the stock asset, otherwise the stock asset is served unchanged.
+- Исправлен циклический краш, из-за которого шлем показывал только картинку с камер: каждый переписанный блок теперь дополняется до исходной сжатой длины, поэтому контейнер сохраняет точный размер и загрузчик принимает его вместо аварийного завершения с `ErrorBadVersion`.
+- Изменённый контейнер проверяется перед использованием: смещения всех 274 блоков должны совпадать, а общий размер — равняться исходному. Иначе отдаётся оригинальный ресурс.
+
 ## 1.3.25
 
 - The transition patch is now built entirely inside the VrShell process: the patched container is handed to the native interceptor as memory, so no file is written, no `su` is spawned and the shell can no longer stall or be killed by the watchdog while applying it.

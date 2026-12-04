@@ -182,10 +182,26 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
 
             const size_t bound = ZSTD_compressBound(raw.size());
             std::vector<uint8_t> compressed(bound);
-            const size_t compressed_size = ZSTD_compress(compressed.data(), bound,
-                    raw.data(), raw.size(), 3);
-            if (ZSTD_isError(compressed_size)) {
-                error = "Could not recompress FBCLAY block " + std::to_string(block);
+            // The frame must keep its original compressed length: the loader validates the
+            // container against its own size fields, so a shorter frame shifts every later
+            // offset and is rejected with ErrorBadVersion. Try progressively stronger
+            // levels until the payload fits, then pad with a skippable frame.
+            size_t compressed_size = 0;
+            static constexpr int kLevels[] = {3, 9, 15, 19, 22};
+            for (const int level : kLevels) {
+                const size_t produced = ZSTD_compress(compressed.data(), bound,
+                        raw.data(), raw.size(), level);
+                if (ZSTD_isError(produced)) {
+                    error = "Could not recompress FBCLAY block " + std::to_string(block);
+                    return false;
+                }
+                compressed_size = produced;
+                if (compressed_size <= frame_size) break;
+            }
+            if (compressed_size > frame_size) {
+                error = "FBCLAY block " + std::to_string(block) +
+                        " cannot fit into its original " + std::to_string(frame_size) +
+                        " bytes (needs " + std::to_string(compressed_size) + ")";
                 return false;
             }
             const size_t out_at = output.size();
@@ -193,6 +209,24 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             output[out_at] = 0x90;
             write_u32(output.data() + out_at + 1, raw_size);
             output.insert(output.end(), compressed.begin(), compressed.begin() + compressed_size);
+
+            // Pad back to the original frame length with a skippable frame, which zstd
+            // decoders ignore. This keeps every later offset and the total size identical
+            // to the stock container.
+            const size_t padding = frame_size - compressed_size;
+            if (padding > 0) {
+                if (padding < 8) {
+                    error = "FBCLAY block " + std::to_string(block) +
+                            " needs " + std::to_string(padding) +
+                            " padding bytes, less than a skippable frame header";
+                    return false;
+                }
+                const size_t pad_at = output.size();
+                output.resize(pad_at + 8);
+                write_u32(output.data() + pad_at, 0x184D2A50u);
+                write_u32(output.data() + pad_at + 4, static_cast<uint32_t>(padding - 8));
+                output.insert(output.end(), padding - 8, 0x00);
+            }
         }
         cursor = frame_start + frame_size;
         ++block;
@@ -204,9 +238,22 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         return false;
     }
 
+    // With every rewritten frame padded back to its original length, the index stays where
+    // it was and the container keeps its exact size. Anything else means the build moved on.
+    if (output.size() != old_index) {
+        error = "Rebuilt block table is " + std::to_string(output.size()) +
+                " bytes but the original index sat at " + std::to_string(old_index);
+        return false;
+    }
+
     const uint32_t new_index = static_cast<uint32_t>(output.size());
     write_u32(output.data() + 16, new_index);
     output.insert(output.end(), input + old_index, input + input_size);
+    if (output.size() != input_size) {
+        error = "Rebuilt container size " + std::to_string(output.size()) +
+                " differs from the original " + std::to_string(input_size);
+        return false;
+    }
     return true;
 }
 
