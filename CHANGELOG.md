@@ -1,5 +1,8 @@
 ## 1.3.24
 
+- Restart action now requests an Android userspace soft reboot (`reboot,userspace`) instead of a full headset reboot.
+- Кнопка перезапуска теперь запрашивает софт-ребут Android (`reboot,userspace`) вместо полной перезагрузки шлема.
+
 - Add an isolated VrShell FBCLAY transition patch: dark graphite background (#121214) and hidden side wind streams while preserving snowflakes, logo and dots.
 - Keep the existing System UX and VrShell hooks independent from the optional native transition interceptor.
 - Replace the force-stop shell restart action with a normal headset reboot that does not change module switches.
