@@ -75,12 +75,11 @@ void write_status(const char* stage) {
 
 constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
-constexpr uint32_t kTextureBlockA = 23;
-constexpr uint32_t kTextureBlockB = 78;
 constexpr uint32_t kParticlesBlock = 242;
-// Pathway_1p scene JSON: carries pathway_light_sky's matParams.tintColor override.
-// Pathway_3p scene JSON: carries sky_paint_dark, the visible exit-transition backdrop.
-constexpr uint32_t kScene3pBlock = 261;
+constexpr uint32_t kSkyPaintMeshBlock = 179;
+constexpr size_t kSkyPaintColorOffset = 17616;
+constexpr size_t kSkyPaintVertexStride = 20;
+constexpr size_t kSkyPaintVertexCount = 1529;
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -96,22 +95,32 @@ void write_u32(uint8_t* p, uint32_t v) {
     p[3] = static_cast<uint8_t>(v >> 24);
 }
 
-bool patch_texture(std::vector<uint8_t>& raw) {
-    // FBCLAY TXTR blocks 23 and 78 are the two pathway fisheye maps.
-    // Their payload is a 360x640 ASTC 8x8 image: 45*80 16-byte blocks.
-    if (raw.size() != 77600 || raw.size() < 64 ||
-        std::memcmp(raw.data() + 4, "TXTR", 4) != 0 ||
-        raw[48] != 0x68 || raw[49] != 0x01 ||
-        raw[50] != 0x80 || raw[51] != 0x02 ||
-        (raw.size() - 64) % 16 != 0) {
+bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
+    // Exact layout verified against the supplied Quest 3S VrShell build:
+    // MESH block 179, 1,529 vertices, 20-byte stride, RGBA8 at byte 17,616.
+    // Fail closed on any firmware/layout change; never guess a stream offset.
+    if (raw.size() != 48192 || raw.size() < 8 ||
+        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
         return false;
     }
-    static constexpr uint8_t solid_graphite[16] = {
-        0xfc, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-        0x12, 0x12, 0x12, 0x12, 0x14, 0x14, 0xff, 0xff
-    };
-    for (size_t offset = 64; offset < raw.size(); offset += 16) {
-        std::memcpy(raw.data() + offset, solid_graphite, sizeof(solid_graphite));
+
+    for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
+        const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
+        if (offset + 4 > raw.size() ||
+            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
+            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
+            return false;
+        }
+    }
+
+    // #121211 is the closest byte-exact dark graphite that recompresses to
+    // this build's original Zstd frame length; the original FBCLAY index stays put.
+    for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
+        const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
+        raw[offset] = 0x12;
+        raw[offset + 1] = 0x12;
+        raw[offset + 2] = 0x11;
+        raw[offset + 3] = 0xff;
     }
     return true;
 }
@@ -128,49 +137,6 @@ bool patch_particles(std::vector<uint8_t>& raw) {
     if (replacement.size() != scale.size()) return false;
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
     return true;
-}
-
-/**
- * Hides the sky in the Pathway_1p scene.
- *
- * <p>The visible violet background comes from pathway_light_sky, a mesh whose material draws
- * the sky colour. Its matParams.tintColor override is stored with zero alpha and does not
- * affect the render, so the entity is collapsed instead by zeroing its localScale, the same
- * approach that removes the wind streams. The scene then shows the engine background.
- *
- * <p>Every number keeps its original character width so the JSON length is unchanged and the
- * block still fits its compressed slot.
- */
-bool patch_scene_sky_entity(std::vector<uint8_t>& raw, const char* entity) {
-    const std::string_view source(reinterpret_cast<const char*>(raw.data()), raw.size());
-    const size_t entity_at = source.find(entity);
-    if (entity_at == std::string_view::npos) return false;
-    const size_t scale_at = source.find("\"localScale\"", entity_at);
-    if (scale_at == std::string_view::npos) return false;
-
-    bool changed = false;
-    static const char* kAxes[] = {"\"x\":", "\"y\":", "\"z\":"};
-    for (const char* axis : kAxes) {
-        const size_t axis_at = source.find(axis, scale_at);
-        if (axis_at == std::string_view::npos) continue;
-        const size_t token_start = axis_at + std::strlen(axis);
-        size_t token_end = token_start;
-        // The scale object ends at its closing brace; a comma may follow the previous field.
-        while (token_end < raw.size() && raw[token_end] != ',' && raw[token_end] != '}') {
-            ++token_end;
-        }
-        const size_t width = token_end - token_start;
-        if (width < 3) continue;
-        raw[token_start] = '0';
-        raw[token_start + 1] = '.';
-        std::memset(raw.data() + token_start + 2, '0', width - 2);
-        changed = true;
-    }
-    return changed;
-}
-
-bool patch_scene_3p(std::vector<uint8_t>& raw) {
-    return patch_scene_sky_entity(raw, "\"name\":\"sky_paint_dark\"");
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
@@ -190,8 +156,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     output.assign(input, input + kHeaderSize);
     size_t cursor = kHeaderSize;
     uint32_t block = 0;
-    bool texture_a = false, texture_b = false, particles = false;
-    bool scene_3p = false;
+    bool particles = false;
+    bool sky_paint_mesh = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -209,8 +175,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool change = block == kTextureBlockA || block == kTextureBlockB ||
-                      block == kParticlesBlock;
+        bool change = block == kParticlesBlock || block == kSkyPaintMeshBlock;
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -222,9 +187,13 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 return false;
             }
             bool ok = false;
-            if (block == kTextureBlockA) { ok = patch_texture(raw); texture_a = ok; }
-            else if (block == kTextureBlockB) { ok = patch_texture(raw); texture_b = ok; }
-            else { ok = patch_particles(raw); particles = ok; }
+            if (block == kParticlesBlock) {
+                ok = patch_particles(raw);
+                particles = ok;
+            } else {
+                ok = patch_sky_paint_mesh(raw);
+                sky_paint_mesh = ok;
+            }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
                 return false;
@@ -300,7 +269,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        !texture_a || !texture_b || !particles) {
+        !particles || !sky_paint_mesh) {
         error = "FBCLAY block table did not match the expected VrShell build";
         return false;
     }
@@ -538,7 +507,7 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
     // open, close, read, seek and seek64. getBuffer/getLength/getRemainingLength are
     // exported by libandroid but are not imported by this libshell build.
     // Require every import actually present in this build, not eight hypothetical imports.
-    constexpr int kExpectedImports = 5;
+    constexpr int kExpectedImports = 8;
     if (matched == kExpectedImports && patched == kExpectedImports) {
         LOGI("libshell pathway asset hooks installed (%d/%d GOT entries)", patched, matched);
         g_patched.store(true);
@@ -546,7 +515,7 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
     } else {
         const int report = ++g_incomplete_reports;
         if (report == 1 || report % 50 == 0) {
-            LOGE("incomplete libshell hook patch: matched=%d patched=%d expected=5; retrying",
+            LOGE("incomplete libshell hook patch: matched=%d patched=%d expected=8; retrying",
                     matched, patched);
         }
         write_status(matched == 0 ? "libshell_found_no_matching_imports"
