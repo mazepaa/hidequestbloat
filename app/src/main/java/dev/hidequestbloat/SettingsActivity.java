@@ -466,15 +466,30 @@ public class SettingsActivity extends Activity {
     }
 
     private String collectDiagnostics() {
+        // LSPosed log locations differ between builds. Do not assume modules.log exists:
+        // report root/path state, inspect known LSPosed log directories, then collect
+        // framework + module messages from every logcat buffer.
         String script =
-                "echo '=== LSPosed module log ==='; " +
-                "if [ -r /data/adb/lspd/log/modules.log ]; then " +
-                "grep -E 'HideQuestBloat|TransitionProbe|LSPosed-Bridge|Xposed' " +
-                "/data/adb/lspd/log/modules.log | tail -n 500; " +
-                "else echo 'modules.log unavailable'; fi; " +
-                "echo '=== logcat ==='; " +
-                "logcat -d -v threadtime | grep -E " +
-                "'HideQuestBloat|TransitionProbe|LSPosed-Bridge|Xposed' | tail -n 500";
+                "echo '=== ROOT ==='; id; " +
+                "echo '=== LSPOSED PATHS ==='; " +
+                "for d in /data/adb/lspd /data/adb/lspd/log " +
+                "/data/adb/modules/zygisk_lsposed /data/adb/modules/lsposed; do " +
+                "if [ -e \\"$d\\" ]; then ls -ld \\"$d\\"; " +
+                "else echo \\"missing: $d\\"; fi; done; " +
+                "echo '=== LSPOSED LOG FILES ==='; " +
+                "for f in /data/adb/lspd/log/*.log " +
+                "/data/adb/modules/zygisk_lsposed/*.log " +
+                "/data/adb/modules/lsposed/*.log; do " +
+                "[ -f \\"$f\\" ] || continue; " +
+                "echo \\"--- $f ---\\"; tail -n 400 \\"$f\\"; done; " +
+                "echo '=== LOGCAT LSPOSED / XPOSED / MODULE ==='; " +
+                "logcat -b all -d -v threadtime | grep -iE " +
+                "'lsposed|lspd|zygisk|xposed|HideQuestBloat|TransitionProbe|dev\\.hidequestbloat' " +
+                "| tail -n 1000; " +
+                "echo '=== LOGCAT VRSHELL LOAD / ERRORS ==='; " +
+                "logcat -b all -d -v threadtime | grep -iE " +
+                "'com\\.oculus\\.vrshell|ClassNotFoundException|NoSuchMethodError|hook.*(fail|error)|" +
+                "failed.*(hook|load)|cannot.*hook' | tail -n 400";
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c", script)
@@ -485,22 +500,23 @@ public class SettingsActivity extends Activity {
             int total = 0;
             int count;
             while ((count = input.read(buffer)) != -1) {
-                int allowed = Math.min(count, 512 * 1024 - total);
+                int allowed = Math.min(count, 768 * 1024 - total);
                 if (allowed > 0) output.write(buffer, 0, allowed);
-                total += allowed;
-                if (total >= 512 * 1024) {
+                total += count;
+                if (total >= 768 * 1024) {
                     process.destroy();
                     break;
                 }
             }
-            if (!process.waitFor(20, TimeUnit.SECONDS)) {
+            if (!process.waitFor(25, TimeUnit.SECONDS)) {
                 process.destroy();
-                return "Timed out while reading logs.";
+                return "Timed out while reading diagnostics. Partial output:\\n"
+                        + output.toString(StandardCharsets.UTF_8.name());
             }
             return output.toString(StandardCharsets.UTF_8.name());
         } catch (Throwable e) {
             if (process != null) process.destroy();
-            return "Could not read logs: " + e;
+            return "Could not read diagnostics: " + e;
         }
     }
 
