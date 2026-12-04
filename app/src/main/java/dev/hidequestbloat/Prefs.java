@@ -114,19 +114,33 @@ final class Prefs {
 }
 
 
-/** Central switch for module diagnostics. Logging is opt-in and checked at most once per second. */
+/** Central switch for module diagnostics with a durable per-target-process log. */
 final class LogGate {
     private static volatile android.content.Context appContext;
     private static volatile boolean enabled = false;
     private static volatile long checkedAt = 0;
+    private static java.io.File logFile;
+    private static final long MAX_LOG_BYTES = 256L * 1024L;
 
     private LogGate() {}
 
-    static void setContext(android.content.Context context) {
+    static synchronized void setContext(android.content.Context context) {
         if (context == null) return;
         appContext = context;
         enabled = Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
         checkedAt = android.os.SystemClock.uptimeMillis();
+        try {
+            logFile = new java.io.File(context.getFilesDir(), "hidequestbloat-pathway.log");
+            if (logFile.exists() && logFile.length() > MAX_LOG_BYTES) {
+                java.io.File old = new java.io.File(logFile.getParentFile(),
+                        "hidequestbloat-pathway.log.1");
+                if (old.exists()) old.delete();
+                logFile.renameTo(old);
+            }
+            log("LOGGER_READY enabled=" + enabled + " file=" + logFile.getAbsolutePath());
+        } catch (Throwable ignored) {
+            // Diagnostics must never interfere with System UX hooks.
+        }
     }
 
     static void log(String message) {
@@ -141,14 +155,31 @@ final class LogGate {
                         appContext = context;
                     }
                 }
-                if (context != null) {
-                    enabled = Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
-                } else {
-                    enabled = false;
-                }
+                if (context != null) enabled = Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
+                else enabled = false;
                 checkedAt = now;
             }
-            if (enabled) de.robv.android.xposed.XposedBridge.log(message);
+            if (!enabled) return;
+            String line = java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())
+                    + " " + message + System.lineSeparator();
+            synchronized (LogGate.class) {
+                android.content.Context context = appContext;
+                if (logFile == null && context != null) {
+                    logFile = new java.io.File(context.getFilesDir(), "hidequestbloat-pathway.log");
+                }
+                if (logFile != null) {
+                    if (logFile.length() > MAX_LOG_BYTES) {
+                        java.io.File old = new java.io.File(logFile.getParentFile(),
+                                "hidequestbloat-pathway.log.1");
+                        if (old.exists()) old.delete();
+                        logFile.renameTo(old);
+                    }
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(logFile, true)) {
+                        out.write(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                }
+            }
+            de.robv.android.xposed.XposedBridge.log("HideQuestBloat: " + message);
         } catch (Throwable ignored) {
             // Diagnostics must never interfere with System UX hooks.
         }
