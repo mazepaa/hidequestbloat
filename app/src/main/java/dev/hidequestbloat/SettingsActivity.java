@@ -300,13 +300,13 @@ public class SettingsActivity extends Activity {
                     String line = lines[i];
                     if (line.contains("HideQuestBloat") || line.contains("LSPosed")
                             || line.contains("Xposed") || line.startsWith("--- ")) {
-                        filtered.append(line).append('\\n');
+                        filtered.append(line).append((char) 10);
                         kept++;
                     }
                 }
-                result = "HideQuestBloat diagnostics\\n"
-                        + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + "\\n"
-                        + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + "\\n\\n"
+                result = "HideQuestBloat diagnostics" + System.lineSeparator()
+                        + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + System.lineSeparator()
+                        + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                         + (kept == 0 ? "No matching entries found. Enable Diagnostic logging, reboot once, then copy again."
                                 : filtered.toString());
             } catch (Throwable error) {
