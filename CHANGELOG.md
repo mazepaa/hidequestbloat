@@ -1,3 +1,8 @@
+## 1.3.28
+
+- Fix the scene tint patcher: it now searches strictly inside the tint value object, so the Pathway_1p build is accepted again.
+- Исправлен патчер оттенка сцены: поиск ограничен объектом значения, поэтому сборка Pathway_1p снова принимается.
+
 ## 1.3.27
 
 - Test build: neutralises the violet sky tint from the Pathway_1p scene so the entry transition no longer uses that colour.

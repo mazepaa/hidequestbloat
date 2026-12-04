@@ -151,9 +151,12 @@ bool patch_scene_tint(std::vector<uint8_t>& raw) {
     };
     for (const Axis& axis : kAxes) {
         const size_t name_len = std::strlen(axis.name);
-        size_t at = source.find(axis.name, value_at);
-        if (at == std::string_view::npos || at > value_end) return false;
-        size_t token_start = at + name_len;
+        // Search strictly inside the value object: the parameter name above it also
+        // contains a double quote, so an unbounded find can match outside the range.
+        const std::string_view window = source.substr(value_at, value_end - value_at);
+        const size_t offset = window.find(axis.name);
+        if (offset == std::string_view::npos) continue;
+        const size_t token_start = value_at + offset + name_len;
         size_t token_end = token_start;
         while (token_end < value_end && raw[token_end] != ',' && raw[token_end] != '}') {
             ++token_end;
@@ -643,6 +646,10 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
+        // Surface the reason in the LSPosed module log too, which survives logcat rewrites.
+        char message[192];
+        std::snprintf(message, sizeof(message), "FBCLAY patch failed: %s", error.c_str());
+        __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "%s", message);
         return nullptr;
     }
     if (output.size() > static_cast<size_t>(std::numeric_limits<jsize>::max())) return nullptr;
