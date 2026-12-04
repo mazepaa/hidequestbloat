@@ -32,7 +32,9 @@ final class VrshellPathway {
     private static native void nativeSetLogging(boolean enabled);
 
     private static void loadNative() {
+        LogGate.log("loading native library libvrshell_pathway.so");
         System.loadLibrary("vrshell_pathway");
+        LogGate.log("native library loaded");
     }
 
     private static void status(String value) {
@@ -50,28 +52,36 @@ final class VrshellPathway {
             return;
         }
         started = true;
+        LogGate.log("install entered; pathway enabled");
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
 
+            LogGate.log("native logging enabled="
+                    + (Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1));
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
+            LogGate.log("VrShell APK sourceDir=" + info.sourceDir
+                    + " splits=" + (info.splitSourceDirs == null ? 0 : info.splitSourceDirs.length));
             byte[] original = readAsset(info);
             if (original.length < 1024 * 1024) {
                 fail("VrShell resource is unexpectedly small (" + original.length + " bytes)");
                 return;
             }
 
+            LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
             byte[] patched = nativePatchPackage(original);
             if (patched == null || patched.length < original.length / 2) {
                 fail("FBCLAY patcher rejected this VrShell build");
                 return;
             }
 
+            LogGate.log("native FBCLAY patch returned " + patched.length + " bytes");
             if (!nativeInstallBuffer(patched)) {
                 fail("native interceptor refused the replacement buffer");
                 return;
             }
             status("installed in memory (" + patched.length + " bytes)");
+            LogGate.log("nativeInstallBuffer accepted replacement");
         } catch (Throwable t) {
             fail(t.getClass().getSimpleName() + ": " + t.getMessage());
         }
@@ -104,6 +114,8 @@ final class VrshellPathway {
                     int n;
                     while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
                     status("loaded asset from " + apkPath + " (" + out.size() + " bytes)");
+                    LogGate.log("asset found: " + ASSET + " in " + apkPath
+                            + " (" + out.size() + " bytes)");
                     return out.toByteArray();
                 }
             } catch (Exception e) {
