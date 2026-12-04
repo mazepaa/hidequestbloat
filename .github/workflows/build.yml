@@ -79,17 +79,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$BUILD_TYPE" = "debug" ]; then
-            ./gradlew --no-daemon assembleDebug
-          else
+          if [ "$BUILD_TYPE" = "release" ]; then
             for name in KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
               if [ -z "${!name:-}" ]; then
                 echo "::error::Missing GitHub Actions secret $name"
                 exit 1
               fi
             done
-            ./gradlew --no-daemon assembleRelease
+            task="assembleRelease"
+          else
+            task="assembleDebug"
           fi
+
+          # Maven Central may temporarily rate-limit CI. Retry while keeping
+          # Gradle's downloaded dependency cache between attempts.
+          for attempt in 1 2 3 4; do
+            echo "Gradle $task attempt $attempt/4"
+            if ./gradlew --no-daemon --max-workers=2 "$task"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              delay=$((attempt * 30))
+              echo "Build failed; waiting ${delay}s before retry."
+              sleep "$delay"
+            fi
+          done
+
+          echo "::error::Gradle build failed after 4 attempts."
+          exit 1
 
       - name: Name APK after the version
         id: apk
