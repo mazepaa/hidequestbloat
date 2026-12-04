@@ -161,7 +161,7 @@ final class LogGate {
             }
             if (!enabled) return;
             String line = java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())
-                    + " " + message + System.lineSeparator();
+                    + " HideQuestBloat: " + message + System.lineSeparator();
             synchronized (LogGate.class) {
                 android.content.Context context = appContext;
                 if (logFile == null && context != null) {
