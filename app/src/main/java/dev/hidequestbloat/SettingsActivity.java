@@ -279,12 +279,12 @@ public class SettingsActivity extends Activity {
         Button apply = new Button(this);
         apply.setText(t("Применить цвет", "Apply colour"));
         apply.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        apply.setOnClickListener(v -> runTransitionOperation(true, apply, restore));
         buttons.addView(apply, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Button restore = new Button(this);
         restore.setText(t("Вернуть оригинал", "Restore original"));
+        apply.setOnClickListener(v -> runTransitionOperation(true, apply, restore));
         restore.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
