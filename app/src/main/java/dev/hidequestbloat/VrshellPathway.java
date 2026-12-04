@@ -1,0 +1,116 @@
+package dev.hidequestbloat;
+
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.util.Log;
+
+import de.robv.android.xposed.XposedBridge;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/**
+ * Builds and installs the VrShell transition patch entirely in memory.
+ *
+ * <p>Everything happens inside the VrShell process, which the LSPosed hook already owns:
+ * the FBCLAY container is read from the installed APK, patched in native code, and handed
+ * back to the native interceptor as a buffer. No file is written, no {@code su} is spawned
+ * and no other process root is touched, so a failure here cannot stall or kill the shell.
+ */
+final class VrshellPathway {
+    private static final String TAG = "HideQuestBloat/Pathway";
+    private static final String VR_SHELL = "com.oculus.vrshell";
+    private static final String ASSET = "assets/main.1.com.oculus.vrshell.obb.png";
+    private static volatile boolean started;
+
+    private VrshellPathway() {}
+
+    private static native byte[] nativePatchPackage(byte[] source);
+    private static native boolean nativeInstallBuffer(byte[] replacement);
+    private static native void nativeSetLogging(boolean enabled);
+
+    private static void loadNative() {
+        System.loadLibrary("vrshell_pathway");
+    }
+
+    private static void status(String value) {
+        LogGate.log(TAG + ": " + value);
+    }
+
+    /** Applies the patch in-process. Safe to call more than once; only the first run acts. */
+    static void install(Context context) {
+        if (!Prefs.vrShellPathwayEnabled(context)) {
+            status("skipped: disabled");
+            return;
+        }
+        if (started) {
+            status("skipped: already started");
+            return;
+        }
+        started = true;
+        try {
+            loadNative();
+            nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
+
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
+            byte[] original = readAsset(info);
+            if (original.length < 1024 * 1024) {
+                fail("VrShell resource is unexpectedly small (" + original.length + " bytes)");
+                return;
+            }
+
+            byte[] patched = nativePatchPackage(original);
+            if (patched == null || patched.length < original.length / 2) {
+                fail("FBCLAY patcher rejected this VrShell build");
+                return;
+            }
+
+            if (!nativeInstallBuffer(patched)) {
+                fail("native interceptor refused the replacement buffer");
+                return;
+            }
+            status("installed in memory (" + patched.length + " bytes)");
+        } catch (Throwable t) {
+            fail(t.getClass().getSimpleName() + ": " + t.getMessage());
+        }
+    }
+
+    private static void fail(String message) {
+        started = false;
+        status("failed: " + message);
+        try {
+            XposedBridge.log(TAG + ": " + message);
+        } catch (Throwable ignored) {
+            // logging must never take the shell down
+        }
+    }
+
+    private static byte[] readAsset(ApplicationInfo info) throws Exception {
+        java.util.ArrayList<String> apkPaths = new java.util.ArrayList<>();
+        apkPaths.add(info.sourceDir);
+        if (info.splitSourceDirs != null) {
+            java.util.Collections.addAll(apkPaths, info.splitSourceDirs);
+        }
+        Exception last = null;
+        for (String apkPath : apkPaths) {
+            try (ZipFile apk = new ZipFile(apkPath)) {
+                ZipEntry entry = apk.getEntry(ASSET);
+                if (entry == null) continue;
+                try (InputStream in = apk.getInputStream(entry);
+                     ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    status("loaded asset from " + apkPath + " (" + out.size() + " bytes)");
+                    return out.toByteArray();
+                }
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        throw new IllegalStateException("FBCLAY asset not found in VrShell APKs"
+                + (last == null ? "" : "; last error: " + last.getMessage()), last);
+    }
+}

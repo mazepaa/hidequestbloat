@@ -1,3 +1,61 @@
+## 1.3.33
+
+- Keep only the wind removal; the entry and exit sky patches made the transition worse.
+- Осталось только удаление ветра; патчи неба входа и выхода ухудшали переход.
+
+## 1.3.32
+
+- Fix the block dispatch after removing the entry-sky patch.
+- Исправлена диспетчеризация блоков после удаления патча неба входа.
+
+## 1.3.31
+
+- Collapse sky_paint_dark in the exit scene instead of the entry sky.
+- Схлопывается sky_paint_dark на выходе вместо неба на входе.
+
+## 1.3.30
+
+- Collapse the Pathway_1p sky mesh instead of recolouring it, so the entry transition no longer shows the violet background. The rewrite lands exactly on the block's original compressed size.
+- Сетка неба Pathway_1p теперь схлопывается вместо перекрашивания, поэтому переход на входе больше не показывает фиолетовый фон. Размер блока побайтово совпадает с исходным.
+
+## 1.3.29
+
+- Report the exact rejection reason of the scene patcher through the module log.
+- Причина отказа патчера сцены теперь пишется в лог модуля в явном виде.
+
+## 1.3.28
+
+- Fix the scene tint patcher: it now searches strictly inside the tint value object, so the Pathway_1p build is accepted again.
+- Исправлен патчер оттенка сцены: поиск ограничен объектом значения, поэтому сборка Pathway_1p снова принимается.
+
+## 1.3.27
+
+- Test build: neutralises the violet sky tint from the Pathway_1p scene so the entry transition no longer uses that colour.
+- Тестовая сборка: нейтрализуется фиолетовый оттенок неба из сцены Pathway_1p, чтобы переход на входе больше не использовал этот цвет.
+
+## 1.3.26
+
+- Fixed the crash loop that made the headset show only passthrough: every rewritten block is now padded back to its original compressed length, so the container keeps its exact size and the loader accepts it instead of aborting with `ErrorBadVersion`.
+- The patched container is verified before it is used: all 274 block offsets must line up and the total size must equal the stock asset, otherwise the stock asset is served unchanged.
+- Исправлен циклический краш, из-за которого шлем показывал только картинку с камер: каждый переписанный блок теперь дополняется до исходной сжатой длины, поэтому контейнер сохраняет точный размер и загрузчик принимает его вместо аварийного завершения с `ErrorBadVersion`.
+- Изменённый контейнер проверяется перед использованием: смещения всех 274 блоков должны совпадать, а общий размер — равняться исходному. Иначе отдаётся оригинальный ресурс.
+
+## 1.3.25
+
+- The transition patch is now built entirely inside the VrShell process: the patched container is handed to the native interceptor as memory, so no file is written, no `su` is spawned and the shell can no longer stall or be killed by the watchdog while applying it.
+- Turning the transition colour on or off no longer runs anything privileged: the switch is stored, and the change takes effect after a normal headset reboot.
+- Патч перехода теперь собирается целиком внутри процесса VrShell: изменённый контейнер передаётся нативному перехватчику в памяти. Ничего не пишется на диск, `su` не запускается, и оболочка больше не может зависнуть или быть убита watchdog'ом во время применения.
+- Включение и выключение цвета перехода больше не выполняет привилегированных операций: сохраняется настройка, изменение применяется после обычной перезагрузки шлема.
+
+## 1.3.24
+
+- Add an isolated VrShell FBCLAY transition patch: dark graphite background (#121214) and hidden side wind streams while preserving snowflakes, logo and dots.
+- Keep the existing System UX and VrShell hooks independent from the optional native transition interceptor.
+- Replace the force-stop shell restart action with a normal headset reboot that does not change module switches.
+- Добавлен отдельный патч FBCLAY для анимации перехода VrShell: графитовый фон (#121214), боковые потоки скрыты; снежинки, логотип и точки сохранены.
+- Основные хуки System UX и VrShell больше не зависят от дополнительного native-перехватчика перехода.
+- Опасный force-stop оболочки заменён обычной перезагрузкой шлема без изменения переключателей модуля.
+
 # Changelog
 
 ## 1.3.14
