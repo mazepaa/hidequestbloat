@@ -80,6 +80,8 @@ constexpr uint32_t kTextureBlockB = 78;
 constexpr uint32_t kParticlesBlock = 242;
 // Pathway_1p scene JSON: carries pathway_light_sky's matParams.tintColor override.
 constexpr uint32_t kScene1pBlock = 13;
+// Pathway_3p scene JSON: carries sky_paint_dark, the visible exit-transition backdrop.
+constexpr uint32_t kScene3pBlock = 261;
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -140,8 +142,7 @@ bool patch_particles(std::vector<uint8_t>& raw) {
  * <p>Every number keeps its original character width so the JSON length is unchanged and the
  * block still fits its compressed slot.
  */
-bool patch_scene_sky(std::vector<uint8_t>& raw) {
-    static const char entity[] = "\"name\":\"pathway_light_sky\"";
+bool patch_scene_sky_entity(std::vector<uint8_t>& raw, const char* entity) {
     const std::string_view source(reinterpret_cast<const char*>(raw.data()), raw.size());
     const size_t entity_at = source.find(entity);
     if (entity_at == std::string_view::npos) return false;
@@ -169,6 +170,14 @@ bool patch_scene_sky(std::vector<uint8_t>& raw) {
     return changed;
 }
 
+bool patch_scene_sky(std::vector<uint8_t>& raw) {
+    return patch_scene_sky_entity(raw, "\"name\":\"pathway_light_sky\"");
+}
+
+bool patch_scene_3p(std::vector<uint8_t>& raw) {
+    return patch_scene_sky_entity(raw, "\"name\":\"sky_paint_dark\"");
+}
+
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error) {
     static const char magic[] = "FBCLAYPACKAGE01";
@@ -187,6 +196,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     size_t cursor = kHeaderSize;
     uint32_t block = 0;
     bool texture_a = false, texture_b = false, particles = false, scene_tint = false;
+    bool scene_3p = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -205,7 +215,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool change = block == kTextureBlockA || block == kTextureBlockB ||
-                      block == kParticlesBlock || block == kScene1pBlock;
+                      block == kParticlesBlock ||
+                      block == kScene3pBlock;
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -219,7 +230,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             if (block == kTextureBlockA) { ok = patch_texture(raw); texture_a = ok; }
             else if (block == kTextureBlockB) { ok = patch_texture(raw); texture_b = ok; }
-            else if (block == kScene1pBlock) { ok = patch_scene_sky(raw); scene_tint = ok; }
+            else if (block == kScene1pBlock) { ok = patch_scene_sky(raw); scene_tint = ok;
+            }
+            if (block == kScene3pBlock) { ok = patch_scene_3p(raw); scene_3p = ok; }
             else { ok = patch_particles(raw); particles = ok; }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -296,7 +309,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        !texture_a || !texture_b || !particles || !scene_tint) {
+        !texture_a || !texture_b || !particles || !scene_3p) {
         error = "FBCLAY block table did not match the expected VrShell build";
         return false;
     }

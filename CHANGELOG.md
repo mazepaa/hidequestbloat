@@ -1,3 +1,8 @@
+## 1.3.31
+
+- Collapse sky_paint_dark in the exit scene instead of the entry sky.
+- Схлопывается sky_paint_dark на выходе вместо неба на входе.
+
 ## 1.3.30
 
 - Collapse the Pathway_1p sky mesh instead of recolouring it, so the entry transition no longer shows the violet background. The rewrite lands exactly on the block's original compressed size.
