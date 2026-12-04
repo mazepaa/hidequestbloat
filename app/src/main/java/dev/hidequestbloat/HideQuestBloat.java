@@ -22,8 +22,7 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
         // to this app plus SystemUX and VrShell, so this gives us a definitive record of
         // which scoped processes LSPosed actually dispatches to.
         XposedBridge.log("HideQuestBloat: handleLoadPackage package="
-                + lpparam.packageName + " process=" + lpparam.processName
-                + " uid=" + lpparam.applicationInfo.uid);
+                + lpparam.packageName + " process=" + lpparam.processName);
 
         if (!QuestHooks.isTarget(lpparam.packageName)) {
             XposedBridge.log("HideQuestBloat: ignored package=" + lpparam.packageName);
