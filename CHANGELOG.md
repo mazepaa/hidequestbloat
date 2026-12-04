@@ -1,3 +1,9 @@
+## 1.3.25
+
+- Replace the experimental native VrShell asset interceptor with read-only LSPosed tracing of the Travel Pathway receiver and AssetManager bridge.
+- Remove the native pathway library from the APK build; no GOT/AAsset hooks are installed.
+- Disable the unverified Android userspace reboot control while the transition path is investigated.
+
 ## 1.3.24
 
 - Restart action now requests an Android userspace soft reboot (`reboot,userspace`) instead of a full headset reboot.

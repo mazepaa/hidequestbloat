@@ -190,7 +190,7 @@ public class SettingsActivity extends Activity {
                         "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
-        addTransitionControls(root);
+        // Transition controls stay hidden until the LSPosed asset path is verified.
         addPinLimitControl(root);
 
         logsSwitch = addSwitchRow(root,
@@ -206,25 +206,8 @@ public class SettingsActivity extends Activity {
         Button restart = new Button(this);
         restart.setText(t("Софт-ребут Android", "Android soft reboot"));
         restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        restart.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle(t("Мягкая перезагрузка Android", "Android userspace reboot"))
-                .setMessage(t("Перезапустится Android userspace без полной перезагрузки ядра. Настройки модуля и хуки не отключаются.",
-                        "Android userspace will restart without a full kernel reboot. Module settings and hooks will not be disabled."))
-                .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setPositiveButton(t("Софт-ребут", "Soft reboot"), (dialog, which) -> {
-                    restart.setEnabled(false);
-                    status.setText(t("Запрашиваю софт-ребут Android…", "Requesting Android userspace reboot…"));
-                    new Thread(() -> {
-                        boolean ok = requestSoftReboot();
-                        runOnUiThread(() -> {
-                            restart.setEnabled(true);
-                            status.setText(ok
-                                    ? t("Команда софт-ребута отправлена.", "Soft reboot command submitted.")
-                                    : t("Не удалось запросить софт-ребут. Нужен root (su).",
-                                        "Could not request soft reboot. Root (su) is required."));
-                        });
-                    }, "hqb-soft-reboot").start();
-                }).show());
+        restart.setText(t("Перезапуск отключён", "Restart disabled"));
+        restart.setEnabled(false);
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         rLp.setMarginEnd(dp(8));
