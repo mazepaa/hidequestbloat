@@ -80,8 +80,6 @@ constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kParticlesBlock = 242;
-constexpr uint32_t kEntrySceneBlock = 13;
-constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kPulseTemplateBlock = 255;
 constexpr uint32_t kExitSceneBlock = 261;
 
@@ -191,20 +189,6 @@ bool patch_exit_scene(std::vector<uint8_t>& raw) {
     if (at == std::string::npos ||
         (next_entity != std::string::npos && at > next_entity)) return false;
     std::memcpy(raw.data() + at, hidden.data(), hidden.size());
-    return true;
-}
-
-bool patch_particles(std::vector<uint8_t>& raw) {
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = "\"name\":\"wind_group\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos) return false;
-    const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    const size_t found = source.find(scale, group);
-    if (found == std::string::npos) return false;
-    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
-    if (replacement.size() != scale.size()) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
     return true;
 }
 
