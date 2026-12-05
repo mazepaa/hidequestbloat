@@ -254,6 +254,8 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
 }
 
 bool patch_particles(std::vector<uint8_t>& raw) {
+    // Block 242 contains particles_root, particles_group1, particles_group2 and wind_group.
+    // Only collapse wind_group: the two sphere-particle groups remain visible and untouched.
     const std::string source(raw.begin(), raw.end());
     const std::string marker = "\"name\":\"wind_group\"";
     const size_t group = source.find(marker);
