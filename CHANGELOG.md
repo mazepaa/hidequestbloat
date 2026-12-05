@@ -1,3 +1,8 @@
+## 1.3.52
+
+- Material dialogs everywhere and the colour chooser is now a Material bottom sheet with presets. The square-window attempt was removed because the shell blocks that service for ordinary apps.
+- Все диалоги в Material-стиле, выбор цвета открывается нижней панелью Material с пресетами. Попытка квадратного окна убрана: оболочка закрывает этот сервис для обычных приложений.
+
 ## 1.3.51
 
 - Allow the app to reach the shell's resize service so the settings panel can open square.

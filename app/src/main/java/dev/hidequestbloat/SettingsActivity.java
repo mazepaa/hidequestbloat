@@ -20,6 +20,8 @@ import android.widget.TextView;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
 
@@ -57,15 +59,7 @@ public class SettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(buildUi());
-        // Ask the shell for a square panel through its own resize service; the size it
-        // picks by default is not square and cannot be stored ahead of the launch.
-        PanelResizer.prebind(this);
-        getWindow().getDecorView().post(() ->
-                PanelResizer.request(this, SQUARE_PANEL_SIZE, SQUARE_PANEL_SIZE));
     }
-
-    /** Square panel edge in pixels; the shell scales it to metres itself. */
-    private static final int SQUARE_PANEL_SIZE = 900;
 
     @Override
     protected void onResume() {
@@ -92,7 +86,7 @@ public class SettingsActivity extends Activity {
         final String[] labels = {"Русский", "English"};
         final String[] values = {"ru", "en"};
         int selected = ru() ? 0 : 1;
-        new android.app.AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(t("Язык приложения", "App language"))
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     getSharedPreferences("settings", MODE_PRIVATE).edit()
@@ -408,48 +402,61 @@ public class SettingsActivity extends Activity {
         return String.format(java.util.Locale.US, "#%06X", rgb & 0xFFFFFF);
     }
 
-    /** Offers a hex input plus a few presets; the value is stored immediately. */
+    /** Colour chooser as a Material bottom sheet: hex field, presets, then save. */
     private void showColourDialog(TextView colourValue) {
+        final BottomSheetDialog sheet = new BottomSheetDialog(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24), dp(20), dp(24), dp(24));
+
+        TextView title = text(t("Цвет перехода", "Transition colour"), 20, true);
+        content.addView(title);
+
+        TextView current = note(t("Текущий: ", "Current: ")
+                + colourLabel(Prefs.vrShellPathwayColor(this)));
+        content.addView(current, lp(4));
+
         final android.widget.EditText input = new android.widget.EditText(this);
         input.setHint("#RRGGBB");
         input.setText(colourLabel(Prefs.vrShellPathwayColor(this)).replace("#", ""));
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        content.addView(input, lp(16));
+
+        TextView presetTitle = text(t("Готовые цвета", "Presets"), 14, true);
+        presetTitle.setTextColor(MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
+        content.addView(presetTitle, lp(20));
 
         final String[] presets = {"121214", "F50010", "1E88E5", "43A047", "8E24AA"};
-        final String[] presetLabels = {"графит / graphite", "красный / red", "синий / blue",
-                "зелёный / green", "фиолетовый / violet"};
+        final String[] presetLabels = {
+                t("графит", "graphite"), t("красный", "red"), t("синий", "blue"),
+                t("зелёный", "green"), t("фиолетовый", "violet")};
+        for (int i = 0; i < presets.length; i++) {
+            final String hex = presets[i];
+            MaterialButton chip = actionButton(presetLabels[i] + "  #" + hex, v -> {
+                input.setText(hex);
+                int rgb = parseColour(hex);
+                if (rgb >= 0) saveColour(rgb, colourValue);
+                sheet.dismiss();
+            });
+            content.addView(chip, lp(i == 0 ? 10 : 6));
+        }
 
-        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this)
-                .setTitle(t("Цвет перехода", "Transition colour"))
-                .setView(input)
-                .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setNeutralButton(t("Палитра", "Presets"), null)
-                .setPositiveButton(t("Сохранить", "Save"), (dialog, which) -> {
-                    final int rgb = parseColour(input.getText().toString());
-                    if (rgb < 0) {
-                        status.setText(t("Неверный цвет. Пример: F50010",
-                                "Invalid colour. Example: F50010"));
-                        return;
-                    }
-                    saveColour(rgb, colourValue);
-                });
-
-        final android.app.AlertDialog dialog = builder.create();
-        dialog.setOnShowListener(ignored -> {
-            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)
-                    .setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                            .setTitle(t("Готовые цвета", "Preset colours"))
-                            .setItems(presetLabels, (d, index) -> {
-                                input.setText(presets[index]);
-                                final int rgb = parseColour(presets[index]);
-                                if (rgb >= 0) saveColour(rgb, colourValue);
-                                d.dismiss();
-                                dialog.dismiss();
-                            })
-                            .show());
+        MaterialButton save = actionButton(t("Сохранить", "Save"), v -> {
+            int rgb = parseColour(input.getText().toString());
+            if (rgb < 0) {
+                status.setText(t("Неверный цвет. Пример: F50010",
+                        "Invalid colour. Example: F50010"));
+                return;
+            }
+            saveColour(rgb, colourValue);
+            sheet.dismiss();
         });
-        dialog.show();
+        content.addView(save, lp(20));
+
+        sheet.setContentView(content);
+        sheet.show();
     }
 
     /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
@@ -525,7 +532,7 @@ public class SettingsActivity extends Activity {
         // new colour needs before it becomes visible.
         MaterialButton restartShell = actionButton(
                 t("Перезапустить VrShell", "Restart VrShell"), null);
-        restartShell.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+        restartShell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
                 .setTitle(t("Перезапуск VrShell", "Restart VrShell"))
                 .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки сохраняются.",
                         "The shell will close and start again. The headset is not rebooted and settings stay."))
