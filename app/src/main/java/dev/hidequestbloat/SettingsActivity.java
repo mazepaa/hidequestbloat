@@ -364,7 +364,11 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
                     + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
-                    + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
+                    + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator()
+                    + "Particle group 1: " + Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP1, 0) + System.lineSeparator()
+                    + "Particle group 2: " + Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) + System.lineSeparator()
+                    + "Wind effect: " + Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) + System.lineSeparator()
+                    + "Sky paint layer: " + Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
             runOnUiThread(() -> {
@@ -524,6 +528,11 @@ public class SettingsActivity extends Activity {
         section.setPadding(0, dp(12), 0, dp(10));
 
         final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
+
+        transitionCard.addView(text(t("Эффекты перехода", "Transition effects"), 15, true), lp(4));
+        transitionCard.addView(note(t(
+                "Каждый эффект можно включать независимо. После изменения перезапусти VrShell.",
+                "Each effect can be toggled independently. Restart VrShell after changing them.")), lp(2));
 
         particleGroup1Switch = addSwitchRow(transitionCard,
                 t("Группа частиц 1", "Particle group 1"),
