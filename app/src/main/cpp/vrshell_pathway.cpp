@@ -253,19 +253,35 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_particles(std::vector<uint8_t>& raw) {
-    // Block 242 contains particles_root, particles_group1, particles_group2 and wind_group.
-    // Only collapse wind_group: the two sphere-particle groups remain visible and untouched.
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = "\"name\":\"wind_group\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos) return false;
+bool set_particle_group_scale(std::string& source, const char* name, bool enabled) {
+    const std::string marker = std::string("\"name\":\"") + name + "\"";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+
+    const size_t next_entity = source.find("{\"id\":", entity + marker.size());
     const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    const size_t found = source.find(scale, group);
-    if (found == std::string::npos) return false;
-    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
+    const size_t found = source.find(scale, entity);
+    if (found == std::string::npos ||
+        (next_entity != std::string::npos && found > next_entity) ||
+        source.find(scale, found + scale.size()) < next_entity) return false;
+
+    const std::string replacement = enabled
+            ? scale
+            : "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
     if (replacement.size() != scale.size()) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    std::memcpy(&source[found], replacement.data(), replacement.size());
+    return true;
+}
+
+bool patch_particles(std::vector<uint8_t>& raw, int effects) {
+    // Block 242: the two sphere groups and wind are independently user-configurable.
+    // Bit 0 = particles_group1, bit 1 = particles_group2, bit 2 = wind_group.
+    std::string source(raw.begin(), raw.end());
+    if (!set_particle_group_scale(source, "particles_group1", (effects & 1) != 0) ||
+        !set_particle_group_scale(source, "particles_group2", (effects & 2) != 0) ||
+        !set_particle_group_scale(source, "wind_group", (effects & 4) != 0)) return false;
+    std::memcpy(raw.data(), source.data(), source.size());
     return true;
 }
 
@@ -327,7 +343,7 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error) {
+                   std::string& error, int effects) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -395,7 +411,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 }
                 entry_scene = ok;
             } else if (block == kParticlesBlock) {
-                ok = patch_particles(raw);
+                ok = patch_particles(raw, effects);
                 particles = ok;
             } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
@@ -1031,7 +1047,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source) {
+        JNIEnv* env, jclass, jbyteArray source, jint effects) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1041,7 +1057,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
 
     std::vector<uint8_t> output;
     std::string error;
-    if (!patch_package(input.data(), input.size(), output, error)) {
+    if (!patch_package(input.data(), input.size(), output, error, static_cast<int>(effects))) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
