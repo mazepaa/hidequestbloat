@@ -163,7 +163,7 @@ bool patch_pulse_template(std::vector<uint8_t>& raw) {
     if (entity == std::string::npos ||
         source.find(marker, entity + marker.size()) != std::string::npos) return false;
     const std::string original =
-            R"("localScale":{"x":1.2000000476837158,"y":1.2000000476837158,"z":1.0})";
+            R"("localScale":{"x":1.2000000476837159,"y":1.2000000476837159,"z":1.0})";
     const std::string hidden =
             R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0})";
     if (original.size() != hidden.size()) return false;
@@ -286,23 +286,76 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            static constexpr int kLevels[] = {22, 21, 20, 19, 17, 15, 12, 9, 6, 3};
-            for (const int level : kLevels) {
-                const size_t produced = ZSTD_compress(compressed.data(), bound,
-                        raw.data(), raw.size(), level);
-                if (ZSTD_isError(produced)) {
-                    error = "Could not recompress FBCLAY block " + std::to_string(block);
+            if (block == kEntrySceneBlock || block == kPulseTemplateBlock) {
+                // These two scene/template edits are deliberately encoded to their
+                // exact stock frame sizes. This preserves all following FBCLAY offsets.
+                ZSTD_CCtx* context = ZSTD_createCCtx();
+                if (context == nullptr) {
+                    error = "Could not allocate Zstd context for pathway scene patch";
                     return false;
                 }
-                if (produced == frame_size) {
-                    compressed_size = produced;
-                    break;
+                const int entry_parameters[][2] = {
+                    {ZSTD_c_compressionLevel, 15},
+                    {ZSTD_c_windowLog, 16},
+                    {ZSTD_c_hashLog, 16},
+                    {ZSTD_c_chainLog, 14},
+                    {ZSTD_c_searchLog, 4},
+                    {ZSTD_c_minMatch, 4},
+                    {ZSTD_c_strategy, 7}
+                };
+                const int pulse_parameters[][2] = {
+                    {ZSTD_c_compressionLevel, 22},
+                    {ZSTD_c_windowLog, 14},
+                    {ZSTD_c_hashLog, 10},
+                    {ZSTD_c_chainLog, 13},
+                    {ZSTD_c_searchLog, 3},
+                    {ZSTD_c_minMatch, 4},
+                    {ZSTD_c_strategy, 7}
+                };
+                const auto& parameters = block == kEntrySceneBlock
+                        ? entry_parameters : pulse_parameters;
+                bool parameters_ok = true;
+                for (const auto& parameter : parameters) {
+                    const size_t result = ZSTD_CCtx_setParameter(
+                            context, static_cast<ZSTD_cParameter>(parameter[0]), parameter[1]);
+                    if (ZSTD_isError(result)) {
+                        parameters_ok = false;
+                        break;
+                    }
                 }
-                if (produced < frame_size && frame_size - produced >= 8 &&
-                    (compressed_size == 0 || produced > compressed_size)) {
-                    compressed_size = produced;
+                size_t produced = 0;
+                if (parameters_ok) {
+                    produced = ZSTD_compress2(context, compressed.data(), bound,
+                            raw.data(), raw.size());
                 }
-                if (best_size == 0 || produced < best_size) best_size = produced;
+                ZSTD_freeCCtx(context);
+                if (!parameters_ok || ZSTD_isError(produced) || produced != frame_size) {
+                    error = "Pathway scene block " + std::to_string(block) +
+                            " did not match original Zstd frame size (expected " +
+                            std::to_string(frame_size) + ", got " +
+                            std::to_string(produced) + ")";
+                    return false;
+                }
+                compressed_size = produced;
+            } else {
+                static constexpr int kLevels[] = {22, 21, 20, 19, 17, 15, 12, 9, 6, 3};
+                for (const int level : kLevels) {
+                    const size_t produced = ZSTD_compress(compressed.data(), bound,
+                            raw.data(), raw.size(), level);
+                    if (ZSTD_isError(produced)) {
+                        error = "Could not recompress FBCLAY block " + std::to_string(block);
+                        return false;
+                    }
+                    if (produced == frame_size) {
+                        compressed_size = produced;
+                        break;
+                    }
+                    if (produced < frame_size && frame_size - produced >= 8 &&
+                        (compressed_size == 0 || produced > compressed_size)) {
+                        compressed_size = produced;
+                    }
+                    if (best_size == 0 || produced < best_size) best_size = produced;
+                }
             }
             if (compressed_size == 0) {
                 if (best_size > frame_size) {
