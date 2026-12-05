@@ -272,71 +272,16 @@ public class SettingsActivity extends Activity {
         button.setEnabled(false);
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
-            String result;
-            Process process = null;
-            try {
-                String command = "echo '--- target package UIDs'; "
-                        + "cmd package list packages -U 2>/dev/null | grep -E 'com\\.oculus\\.(vrshell|systemux)' || true; "
-                        + "echo '--- target processes'; "
-                        + "ps -A -o USER,PID,NAME 2>/dev/null | grep -E 'com\\.oculus\\.(vrshell|systemux)' || true; "
-                        + "echo '--- LSPosed log directory'; "
-                        + "ls -la /data/adb/lspd/log /data/adb/lspd 2>/dev/null; "
-                        + "echo '--- HideQuestBloat VrShell process log'; "
-                        + "for f in /data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log "
-                        + "/data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log.1 "
-                        + "/data/data/com.oculus.vrshell/files/hidequestbloat-pathway.log; do "
-                        + "if [ -r \"$f\" ]; then echo \"### $f\"; tail -n 500 \"$f\"; fi; done; "
-                        + "echo '--- LSPosed verbose.log'; "
-                        + "if [ -r /data/adb/lspd/log/verbose.log ]; then tail -n 700 /data/adb/lspd/log/verbose.log; else echo '(missing)'; fi; "
-                        + "echo '--- LSPosed modules.log'; "
-                        + "if [ -r /data/adb/lspd/log/modules.log ]; then tail -n 700 /data/adb/lspd/log/modules.log; else echo '(missing)'; fi; "
-                        + "echo '--- relevant all-buffer logcat'; logcat -b all -d -v time 2>/dev/null | "
-                        + "grep -E 'HideQuestBloat|LSPosed|Xposed|com\\.oculus\\.(vrshell|systemux)' | tail -n 1200";
-                process = new ProcessBuilder("su", "-c", command)
-                        .redirectErrorStream(true).start();
-                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                java.io.InputStream in = process.getInputStream();
-                byte[] buffer = new byte[8192];
-                int n;
-                while ((n = in.read(buffer)) != -1) {
-                    if (out.size() >= 1024 * 1024) break;
-                    out.write(buffer, 0, Math.min(n, 1024 * 1024 - out.size()));
-                }
-                if (!process.waitFor(12, TimeUnit.SECONDS)) {
-                    process.destroy();
-                    throw new IllegalStateException("log collection timed out");
-                }
-                String raw = out.toString("UTF-8");
-                StringBuilder filtered = new StringBuilder();
-                String[] lines = raw.split("\\r?\\n");
-                int kept = 0;
-                for (int i = Math.max(0, lines.length - 700); i < lines.length; i++) {
-                    String line = lines[i];
-                    if (line.contains("HideQuestBloat") || line.contains("LSPosed")
-                            || line.contains("Xposed") || line.startsWith("--- ")
-                            || line.startsWith("### ")) {
-                        filtered.append(line).append((char) 10);
-                        kept++;
-                    }
-                }
-                result = "HideQuestBloat diagnostics" + System.lineSeparator()
-                        + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + System.lineSeparator()
-                        + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
-                        + (kept == 0 ? "No matching entries found. Check that the module is enabled for com.oculus.vrshell in LSPosed and reboot the headset once."
-                                : filtered.toString());
-            } catch (Throwable error) {
-                result = "HideQuestBloat diagnostics\\nCollection failed: "
-                        + error.getClass().getSimpleName() + ": " + error.getMessage();
-                if (process != null) process.destroy();
-            }
+            String result = "HideQuestBloat diagnostics" + System.lineSeparator()
+                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + System.lineSeparator()
+                    + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
+                    + DiagnosticsCollector.collect();
             final String copied = result;
             runOnUiThread(() -> {
                 ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 if (clipboard != null) {
                     clipboard.setPrimaryClip(ClipData.newPlainText("HideQuestBloat logs", copied));
-                    status.setText(copied.contains("No matching entries")
-                            ? t("Скопировано, но подходящих записей нет.", "Copied, but no matching entries were found.")
-                            : t("Логи скопированы. Вставь их сюда сообщением.", "Logs copied. Paste them here."));
+                    status.setText(t("Логи скопированы. Вставь их сюда сообщением.", "Logs copied. Paste them here."));
                 } else {
                     status.setText(t("Не удалось открыть буфер обмена.", "Clipboard is unavailable."));
                 }
