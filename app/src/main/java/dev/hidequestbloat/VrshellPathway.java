@@ -30,6 +30,7 @@ final class VrshellPathway {
     private static native byte[] nativePatchPackage(byte[] source);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native void nativeSetLogging(boolean enabled);
+    private static native String nativeGetStatus();
 
     private static void loadNative() {
         LogGate.log("loading native library libvrshell_pathway.so");
@@ -80,11 +81,44 @@ final class VrshellPathway {
                 fail("native interceptor refused the replacement buffer");
                 return;
             }
-            status("installed in memory (" + patched.length + " bytes)");
-            LogGate.log("nativeInstallBuffer accepted replacement");
+            status("replacement buffer accepted (" + patched.length + " bytes); GOT hook installation is pending");
+            LogGate.log("nativeInstallBuffer accepted replacement; waiting for native hook status");
+            startStatusReporter();
         } catch (Throwable t) {
             fail(t.getClass().getSimpleName() + ": " + t.getMessage());
         }
+    }
+
+    /**
+     * Native hook installation is asynchronous: accepting the FBCLAY buffer does not mean
+     * libshell.so has been found or its GOT entries have been replaced. Capture real counters
+     * from the native watcher so the copied diagnostics distinguish each stage.
+     */
+    private static void startStatusReporter() {
+        Thread reporter = new Thread(() -> {
+            final int[] delays = {1000, 4000, 10000, 30000, 50000};
+            for (int delay : delays) {
+                try {
+                    Thread.sleep(delay);
+                    String nativeStatus = nativeGetStatus();
+                    LogGate.log("native pathway status: " + nativeStatus);
+                    if (nativeStatus != null && nativeStatus.contains("state=3")) {
+                        LogGate.log("native pathway confirmed: all expected GOT hooks installed");
+                        return;
+                    }
+                    if (nativeStatus != null && nativeStatus.contains("state=4")) return;
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (Throwable t) {
+                    LogGate.log("native status query failed: " + t.getClass().getSimpleName()
+                            + ": " + t.getMessage());
+                    return;
+                }
+            }
+        }, "HideQuestBloat-PathwayStatus");
+        reporter.setDaemon(true);
+        reporter.start();
     }
 
     private static void fail(String message) {
