@@ -539,8 +539,8 @@ public class SettingsActivity extends Activity {
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
-                "Цвет фона перехода. Боковые потоки скрыты, частицы и логотип остаются.",
-                "Transition background colour. Side streams are hidden; particles and the logo stay."),
+                "Цвет фона перехода. Частицы и ветер настраиваются отдельно.",
+                "Transition background colour. Particles and wind are configured separately."),
                 11, false);
         subtitle.setTextColor(0xFF888888);
         section.addView(subtitle);
