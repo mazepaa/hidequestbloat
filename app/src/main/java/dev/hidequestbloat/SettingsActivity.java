@@ -19,6 +19,10 @@ import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.color.MaterialColors;
+import com.google.android.material.materialswitch.MaterialSwitch;
+
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
@@ -108,32 +112,48 @@ public class SettingsActivity extends Activity {
         return tv;
     }
 
-    /** Rounded surface used for every settings card; no Material dependency is added. */
-    private android.graphics.drawable.GradientDrawable cardBackground() {
-        android.graphics.drawable.GradientDrawable bg =
-                new android.graphics.drawable.GradientDrawable();
-        bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(18));
-        bg.setColor(0xFF1E1E22);
-        return bg;
+    /** Rounded, outlined card used for every settings group. */
+    private MaterialCardView newCard() {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setRadius(dp(24));
+        card.setCardElevation(0f);
+        card.setStrokeWidth(dp(1));
+        card.setStrokeColor(MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorOutline, 0xFF3A3A42));
+        card.setCardBackgroundColor(MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFF1E1E22));
+        card.setUseCompatPadding(false);
+        card.setPreventCornerOverlap(false);
+        return card;
     }
 
-    /** Wraps the following rows in a rounded card and returns the card's inner column. */
+    /** Wraps the following rows in a card and returns the card's inner column. */
     private LinearLayout startCard(LinearLayout root) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(cardBackground());
-        card.setPadding(dp(18), dp(6), dp(18), dp(6));
-        root.addView(card, lp(10));
-        return card;
+        MaterialCardView card = newCard();
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.topMargin = dp(8);
+        root.addView(card, cardLp);
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(dp(18), dp(4), dp(10), dp(4));
+        card.addView(column, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return column;
     }
 
     /** Compact section title placed above its card. */
     private void addGroupTitle(LinearLayout root, String title) {
-        TextView label = text(title, 12, true);
-        label.setTextColor(0xFF8A8A93);
-        label.setLetterSpacing(0.08f);
-        root.addView(label, lp(14));
+        TextView label = text(title.toUpperCase(Locale.getDefault()), 11, true);
+        label.setTextColor(MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
+        label.setLetterSpacing(0.12f);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        labelLp.topMargin = dp(16);
+        labelLp.leftMargin = dp(6);
+        root.addView(label, labelLp);
     }
 
     private View buildUi() {
@@ -550,11 +570,12 @@ public class SettingsActivity extends Activity {
         return p;
     }
 
-    private Switch addSwitchRow(LinearLayout root, String title, String subtitle, final String key) {
+    private MaterialSwitch addSwitchRow(LinearLayout root, String title, String subtitle,
+                                        final String key) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(7), 0, dp(7));
+        row.setPadding(0, dp(10), dp(8), dp(10));
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -565,7 +586,7 @@ public class SettingsActivity extends Activity {
         row.addView(column, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        final Switch sw = new Switch(this);
+        final MaterialSwitch sw = new MaterialSwitch(this);
         sw.setShowText(false);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

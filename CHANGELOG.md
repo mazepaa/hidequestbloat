@@ -1,3 +1,8 @@
+## 1.3.45
+
+- Settings screen rebuilt with Material Components: MaterialCardView groups, MaterialSwitch rows and a Material 3 dark theme. The Xposed hooks still use framework classes only.
+- Экран настроек переведён на Material Components: группы MaterialCardView, переключатели MaterialSwitch и тёмная тема Material 3. Хуки по-прежнему используют только классы платформы.
+
 ## 1.3.44
 
 - Compact card layout for the settings screen: grouped sections, rounded surfaces and tighter rows.
