@@ -48,6 +48,8 @@ public class SettingsActivity extends Activity {
     private SeekBar pinLimitSeek;
     private TextView pinLimitValue;
     private Button languageButton;
+    private SeekBar transitionBrightnessSeek;
+    private TextView transitionBrightnessValue;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -313,11 +315,51 @@ public class SettingsActivity extends Activity {
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 16, true));
         TextView subtitle = text(t(
-                "Фон #121214, боковые потоки скрыты. Снежинки, логотип и три точки остаются.",
-                "Background #121214; side streams hidden. Snowflakes, logo and three dots stay unchanged."),
+                "Нейтральный серый tint. Слой неба и пульс сохранены; боковые потоки скрыты.",
+                "Neutral grey tint. The sky-paint and pulse layers stay intact; side streams remain hidden."),
                 11, false);
         subtitle.setTextColor(0xFF888888);
         section.addView(subtitle);
+
+        LinearLayout brightnessHeading = new LinearLayout(this);
+        brightnessHeading.setGravity(Gravity.CENTER_VERTICAL);
+        brightnessHeading.addView(text(t("Яркость", "Brightness"), 13, false),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        transitionBrightnessValue = text("", 13, true);
+        brightnessHeading.addView(transitionBrightnessValue);
+        section.addView(brightnessHeading, lp(4));
+
+        transitionBrightnessSeek = new SeekBar(this);
+        transitionBrightnessSeek.setMax(2);
+        transitionBrightnessSeek.setProgress(Math.max(0, Math.min(2,
+                Prefs.read(this, Keys.PATHWAY_BRIGHTNESS, 1))));
+        updateTransitionBrightnessLabel(transitionBrightnessSeek.getProgress());
+        transitionBrightnessSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                updateTransitionBrightnessLabel(progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                final int value = seekBar.getProgress();
+                seekBar.setEnabled(false);
+                new Thread(() -> {
+                    final boolean ok = writeSetting(Keys.PATHWAY_BRIGHTNESS, value);
+                    runOnUiThread(() -> {
+                        seekBar.setEnabled(true);
+                        status.setText(ok
+                                ? t("Яркость сохранена. Нажми «Применить цвет» и перезагрузи шлем.",
+                                    "Brightness saved. Tap Apply colour and reboot the headset.")
+                                : t("Не удалось сохранить яркость.", "Could not save brightness."));
+                        if (!ok) {
+                            seekBar.setProgress(Math.max(0, Math.min(2,
+                                    Prefs.read(SettingsActivity.this, Keys.PATHWAY_BRIGHTNESS, 1))));
+                        }
+                        updatePermission();
+                    });
+                }, "hqb-pathway-brightness").start();
+            }
+        });
+        section.addView(transitionBrightnessSeek, lp(2));
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -340,6 +382,14 @@ public class SettingsActivity extends Activity {
 
         section.addView(buttons, lp(4));
         root.addView(section);
+    }
+
+    private void updateTransitionBrightnessLabel(int value) {
+        if (transitionBrightnessValue == null) return;
+        String[] ru = {"Тёмный", "Средний", "Светлый"};
+        String[] en = {"Dark", "Medium", "Light"};
+        transitionBrightnessValue.setText(ru() ? ru[Math.max(0, Math.min(2, value))]
+                : en[Math.max(0, Math.min(2, value))]);
     }
 
     private void runTransitionOperation(boolean enable, Button apply, Button restore) {
