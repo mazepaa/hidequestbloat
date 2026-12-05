@@ -1,3 +1,8 @@
+## 1.3.43
+
+- Remove white from the colour presets because it does not render reliably, and tidy the transition section: dividers between sections, one restart button next to the colour controls, and the current colour shown as its own line.
+- Белый убран из пресетов, так как он отрисовывается ненадёжно. Раздел перехода приведён в порядок: разделители между секциями, одна кнопка перезапуска рядом с выбором цвета, текущий цвет отдельной строкой.
+
 ## 1.3.42
 
 - Fix the sky mesh dispatch: block 226 was sent to the sky_paint patcher, which rejected the build.

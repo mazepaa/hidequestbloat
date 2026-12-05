@@ -207,47 +207,11 @@ public class SettingsActivity extends Activity {
         copyLogs.setOnClickListener(v -> copyDiagnostics(copyLogs));
         root.addView(copyLogs, lp(4));
 
-        // Actions in one compact row: restart + permission grant.
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-
-        Button restart = new Button(this);
-        restart.setText(t("Перезапустить VrShell", "Restart VrShell"));
-        restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        restart.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle(t("Перезапуск VrShell", "Restart VrShell"))
-                .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки и хуки сохраняются.",
-                        "The shell will close and start again. The headset is not rebooted and no setting changes."))
-                .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setPositiveButton(t("Перезапустить", "Restart"), (dialog, which) -> {
-                    restart.setEnabled(false);
-                    status.setText(t("Перезапускаю VrShell…", "Restarting VrShell…"));
-                    new Thread(() -> {
-                        boolean ok = restartVrShell();
-                        runOnUiThread(() -> {
-                            restart.setEnabled(true);
-                            if (ok) {
-                                status.setText(t("VrShell перезапускается.",
-                                        "VrShell is restarting."));
-                            } else {
-                                status.setText(t("Не удалось перезапустить VrShell. Нужен root (su).",
-                                        "Could not restart VrShell. Root (su) is required."));
-                            }
-                        });
-                    }, "hqb-vrshell-restart").start();
-                }).show());
-        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        rLp.setMarginEnd(dp(8));
-        actions.addView(restart, rLp);
-
         grantButton = new Button(this);
         grantButton.setText(t("Разрешить запись настроек", "Allow settings write"));
         grantButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         grantButton.setOnClickListener(v -> openWriteSettings());
-        actions.addView(grantButton, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(actions, lp(12));
+        root.addView(grantButton, lp(12));
 
         grantNote = text(t("Разрешение на запись системных настроек (иначе через su).",
                         "System settings write permission (otherwise su)."),
@@ -326,9 +290,9 @@ public class SettingsActivity extends Activity {
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
 
-        final String[] presets = {"F50010", "121214", "1E88E5", "43A047", "8E24AA", "FFFFFF"};
-        final String[] presetLabels = {"красный / red", "графит / graphite", "синий / blue",
-                "зелёный / green", "фиолетовый / violet", "белый / white"};
+        final String[] presets = {"121214", "F50010", "1E88E5", "43A047", "8E24AA"};
+        final String[] presetLabels = {"графит / graphite", "красный / red", "синий / blue",
+                "зелёный / green", "фиолетовый / violet"};
 
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this)
                 .setTitle(t("Цвет перехода", "Transition colour"))
@@ -386,10 +350,22 @@ public class SettingsActivity extends Activity {
                 "Colour saved. Press \"Apply colour\", then restart VrShell."));
     }
 
+    /** Thin separator used between settings sections. */
+    private View divider2() {
+        View view = new View(this);
+        view.setBackgroundColor(0xFF2A2A2A);
+        return view;
+    }
+
     private void addTransitionControls(LinearLayout root) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(0, dp(12), 0, dp(10));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFF2A2A2A);
+        root.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 16, true));
         TextView subtitle = text(t(
@@ -399,7 +375,9 @@ public class SettingsActivity extends Activity {
         subtitle.setTextColor(0xFF888888);
         section.addView(subtitle);
 
-        final TextView colourValue = text(colourLabel(Prefs.vrShellPathwayColor(this)), 13, false);
+        final TextView colourValue = text(
+                t("Текущий цвет: ", "Current colour: ")
+                        + colourLabel(Prefs.vrShellPathwayColor(this)), 13, false);
         colourValue.setTextColor(0xFFCCCCCC);
         section.addView(colourValue, lp(4));
 
@@ -432,7 +410,30 @@ public class SettingsActivity extends Activity {
         restore.setOnClickListener(v -> runTransitionOperation(false, apply, restore));
 
         section.addView(buttons, lp(4));
+
+        // The shell restart belongs next to the colour controls: that is the step the
+        // new colour needs before it becomes visible.
+        Button restartShell = new Button(this);
+        restartShell.setText(t("Перезапустить VrShell", "Restart VrShell"));
+        restartShell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        restartShell.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle(t("Перезапуск VrShell", "Restart VrShell"))
+                .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки сохраняются.",
+                        "The shell will close and start again. The headset is not rebooted and settings stay."))
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setPositiveButton(t("Перезапустить", "Restart"), (dialog, which) -> {
+                    restartShell.setEnabled(false);
+                    status.setText(t("Перезапускаю VrShell…", "Restarting VrShell…"));
+                    new Thread(() -> {
+                        restartVrShell();
+                        runOnUiThread(() -> restartShell.setEnabled(true));
+                    }, "hqb-vrshell-restart").start();
+                }).show());
+        section.addView(restartShell, lp(4));
+
         root.addView(section);
+        root.addView(divider2(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
     }
 
     private void runTransitionOperation(boolean enable, Button apply, Button restore) {
