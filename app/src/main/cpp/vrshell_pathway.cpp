@@ -173,15 +173,18 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
         return false;
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
 
-    // Pathway_1p has a second sky layer (sky_paint) behind pathway_light_sky.
-    // Isolate it for the next visual test: collapse only this mesh while keeping
-    // the already-working light-sky dome and all scene byte offsets unchanged.
+    return true;
+}
+
+bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
+    // Optional diagnostic experiment. Failure must never cancel the proven tint,
+    // mesh-color and wind patches: the caller falls back to the tint-only scene
+    // if this variant cannot be encoded into the original Zstd frame length.
+    const std::string source(raw.begin(), raw.end());
     const std::string sky_marker = R"("name":"sky_paint")";
     const size_t sky_entity = source.find(sky_marker);
     if (sky_entity == std::string::npos ||
-        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos) {
-        return false;
-    }
+        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos) return false;
     const std::string original_scale =
             R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
     const std::string collapsed_scale =
@@ -191,9 +194,7 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
     if (scale_at == std::string::npos ||
         (next_entity != std::string::npos && scale_at > next_entity) ||
-        source.find(original_scale, scale_at + original_scale.size()) != std::string::npos) {
-        return false;
-    }
+        source.find(original_scale, scale_at + original_scale.size()) != std::string::npos) return false;
     std::memcpy(raw.data() + scale_at, collapsed_scale.data(), collapsed_scale.size());
     return true;
 }
@@ -263,8 +264,14 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 return false;
             }
             bool ok = false;
+            std::vector<uint8_t> entry_scene_fallback;
+            bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw);
+                if (ok) {
+                    entry_scene_fallback = raw; // known-good tint-only scene
+                    optional_sky_collapse = try_collapse_entry_sky(raw);
+                }
                 entry_scene = ok;
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw);
@@ -292,8 +299,17 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             size_t best_size = 0;
             if (block == kEntrySceneBlock || block == kPathwayLightSkyMeshBlock) {
                 const int level = block == kEntrySceneBlock ? 15 : 20;
-                const size_t produced = ZSTD_compress(compressed.data(), bound,
+                size_t produced = ZSTD_compress(compressed.data(), bound,
                         raw.data(), raw.size(), level);
+                if (block == kEntrySceneBlock && optional_sky_collapse &&
+                    (ZSTD_isError(produced) || produced != frame_size)) {
+                    // The optional lower-layer experiment did not fit. Restore the
+                    // proven tint-only scene and keep all other FBCLAY modifications.
+                    raw.swap(entry_scene_fallback);
+                    produced = ZSTD_compress(compressed.data(), bound,
+                            raw.data(), raw.size(), level);
+                    optional_sky_collapse = false;
+                }
                 if (ZSTD_isError(produced) || produced != frame_size) {
                     error = "FBCLAY block " + std::to_string(block) +
                             " color patch did not match original Zstd size (expected " +
