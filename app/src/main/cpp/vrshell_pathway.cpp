@@ -318,6 +318,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 error = "Could not decompress FBCLAY block " + std::to_string(block);
                 return false;
             }
+            // Kept untouched so a recolouring that cannot be re-encoded can fall back to the
+            // stock payload instead of rejecting the whole container.
+            const std::vector<uint8_t> stock = raw;
+            const bool is_mesh_block = block == kSkyPaintMeshBlock ||
+                    block == kPathwayLightFloorMeshBlock ||
+                    block == kPathwayLightSkyMeshBlock;
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
@@ -460,6 +466,39 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     }
                     if (best_size == 0 || produced < best_size) best_size = produced;
                 }
+            }
+            if (compressed_size == 0 && is_mesh_block) {
+                // This colour does not fit this mesh's slot. Serve the stock payload so the
+                // other meshes still get recoloured and the transition keeps working.
+                raw = stock;
+                error.clear();
+                best_size = 0;
+                static constexpr int kRetryLevels[] = {20, 19, 22, 15, 9, 3};
+                for (const int level : kRetryLevels) {
+                    const size_t produced = ZSTD_compress(compressed.data(), bound,
+                            raw.data(), raw.size(), level);
+                    if (ZSTD_isError(produced)) {
+                        error = "Could not recompress stock FBCLAY block " +
+                                std::to_string(block);
+                        return false;
+                    }
+                    if (produced == frame_size) {
+                        compressed_size = produced;
+                        break;
+                    }
+                    if (produced < frame_size && frame_size - produced >= 8) {
+                        compressed_size = produced;
+                        break;
+                    }
+                }
+                if (compressed_size == 0) {
+                    error = "Stock FBCLAY block " + std::to_string(block) +
+                            " cannot be restored to its original size";
+                    return false;
+                }
+                __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                        "HideQuestBloat/Pathway: block %u kept stock colours (target did not fit)",
+                        block);
             }
             if (compressed_size == 0) {
                 if (best_size > frame_size) {

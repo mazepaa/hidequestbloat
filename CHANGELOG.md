@@ -1,3 +1,8 @@
+## 1.3.37
+
+- Any colour now works: a mesh whose recoloured payload cannot be re-encoded keeps its stock colours instead of rejecting the whole patch, so the remaining meshes are still recoloured.
+- Любой цвет теперь работает: если перекрашенный меш не удаётся закодировать в исходный размер, он остаётся стоковым, а остальные меши всё равно перекрашиваются.
+
 ## 1.3.36
 
 - Add a colour picker for the transition: hex input plus presets, stored in the module settings and applied by the native patch.
