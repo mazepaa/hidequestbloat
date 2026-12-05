@@ -266,6 +266,61 @@ bool patch_particles(std::vector<uint8_t>& raw) {
     return true;
 }
 
+/**
+ * Tries a spread of Zstd parameter sets until the payload fits the original frame slot.
+ *
+ * <p>A plain compression level leaves many colours a handful of bytes over budget. Window,
+ * chain and strategy change the encoded size independently, and a sweep finds settings that
+ * compress well below the slot, which then gets padded back to the exact length.
+ */
+bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t capacity,
+                      size_t target, size_t& produced) {
+    struct Preset { int level; int window_log; int chain_log; int strategy; };
+    static constexpr Preset kPresets[] = {
+            {19, 13, 10, 9}, {19, 0, 0, 9}, {19, 0, 12, 9}, {19, 16, 0, 9},
+            {20, 0, 0, 0},   {20, 0, 0, 0}, {15, 0, 0, 0},  {9, 0, 0, 0},
+            {3, 0, 0, 0},    {22, 0, 0, 0},
+    };
+    bool any = false;
+    size_t best = 0;
+    for (const Preset& preset : kPresets) {
+        size_t result = 0;
+        if (preset.window_log == 0 && preset.chain_log == 0 && preset.strategy == 0) {
+            result = ZSTD_compress(out, capacity, data, size, preset.level);
+        } else {
+            ZSTD_CCtx* context = ZSTD_createCCtx();
+            if (context == nullptr) continue;
+            bool ok = true;
+            const int values[][2] = {
+                    {ZSTD_c_compressionLevel, preset.level},
+                    {ZSTD_c_windowLog, preset.window_log},
+                    {ZSTD_c_chainLog, preset.chain_log},
+                    {ZSTD_c_strategy, preset.strategy},
+            };
+            for (const auto& value : values) {
+                const size_t applied = ZSTD_CCtx_setParameter(
+                        context, static_cast<ZSTD_cParameter>(value[0]), value[1]);
+                if (ZSTD_isError(applied)) {
+                    ok = false;
+                    break;
+                }
+            }
+            result = ok ? ZSTD_compress2(context, out, capacity, data, size) : 0;
+            ZSTD_freeCCtx(context);
+            if (!ok) continue;
+        }
+        if (ZSTD_isError(result)) continue;
+        if (best == 0 || result < best) best = result;
+        if (result == target || (result < target && target - result >= 8)) {
+            produced = result;
+            return true;
+        }
+        any = true;
+    }
+    produced = best;
+    return any ? false : false;
+}
+
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error) {
     static const char magic[] = "FBCLAYPACKAGE01";
@@ -466,23 +521,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 // Remember the real size so the shared diagnostics can report the shortfall.
                 best_size = produced;
             } else {
-                static constexpr int kLevels[] = {20, 19, 21, 22, 17, 15, 9, 3};
-                for (const int level : kLevels) {
-                    const size_t produced = ZSTD_compress(compressed.data(), bound,
-                            raw.data(), raw.size(), level);
-                    if (ZSTD_isError(produced)) {
-                        error = "Could not recompress FBCLAY block " + std::to_string(block);
-                        return false;
-                    }
-                    if (produced == frame_size) {
-                        compressed_size = produced;  // exact match, nothing to pad
-                        break;
-                    }
-                    if (produced < frame_size && frame_size - produced >= 8 &&
-                        (compressed_size == 0 || produced > compressed_size)) {
-                        compressed_size = produced;
-                    }
-                    if (best_size == 0 || produced < best_size) best_size = produced;
+                size_t swept = 0;
+                if (compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
+                                     frame_size, swept)) {
+                    compressed_size = swept;
+                } else {
+                    best_size = swept;
                 }
             }
             if (compressed_size == 0 && is_mesh_block) {
@@ -491,23 +535,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 raw = stock;
                 error.clear();
                 best_size = 0;
-                static constexpr int kRetryLevels[] = {20, 19, 22, 15, 9, 3};
-                for (const int level : kRetryLevels) {
-                    const size_t produced = ZSTD_compress(compressed.data(), bound,
-                            raw.data(), raw.size(), level);
-                    if (ZSTD_isError(produced)) {
-                        error = "Could not recompress stock FBCLAY block " +
-                                std::to_string(block);
-                        return false;
-                    }
-                    if (produced == frame_size) {
-                        compressed_size = produced;
-                        break;
-                    }
-                    if (produced < frame_size && frame_size - produced >= 8) {
-                        compressed_size = produced;
-                        break;
-                    }
+                size_t retry_size = 0;
+                if (compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
+                                     frame_size, retry_size)) {
+                    compressed_size = retry_size;
                 }
                 if (compressed_size == 0) {
                     error = "Stock FBCLAY block " + std::to_string(block) +

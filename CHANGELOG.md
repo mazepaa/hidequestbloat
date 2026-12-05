@@ -1,3 +1,8 @@
+## 1.3.39
+
+- Search Zstd window, chain and strategy settings when a recoloured mesh overflows its slot; this compresses the recolooured floor far below the original size, so custom colours now apply to every mesh.
+- При нехватке места перебираются настройки Zstd (окно, цепочка, стратегия); перекрашенный пол сжимается заметно меньше исходного, поэтому произвольный цвет теперь применяется ко всем мешам.
+
 ## 1.3.38
 
 - The sky mesh also falls back to stock colours when the chosen colour does not fit, so a colour is never rejected outright.
