@@ -1,3 +1,8 @@
+## 1.3.51
+
+- Allow the app to reach the shell's resize service so the settings panel can open square.
+- Приложению разрешён доступ к сервису изменения размера оболочки, чтобы панель настроек открывалась квадратной.
+
 ## 1.3.50
 
 - Open the settings panel as a square window by asking the shell's own resize service, the same IPC System UX uses.

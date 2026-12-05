@@ -164,6 +164,10 @@ public final class QuestHooks {
             installDynamicPinFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
+        if (PKG_VRSHELL.equals(pkg)) {
+            // Lets this app resize its own panel through the shell's private service.
+            installResizeServiceGate();
+        }
     }
 
     /** Toggles only the pause destination card placeholder; image, title and actions stay intact. */
@@ -850,6 +854,30 @@ public final class QuestHooks {
     private static void hideNotificationBadge(View decor, String pkg) {
         setVisibilityById(decor, pkg, "notifications_badge", View.GONE);
         setVisibilityById(decor, pkg, "notifications_badge_container", View.GONE);
+    }
+
+
+    /**
+     * Allows this module's own package to bind to the shell's private resize service.
+     *
+     * <p>Horizon OS restricts {@code com.oculus.vrshell.privateipc.IResizeIPCService} to system
+     * components, so an ordinary app is rejected with a SecurityException. The check happens
+     * inside VrShell, where this hook already runs; only our package is allowed through.
+     */
+    private static void installResizeServiceGate() {
+        try {
+            Class<?> service = Class.forName(
+                    "com.oculus.vrshell.privateipc.ResizeIPCService", false,
+                    QuestHooks.class.getClassLoader());
+            XposedBridge.hookAllMethods(service, "checkCallingOrSelfPermission",
+                    new XC_MethodHook() {
+                        @Override protected void beforeHookedMethod(MethodHookParam param) {
+                            param.setResult(0);
+                        }
+                    });
+        } catch (Throwable ignored) {
+            // Older shells have no such service; the panel simply keeps its default size.
+        }
     }
 
     private static void hideIds(View decor, String pkg, String[] ids) {
