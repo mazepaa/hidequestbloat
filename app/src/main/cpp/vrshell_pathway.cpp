@@ -409,7 +409,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             error = "Invalid FBCLAY block marker";
             return false;
         }
-        const uint32_t raw_size = read_u32(input + cursor + 1);
+        uint32_t raw_size = read_u32(input + cursor + 1);
         const size_t frame_start = cursor + 5;
         const size_t frame_size = ZSTD_findFrameCompressedSize(
                 input + frame_start, old_index - frame_start);
@@ -466,6 +466,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
                 return false;
             }
+            // Particle JSON may use shorter equivalent numeric literals; keep the per-block
+            // decompressed-size field synchronized with the rebuilt payload.
+            raw_size = static_cast<uint32_t>(raw.size());
 
             const size_t bound = ZSTD_compressBound(raw.size());
             std::vector<uint8_t> compressed(bound);
