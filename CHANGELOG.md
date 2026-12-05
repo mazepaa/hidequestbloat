@@ -1,3 +1,8 @@
+## 1.3.54
+
+- The colour picker is a full-screen dialog instead of a bottom sheet, so the preset list scrolls properly.
+- Выбор цвета теперь полноэкранный диалог вместо нижней панели, список пресетов прокручивается нормально.
+
 ## 1.3.53
 
 - The colour picker opens full screen and applies the chosen colour immediately; the separate Apply colour button is gone.

@@ -21,7 +21,6 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
 
@@ -402,51 +401,49 @@ public class SettingsActivity extends Activity {
         return String.format(java.util.Locale.US, "#%06X", rgb & 0xFFFFFF);
     }
 
-    /** Full-screen colour sheet; picking a colour applies it right away. */
+    /** Full-screen colour dialog; picking a colour applies it right away. */
     private void showColourDialog(TextView colourValue) {
-        final BottomSheetDialog sheet = new BottomSheetDialog(this);
-        // Force the sheet to fill the panel instead of wrapping its content.
-        if (sheet.getWindow() != null) {
-            sheet.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT);
-        }
-
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(24), dp(24), dp(24));
+        content.setPadding(dp(20), dp(12), dp(20), dp(12));
         scroll.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        content.addView(text(t("Цвет перехода", "Transition colour"), 24, true));
         TextView current = note(t("Текущий: ", "Current: ")
                 + colourLabel(Prefs.vrShellPathwayColor(this)));
-        content.addView(current, lp(4));
+        content.addView(current);
 
         final android.widget.EditText input = new android.widget.EditText(this);
         input.setHint("#RRGGBB");
         input.setText(colourLabel(Prefs.vrShellPathwayColor(this)).replace("#", ""));
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        content.addView(input, lp(20));
+        content.addView(input, lp(12));
 
         TextView presetTitle = text(t("Готовые цвета", "Presets"), 14, true);
         presetTitle.setTextColor(MaterialColors.getColor(this,
                 com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
-        content.addView(presetTitle, lp(20));
+        content.addView(presetTitle, lp(16));
 
         final String[] presets = {"121214", "F50010", "1E88E5", "43A047", "8E24AA"};
         final String[] presetLabels = {
                 t("графит", "graphite"), t("красный", "red"), t("синий", "blue"),
                 t("зелёный", "green"), t("фиолетовый", "violet")};
+
+        final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
+                .setTitle(t("Цвет перехода", "Transition colour"))
+                .setView(scroll)
+                .setNegativeButton(t("Отмена", "Cancel"), null);
+
+        final android.app.AlertDialog dialog = builder.create();
         for (int i = 0; i < presets.length; i++) {
             final String hex = presets[i];
             MaterialButton chip = actionButton(presetLabels[i] + "  #" + hex, v -> {
-                input.setText(hex);
                 int rgb = parseColour(hex);
-                if (rgb >= 0) applyColour(rgb, colourValue, sheet);
+                if (rgb >= 0) applyColour(rgb, colourValue, dialog);
             });
-            content.addView(chip, lp(i == 0 ? 12 : 8));
+            content.addView(chip, lp(i == 0 ? 10 : 6));
         }
 
         MaterialButton save = actionButton(t("Применить введённый цвет", "Apply entered colour"),
@@ -457,25 +454,26 @@ public class SettingsActivity extends Activity {
                                 "Invalid colour. Example: F50010"));
                         return;
                     }
-                    applyColour(rgb, colourValue, sheet);
+                    applyColour(rgb, colourValue, dialog);
                 });
-        content.addView(save, lp(24));
+        content.addView(save, lp(18));
 
-        MaterialButton close = actionButton(t("Закрыть", "Close"), v -> sheet.dismiss());
-        content.addView(close, lp(10));
-
-        sheet.setContentView(scroll);
-        sheet.show();
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            // Fill the panel rather than wrapping the content.
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+        }
     }
 
     /** Stores the colour, patches the container and restarts the shell in one step. */
-    private void applyColour(int rgb, TextView colourValue, BottomSheetDialog sheet) {
+    private void applyColour(int rgb, TextView colourValue, android.app.AlertDialog dialog) {
         if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)) {
             status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
             return;
         }
         colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
-        sheet.dismiss();
+        dialog.dismiss();
 
         status.setText(t("Применяю ", "Applying ") + colourLabel(rgb) + "…");
         new Thread(() -> {
