@@ -1,3 +1,8 @@
+## 1.3.49
+
+- Fix the restart button initialisation order.
+- Исправлен порядок инициализации кнопки перезапуска.
+
 ## 1.3.48
 
 - Material buttons with press feedback, a Material slider for the dock pin limit, and the log-copy and permission buttons moved into the Diagnostics card.
