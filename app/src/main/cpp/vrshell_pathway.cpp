@@ -410,11 +410,15 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             raw.data(), raw.size());
                 }
                 ZSTD_freeCCtx(context);
-                if (!parameters_ok || ZSTD_isError(produced) || produced != frame_size) {
-                    error = "sky_paint mesh Zstd frame did not match original size (expected " +
+                if (!parameters_ok || ZSTD_isError(produced) ||
+                    produced > frame_size ||
+                    (produced < frame_size && frame_size - produced < 8)) {
+                    error = "sky_paint mesh Zstd frame cannot fit original size (expected " +
                             std::to_string(frame_size) + ", got " + std::to_string(produced) + ")";
                     return false;
                 }
+                // A skippable Zstd frame can safely fill the remaining 9 bytes for
+                // the bright-red diagnostic stream while preserving every FBCLAY offset.
                 compressed_size = produced;
             } else {
                 static constexpr int kLevels[] = {20, 19, 21, 22, 17, 15, 9, 3};
