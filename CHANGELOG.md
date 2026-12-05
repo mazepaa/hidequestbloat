@@ -1,3 +1,8 @@
+## 1.3.55
+
+- Fix the dialog type reported by the Material builder.
+- Исправлен тип диалога, который возвращает Material-билдер.
+
 ## 1.3.54
 
 - The colour picker is a full-screen dialog instead of a bottom sheet, so the preset list scrolls properly.

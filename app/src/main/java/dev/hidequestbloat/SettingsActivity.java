@@ -436,7 +436,7 @@ public class SettingsActivity extends Activity {
                 .setView(scroll)
                 .setNegativeButton(t("Отмена", "Cancel"), null);
 
-        final android.app.AlertDialog dialog = builder.create();
+        final androidx.appcompat.app.AlertDialog dialog = builder.create();
         for (int i = 0; i < presets.length; i++) {
             final String hex = presets[i];
             MaterialButton chip = actionButton(presetLabels[i] + "  #" + hex, v -> {
@@ -467,7 +467,7 @@ public class SettingsActivity extends Activity {
     }
 
     /** Stores the colour, patches the container and restarts the shell in one step. */
-    private void applyColour(int rgb, TextView colourValue, android.app.AlertDialog dialog) {
+    private void applyColour(int rgb, TextView colourValue, androidx.appcompat.app.AlertDialog dialog) {
         if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)) {
             status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
             return;
