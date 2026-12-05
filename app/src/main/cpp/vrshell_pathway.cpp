@@ -151,13 +151,13 @@ bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
             return false;
         }
     }
-    // Neutral grey #525252 was selected because it recompresses to this block's
-    // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
+    // Match both sky meshes exactly: dark graphite #121214.
+    // The dedicated Zstd parameters below preserve this block's original frame size.
     for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
         const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0x52;
-        raw[offset + 1] = 0x52;
-        raw[offset + 2] = 0x52;
+        raw[offset] = 0x12;
+        raw[offset + 1] = 0x12;
+        raw[offset + 2] = 0x14;
         raw[offset + 3] = 0xff;
     }
     return true;
@@ -196,7 +196,7 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     const std::string original =
             R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
     const std::string replacement =
-            R"("x":0.1000000000000000,"y":0.10000000000000000,"z":0.1,"w":0.0)";
+            R"("x":0.070588235294117,"y":0.07058823529411765,"z":0.08,"w":0.0)";
     if (original.size() != replacement.size()) return false;
     const size_t found = source.find(original);
     if (found == std::string::npos ||
@@ -374,6 +374,44 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             " color patch did not fit original Zstd frame (expected " +
                             std::to_string(frame_size) + ", got " +
                             std::to_string(produced) + ")";
+                    return false;
+                }
+                compressed_size = produced;
+            } else if (block == kPathwayLightFloorMeshBlock) {
+                // Zstd 1.5.7 parameters verified to encode #121214 into the exact
+                // original floor frame length, keeping every later FBCLAY offset fixed.
+                ZSTD_CCtx* context = ZSTD_createCCtx();
+                if (context == nullptr) {
+                    error = "Could not allocate Zstd context for pathway floor mesh";
+                    return false;
+                }
+                const int parameters[][2] = {
+                    {ZSTD_c_compressionLevel, 19},
+                    {ZSTD_c_windowLog, 16},
+                    {ZSTD_c_hashLog, 14},
+                    {ZSTD_c_chainLog, 15},
+                    {ZSTD_c_searchLog, 4},
+                    {ZSTD_c_minMatch, 3},
+                    {ZSTD_c_strategy, 9}
+                };
+                bool parameters_ok = true;
+                for (const auto& parameter : parameters) {
+                    const size_t result = ZSTD_CCtx_setParameter(
+                            context, static_cast<ZSTD_cParameter>(parameter[0]), parameter[1]);
+                    if (ZSTD_isError(result)) {
+                        parameters_ok = false;
+                        break;
+                    }
+                }
+                size_t produced = 0;
+                if (parameters_ok) {
+                    produced = ZSTD_compress2(context, compressed.data(), bound,
+                            raw.data(), raw.size());
+                }
+                ZSTD_freeCCtx(context);
+                if (!parameters_ok || ZSTD_isError(produced) || produced != frame_size) {
+                    error = "pathway floor mesh Zstd frame did not match original size (expected " +
+                            std::to_string(frame_size) + ", got " + std::to_string(produced) + ")";
                     return false;
                 }
                 compressed_size = produced;
