@@ -86,7 +86,7 @@ final class Prefs {
         return value >= 0 && value <= 0xFFFFFF ? value : DEFAULT_PATHWAY_COLOR;
     }
 
-    static final int DEFAULT_PATHWAY_COLOR = 0x000000;
+    static final int DEFAULT_PATHWAY_COLOR = 0x121214;
 
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();

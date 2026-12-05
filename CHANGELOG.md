@@ -1,3 +1,8 @@
+## 1.4.2
+
+- The default transition colour is graphite #121214 again; pure black cannot be encoded into the mesh slots.
+- Цвет перехода по умолчанию снова графит #121214: чистый чёрный не кодируется в слоты мешей.
+
 ## 1.4.1
 
 - New defaults: profile button, call banner, unread badge and passthrough hidden, battery percentage shown, transition patch enabled with a black colour. Copying logs now reports Logs copied. All logging stays off by default.
