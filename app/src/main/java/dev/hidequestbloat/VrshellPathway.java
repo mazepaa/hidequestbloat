@@ -27,7 +27,7 @@ final class VrshellPathway {
 
     private VrshellPathway() {}
 
-    private static native byte[] nativePatchPackage(byte[] source);
+    private static native byte[] nativePatchPackage(byte[] source, int effects);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native void nativeSetLogging(boolean enabled);
     private static native void nativeSetTargetColor(int rgb);
@@ -59,6 +59,14 @@ final class VrshellPathway {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
             nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
+            int effects = 0;
+            if (Prefs.read(context, Keys.VRSHELL_PARTICLES_GROUP1, 0) == 1) effects |= 1;
+            if (Prefs.read(context, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1) effects |= 2;
+            if (Prefs.read(context, Keys.VRSHELL_WIND_EFFECT, 0) == 1) effects |= 4;
+            LogGate.log("transition effects mask=" + effects
+                    + " (group1=" + ((effects & 1) != 0)
+                    + ", group2=" + ((effects & 2) != 0)
+                    + ", wind=" + ((effects & 4) != 0) + ")");
 
             LogGate.log("native logging enabled="
                     + (Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1));
@@ -72,7 +80,7 @@ final class VrshellPathway {
             }
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
-            byte[] patched = nativePatchPackage(original);
+            byte[] patched = nativePatchPackage(original, effects);
             if (patched == null || patched.length < original.length / 2) {
                 fail("FBCLAY patcher rejected this VrShell build");
                 return;
