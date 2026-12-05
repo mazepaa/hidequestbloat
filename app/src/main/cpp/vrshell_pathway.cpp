@@ -172,6 +172,29 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     if (found == std::string::npos || source.find(original, found + 1) != std::string::npos)
         return false;
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+
+    // Pathway_1p has a second sky layer (sky_paint) behind pathway_light_sky.
+    // Isolate it for the next visual test: collapse only this mesh while keeping
+    // the already-working light-sky dome and all scene byte offsets unchanged.
+    const std::string sky_marker = R"("name":"sky_paint")";
+    const size_t sky_entity = source.find(sky_marker);
+    if (sky_entity == std::string::npos ||
+        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos) {
+        return false;
+    }
+    const std::string original_scale =
+            R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
+    const std::string collapsed_scale =
+            R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
+    if (original_scale.size() != collapsed_scale.size()) return false;
+    const size_t scale_at = source.find(original_scale, sky_entity);
+    const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
+    if (scale_at == std::string::npos ||
+        (next_entity != std::string::npos && scale_at > next_entity) ||
+        source.find(original_scale, scale_at + original_scale.size()) != std::string::npos) {
+        return false;
+    }
+    std::memcpy(raw.data() + scale_at, collapsed_scale.data(), collapsed_scale.size());
     return true;
 }
 
