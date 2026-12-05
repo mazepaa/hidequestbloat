@@ -1,3 +1,8 @@
+## 1.3.50
+
+- Open the settings panel as a square window by asking the shell's own resize service, the same IPC System UX uses.
+- Панель настроек открывается квадратным окном через собственный сервис изменения размера оболочки — тот же IPC, что использует System UX.
+
 ## 1.3.49
 
 - Fix the restart button initialisation order.

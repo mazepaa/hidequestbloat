@@ -57,7 +57,15 @@ public class SettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(buildUi());
+        // Ask the shell for a square panel through its own resize service; the size it
+        // picks by default is not square and cannot be stored ahead of the launch.
+        PanelResizer.prebind(this);
+        getWindow().getDecorView().post(() ->
+                PanelResizer.request(this, SQUARE_PANEL_SIZE, SQUARE_PANEL_SIZE));
     }
+
+    /** Square panel edge in pixels; the shell scales it to metres itself. */
+    private static final int SQUARE_PANEL_SIZE = 900;
 
     @Override
     protected void onResume() {
