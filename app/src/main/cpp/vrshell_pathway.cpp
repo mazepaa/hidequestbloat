@@ -391,15 +391,33 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     optional_sky_collapse = false;
                 }
                 if (!fits_original_frame(produced)) {
-                    // A shortfall below the 8-byte skippable header cannot be padded, so the
-                    // block is rejected with the exact numbers instead of being misreported.
-                    error = "FBCLAY block " + std::to_string(block) +
-                            " color patch did not fit original Zstd frame (expected " +
-                            std::to_string(frame_size) + ", got " +
-                            std::to_string(produced) + ", short by " +
-                            std::to_string(produced < frame_size ? frame_size - produced : 0) +
-                            " bytes which is too few to pad)";
-                    return false;
+                    if (block == kPathwayLightSkyMeshBlock) {
+                        // This colour does not fit the sky mesh slot either. Serve the stock
+                        // payload so the other blocks keep their recolouring.
+                        raw = stock;
+                        produced = 0;
+                        for (const int level : kCandidateLevels) {
+                            produced = ZSTD_compress(compressed.data(), bound,
+                                    raw.data(), raw.size(), level);
+                            if (fits_original_frame(produced)) break;
+                        }
+                        if (fits_original_frame(produced)) {
+                            __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                                    "HideQuestBloat/Pathway: block %u kept stock colours "
+                                    "(target did not fit)", block);
+                        }
+                    }
+                    if (!fits_original_frame(produced)) {
+                        // A shortfall below the 8-byte skippable header cannot be padded, so
+                        // the block is rejected with exact numbers instead of being misreported.
+                        error = "FBCLAY block " + std::to_string(block) +
+                                " color patch did not fit original Zstd frame (expected " +
+                                std::to_string(frame_size) + ", got " +
+                                std::to_string(produced) + ", short by " +
+                                std::to_string(produced < frame_size ? frame_size - produced : 0) +
+                                " bytes which is too few to pad)";
+                        return false;
+                    }
                 }
                 compressed_size = produced;
                 best_size = produced;

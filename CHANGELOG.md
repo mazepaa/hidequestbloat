@@ -1,3 +1,8 @@
+## 1.3.38
+
+- The sky mesh also falls back to stock colours when the chosen colour does not fit, so a colour is never rejected outright.
+- Меш неба тоже откатывается к стоковым цветам, если выбранный цвет не влезает, поэтому цвет больше никогда не отклоняется целиком.
+
 ## 1.3.37
 
 - Any colour now works: a mesh whose recoloured payload cannot be re-encoded keeps its stock colours instead of rejecting the whole patch, so the remaining meshes are still recoloured.
