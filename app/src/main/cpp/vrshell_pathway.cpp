@@ -190,8 +190,10 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
 }
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Pathway_1p explicitly tints pathway_light_sky purple. Keep the JSON
-    // byte length unchanged and use compact decimal forms for stable Zstd packing.
+    // Pathway_1p explicitly tints pathway_light_sky purple. Also apply a
+    // channel-balancing tint to pathway_light_floor: its FBX vertex colors are
+    // white, so the plum cast comes from the floor material/texture, not the mesh.
+    // The asymmetric tint suppresses red/blue and restores green to neutralize it.
     std::string source(raw.begin(), raw.end());
     const std::string original =
             R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
@@ -222,6 +224,24 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     if (scale_at == std::string::npos ||
         (next_entity != std::string::npos && scale_at > next_entity)) return false;
     std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
+
+    // The light floor has no explicit material override in Pathway_1p.
+    // Add tintColor to its own entity, leaving the sky override untouched.
+    source.assign(raw.begin(), raw.end());
+    const std::string floor_marker = R"("name":"pathway_light_floor")";
+    const size_t floor_entity = source.find(floor_marker);
+    if (floor_entity == std::string::npos ||
+        source.find(floor_marker, floor_entity + floor_marker.size()) != std::string::npos)
+        return false;
+    const size_t components_end = source.find(R"(],"attributes":[]})", floor_entity);
+    const size_t next_entity = source.find(R"({"id":)", floor_entity + floor_marker.size());
+    if (components_end == std::string::npos ||
+        (next_entity != std::string::npos && components_end > next_entity))
+        return false;
+    const std::string floor_tint =
+            R"(,{"data":{"class":"horizon::platform_api::MaterialPropertyOverridesPlatformComponent","version":1,"data":{"constantParameters":[{"class":"horizon::renderer::ConstantMaterialParameter","data":{"parameterName":"matParams.tintColor","value":{"x":0.25,"y":1.0,"z":0.2,"w":0.0}}}]}},"dataType":"horizon::DataDefinitionAsset"})";
+    source.insert(components_end, floor_tint);
+    raw.assign(source.begin(), source.end());
     return true;
 }
 
@@ -352,7 +372,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             size_t compressed_size = 0;
             size_t best_size = 0;
             if (block == kEntrySceneBlock || block == kPathwayLightSkyMeshBlock) {
-                const int level = block == kEntrySceneBlock ? 15 : 20;
+                const int level = block == kEntrySceneBlock ? 18 : 20;
                 auto fits_original_frame = [&](size_t size) {
                     return !ZSTD_isError(size) &&
                             (size == frame_size ||
