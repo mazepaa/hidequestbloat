@@ -51,6 +51,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton particleGroup1Switch;
     private CompoundButton particleGroup2Switch;
     private CompoundButton windEffectSwitch;
+    private CompoundButton skyPaintSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -536,6 +537,10 @@ public class SettingsActivity extends Activity {
                 t("Эффект ветра", "Wind effect"),
                 t("Включает геометрию ветра в переходе.", "Shows the wind meshes in the transition."),
                 Keys.VRSHELL_WIND_EFFECT, true);
+        skyPaintSwitch = addSwitchRow(transitionCard,
+                t("Показывать слой sky_paint", "Show sky_paint layer"),
+                t("Возвращает нижний слой неба в переход.", "Keeps the lower sky_paint layer visible in the transition."),
+                Keys.VRSHELL_SKY_PAINT, true);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
@@ -787,6 +792,9 @@ public class SettingsActivity extends Activity {
         }
         if (windEffectSwitch != null) {
             windEffectSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) == 1);
+        }
+        if (skyPaintSwitch != null) {
+            skyPaintSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) == 1);
         }
         syncing = false;
     }
