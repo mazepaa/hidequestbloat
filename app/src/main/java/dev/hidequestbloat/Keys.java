@@ -24,6 +24,12 @@ public final class Keys {
     public static final String TRANSPARENT_DESTINATION_CARD = "questalpha_transparent_destination_card";
     /** Enable the VrShell Transition FBCLAY replacement (on by default). */
     public static final String VRSHELL_PATHWAY_ENABLED = "questalpha_vrshell_pathway_enabled";
+    /** Show sphere particle group 1 in the VrShell transition (default off). */
+    public static final String VRSHELL_PARTICLES_GROUP1 = "questalpha_vrshell_particles_group1";
+    /** Show sphere particle group 2 in the VrShell transition (default off). */
+    public static final String VRSHELL_PARTICLES_GROUP2 = "questalpha_vrshell_particles_group2";
+    /** Show wind meshes in the VrShell transition (default off). */
+    public static final String VRSHELL_WIND_EFFECT = "questalpha_vrshell_wind_effect";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite #121214). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */
