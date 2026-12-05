@@ -80,16 +80,10 @@ constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kParticlesBlock = 242;
-constexpr uint32_t kSkyPaintMeshBlock = 179;
-constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
-constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
-constexpr size_t kSkyPaintColorOffset = 17616;
-constexpr size_t kSkyPaintVertexStride = 20;
-constexpr size_t kSkyPaintVertexCount = 1529;
-constexpr size_t kPathwayLightFloorColorOffset = 12240;
-constexpr size_t kPathwayLightFloorVertexCount = 1090;
-constexpr size_t kPathwayLightSkyColorOffset = 17648;
-constexpr size_t kPathwayLightSkyVertexCount = 1558;
+constexpr uint32_t kEntrySceneBlock = 13;
+constexpr uint32_t kParticlesBlock = 242;
+constexpr uint32_t kPulseTemplateBlock = 255;
+constexpr uint32_t kExitSceneBlock = 261;
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -105,146 +99,98 @@ void write_u32(uint8_t* p, uint32_t v) {
     p[3] = static_cast<uint8_t>(v >> 24);
 }
 
-bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
-    // Exact layout verified against the supplied Quest 3S VrShell build:
-    // MESH block 179, 1,529 vertices, 20-byte stride, RGBA8 at byte 17,616.
-    // Fail closed on any firmware/layout change; never guess a stream offset.
-    if (raw.size() != 48192 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-
-    for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
-        const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-
-    // #121214 is the closest byte-exact dark graphite that recompresses to
-    // this build's original Zstd frame length; the original FBCLAY index stays put.
-    for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
-        const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0x12;
-        raw[offset + 1] = 0x12;
-        raw[offset + 2] = 0x14;
-        raw[offset + 3] = 0xff;
-    }
-    return true;
-}
-
-bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
-    // Pathway_1p entity pathway_light_floor resolves to the flat floor mesh:
-    // FBCLAY block 157, 1,090 vertices, 20-byte stride, RGBA8 at byte 12,240.
-    // Validate the supplied Quest 3S layout before changing any vertex colors.
-    if (raw.size() != 34032 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
-        const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-    // Match both sky meshes exactly: dark graphite #121214.
-    // The dedicated Zstd parameters below preserve this block's original frame size.
-    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
-        const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0x12;
-        raw[offset + 1] = 0x12;
-        raw[offset + 2] = 0x14;
-        raw[offset + 3] = 0xff;
-    }
-    return true;
-}
-
-bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
-    // The pathway_light_sky.fbx mesh is a separate dome from sky_paint.fbx.
-    // In this Quest 3S build it is MESH block 226: 1,558 vertices, 20-byte
-    // stride, RGBA8 at byte 17,648. Validate every original color before edit.
-    if (raw.size() != 48800 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
-        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
-        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0x12;
-        raw[offset + 1] = 0x12;
-        raw[offset + 2] = 0x14;
-        raw[offset + 3] = 0xff;
-    }
-    return true;
-}
-
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Pathway_1p explicitly tints pathway_light_sky purple. Keep the JSON
-    // byte length unchanged and use compact decimal forms for stable Zstd packing.
     std::string source(raw.begin(), raw.end());
-    const std::string original =
-            R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
-    const std::string replacement =
-            R"("x":0.1000000000000000,"y":0.10000000000000000,"z":0.1,"w":0.0)";
-    if (original.size() != replacement.size()) return false;
-    const size_t found = source.find(original);
-    if (found == std::string::npos ||
-        source.find(original, found + 1) != std::string::npos) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
 
-    // Normalize only pathway_light_sky's near-1 scale (visually identical).
-    // This creates enough room in the original frame for the optional lower-sky
-    // collapse plus a valid 8-byte-or-larger Zstd skippable padding frame.
-    source.assign(raw.begin(), raw.end());
+    // Neutralize the explicit purple tint on pathway_light_sky. Keep the JSON
+    // byte length unchanged so the original FBCLAY block offsets remain stable.
     const std::string sky_marker = R"("name":"pathway_light_sky")";
     const size_t sky_entity = source.find(sky_marker);
     if (sky_entity == std::string::npos ||
         source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos)
         return false;
+    const std::string original_tint =
+            R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
+    const std::string neutral_tint =
+            R"("x":0.1000000000000000,"y":0.10000000000000000,"z":0.1,"w":0.0)";
+    if (original_tint.size() != neutral_tint.size()) return false;
+    const size_t tint_at = source.find(original_tint, sky_entity);
+    const size_t next_sky_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
+    if (tint_at == std::string::npos ||
+        (next_sky_entity != std::string::npos && tint_at > next_sky_entity)) return false;
+    std::memcpy(raw.data() + tint_at, neutral_tint.data(), neutral_tint.size());
+
+    // Hide only the upper wind-paint layer. particles_group_all (snowflakes),
+    // splashlogo and the loading UI are deliberately left untouched.
+    source.assign(raw.begin(), raw.end());
+    const std::string paint_marker = R"("name":"sky_paint")";
+    const size_t paint_entity = source.find(paint_marker);
+    if (paint_entity == std::string::npos ||
+        source.find(paint_marker, paint_entity + paint_marker.size()) != std::string::npos)
+        return false;
     const std::string original_scale =
             R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string normalized_scale =
-            R"("localScale":{"x":1.0000000000000000,"y":1.0,"z":1.0000000000000000})";
-    if (original_scale.size() != normalized_scale.size()) return false;
-    const size_t scale_at = source.find(original_scale, sky_entity);
-    const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
+    const std::string hidden_scale =
+            R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
+    if (original_scale.size() != hidden_scale.size()) return false;
+    const size_t scale_at = source.find(original_scale, paint_entity);
+    const size_t next_paint_entity = source.find(R"({"id":)", paint_entity + paint_marker.size());
     if (scale_at == std::string::npos ||
-        (next_entity != std::string::npos && scale_at > next_entity)) return false;
-    std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
+        (next_paint_entity != std::string::npos && scale_at > next_paint_entity)) return false;
+    std::memcpy(raw.data() + scale_at, hidden_scale.data(), hidden_scale.size());
     return true;
 }
 
-bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
-    // Optional diagnostic experiment. Failure must never cancel the proven tint,
-    // mesh-color and wind patches: the caller falls back to the tint-only scene
-    // if this variant cannot be encoded into the original Zstd frame length.
+bool patch_particles(std::vector<uint8_t>& raw) {
     const std::string source(raw.begin(), raw.end());
-    const std::string sky_marker = R"("name":"sky_paint")";
-    const size_t sky_entity = source.find(sky_marker);
-    if (sky_entity == std::string::npos ||
-        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos) return false;
-    const std::string original_scale =
-            R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string collapsed_scale =
-            R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
-    if (original_scale.size() != collapsed_scale.size()) return false;
-    const size_t scale_at = source.find(original_scale, sky_entity);
-    const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
-    if (scale_at == std::string::npos ||
-        (next_entity != std::string::npos && scale_at > next_entity) ||
-        source.find(original_scale, scale_at + original_scale.size()) != std::string::npos) return false;
-    std::memcpy(raw.data() + scale_at, collapsed_scale.data(), collapsed_scale.size());
+    const std::string marker = R"("name":"wind_group")";
+    const size_t group = source.find(marker);
+    if (group == std::string::npos ||
+        source.find(marker, group + marker.size()) != std::string::npos) return false;
+    const std::string scale = R"("localScale":{"x":1.0,"y":1.0,"z":1.0})";
+    const size_t found = source.find(scale, group);
+    if (found == std::string::npos) return false;
+    const std::string replacement = R"("localScale":{"x":0.0,"y":0.0,"z":0.0})";
+    if (replacement.size() != scale.size()) return false;
+    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    return true;
+}
+
+bool patch_pulse_template(std::vector<uint8_t>& raw) {
+    std::string source(raw.begin(), raw.end());
+    const std::string marker = R"("name":"pulse")";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const std::string original =
+            R"("localScale":{"x":1.2000000476837158,"y":1.2000000476837158,"z":1.0})";
+    const std::string hidden =
+            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0})";
+    if (original.size() != hidden.size()) return false;
+    const size_t at = source.find(original, entity);
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    if (at == std::string::npos ||
+        (next_entity != std::string::npos && at > next_entity)) return false;
+    std::memcpy(raw.data() + at, hidden.data(), hidden.size());
+    return true;
+}
+
+bool patch_exit_scene(std::vector<uint8_t>& raw) {
+    std::string source(raw.begin(), raw.end());
+    const std::string marker = R"("name":"sky_paint_dark")";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const std::string original =
+            R"("localScale":{"x":1.0,"y":0.9999999403953552,"z":1.0})";
+    const std::string hidden =
+            R"("localScale":{"x":0.0,"y":0.0000000000000000,"z":0.0})";
+    if (original.size() != hidden.size()) return false;
+    const size_t at = source.find(original, entity);
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    if (at == std::string::npos ||
+        (next_entity != std::string::npos && at > next_entity)) return false;
+    std::memcpy(raw.data() + at, hidden.data(), hidden.size());
     return true;
 }
 
@@ -281,9 +227,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     uint32_t block = 0;
     bool entry_scene = false;
     bool particles = false;
-    bool sky_paint_mesh = false;
-    bool pathway_light_floor_mesh = false;
-    bool pathway_light_sky_mesh = false;
+    bool pulse_template = false;
+    bool exit_scene = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -302,8 +247,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool change = block == kEntrySceneBlock || block == kParticlesBlock ||
-                block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
-                block == kPathwayLightSkyMeshBlock;
+                block == kPulseTemplateBlock || block == kExitSceneBlock;
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -315,27 +259,18 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 return false;
             }
             bool ok = false;
-            std::vector<uint8_t> entry_scene_fallback;
-            bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw);
-                if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
-                }
                 entry_scene = ok;
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw);
                 particles = ok;
-            } else if (block == kSkyPaintMeshBlock) {
-                ok = patch_sky_paint_mesh(raw);
-                sky_paint_mesh = ok;
-            } else if (block == kPathwayLightFloorMeshBlock) {
-                ok = patch_pathway_light_floor_mesh(raw);
-                pathway_light_floor_mesh = ok;
+            } else if (block == kPulseTemplateBlock) {
+                ok = patch_pulse_template(raw);
+                pulse_template = ok;
             } else {
-                ok = patch_pathway_light_sky_mesh(raw);
-                pathway_light_sky_mesh = ok;
+                ok = patch_exit_scene(raw);
+                exit_scene = ok;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -351,127 +286,23 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kEntrySceneBlock || block == kPathwayLightSkyMeshBlock) {
-                const int level = block == kEntrySceneBlock ? 15 : 20;
-                auto fits_original_frame = [&](size_t size) {
-                    return !ZSTD_isError(size) &&
-                            (size == frame_size ||
-                             (size < frame_size && frame_size - size >= 8));
-                };
-                size_t produced = ZSTD_compress(compressed.data(), bound,
+            static constexpr int kLevels[] = {22, 21, 20, 19, 17, 15, 12, 9, 6, 3};
+            for (const int level : kLevels) {
+                const size_t produced = ZSTD_compress(compressed.data(), bound,
                         raw.data(), raw.size(), level);
-                if (block == kEntrySceneBlock && optional_sky_collapse &&
-                    !fits_original_frame(produced)) {
-                    // The optional lower-layer experiment did not fit. Restore the
-                    // proven tint-only scene and keep all other FBCLAY modifications.
-                    raw.swap(entry_scene_fallback);
-                    produced = ZSTD_compress(compressed.data(), bound,
-                            raw.data(), raw.size(), level);
-                    optional_sky_collapse = false;
-                }
-                if (!fits_original_frame(produced)) {
-                    error = "FBCLAY block " + std::to_string(block) +
-                            " color patch did not fit original Zstd frame (expected " +
-                            std::to_string(frame_size) + ", got " +
-                            std::to_string(produced) + ")";
+                if (ZSTD_isError(produced)) {
+                    error = "Could not recompress FBCLAY block " + std::to_string(block);
                     return false;
                 }
-                compressed_size = produced;
-            } else if (block == kPathwayLightFloorMeshBlock) {
-                // Zstd 1.5.7 parameters verified to encode #121214 into the exact
-                // original floor frame length, keeping every later FBCLAY offset fixed.
-                ZSTD_CCtx* context = ZSTD_createCCtx();
-                if (context == nullptr) {
-                    error = "Could not allocate Zstd context for pathway floor mesh";
-                    return false;
+                if (produced == frame_size) {
+                    compressed_size = produced;
+                    break;
                 }
-                const int parameters[][2] = {
-                    {ZSTD_c_compressionLevel, 19},
-                    {ZSTD_c_windowLog, 16},
-                    {ZSTD_c_hashLog, 14},
-                    {ZSTD_c_chainLog, 15},
-                    {ZSTD_c_searchLog, 4},
-                    {ZSTD_c_minMatch, 3},
-                    {ZSTD_c_strategy, 9}
-                };
-                bool parameters_ok = true;
-                for (const auto& parameter : parameters) {
-                    const size_t result = ZSTD_CCtx_setParameter(
-                            context, static_cast<ZSTD_cParameter>(parameter[0]), parameter[1]);
-                    if (ZSTD_isError(result)) {
-                        parameters_ok = false;
-                        break;
-                    }
+                if (produced < frame_size && frame_size - produced >= 8 &&
+                    (compressed_size == 0 || produced > compressed_size)) {
+                    compressed_size = produced;
                 }
-                size_t produced = 0;
-                if (parameters_ok) {
-                    produced = ZSTD_compress2(context, compressed.data(), bound,
-                            raw.data(), raw.size());
-                }
-                ZSTD_freeCCtx(context);
-                if (!parameters_ok || ZSTD_isError(produced) || produced != frame_size) {
-                    error = "pathway floor mesh Zstd frame did not match original size (expected " +
-                            std::to_string(frame_size) + ", got " + std::to_string(produced) + ")";
-                    return false;
-                }
-                compressed_size = produced;
-            } else if (block == kSkyPaintMeshBlock) {
-                // Zstd 1.5.7 parameters verified to encode the exact #121214 mesh
-                // into this firmware's original 26,643-byte frame, with no padding.
-                ZSTD_CCtx* context = ZSTD_createCCtx();
-                if (context == nullptr) {
-                    error = "Could not allocate Zstd context for sky_paint mesh";
-                    return false;
-                }
-                const int parameters[][2] = {
-                    {ZSTD_c_compressionLevel, 20},
-                    {ZSTD_c_windowLog, 16},
-                    {ZSTD_c_hashLog, 14},
-                    {ZSTD_c_chainLog, 16},
-                    {ZSTD_c_searchLog, 3},
-                    {ZSTD_c_minMatch, 3},
-                    {ZSTD_c_strategy, 9}
-                };
-                bool parameters_ok = true;
-                for (const auto& parameter : parameters) {
-                    const size_t result = ZSTD_CCtx_setParameter(
-                            context, static_cast<ZSTD_cParameter>(parameter[0]), parameter[1]);
-                    if (ZSTD_isError(result)) {
-                        parameters_ok = false;
-                        break;
-                    }
-                }
-                size_t produced = 0;
-                if (parameters_ok) {
-                    produced = ZSTD_compress2(context, compressed.data(), bound,
-                            raw.data(), raw.size());
-                }
-                ZSTD_freeCCtx(context);
-                if (!parameters_ok || ZSTD_isError(produced) || produced != frame_size) {
-                    error = "sky_paint mesh Zstd frame did not match original size (expected " +
-                            std::to_string(frame_size) + ", got " + std::to_string(produced) + ")";
-                    return false;
-                }
-                compressed_size = produced;
-            } else {
-                static constexpr int kLevels[] = {20, 19, 21, 22, 17, 15, 9, 3};
-                for (const int level : kLevels) {
-                    const size_t produced = ZSTD_compress(compressed.data(), bound,
-                            raw.data(), raw.size(), level);
-                    if (ZSTD_isError(produced)) {
-                        error = "Could not recompress FBCLAY block " + std::to_string(block);
-                        return false;
-                    }
-                    if (produced == frame_size) {
-                        compressed_size = produced;  // exact match, nothing to pad
-                        break;
-                    }
-                    if (produced < frame_size && frame_size - produced >= 8 &&
-                        (compressed_size == 0 || produced > compressed_size)) {
-                        compressed_size = produced;
-                    }
-                    if (best_size == 0 || produced < best_size) best_size = produced;
-                }
+                if (best_size == 0 || produced < best_size) best_size = produced;
             }
             if (compressed_size == 0) {
                 if (best_size > frame_size) {
@@ -516,8 +347,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        !entry_scene || !particles || !sky_paint_mesh || !pathway_light_floor_mesh ||
-        !pathway_light_sky_mesh) {
+        !entry_scene || !particles || !pulse_template || !exit_scene) {
         error = "FBCLAY block table did not match the expected VrShell build";
         return false;
     }
