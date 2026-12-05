@@ -96,7 +96,7 @@ final class VrshellPathway {
      */
     private static void startStatusReporter() {
         Thread reporter = new Thread(() -> {
-            final int[] delays = {1000, 4000, 10000, 30000, 50000};
+            final int[] delays = {1000, 4000, 10000, 15000, 30000};
             for (int delay : delays) {
                 try {
                     Thread.sleep(delay);
