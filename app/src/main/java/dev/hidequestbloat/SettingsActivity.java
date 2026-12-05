@@ -359,7 +359,7 @@ public class SettingsActivity extends Activity {
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
-                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + System.lineSeparator()
+                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -466,22 +466,29 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Stores the colour, patches the container and restarts the shell in one step. */
+    /** Saves the colour and enables the hook; VrShell applies it on its next start. */
     private void applyColour(int rgb, TextView colourValue, androidx.appcompat.app.AlertDialog dialog) {
-        if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)) {
-            status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
-            return;
-        }
-        colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
         dialog.dismiss();
-
-        status.setText(t("Применяю ", "Applying ") + colourLabel(rgb) + "…");
+        status.setText(t("Сохраняю цвет ", "Saving colour ") + colourLabel(rgb) + "…");
         new Thread(() -> {
-            VrshellPathway.install(this);
-            runOnUiThread(() -> status.setText(
-                    t("Цвет применён. Перезапусти VrShell, чтобы увидеть его.",
-                      "Colour applied. Restart VrShell to see it.")));
-        }, "hqb-apply-colour").start();
+            boolean colourSaved = writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb);
+            boolean pathwayEnabled = colourSaved
+                    && writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 1);
+            runOnUiThread(() -> {
+                if (!colourSaved) {
+                    status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
+                    return;
+                }
+                colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
+                if (!pathwayEnabled) {
+                    status.setText(t("Цвет сохранён, но не удалось включить изменение перехода.",
+                            "Colour saved, but the transition override could not be enabled."));
+                } else {
+                    status.setText(t("Цвет сохранён, изменение включено. Перезапусти VrShell.",
+                            "Colour saved and override enabled. Restart VrShell to apply it."));
+                }
+            });
+        }, "hqb-save-colour").start();
     }
 
     /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
@@ -543,6 +550,14 @@ public class SettingsActivity extends Activity {
         section.addView(restore, restoreLp);
         restore.setOnClickListener(v -> runTransitionOperation(false, restore));
 
+        MaterialButton enable = actionButton(
+                t("Включить изменение цвета", "Enable transition colour"), null);
+        LinearLayout.LayoutParams enableLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        enableLp.topMargin = dp(6);
+        section.addView(enable, enableLp);
+        enable.setOnClickListener(v -> runTransitionOperation(true, enable));
+
         section.addView(buttons, lp(4));
 
         // The shell restart belongs next to the colour controls: that is the step the
@@ -582,8 +597,10 @@ public class SettingsActivity extends Activity {
             runOnUiThread(() -> {
                 restore.setEnabled(true);
                 status.setText(success
-                        ? t("Готово. Изменение применится после обычной перезагрузки шлема.",
-                            "Done. The change applies after a normal headset reboot.")
+                        ? t(enable ? "Изменение включено. Перезапусти VrShell для применения."
+                                  : "Оригинальный переход восстановлен. Перезапусти VrShell.",
+                            enable ? "Override enabled. Restart VrShell to apply it."
+                                   : "Original transition restored. Restart VrShell.")
                         : t("Ошибка: ", "Error: ") +
                             (detail == null || detail.isEmpty()
                                 ? t("неизвестная ошибка", "unknown error") : detail));
@@ -714,9 +731,9 @@ public class SettingsActivity extends Activity {
 
     private void syncSwitches() {
         syncing = true;
-        if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
-        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
-        if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT) == 1);
+        if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE, 1) == 1);
+        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR, 1) == 1);
+        if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT, 1) == 1);
         if (batteryIconSwitch != null) {
             batteryIconSwitch.setChecked(Prefs.read(this, Keys.HIDE_BATTERY_ICON) == 1);
         }
@@ -724,10 +741,10 @@ public class SettingsActivity extends Activity {
             notificationsSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATIONS) == 1);
         }
         if (notificationBadgeSwitch != null) {
-            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE) == 1);
+            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE, 1) == 1);
         }
         if (passthroughSwitch != null) {
-            passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH) == 1);
+            passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH, 1) == 1);
         }
         if (librarySwitch != null) {
             librarySwitch.setChecked(Prefs.read(this, Keys.LIBRARY_REMAP, 1) == 1);
