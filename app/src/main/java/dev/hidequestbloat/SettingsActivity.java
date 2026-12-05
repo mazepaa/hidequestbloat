@@ -285,7 +285,7 @@ public class SettingsActivity extends Activity {
                         + "for f in /data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log "
                         + "/data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log.1 "
                         + "/data/data/com.oculus.vrshell/files/hidequestbloat-pathway.log; do "
-                        + "if [ -r \\"$f\\" ]; then echo \\"### $f\\"; tail -n 500 \\"$f\\"; fi; done; "
+                        + "if [ -r \"$f\" ]; then echo \"### $f\"; tail -n 500 \"$f\"; fi; done; "
                         + "echo '--- LSPosed verbose.log'; "
                         + "if [ -r /data/adb/lspd/log/verbose.log ]; then tail -n 700 /data/adb/lspd/log/verbose.log; else echo '(missing)'; fi; "
                         + "echo '--- LSPosed modules.log'; "
