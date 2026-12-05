@@ -394,7 +394,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw);
                 particles = ok;
-            } else if (block == kSkyPaintMeshBlock || block == kPathwayLightSkyMeshBlock) {
+            } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
                 sky_paint_mesh = ok;
             } else if (block == kPathwayLightFloorMeshBlock) {

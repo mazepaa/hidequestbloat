@@ -1,3 +1,8 @@
+## 1.3.42
+
+- Fix the sky mesh dispatch: block 226 was sent to the sky_paint patcher, which rejected the build.
+- Исправлена диспетчеризация меша неба: блок 226 попадал в патчер sky_paint, из-за чего сборка отклонялась.
+
 ## 1.3.41
 
 - The sky mesh now uses the same Zstd parameter sweep as the floor, so it accepts every colour too.
