@@ -1,3 +1,8 @@
+## 1.3.40
+
+- Add the Zstd presets that fit the sky mesh for every colour, so the whole transition now takes the chosen colour.
+- Добавлены пресеты Zstd, которые укладывают меш неба для любого цвета; теперь весь переход принимает выбранный цвет.
+
 ## 1.3.39
 
 - Search Zstd window, chain and strategy settings when a recoloured mesh overflows its slot; this compresses the recolooured floor far below the original size, so custom colours now apply to every mesh.

@@ -277,7 +277,9 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
                       size_t target, size_t& produced) {
     struct Preset { int level; int window_log; int chain_log; int strategy; };
     static constexpr Preset kPresets[] = {
-            {19, 13, 10, 9}, {19, 0, 0, 9}, {19, 0, 12, 9}, {19, 16, 0, 9},
+            {19, 14, 10, 9}, {19, 13, 10, 9}, {19, 15, 10, 9}, {19, 16, 10, 9},
+            {20, 14, 10, 9}, {20, 15, 10, 9},
+            {19, 0, 0, 9}, {19, 0, 12, 9}, {19, 16, 0, 9},
             {20, 0, 0, 0},   {20, 0, 0, 0}, {15, 0, 0, 0},  {9, 0, 0, 0},
             {3, 0, 0, 0},    {22, 0, 0, 0},
     };
