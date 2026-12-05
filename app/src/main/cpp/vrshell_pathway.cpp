@@ -193,7 +193,7 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_entry_scene(std::vector<uint8_t>& raw) {
+bool patch_entry_scene(std::vector<uint8_t>& raw, bool show_pathway_light_sky) {
     // Keep the material tint neutral white: the selected RGB is written into the
     // three Pathway_1p meshes below. A coloured multiplier here would skew every preset.
     std::string source(raw.begin(), raw.end());
@@ -226,7 +226,12 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
     if (scale_at == std::string::npos ||
         (next_entity != std::string::npos && scale_at > next_entity)) return false;
-    std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
+    const std::string hidden_scale =
+            R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
+    const std::string& selected_scale = show_pathway_light_sky
+            ? normalized_scale : hidden_scale;
+    if (selected_scale.size() != normalized_scale.size()) return false;
+    std::memcpy(raw.data() + scale_at, selected_scale.data(), selected_scale.size());
 
     return true;
 }
@@ -443,9 +448,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
+                ok = patch_entry_scene(raw, (effects & 16) != 0);
                 if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
+                    entry_scene_fallback = raw; // known-good scene with selected upper-dome state
                     // Bit 3 keeps the separate sky_paint layer visible; otherwise preserve
                     // the current compact transition by collapsing that lower layer.
                     optional_sky_collapse = (effects & 8) == 0 &&
