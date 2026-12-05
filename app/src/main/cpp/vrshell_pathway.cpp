@@ -33,6 +33,9 @@ static std::atomic<bool> g_logging{false};
 
 namespace {
 
+// RGB written into every recoloured vertex; set from the module setting before patching.
+uint8_t g_target_rgb[3] = {0xF5, 0x00, 0x10};
+
 using OpenFn = AAsset* (*)(AAssetManager*, const char*, int);
 using BufferFn = const void* (*)(const AAsset*);
 using LengthFn = off64_t (*)(const AAsset*);
@@ -127,9 +130,9 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
     // this build's original Zstd frame length; the original FBCLAY index stays put.
     for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
         const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0xf5;
-        raw[offset + 1] = 0x00;
-        raw[offset + 2] = 0x10;
+        raw[offset] = g_target_rgb[0];
+        raw[offset + 1] = g_target_rgb[1];
+        raw[offset + 2] = g_target_rgb[2];
         raw[offset + 3] = 0xff;
     }
     return true;
@@ -155,9 +158,9 @@ bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
     // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
     for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
         const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0xf5;
-        raw[offset + 1] = 0x00;
-        raw[offset + 2] = 0x10;
+        raw[offset] = g_target_rgb[0];
+        raw[offset + 1] = g_target_rgb[1];
+        raw[offset + 2] = g_target_rgb[2];
         raw[offset + 3] = 0xff;
     }
     return true;
@@ -181,9 +184,9 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
     }
     for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
         const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0xf5;
-        raw[offset + 1] = 0x00;
-        raw[offset + 2] = 0x10;
+        raw[offset] = g_target_rgb[0];
+        raw[offset + 1] = g_target_rgb[1];
+        raw[offset + 2] = g_target_rgb[2];
         raw[offset + 3] = 0xff;
     }
     return true;
@@ -895,6 +898,22 @@ void* worker(void*) {
 extern "C" JNIEXPORT void JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativeSetLogging(JNIEnv*, jclass, jboolean enabled) {
     g_logging.store(enabled == JNI_TRUE);
+}
+
+/**
+ * Chooses the RGB written into every recoloured vertex.
+ *
+ * <p>Called before patching, so the value applies to the FBCLAY rebuild in the same session.
+ * Out-of-range values are ignored and the previous colour stays in effect.
+ */
+extern "C" JNIEXPORT void JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeSetTargetColor(JNIEnv*, jclass, jint rgb) {
+    if (rgb < 0 || rgb > 0xFFFFFF) return;
+    g_target_rgb[0] = static_cast<uint8_t>((rgb >> 16) & 0xFF);
+    g_target_rgb[1] = static_cast<uint8_t>((rgb >> 8) & 0xFF);
+    g_target_rgb[2] = static_cast<uint8_t>(rgb & 0xFF);
+    __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+            "HideQuestBloat/Pathway: target colour #%06X", rgb & 0xFFFFFF);
 }
 
 extern "C" JNIEXPORT jstring JNICALL

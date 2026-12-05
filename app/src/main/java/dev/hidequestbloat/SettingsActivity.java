@@ -212,26 +212,29 @@ public class SettingsActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
         Button restart = new Button(this);
-        restart.setText(t("Перезагрузить шлем", "Reboot headset"));
+        restart.setText(t("Перезапустить VrShell", "Restart VrShell"));
         restart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         restart.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle(t("Перезагрузка шлема", "Reboot headset"))
-                .setMessage(t("Выполнится обычная перезагрузка. Настройки модуля и хуки не отключаются.",
-                        "A normal reboot will be requested. Module settings and hooks will not be disabled."))
+                .setTitle(t("Перезапуск VrShell", "Restart VrShell"))
+                .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки и хуки сохраняются.",
+                        "The shell will close and start again. The headset is not rebooted and no setting changes."))
                 .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setPositiveButton(t("Перезагрузить", "Reboot"), (dialog, which) -> {
+                .setPositiveButton(t("Перезапустить", "Restart"), (dialog, which) -> {
                     restart.setEnabled(false);
-                    status.setText(t("Отправляю команду перезагрузки…", "Requesting reboot…"));
+                    status.setText(t("Перезапускаю VrShell…", "Restarting VrShell…"));
                     new Thread(() -> {
-                        boolean ok = requestReboot();
+                        boolean ok = restartVrShell();
                         runOnUiThread(() -> {
                             restart.setEnabled(true);
-                            status.setText(ok
-                                    ? t("Команда перезагрузки отправлена.", "Reboot command submitted.")
-                                    : t("Не удалось запросить перезагрузку. Нужен root (su).",
-                                        "Could not request reboot. Root (su) is required."));
+                            if (ok) {
+                                status.setText(t("VrShell перезапускается.",
+                                        "VrShell is restarting."));
+                            } else {
+                                status.setText(t("Не удалось перезапустить VrShell. Нужен root (su).",
+                                        "Could not restart VrShell. Root (su) is required."));
+                            }
                         });
-                    }, "hqb-reboot").start();
+                    }, "hqb-vrshell-restart").start();
                 }).show());
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -291,19 +294,96 @@ public class SettingsActivity extends Activity {
     }
 
     /** Applies only the VrShell FBCLAY transition replacement or restores the stock asset. */
-    private boolean requestReboot() {
+    private boolean restartVrShell() {
+        // Killing the shell restarts it through the shell service; the headset itself
+        // stays up, so the user keeps their session and no module switch changes.
         Process process = null;
         try {
-            process = new ProcessBuilder("su", "-c", "sync; reboot")
+            process = new ProcessBuilder("su", "-c",
+                    "kill $(pidof com.oculus.vrshell); sleep 2; nohup am start -n "
+                            + "com.oculus.vrshell/.MainActivity >/dev/null 2>&1")
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
                     .start();
-            // Reboot may terminate the process before it can return an exit code.
-            return !process.waitFor(2, TimeUnit.SECONDS) || process.exitValue() == 0;
+            return process.waitFor(8, TimeUnit.SECONDS) && process.exitValue() == 0;
         } catch (Throwable t) {
-            if (process != null) process.destroy();
             return false;
+        } finally {
+            if (process != null) process.destroy();
         }
+    }
+
+    /** Human-readable form of a packed 0xRRGGBB colour. */
+    private String colourLabel(int rgb) {
+        return String.format(java.util.Locale.US, "#%06X", rgb & 0xFFFFFF);
+    }
+
+    /** Offers a hex input plus a few presets; the value is stored immediately. */
+    private void showColourDialog(TextView colourValue) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint("#RRGGBB");
+        input.setText(colourLabel(Prefs.vrShellPathwayColor(this)).replace("#", ""));
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+
+        final String[] presets = {"F50010", "121214", "1E88E5", "43A047", "8E24AA", "FFFFFF"};
+        final String[] presetLabels = {"красный / red", "графит / graphite", "синий / blue",
+                "зелёный / green", "фиолетовый / violet", "белый / white"};
+
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this)
+                .setTitle(t("Цвет перехода", "Transition colour"))
+                .setView(input)
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setNeutralButton(t("Палитра", "Presets"), null)
+                .setPositiveButton(t("Сохранить", "Save"), (dialog, which) -> {
+                    final int rgb = parseColour(input.getText().toString());
+                    if (rgb < 0) {
+                        status.setText(t("Неверный цвет. Пример: F50010",
+                                "Invalid colour. Example: F50010"));
+                        return;
+                    }
+                    saveColour(rgb, colourValue);
+                });
+
+        final android.app.AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)
+                    .setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                            .setTitle(t("Готовые цвета", "Preset colours"))
+                            .setItems(presetLabels, (d, index) -> {
+                                input.setText(presets[index]);
+                                final int rgb = parseColour(presets[index]);
+                                if (rgb >= 0) saveColour(rgb, colourValue);
+                                d.dismiss();
+                                dialog.dismiss();
+                            })
+                            .show());
+        });
+        dialog.show();
+    }
+
+    /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
+    private int parseColour(String raw) {
+        if (raw == null) return -1;
+        String text = raw.trim();
+        if (text.startsWith("#")) text = text.substring(1);
+        if (text.startsWith("0x") || text.startsWith("0X")) text = text.substring(2);
+        if (text.length() != 6) return -1;
+        try {
+            return Integer.parseInt(text, 16) & 0xFFFFFF;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private void saveColour(int rgb, TextView colourValue) {
+        if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)) {
+            status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
+            return;
+        }
+        colourValue.setText(colourLabel(rgb));
+        status.setText(t("Цвет сохранён. Нажми «Применить цвет», затем перезапусти VrShell.",
+                "Colour saved. Press \"Apply colour\", then restart VrShell."));
     }
 
     private void addTransitionControls(LinearLayout root) {
@@ -313,20 +393,33 @@ public class SettingsActivity extends Activity {
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 16, true));
         TextView subtitle = text(t(
-                "Фон #121214, боковые потоки скрыты. Снежинки, логотип и три точки остаются.",
-                "Background #121214; side streams hidden. Snowflakes, logo and three dots stay unchanged."),
+                "Цвет фона перехода. Боковые потоки скрыты, снежинки и логотип остаются.",
+                "Transition background colour. Side streams are hidden; snowflakes and logo stay."),
                 11, false);
         subtitle.setTextColor(0xFF888888);
         section.addView(subtitle);
 
+        final TextView colourValue = text(colourLabel(Prefs.vrShellPathwayColor(this)), 13, false);
+        colourValue.setTextColor(0xFFCCCCCC);
+        section.addView(colourValue, lp(4));
+
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button choose = new Button(this);
+        choose.setText(t("Выбрать цвет", "Choose colour"));
+        choose.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        choose.setOnClickListener(v -> showColourDialog(colourValue));
+        buttons.addView(choose, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Button apply = new Button(this);
         apply.setText(t("Применить цвет", "Apply colour"));
         apply.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        buttons.addView(apply, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams applyLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        applyLp.setMarginStart(dp(8));
+        buttons.addView(apply, applyLp);
 
         Button restore = new Button(this);
         restore.setText(t("Вернуть оригинал", "Restore original"));

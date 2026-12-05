@@ -30,6 +30,7 @@ final class VrshellPathway {
     private static native byte[] nativePatchPackage(byte[] source);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native void nativeSetLogging(boolean enabled);
+    private static native void nativeSetTargetColor(int rgb);
     private static native String nativeGetStatus();
 
     private static void loadNative() {
@@ -57,6 +58,7 @@ final class VrshellPathway {
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
+            nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
 
             LogGate.log("native logging enabled="
                     + (Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1));

@@ -1,3 +1,10 @@
+## 1.3.36
+
+- Add a colour picker for the transition: hex input plus presets, stored in the module settings and applied by the native patch.
+- Replace the headset reboot button with a VrShell restart that keeps the session and module settings.
+- Добавлен выбор цвета перехода: ввод hex и готовые пресеты, значение сохраняется в настройках модуля и применяется нативным патчем.
+- Кнопка перезагрузки шлема заменена перезапуском VrShell: сессия и настройки модуля сохраняются.
+
 ## 1.3.35
 
 - Try several Zstd levels for the recoloured entry scene so it still lands on a frame length that can be padded; a 1 to 7 byte shortfall used to reject the whole build.
