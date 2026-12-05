@@ -76,7 +76,7 @@ final class Prefs {
     }
 
     static boolean vrShellPathwayEnabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 0) == 1;
+        return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
     }
 
     /** Transition colour as 0xRRGGBB; falls back to the diagnostic red when unset. */
@@ -86,7 +86,7 @@ final class Prefs {
         return value >= 0 && value <= 0xFFFFFF ? value : DEFAULT_PATHWAY_COLOR;
     }
 
-    static final int DEFAULT_PATHWAY_COLOR = 0xF50010;
+    static final int DEFAULT_PATHWAY_COLOR = 0x000000;
 
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
@@ -94,15 +94,17 @@ final class Prefs {
         if (last != 0 && now - last < TTL_MS) return;
         if (c == null) return;
         readAt = now;
-        hideProfile = read(c, Keys.HIDE_PROFILE) == 1;
-        hideCallBar = read(c, Keys.HIDE_CALLBAR) == 1;
+        // Defaults chosen for a clean dock: profile, call banner, unread badge and
+        // passthrough are off; the battery percentage is shown.
+        hideProfile = read(c, Keys.HIDE_PROFILE, 1) == 1;
+        hideCallBar = read(c, Keys.HIDE_CALLBAR, 1) == 1;
         // Default is on: the remap is the point of this build.
         libraryRemap = read(c, Keys.LIBRARY_REMAP, 1) == 1;
-        batteryPercent = read(c, Keys.BATTERY_PERCENT) == 1;
+        batteryPercent = read(c, Keys.BATTERY_PERCENT, 1) == 1;
         hideBatteryIcon = read(c, Keys.HIDE_BATTERY_ICON) == 1;
         hideNotifications = read(c, Keys.HIDE_NOTIFICATIONS) == 1;
-        hideNotificationBadge = read(c, Keys.HIDE_NOTIFICATION_BADGE) == 1;
-        hidePassthrough = read(c, Keys.HIDE_PASSTHROUGH) == 1;
+        hideNotificationBadge = read(c, Keys.HIDE_NOTIFICATION_BADGE, 1) == 1;
+        hidePassthrough = read(c, Keys.HIDE_PASSTHROUGH, 1) == 1;
         // Default on to preserve the transparent pause-card appearance of 1.3.13.
         transparentDestinationCard = read(c, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);

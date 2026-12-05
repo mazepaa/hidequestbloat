@@ -1,3 +1,8 @@
+## 1.4.1
+
+- New defaults: profile button, call banner, unread badge and passthrough hidden, battery percentage shown, transition patch enabled with a black colour. Copying logs now reports Logs copied. All logging stays off by default.
+- Новые значения по умолчанию: кнопка профиля, плашка звонка, счётчик непрочитанных и passthrough скрыты, процент батареи показан, патч перехода включён с чёрным цветом. При копировании логов показывается «Логи скопированы». Все логи по умолчанию выключены.
+
 ## 1.4.0
 
 - Release build. The colour picker's main button is now Apply colour, the choice is stored and patched in one step, and choosing a preset applies it immediately.

@@ -22,9 +22,9 @@ public final class Keys {
     public static final String HIDE_NOTIFICATION_BADGE = "questalpha_hide_notification_badge";
     /** Make the pause destination card surface and image overlay transparent (default on). */
     public static final String TRANSPARENT_DESTINATION_CARD = "questalpha_transparent_destination_card";
-    /** Enable the VrShell Transition FBCLAY replacement (1 = on). */
+    /** Enable the VrShell Transition FBCLAY replacement (on by default). */
     public static final String VRSHELL_PATHWAY_ENABLED = "questalpha_vrshell_pathway_enabled";
-    /** Transition colour as a packed 0xRRGGBB integer (default 0xF50010). */
+    /** Transition colour as a packed 0xRRGGBB integer (default black). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */
     public static final String DIAGNOSTIC_LOGS = "questalpha_diagnostic_logs";

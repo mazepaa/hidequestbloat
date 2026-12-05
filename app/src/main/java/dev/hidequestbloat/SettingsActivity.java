@@ -367,7 +367,7 @@ public class SettingsActivity extends Activity {
                 ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 if (clipboard != null) {
                     clipboard.setPrimaryClip(ClipData.newPlainText("HideQuestBloat logs", copied));
-                    status.setText(t("Логи скопированы. Вставь их сюда сообщением.", "Logs copied. Paste them here."));
+                    status.setText(t("Логи скопированы", "Logs copied"));
                 } else {
                     status.setText(t("Не удалось открыть буфер обмена.", "Clipboard is unavailable."));
                 }
