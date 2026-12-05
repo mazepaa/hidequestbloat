@@ -108,11 +108,39 @@ public class SettingsActivity extends Activity {
         return tv;
     }
 
+    /** Rounded surface used for every settings card; no Material dependency is added. */
+    private android.graphics.drawable.GradientDrawable cardBackground() {
+        android.graphics.drawable.GradientDrawable bg =
+                new android.graphics.drawable.GradientDrawable();
+        bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(dp(18));
+        bg.setColor(0xFF1E1E22);
+        return bg;
+    }
+
+    /** Wraps the following rows in a rounded card and returns the card's inner column. */
+    private LinearLayout startCard(LinearLayout root) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(cardBackground());
+        card.setPadding(dp(18), dp(6), dp(18), dp(6));
+        root.addView(card, lp(10));
+        return card;
+    }
+
+    /** Compact section title placed above its card. */
+    private void addGroupTitle(LinearLayout root, String title) {
+        TextView label = text(title, 12, true);
+        label.setTextColor(0xFF8A8A93);
+        label.setLetterSpacing(0.08f);
+        root.addView(label, lp(14));
+    }
+
     private View buildUi() {
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(12), dp(14), dp(16));
+        root.setPadding(dp(16), dp(10), dp(16), dp(20));
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -139,54 +167,56 @@ public class SettingsActivity extends Activity {
         updateLanguageButton();
         root.addView(header);
 
-        profileSwitch = addSwitchRow(root,
+        addGroupTitle(root, t("Док-бар", "Dock"));
+        final LinearLayout dockCard = startCard(root);
+        profileSwitch = addSwitchRow(dockCard,
                 t("Скрыть кнопку профиля", "Hide profile button"),
                 t("Аватар в док-баре System UX.", "Avatar in the System UX dock bar."),
                 Keys.HIDE_PROFILE);
 
-        batterySwitch = addSwitchRow(root,
+        batterySwitch = addSwitchRow(dockCard,
                 t("Батарея в процентах", "Battery percentage"),
                 t("Показывает процент справа от иконки батареи.",
                         "Shows the percentage next to the battery icon."),
                 Keys.BATTERY_PERCENT);
 
-        batteryIconSwitch = addSwitchRow(root,
+        batteryIconSwitch = addSwitchRow(dockCard,
                 t("Скрыть иконку батареи", "Hide battery icon"),
                 t("Оставляет только процент (работает вместе с пунктом выше).",
                         "Keeps only the percentage (works together with the item above)."),
                 Keys.HIDE_BATTERY_ICON);
 
-        notificationsSwitch = addSwitchRow(root,
+        notificationsSwitch = addSwitchRow(dockCard,
                 t("Скрыть кнопку уведомлений", "Hide notifications button"),
                 t("Убирает кнопку уведомлений из дока.",
                         "Removes the notifications button from the dock."),
                 Keys.HIDE_NOTIFICATIONS);
 
-        notificationBadgeSwitch = addSwitchRow(root,
+        notificationBadgeSwitch = addSwitchRow(dockCard,
                 t("Скрыть счётчик непрочитанных", "Hide unread counter"),
                 t("Убирает бейдж со счётчиком на кнопке уведомлений.",
                         "Hides the unread-count badge on the notifications button."),
                 Keys.HIDE_NOTIFICATION_BADGE);
 
-        passthroughSwitch = addSwitchRow(root,
+        passthroughSwitch = addSwitchRow(dockCard,
                 t("Скрыть passthrough", "Hide passthrough"),
                 t("Убирает кнопку passthrough из дока.",
                         "Removes the passthrough button from the dock."),
                 Keys.HIDE_PASSTHROUGH);
 
-        callBarSwitch = addSwitchRow(root,
+        callBarSwitch = addSwitchRow(dockCard,
                 t("Скрыть плашку звонка", "Hide call banner"),
                 t("Скрывает плавающую точку-индикатор звонка, которая обычно постоянно находится перед глазами.",
                         "Hides the floating call indicator dot that normally stays in your field of view."),
                 Keys.HIDE_CALLBAR);
 
-        librarySwitch = addSwitchRow(root,
+        librarySwitch = addSwitchRow(dockCard,
                 t("Кнопка «Библиотека»", "Library button"),
                 t("Нажатие — Lightning Launcher, удержание — библиотека.",
                         "Tap opens Lightning Launcher, long press opens the Library."),
                 Keys.LIBRARY_REMAP);
 
-        destinationCardSwitch = addSwitchRow(root,
+        destinationCardSwitch = addSwitchRow(dockCard,
                 t("Прозрачная заглушка паузы", "Transparent pause placeholder"),
                 t("Убирает цветной фон и затемняющий слой карточки. Выключи, чтобы вернуть обычный вид.",
                         "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
@@ -195,7 +225,9 @@ public class SettingsActivity extends Activity {
         addTransitionControls(root);
         addPinLimitControl(root);
 
-        logsSwitch = addSwitchRow(root,
+        addGroupTitle(root, t("Диагностика", "Diagnostics"));
+        final LinearLayout diagCard = startCard(root);
+        logsSwitch = addSwitchRow(diagCard,
                 t("Диагностические логи", "Diagnostic logging"),
                 t("По умолчанию выключены. Включай только для поиска проблем; выключение останавливает новые записи.",
                         "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
@@ -350,24 +382,15 @@ public class SettingsActivity extends Activity {
                 "Colour saved. Press \"Apply colour\", then restart VrShell."));
     }
 
-    /** Thin separator used between settings sections. */
-    private View divider2() {
-        View view = new View(this);
-        view.setBackgroundColor(0xFF2A2A2A);
-        return view;
-    }
-
     private void addTransitionControls(LinearLayout root) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(0, dp(12), 0, dp(10));
 
-        View divider = new View(this);
-        divider.setBackgroundColor(0xFF2A2A2A);
-        root.addView(divider, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        addGroupTitle(root, t("Переход", "Transition"));
+        final LinearLayout transitionCard = startCard(root);
 
-        section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 16, true));
+        section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
                 "Цвет фона перехода. Боковые потоки скрыты, снежинки и логотип остаются.",
                 "Transition background colour. Side streams are hidden; snowflakes and logo stay."),
@@ -431,9 +454,7 @@ public class SettingsActivity extends Activity {
                 }).show());
         section.addView(restartShell, lp(4));
 
-        root.addView(section);
-        root.addView(divider2(), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        transitionCard.addView(section);
     }
 
     private void runTransitionOperation(boolean enable, Button apply, Button restore) {
@@ -517,7 +538,7 @@ public class SettingsActivity extends Activity {
         root.addView(section, lp(2));
 
         View divider = new View(this);
-        divider.setBackgroundColor(0x22888888);
+        divider.setBackgroundColor(0x1AFFFFFF);
         root.addView(divider, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
     }
@@ -533,11 +554,11 @@ public class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(6), 0, dp(6));
+        row.setPadding(0, dp(7), 0, dp(7));
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.addView(text(title, 15, true));
+        column.addView(text(title, 14, true));
         TextView sub = text(subtitle, 11, false);
         sub.setTextColor(0xFF888888);
         column.addView(sub);

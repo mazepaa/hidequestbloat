@@ -1,3 +1,8 @@
+## 1.3.44
+
+- Compact card layout for the settings screen: grouped sections, rounded surfaces and tighter rows.
+- Компактный вид настроек: сгруппированные секции, скруглённые карточки и более плотные строки.
+
 ## 1.3.43
 
 - Remove white from the colour presets because it does not render reliably, and tidy the transition section: dividers between sections, one restart button next to the colour controls, and the current colour shown as its own line.
