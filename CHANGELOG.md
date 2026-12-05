@@ -1,3 +1,8 @@
+## 1.3.35
+
+- Try several Zstd levels for the recoloured entry scene so it still lands on a frame length that can be padded; a 1 to 7 byte shortfall used to reject the whole build.
+- Для перекрашенной входной сцены перебираются несколько уровней Zstd, чтобы длина кадра снова позволяла дополнение; раньше недобор в 1–7 байт отклонял всю сборку.
+
 ## 1.3.34
 
 - Fix the sky-paint mesh patch: a recoloured stream no longer has to hit the original Zstd frame length exactly. Any shortfall is padded with a skippable frame, which keeps every FBCLAY offset intact.

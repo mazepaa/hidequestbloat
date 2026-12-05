@@ -353,31 +353,47 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             size_t compressed_size = 0;
             size_t best_size = 0;
             if (block == kEntrySceneBlock || block == kPathwayLightSkyMeshBlock) {
-                const int level = block == kEntrySceneBlock ? 15 : 20;
                 auto fits_original_frame = [&](size_t size) {
                     return !ZSTD_isError(size) &&
                             (size == frame_size ||
                              (size < frame_size && frame_size - size >= 8));
                 };
-                size_t produced = ZSTD_compress(compressed.data(), bound,
-                        raw.data(), raw.size(), level);
+                // A recoloured JSON payload rarely lands on the exact original frame length,
+                // and a 1..7 byte shortfall cannot carry a skippable header. Try a spread of
+                // levels so at least one candidate is either exact or leaves enough room to
+                // pad; the shared padding step below then closes the gap.
+                static constexpr int kCandidateLevels[] = {15, 16, 14, 17, 13, 18, 12, 19, 20, 22};
+                size_t produced = 0;
+                for (const int level : kCandidateLevels) {
+                    produced = ZSTD_compress(compressed.data(), bound,
+                            raw.data(), raw.size(), level);
+                    if (fits_original_frame(produced)) break;
+                }
                 if (block == kEntrySceneBlock && optional_sky_collapse &&
                     !fits_original_frame(produced)) {
                     // The optional lower-layer experiment did not fit. Restore the
                     // proven tint-only scene and keep all other FBCLAY modifications.
                     raw.swap(entry_scene_fallback);
-                    produced = ZSTD_compress(compressed.data(), bound,
-                            raw.data(), raw.size(), level);
+                    for (const int level : kCandidateLevels) {
+                        produced = ZSTD_compress(compressed.data(), bound,
+                                raw.data(), raw.size(), level);
+                        if (fits_original_frame(produced)) break;
+                    }
                     optional_sky_collapse = false;
                 }
                 if (!fits_original_frame(produced)) {
+                    // A shortfall below the 8-byte skippable header cannot be padded, so the
+                    // block is rejected with the exact numbers instead of being misreported.
                     error = "FBCLAY block " + std::to_string(block) +
                             " color patch did not fit original Zstd frame (expected " +
                             std::to_string(frame_size) + ", got " +
-                            std::to_string(produced) + ")";
+                            std::to_string(produced) + ", short by " +
+                            std::to_string(produced < frame_size ? frame_size - produced : 0) +
+                            " bytes which is too few to pad)";
                     return false;
                 }
                 compressed_size = produced;
+                best_size = produced;
             } else if (block == kSkyPaintMeshBlock) {
                 // Compress with parameters verified on this firmware, then let the shared
                 // padding step below fill any shortfall with a skippable frame. Requiring an
