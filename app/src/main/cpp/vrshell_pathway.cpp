@@ -22,6 +22,7 @@
 #include <atomic>
 #include <vector>
 #include <algorithm>
+#include <utility>
 #include <limits>
 #include <zstd.h>
 
@@ -192,14 +193,15 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Diagnostic build: tint pathway_light_sky pure red and recolor all three known
-    // Pathway_1p meshes. Any purple left visible points to a texture/material path.
+bool patch_entry_scene(std::vector<uint8_t>& raw, bool show_pathway_light_sky) {
+    // Keep the material tint neutral white: the selected RGB is written into the
+    // three Pathway_1p meshes below. A coloured multiplier here would skew every preset.
     std::string source(raw.begin(), raw.end());
     const std::string original =
             R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
+    // Same 62-byte span as the original JSON, preserving the scene block's byte layout.
     const std::string replacement =
-            R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
+            R"("x":1.0000000000000000,"y":1.0000000000000000,"z":1.00,"w":0.0)";
     if (original.size() != replacement.size()) return false;
     const size_t found = source.find(original);
     if (found == std::string::npos ||
@@ -224,7 +226,12 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
     if (scale_at == std::string::npos ||
         (next_entity != std::string::npos && scale_at > next_entity)) return false;
-    std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
+    const std::string hidden_scale =
+            R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
+    const std::string& selected_scale = show_pathway_light_sky
+            ? normalized_scale : hidden_scale;
+    if (selected_scale.size() != normalized_scale.size()) return false;
+    std::memcpy(raw.data() + scale_at, selected_scale.data(), selected_scale.size());
 
     return true;
 }
@@ -252,17 +259,60 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_particles(std::vector<uint8_t>& raw) {
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = "\"name\":\"wind_group\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos) return false;
+bool set_particle_group_scale(std::string& source, const char* name, bool enabled) {
+    const std::string marker = std::string("\"name\":\"") + name + "\"";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+
+    const size_t next_entity = source.find("{\"id\":", entity + marker.size());
     const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    const size_t found = source.find(scale, group);
-    if (found == std::string::npos) return false;
-    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
-    if (replacement.size() != scale.size()) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    const size_t found = source.find(scale, entity);
+    if (found == std::string::npos ||
+        (next_entity != std::string::npos && found > next_entity) ||
+        source.find(scale, found + scale.size()) < next_entity) return false;
+
+    const std::string replacement = enabled
+            ? scale
+            : "\"localScale\":{\"x\":0,\"y\":0,\"z\":0}";
+    source.replace(found, scale.size(), replacement);
+    return true;
+}
+
+bool patch_particles(std::vector<uint8_t>& raw, int effects) {
+    // Block 242: the two sphere groups and wind are independently user-configurable.
+    // Bit 0 = particles_group1, bit 1 = particles_group2, bit 2 = wind_group.
+    std::string source(raw.begin(), raw.end());
+    if (!set_particle_group_scale(source, "particles_group1", (effects & 1) != 0) ||
+        !set_particle_group_scale(source, "particles_group2", (effects & 2) != 0) ||
+        !set_particle_group_scale(source, "wind_group", (effects & 4) != 0)) return false;
+    // These are exact integer-valued JSON numbers. Shortening their spelling preserves
+    // every transform value while making room in the fixed-size FBCLAY Zstd frame.
+    const std::pair<const char*, const char*> compact_zeroes[] = {
+        {":0.0,", ":0,"}, {":0.0}", ":0}"},
+        {":-0.0,", ":0,"}, {":-0.0}", ":0}"}
+    };
+    auto compact_tokens = [&](const std::pair<const char*, const char*>* pairs, size_t count) {
+        for (size_t i = 0; i < count; ++i) {
+            size_t at = 0;
+            const std::string from(pairs[i].first);
+            const std::string to(pairs[i].second);
+            while ((at = source.find(from, at)) != std::string::npos) {
+                source.replace(at, from.size(), to);
+                at += to.size();
+            }
+        }
+    };
+    compact_tokens(compact_zeroes, sizeof(compact_zeroes) / sizeof(compact_zeroes[0]));
+    // This spelling is the smallest valid frame for the group-2-only combination.
+    // Keep its 1.0 literals intact; all other masks use the shorter equivalent integer form.
+    if ((effects & 7) != 2) {
+        const std::pair<const char*, const char*> compact_ones[] = {
+            {":1.0,", ":1,"}, {":1.0}", ":1}"}
+        };
+        compact_tokens(compact_ones, sizeof(compact_ones) / sizeof(compact_ones[0]));
+    }
+    raw.assign(source.begin(), source.end());
     return true;
 }
 
@@ -275,13 +325,23 @@ bool patch_particles(std::vector<uint8_t>& raw) {
  */
 bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t capacity,
                       size_t target, size_t& produced) {
-    struct Preset { int level; int window_log; int chain_log; int strategy; };
+    struct Preset {
+        int level;
+        int window_log;
+        int chain_log;
+        int strategy;
+        int hash_log = 0;
+        int search_log = 0;
+        int min_match = 0;
+    };
     static constexpr Preset kPresets[] = {
             {19, 14, 10, 9}, {19, 13, 10, 9}, {19, 15, 10, 9}, {19, 16, 10, 9},
             {20, 14, 10, 9}, {20, 15, 10, 9},
             {19, 0, 0, 9}, {19, 0, 12, 9}, {19, 16, 0, 9},
             {20, 0, 0, 0},   {20, 0, 0, 0}, {15, 0, 0, 0},  {9, 0, 0, 0},
             {3, 0, 0, 0},    {22, 0, 0, 0},
+            // Verified on the supplied Quest 3S block 242 after independent effect toggles.
+            {22, 18, 18, 8, 17, 5, 4},
     };
     bool any = false;
     size_t best = 0;
@@ -298,6 +358,9 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
                     {ZSTD_c_windowLog, preset.window_log},
                     {ZSTD_c_chainLog, preset.chain_log},
                     {ZSTD_c_strategy, preset.strategy},
+                    {ZSTD_c_hashLog, preset.hash_log},
+                    {ZSTD_c_searchLog, preset.search_log},
+                    {ZSTD_c_minMatch, preset.min_match},
             };
             for (const auto& value : values) {
                 const size_t applied = ZSTD_CCtx_setParameter(
@@ -324,7 +387,7 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error) {
+                   std::string& error, int effects) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -351,7 +414,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             error = "Invalid FBCLAY block marker";
             return false;
         }
-        const uint32_t raw_size = read_u32(input + cursor + 1);
+        uint32_t raw_size = read_u32(input + cursor + 1);
         const size_t frame_start = cursor + 5;
         const size_t frame_size = ZSTD_findFrameCompressedSize(
                 input + frame_start, old_index - frame_start);
@@ -385,14 +448,17 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
+                ok = patch_entry_scene(raw, (effects & 16) != 0);
                 if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
+                    entry_scene_fallback = raw; // known-good scene with selected upper-dome state
+                    // Bit 3 keeps the separate sky_paint layer visible; otherwise preserve
+                    // the current compact transition by collapsing that lower layer.
+                    optional_sky_collapse = (effects & 8) == 0 &&
+                            try_collapse_entry_sky(raw);
                 }
                 entry_scene = ok;
             } else if (block == kParticlesBlock) {
-                ok = patch_particles(raw);
+                ok = patch_particles(raw, effects);
                 particles = ok;
             } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
@@ -408,6 +474,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
                 return false;
             }
+            // Particle JSON may use shorter equivalent numeric literals; keep the per-block
+            // decompressed-size field synchronized with the rebuilt payload.
+            raw_size = static_cast<uint32_t>(raw.size());
 
             const size_t bound = ZSTD_compressBound(raw.size());
             std::vector<uint8_t> compressed(bound);
@@ -1028,7 +1097,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source) {
+        JNIEnv* env, jclass, jbyteArray source, jint effects) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1038,7 +1107,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
 
     std::vector<uint8_t> output;
     std::string error;
-    if (!patch_package(input.data(), input.size(), output, error)) {
+    if (!patch_package(input.data(), input.size(), output, error, static_cast<int>(effects))) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
