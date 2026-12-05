@@ -344,7 +344,9 @@ AAsset* hook_open(AAssetManager* manager, const char* filename, int mode) {
     if (is_target_asset(filename)) g_asset_requests.fetch_add(1);
     AAsset* asset = g_open ? g_open(manager, filename, mode) : nullptr;
     if (asset && is_target_asset(filename)) {
-        g_asset_intercepts.fetch_add(1);
+        const int n = g_asset_intercepts.fetch_add(1) + 1;
+        if (n <= 3) __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                "HideQuestBloat/Pathway: OBB open intercepted #%d (%s)", n, filename);
         write_status("asset_intercepted");
         std::lock_guard<std::mutex> lock(g_asset_mutex);
         g_cursors[asset] = 0;
