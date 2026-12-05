@@ -516,8 +516,8 @@ public class SettingsActivity extends Activity {
         // The shell restart belongs next to the colour controls: that is the step the
         // new colour needs before it becomes visible.
         MaterialButton restartShell = actionButton(
-                t("Перезапустить VrShell", "Restart VrShell"),
-                v -> new android.app.AlertDialog.Builder(this)
+                t("Перезапустить VrShell", "Restart VrShell"), null);
+        restartShell.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
                 .setTitle(t("Перезапуск VrShell", "Restart VrShell"))
                 .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки сохраняются.",
                         "The shell will close and start again. The headset is not rebooted and settings stay."))
