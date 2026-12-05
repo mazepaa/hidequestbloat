@@ -1,3 +1,8 @@
+## 1.3.46
+
+- Fix the Material switch type: MaterialSwitch extends CompoundButton, not Switch.
+- Исправлен тип переключателя: MaterialSwitch наследует CompoundButton, а не Switch.
+
 ## 1.3.45
 
 - Settings screen rebuilt with Material Components: MaterialCardView groups, MaterialSwitch rows and a Material 3 dark theme. The Xposed hooks still use framework classes only.

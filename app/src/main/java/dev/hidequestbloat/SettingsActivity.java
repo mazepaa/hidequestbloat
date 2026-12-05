@@ -37,16 +37,16 @@ public class SettingsActivity extends Activity {
 
     private boolean syncing = false;
     private TextView status;
-    private Switch profileSwitch;
-    private Switch callBarSwitch;
-    private Switch librarySwitch;
-    private Switch batterySwitch;
-    private Switch batteryIconSwitch;
-    private Switch notificationsSwitch;
-    private Switch notificationBadgeSwitch;
-    private Switch passthroughSwitch;
-    private Switch logsSwitch;
-    private Switch destinationCardSwitch;
+    private CompoundButton profileSwitch;
+    private CompoundButton callBarSwitch;
+    private CompoundButton librarySwitch;
+    private CompoundButton batterySwitch;
+    private CompoundButton batteryIconSwitch;
+    private CompoundButton notificationsSwitch;
+    private CompoundButton notificationBadgeSwitch;
+    private CompoundButton passthroughSwitch;
+    private CompoundButton logsSwitch;
+    private CompoundButton destinationCardSwitch;
     private Button grantButton;
     private TextView grantNote;
     private SeekBar pinLimitSeek;
@@ -570,7 +570,7 @@ public class SettingsActivity extends Activity {
         return p;
     }
 
-    private MaterialSwitch addSwitchRow(LinearLayout root, String title, String subtitle,
+    private CompoundButton addSwitchRow(LinearLayout root, String title, String subtitle,
                                         final String key) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
