@@ -63,6 +63,7 @@ final class VrshellPathway {
             if (Prefs.read(context, Keys.VRSHELL_PARTICLES_GROUP1, 0) == 1) effects |= 1;
             if (Prefs.read(context, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1) effects |= 2;
             if (Prefs.read(context, Keys.VRSHELL_WIND_EFFECT, 0) == 1) effects |= 4;
+            if (Prefs.read(context, Keys.VRSHELL_SKY_PAINT, 0) == 1) effects |= 8;
             LogGate.log("transition effects mask=" + effects
                     + " (group1=" + ((effects & 1) != 0)
                     + ", group2=" + ((effects & 2) != 0)
