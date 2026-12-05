@@ -446,7 +446,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_entry_scene(raw);
                 if (ok) {
                     entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
+                    // Bit 3 keeps the separate sky_paint layer visible; otherwise preserve
+                    // the current compact transition by collapsing that lower layer.
+                    optional_sky_collapse = (effects & 8) == 0 &&
+                            try_collapse_entry_sky(raw);
                 }
                 entry_scene = ok;
             } else if (block == kParticlesBlock) {
