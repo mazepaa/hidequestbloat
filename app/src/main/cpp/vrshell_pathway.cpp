@@ -268,9 +268,8 @@ bool set_particle_group_scale(std::string& source, const char* name, bool enable
 
     const std::string replacement = enabled
             ? scale
-            : "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
-    if (replacement.size() != scale.size()) return false;
-    std::memcpy(&source[found], replacement.data(), replacement.size());
+            : "\"localScale\":{\"x\":0,\"y\":0,\"z\":0}";
+    source.replace(found, scale.size(), replacement);
     return true;
 }
 
@@ -281,7 +280,23 @@ bool patch_particles(std::vector<uint8_t>& raw, int effects) {
     if (!set_particle_group_scale(source, "particles_group1", (effects & 1) != 0) ||
         !set_particle_group_scale(source, "particles_group2", (effects & 2) != 0) ||
         !set_particle_group_scale(source, "wind_group", (effects & 4) != 0)) return false;
-    std::memcpy(raw.data(), source.data(), source.size());
+    // These are exact integer-valued JSON numbers. Shortening their spelling preserves
+    // every transform value while making room in the fixed-size FBCLAY Zstd frame.
+    const std::pair<const char*, const char*> compact_numbers[] = {
+        {":0.0,", ":0,"}, {":0.0}", ":0}"},
+        {":-0.0,", ":0,"}, {":-0.0}", ":0}"},
+        {":1.0,", ":1,"}, {":1.0}", ":1}"}
+    };
+    for (const auto& pair : compact_numbers) {
+        size_t at = 0;
+        const std::string from(pair.first);
+        const std::string to(pair.second);
+        while ((at = source.find(from, at)) != std::string::npos) {
+            source.replace(at, from.size(), to);
+            at += to.size();
+        }
+    }
+    raw.assign(source.begin(), source.end());
     return true;
 }
 
@@ -294,13 +309,23 @@ bool patch_particles(std::vector<uint8_t>& raw, int effects) {
  */
 bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t capacity,
                       size_t target, size_t& produced) {
-    struct Preset { int level; int window_log; int chain_log; int strategy; };
+    struct Preset {
+        int level;
+        int window_log;
+        int chain_log;
+        int strategy;
+        int hash_log = 0;
+        int search_log = 0;
+        int min_match = 0;
+    };
     static constexpr Preset kPresets[] = {
             {19, 14, 10, 9}, {19, 13, 10, 9}, {19, 15, 10, 9}, {19, 16, 10, 9},
             {20, 14, 10, 9}, {20, 15, 10, 9},
             {19, 0, 0, 9}, {19, 0, 12, 9}, {19, 16, 0, 9},
             {20, 0, 0, 0},   {20, 0, 0, 0}, {15, 0, 0, 0},  {9, 0, 0, 0},
             {3, 0, 0, 0},    {22, 0, 0, 0},
+            // Verified on the supplied Quest 3S block 242 after independent effect toggles.
+            {22, 18, 18, 8, 17, 5, 4},
     };
     bool any = false;
     size_t best = 0;
@@ -317,6 +342,9 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
                     {ZSTD_c_windowLog, preset.window_log},
                     {ZSTD_c_chainLog, preset.chain_log},
                     {ZSTD_c_strategy, preset.strategy},
+                    {ZSTD_c_hashLog, preset.hash_log},
+                    {ZSTD_c_searchLog, preset.search_log},
+                    {ZSTD_c_minMatch, preset.min_match},
             };
             for (const auto& value : values) {
                 const size_t applied = ZSTD_CCtx_setParameter(
