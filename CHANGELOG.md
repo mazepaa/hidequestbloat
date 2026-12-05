@@ -1,3 +1,8 @@
+## 1.3.53
+
+- The colour picker opens full screen and applies the chosen colour immediately; the separate Apply colour button is gone.
+- Выбор цвета открывается на весь экран и сразу применяет выбранный цвет; отдельная кнопка применения убрана.
+
 ## 1.3.52
 
 - Material dialogs everywhere and the colour chooser is now a Material bottom sheet with presets. The square-window attempt was removed because the shell blocks that service for ordinary apps.

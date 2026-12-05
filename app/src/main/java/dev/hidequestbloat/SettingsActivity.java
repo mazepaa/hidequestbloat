@@ -402,16 +402,23 @@ public class SettingsActivity extends Activity {
         return String.format(java.util.Locale.US, "#%06X", rgb & 0xFFFFFF);
     }
 
-    /** Colour chooser as a Material bottom sheet: hex field, presets, then save. */
+    /** Full-screen colour sheet; picking a colour applies it right away. */
     private void showColourDialog(TextView colourValue) {
         final BottomSheetDialog sheet = new BottomSheetDialog(this);
+        // Force the sheet to fill the panel instead of wrapping its content.
+        if (sheet.getWindow() != null) {
+            sheet.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+
+        ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(20), dp(24), dp(24));
+        content.setPadding(dp(24), dp(24), dp(24), dp(24));
+        scroll.addView(content, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView title = text(t("Цвет перехода", "Transition colour"), 20, true);
-        content.addView(title);
-
+        content.addView(text(t("Цвет перехода", "Transition colour"), 24, true));
         TextView current = note(t("Текущий: ", "Current: ")
                 + colourLabel(Prefs.vrShellPathwayColor(this)));
         content.addView(current, lp(4));
@@ -421,7 +428,7 @@ public class SettingsActivity extends Activity {
         input.setText(colourLabel(Prefs.vrShellPathwayColor(this)).replace("#", ""));
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        content.addView(input, lp(16));
+        content.addView(input, lp(20));
 
         TextView presetTitle = text(t("Готовые цвета", "Presets"), 14, true);
         presetTitle.setTextColor(MaterialColors.getColor(this,
@@ -437,26 +444,46 @@ public class SettingsActivity extends Activity {
             MaterialButton chip = actionButton(presetLabels[i] + "  #" + hex, v -> {
                 input.setText(hex);
                 int rgb = parseColour(hex);
-                if (rgb >= 0) saveColour(rgb, colourValue);
-                sheet.dismiss();
+                if (rgb >= 0) applyColour(rgb, colourValue, sheet);
             });
-            content.addView(chip, lp(i == 0 ? 10 : 6));
+            content.addView(chip, lp(i == 0 ? 12 : 8));
         }
 
-        MaterialButton save = actionButton(t("Сохранить", "Save"), v -> {
-            int rgb = parseColour(input.getText().toString());
-            if (rgb < 0) {
-                status.setText(t("Неверный цвет. Пример: F50010",
-                        "Invalid colour. Example: F50010"));
-                return;
-            }
-            saveColour(rgb, colourValue);
-            sheet.dismiss();
-        });
-        content.addView(save, lp(20));
+        MaterialButton save = actionButton(t("Применить введённый цвет", "Apply entered colour"),
+                v -> {
+                    int rgb = parseColour(input.getText().toString());
+                    if (rgb < 0) {
+                        status.setText(t("Неверный цвет. Пример: F50010",
+                                "Invalid colour. Example: F50010"));
+                        return;
+                    }
+                    applyColour(rgb, colourValue, sheet);
+                });
+        content.addView(save, lp(24));
 
-        sheet.setContentView(content);
+        MaterialButton close = actionButton(t("Закрыть", "Close"), v -> sheet.dismiss());
+        content.addView(close, lp(10));
+
+        sheet.setContentView(scroll);
         sheet.show();
+    }
+
+    /** Stores the colour, patches the container and restarts the shell in one step. */
+    private void applyColour(int rgb, TextView colourValue, BottomSheetDialog sheet) {
+        if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)) {
+            status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
+            return;
+        }
+        colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
+        sheet.dismiss();
+
+        status.setText(t("Применяю ", "Applying ") + colourLabel(rgb) + "…");
+        new Thread(() -> {
+            VrshellPathway.install(this);
+            runOnUiThread(() -> status.setText(
+                    t("Цвет применён. Перезапусти VrShell, чтобы увидеть его.",
+                      "Colour applied. Restart VrShell to see it.")));
+        }, "hqb-apply-colour").start();
     }
 
     /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
@@ -512,19 +539,12 @@ public class SettingsActivity extends Activity {
         buttons.addView(choose, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        MaterialButton apply = actionButton(t("Применить цвет", "Apply colour"), null);
-        LinearLayout.LayoutParams applyLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        applyLp.setMarginStart(dp(8));
-        buttons.addView(apply, applyLp);
-
         MaterialButton restore = actionButton(t("Вернуть оригинал", "Restore original"), null);
-        apply.setOnClickListener(v -> runTransitionOperation(true, apply, restore));
         LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        restoreLp.setMarginStart(dp(8));
-        buttons.addView(restore, restoreLp);
-        restore.setOnClickListener(v -> runTransitionOperation(false, apply, restore));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        restoreLp.topMargin = dp(8);
+        section.addView(restore, restoreLp);
+        restore.setOnClickListener(v -> runTransitionOperation(false, restore));
 
         section.addView(buttons, lp(4));
 
@@ -550,8 +570,7 @@ public class SettingsActivity extends Activity {
         transitionCard.addView(section);
     }
 
-    private void runTransitionOperation(boolean enable, View apply, View restore) {
-        apply.setEnabled(false);
+    private void runTransitionOperation(boolean enable, View restore) {
         restore.setEnabled(false);
         status.setText(enable
                 ? t("Включаю изменение цвета перехода…", "Enabling the transition colour…")
@@ -564,7 +583,6 @@ public class SettingsActivity extends Activity {
             final boolean success = ok;
             final String detail = error;
             runOnUiThread(() -> {
-                apply.setEnabled(true);
                 restore.setEnabled(true);
                 status.setText(success
                         ? t("Готово. Изменение применится после обычной перезагрузки шлема.",
