@@ -80,8 +80,6 @@ constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kParticlesBlock = 242;
-constexpr uint32_t kPulseTemplateBlock = 255;
-constexpr uint32_t kExitSceneBlock = 261;
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -97,7 +95,7 @@ void write_u32(uint8_t* p, uint32_t v) {
     p[3] = static_cast<uint8_t>(v >> 24);
 }
 
-bool patch_entry_scene(std::vector<uint8_t>& raw) {
+bool patch_entry_scene(std::vector<uint8_t>& raw, int brightness_preset) {
     std::string source(raw.begin(), raw.end());
 
     // Neutralize the explicit purple tint on pathway_light_sky. Keep the JSON
@@ -109,8 +107,14 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
         return false;
     const std::string original_tint =
             R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
-    const std::string neutral_tint =
-            R"("x":0.1000000000000000,"y":0.10000000000000000,"z":0.1,"w":0.0)";
+    // Presets are equal-channel neutral tints. The exact rendered brightness depends
+    // on VrShell's shader, so expose them as relative dark/medium/light levels.
+    const char* tint_values[] = {
+            R"("x":0.2000000000000000,"y":0.20000000000000000,"z":0.2,"w":0.0)",
+            R"("x":0.3000000000000000,"y":0.30000000000000000,"z":0.3,"w":0.0)",
+            R"("x":0.4000000000000000,"y":0.40000000000000000,"z":0.4,"w":0.0)"
+    };
+    const std::string neutral_tint = tint_values[std::max(0, std::min(2, brightness_preset))];
     if (original_tint.size() != neutral_tint.size()) return false;
     const size_t tint_at = source.find(original_tint, sky_entity);
     const size_t next_sky_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
@@ -118,24 +122,7 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
         (next_sky_entity != std::string::npos && tint_at > next_sky_entity)) return false;
     std::memcpy(raw.data() + tint_at, neutral_tint.data(), neutral_tint.size());
 
-    // Hide only the upper wind-paint layer. particles_group_all (snowflakes),
-    // splashlogo and the loading UI are deliberately left untouched.
-    source.assign(raw.begin(), raw.end());
-    const std::string paint_marker = R"("name":"sky_paint")";
-    const size_t paint_entity = source.find(paint_marker);
-    if (paint_entity == std::string::npos ||
-        source.find(paint_marker, paint_entity + paint_marker.size()) != std::string::npos)
-        return false;
-    const std::string original_scale =
-            R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string hidden_scale =
-            R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
-    if (original_scale.size() != hidden_scale.size()) return false;
-    const size_t scale_at = source.find(original_scale, paint_entity);
-    const size_t next_paint_entity = source.find(R"({"id":)", paint_entity + paint_marker.size());
-    if (scale_at == std::string::npos ||
-        (next_paint_entity != std::string::npos && scale_at > next_paint_entity)) return false;
-    std::memcpy(raw.data() + scale_at, hidden_scale.data(), hidden_scale.size());
+    // Keep sky_paint and pulse intact: the previous build hid them and produced a black entry scene.
     return true;
 }
 
@@ -154,46 +141,8 @@ bool patch_particles(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_pulse_template(std::vector<uint8_t>& raw) {
-    std::string source(raw.begin(), raw.end());
-    const std::string marker = R"("name":"pulse")";
-    const size_t entity = source.find(marker);
-    if (entity == std::string::npos ||
-        source.find(marker, entity + marker.size()) != std::string::npos) return false;
-    const std::string original =
-            R"("localScale":{"x":1.2000000476837159,"y":1.2000000476837159,"z":1.0})";
-    const std::string hidden =
-            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0})";
-    if (original.size() != hidden.size()) return false;
-    const size_t at = source.find(original, entity);
-    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-    if (at == std::string::npos ||
-        (next_entity != std::string::npos && at > next_entity)) return false;
-    std::memcpy(raw.data() + at, hidden.data(), hidden.size());
-    return true;
-}
-
-bool patch_exit_scene(std::vector<uint8_t>& raw) {
-    std::string source(raw.begin(), raw.end());
-    const std::string marker = R"("name":"sky_paint_dark")";
-    const size_t entity = source.find(marker);
-    if (entity == std::string::npos ||
-        source.find(marker, entity + marker.size()) != std::string::npos) return false;
-    const std::string original =
-            R"("localScale":{"x":1.0,"y":0.9999999403953552,"z":1.0})";
-    const std::string hidden =
-            R"("localScale":{"x":0.0,"y":0.0000000000000000,"z":0.0})";
-    if (original.size() != hidden.size()) return false;
-    const size_t at = source.find(original, entity);
-    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-    if (at == std::string::npos ||
-        (next_entity != std::string::npos && at > next_entity)) return false;
-    std::memcpy(raw.data() + at, hidden.data(), hidden.size());
-    return true;
-}
-
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error) {
+                   int brightness_preset, std::string& error) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -211,8 +160,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     uint32_t block = 0;
     bool entry_scene = false;
     bool particles = false;
-    bool pulse_template = false;
-    bool exit_scene = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -230,8 +177,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool change = block == kEntrySceneBlock || block == kParticlesBlock ||
-                block == kPulseTemplateBlock || block == kExitSceneBlock;
+        bool change = block == kEntrySceneBlock || block == kParticlesBlock;
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -244,17 +190,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             }
             bool ok = false;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
+                ok = patch_entry_scene(raw, brightness_preset);
                 entry_scene = ok;
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw);
                 particles = ok;
-            } else if (block == kPulseTemplateBlock) {
-                ok = patch_pulse_template(raw);
-                pulse_template = ok;
-            } else {
-                ok = patch_exit_scene(raw);
-                exit_scene = ok;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -270,7 +210,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kEntrySceneBlock || block == kPulseTemplateBlock) {
+            if (block == kEntrySceneBlock) {
                 // These two scene/template edits are deliberately encoded to their
                 // exact stock frame sizes. This preserves all following FBCLAY offsets.
                 ZSTD_CCtx* context = ZSTD_createCCtx();
@@ -384,7 +324,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        !entry_scene || !particles || !pulse_template || !exit_scene) {
+        !entry_scene || !particles) {
         error = "FBCLAY block table did not match the expected VrShell build";
         return false;
     }
@@ -802,7 +742,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source) {
+        JNIEnv* env, jclass, jbyteArray source, jint brightness_preset) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -812,7 +752,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
 
     std::vector<uint8_t> output;
     std::string error;
-    if (!patch_package(input.data(), input.size(), output, error)) {
+    if (!patch_package(input.data(), input.size(), output, brightness_preset, error)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
