@@ -11,17 +11,17 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.slider.Slider;
 
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -47,11 +47,11 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
-    private Button grantButton;
+    private MaterialButton grantButton;
+    private MaterialButton copyLogsButton;
     private TextView grantNote;
-    private SeekBar pinLimitSeek;
     private TextView pinLimitValue;
-    private Button languageButton;
+    private MaterialButton languageButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -118,6 +118,56 @@ public class SettingsActivity extends Activity {
         tv.setTextColor(MaterialColors.getColor(this,
                 com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
         return tv;
+    }
+
+    /** Press feedback matching ShadeAlpha: the view dips slightly while touched. */
+    private void addPressPhysics(View v) {
+        v.setOnTouchListener((view, event) -> {
+            switch (event.getAction()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    view.animate().scaleX(0.95f).scaleY(0.95f).setDuration(80).start();
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(80).start();
+                    break;
+            }
+            return false;
+        });
+    }
+
+    /** A Material 3 button with the shared press feedback. */
+    private MaterialButton actionButton(String label, View.OnClickListener l) {
+        MaterialButton b = new MaterialButton(this);
+        b.setText(label);
+        b.setTextSize(13);
+        b.setAllCaps(false);
+        addPressPhysics(b);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    /** Full-width button placed inside a card. */
+    private void addWideButton(LinearLayout box, View button, int topDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(topDp);
+        box.addView(button, p);
+    }
+
+    /** Two buttons side by side, as ShadeAlpha lays them out. */
+    private void addButtonRow(LinearLayout box, View left, View right, int topDp) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        l.setMarginEnd(dp(4));
+        LinearLayout.LayoutParams r = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        r.setMarginStart(dp(4));
+        row.addView(left, l);
+        row.addView(right, r);
+        box.addView(row, lp(topDp));
     }
 
     /**
@@ -198,9 +248,13 @@ public class SettingsActivity extends Activity {
         header.addView(versionText);
         header.addView(new View(this), new LinearLayout.LayoutParams(
                 0, 1, 1f));
-        languageButton = new Button(this);
-        languageButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        languageButton.setOnClickListener(v -> chooseLanguage());
+        languageButton = actionButton("", v -> chooseLanguage());
+        languageButton.setTextSize(12);
+        languageButton.setMinWidth(0);
+        languageButton.setMinimumWidth(0);
+        languageButton.setPadding(dp(14), dp(4), dp(14), dp(4));
+        languageButton.setInsetTop(0);
+        languageButton.setInsetBottom(0);
         header.addView(languageButton);
         updateLanguageButton();
         root.addView(header);
@@ -260,7 +314,7 @@ public class SettingsActivity extends Activity {
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
         addTransitionControls(root);
-        addPinLimitControl(root);
+        addPinLimitControl(dockCard);
 
         final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"));
         logsSwitch = addSwitchRow(diagCard,
@@ -269,17 +323,13 @@ public class SettingsActivity extends Activity {
                         "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
                 Keys.DIAGNOSTIC_LOGS);
 
-        Button copyLogs = new Button(this);
-        copyLogs.setText(t("Скопировать диагностические логи", "Copy diagnostic logs"));
-        copyLogs.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        copyLogs.setOnClickListener(v -> copyDiagnostics(copyLogs));
-        root.addView(copyLogs, lp(4));
+        copyLogsButton = actionButton(t("Скопировать логи", "Copy logs"),
+                v -> copyDiagnostics(copyLogsButton));
+        addWideButton(diagCard, copyLogsButton, 8);
 
-        grantButton = new Button(this);
-        grantButton.setText(t("Разрешить запись настроек", "Allow settings write"));
-        grantButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        grantButton.setOnClickListener(v -> openWriteSettings());
-        root.addView(grantButton, lp(12));
+        grantButton = actionButton(t("Разрешить запись настроек", "Allow settings write"),
+                v -> openWriteSettings());
+        addWideButton(diagCard, grantButton, 8);
 
         grantNote = text(t("Разрешение на запись системных настроек (иначе через su).",
                         "System settings write permission (otherwise su)."),
@@ -303,7 +353,7 @@ public class SettingsActivity extends Activity {
 
 
     /** Reads the LSPosed module log and relevant logcat entries through root, then copies them. */
-    private void copyDiagnostics(Button button) {
+    private void copyDiagnostics(View button) {
         button.setEnabled(false);
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
@@ -442,25 +492,19 @@ public class SettingsActivity extends Activity {
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
 
-        Button choose = new Button(this);
-        choose.setText(t("Выбрать цвет", "Choose colour"));
-        choose.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        choose.setOnClickListener(v -> showColourDialog(colourValue));
+        MaterialButton choose = actionButton(t("Выбрать цвет", "Choose colour"),
+                v -> showColourDialog(colourValue));
         buttons.addView(choose, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button apply = new Button(this);
-        apply.setText(t("Применить цвет", "Apply colour"));
-        apply.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        MaterialButton apply = actionButton(t("Применить цвет", "Apply colour"), null);
         LinearLayout.LayoutParams applyLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         applyLp.setMarginStart(dp(8));
         buttons.addView(apply, applyLp);
 
-        Button restore = new Button(this);
-        restore.setText(t("Вернуть оригинал", "Restore original"));
+        MaterialButton restore = actionButton(t("Вернуть оригинал", "Restore original"), null);
         apply.setOnClickListener(v -> runTransitionOperation(true, apply, restore));
-        restore.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         restoreLp.setMarginStart(dp(8));
@@ -471,10 +515,9 @@ public class SettingsActivity extends Activity {
 
         // The shell restart belongs next to the colour controls: that is the step the
         // new colour needs before it becomes visible.
-        Button restartShell = new Button(this);
-        restartShell.setText(t("Перезапустить VrShell", "Restart VrShell"));
-        restartShell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        restartShell.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+        MaterialButton restartShell = actionButton(
+                t("Перезапустить VrShell", "Restart VrShell"),
+                v -> new android.app.AlertDialog.Builder(this)
                 .setTitle(t("Перезапуск VrShell", "Restart VrShell"))
                 .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки сохраняются.",
                         "The shell will close and start again. The headset is not rebooted and settings stay."))
@@ -487,12 +530,12 @@ public class SettingsActivity extends Activity {
                         runOnUiThread(() -> restartShell.setEnabled(true));
                     }, "hqb-vrshell-restart").start();
                 }).show());
-        section.addView(restartShell, lp(4));
+        addWideButton(section, restartShell, 8);
 
         transitionCard.addView(section);
     }
 
-    private void runTransitionOperation(boolean enable, Button apply, Button restore) {
+    private void runTransitionOperation(boolean enable, View apply, View restore) {
         apply.setEnabled(false);
         restore.setEnabled(false);
         status.setText(enable
@@ -518,65 +561,61 @@ public class SettingsActivity extends Activity {
         }, "hqb-transition-patch").start();
     }
 
+        /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
         private void addPinLimitControl(LinearLayout root) {
-        LinearLayout section = new LinearLayout(this);
-        section.setOrientation(LinearLayout.VERTICAL);
-        section.setPadding(0, dp(10), 0, dp(8));
+            final TextView value = text("", 16, false);
+            final Slider slider = new Slider(this);
+            slider.setValueFrom(5f);
+            slider.setValueTo(8f);
+            slider.setStepSize(1f);
+            slider.setTickVisible(true);
+            slider.setTrackStopIndicatorSize(0);
+            slider.setLabelBehavior(
+                    com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
-        LinearLayout heading = new LinearLayout(this);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text(t("Закреплённые приложения", "Pinned apps limit"), 15, true);
-        heading.addView(title, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        pinLimitValue = text("8", 15, true);
-        heading.addView(pinLimitValue);
-        section.addView(heading);
+            int current = Prefs.read(this, Keys.DOCK_PIN_LIMIT, 8);
+            current = Math.max(5, Math.min(8, current));
+            slider.setValue((float) current);
+            value.setText(current + " " + t("прил.", "apps"));
+            final int initial = current;
 
-        TextView subtitle = text(t("От 5 до 8 приложений в доке.",
-                "Choose between 5 and 8 apps in the dock."), 11, false);
-        subtitle.setTextColor(0xFF888888);
-        section.addView(subtitle);
+            slider.addOnChangeListener((s, v, fromUser) -> {
+                int count = (int) v;
+                value.setText(count + " " + t("прил.", "apps"));
+                value.setTextColor(MaterialColors.getColor(this,
+                        com.google.android.material.R.attr.colorOnSurface, 0xFFE6E1E5));
+                if (fromUser) s.performHapticFeedback(
+                        android.view.HapticFeedbackConstants.CLOCK_TICK);
+            });
 
-        pinLimitSeek = new SeekBar(this);
-        pinLimitSeek.setMax(3);
-        pinLimitSeek.setProgress(Math.max(0, Math.min(3,
-                Prefs.read(this, Keys.DOCK_PIN_LIMIT, 8) - 5)));
-        pinLimitValue.setText(String.valueOf(pinLimitSeek.getProgress() + 5));
-        pinLimitSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                pinLimitValue.setText(String.valueOf(progress + 5));
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {
-                final int value = seekBar.getProgress() + 5;
-                seekBar.setEnabled(false);
-                new Thread(() -> {
-                    final boolean ok = writeSetting(Keys.DOCK_PIN_LIMIT, value);
-                    runOnUiThread(() -> {
-                        seekBar.setEnabled(true);
-                        status.setText(ok
-                                ? t("Лимит сохранён. Перезапусти System UX.",
-                                    "Limit saved. Restart System UX.")
-                                : t("Не удалось сохранить лимит.",
-                                    "Could not save the limit."));
-                        if (!ok) {
-                            int saved = Prefs.read(SettingsActivity.this, Keys.DOCK_PIN_LIMIT, 8);
-                            seekBar.setProgress(Math.max(0, Math.min(3, saved - 5)));
-                            pinLimitValue.setText(String.valueOf(seekBar.getProgress() + 5));
-                        }
-                        updatePermission();
-                    });
-                }, "hqb-pin-limit").start();
-            }
-        });
-        section.addView(pinLimitSeek);
-        root.addView(section, lp(2));
+            slider.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
+                @Override public void onStartTrackingTouch(Slider s) {
+                    s.animate().scaleY(1.05f).setDuration(100).start();
+                }
+                @Override public void onStopTrackingTouch(Slider s) {
+                    s.animate().scaleY(1f).setDuration(100).start();
+                    final int count = (int) s.getValue();
+                    new Thread(() -> {
+                        final boolean ok = writeSetting(Keys.DOCK_PIN_LIMIT, count);
+                        runOnUiThread(() -> {
+                            if (ok) {
+                                status.setText(t("Сохранено: ", "Saved: ")
+                                        + count + " " + t("прил.", "apps")
+                                        + t(". Перезапусти System UX.", ". Restart System UX."));
+                            } else {
+                                status.setText(t("Не удалось сохранить. Проверьте root.",
+                                        "Could not save. Check root."));
+                                s.setValue((float) initial);
+                            }
+                        });
+                    }).start();
+                }
+            });
 
-        View divider = new View(this);
-        divider.setBackgroundColor(0x1AFFFFFF);
-        root.addView(divider, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
-    }
+            root.addView(text(t("Закреплённые приложения", "Pinned apps"), 15, true), lp(18));
+            root.addView(value, lp(2));
+            root.addView(slider, lp(4));
+        }
 
     private LinearLayout.LayoutParams lp(int topDp) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(

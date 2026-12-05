@@ -1,3 +1,8 @@
+## 1.3.48
+
+- Material buttons with press feedback, a Material slider for the dock pin limit, and the log-copy and permission buttons moved into the Diagnostics card.
+- Кнопки Material с откликом на нажатие, слайдер Material для лимита закреплённых приложений, кнопки копирования логов и разрешений перенесены в карточку диагностики.
+
 ## 1.3.47
 
 - Settings now match ShadeAlpha: collapsible filled cards, MaterialSwitch rows and MaterialButton actions. Release builds enable R8 and resource shrinking, which brings the APK back down.
