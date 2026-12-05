@@ -301,7 +301,7 @@ bool patch_particles(std::vector<uint8_t>& raw, int effects) {
     compact_tokens(compact_zeroes, sizeof(compact_zeroes) / sizeof(compact_zeroes[0]));
     // This spelling is the smallest valid frame for the group-2-only combination.
     // Keep its 1.0 literals intact; all other masks use the shorter equivalent integer form.
-    if (effects != 2) {
+    if ((effects & 7) != 2) {
         const std::pair<const char*, const char*> compact_ones[] = {
             {":1.0,", ":1,"}, {":1.0}", ":1}"}
         };
