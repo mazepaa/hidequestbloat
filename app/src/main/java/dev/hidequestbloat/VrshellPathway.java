@@ -96,15 +96,16 @@ final class VrshellPathway {
      */
     private static void startStatusReporter() {
         Thread reporter = new Thread(() -> {
-            final int[] delays = {1000, 4000, 10000, 15000, 30000};
+            final int[] delays = {1000, 4000, 10000, 15000, 30000, 60000, 120000, 300000};
+            boolean confirmed = false;
             for (int delay : delays) {
                 try {
                     Thread.sleep(delay);
                     String nativeStatus = nativeGetStatus();
                     LogGate.log("native pathway status: " + nativeStatus);
-                    if (nativeStatus != null && nativeStatus.contains("state=3")) {
+                    if (!confirmed && nativeStatus != null && nativeStatus.contains("state=3")) {
                         LogGate.log("native pathway confirmed: all expected GOT hooks installed");
-                        return;
+                        confirmed = true;
                     }
                     if (nativeStatus != null && nativeStatus.contains("state=4")) return;
                 } catch (InterruptedException ignored) {
