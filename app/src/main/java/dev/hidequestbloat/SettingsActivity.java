@@ -543,6 +543,8 @@ public class SettingsActivity extends Activity {
         buttons.addView(choose, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        section.addView(buttons, lp(4));
+
         MaterialButton restore = actionButton(t("Вернуть оригинал", "Restore original"), null);
         LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -557,8 +559,6 @@ public class SettingsActivity extends Activity {
         enableLp.topMargin = dp(6);
         section.addView(enable, enableLp);
         enable.setOnClickListener(v -> runTransitionOperation(true, enable));
-
-        section.addView(buttons, lp(4));
 
         // The shell restart belongs next to the colour controls: that is the step the
         // new colour needs before it becomes visible.
