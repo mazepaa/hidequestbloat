@@ -78,11 +78,15 @@ void write_status(const char* stage) {
 
 constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
+constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
+constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
 constexpr size_t kSkyPaintColorOffset = 17616;
 constexpr size_t kSkyPaintVertexStride = 20;
 constexpr size_t kSkyPaintVertexCount = 1529;
+constexpr size_t kPathwayLightSkyColorOffset = 17648;
+constexpr size_t kPathwayLightSkyVertexCount = 1558;
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -128,6 +132,49 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
     return true;
 }
 
+bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
+    // The pathway_light_sky.fbx mesh is a separate dome from sky_paint.fbx.
+    // In this Quest 3S build it is MESH block 226: 1,558 vertices, 20-byte
+    // stride, RGBA8 at byte 17,648. Validate every original color before edit.
+    if (raw.size() != 48800 || raw.size() < 8 ||
+        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
+        return false;
+    }
+    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
+        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
+        if (offset + 4 > raw.size() ||
+            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
+            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
+        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
+        raw[offset] = 0x12;
+        raw[offset + 1] = 0x12;
+        raw[offset + 2] = 0x14;
+        raw[offset + 3] = 0xff;
+    }
+    return true;
+}
+
+bool patch_entry_scene(std::vector<uint8_t>& raw) {
+    // Pathway_1p explicitly tints pathway_light_sky purple. Keep the JSON
+    // byte length unchanged; scientific notation below is valid JSON and
+    // represents neutral 0.1 RGB while preserving the original field sizes.
+    const std::string source(raw.begin(), raw.end());
+    const std::string original =
+            "\\"x\\":0.4000000059604645,\\"y\\":0.10000000149011612,\\"z\\":0.5,\\"w\\":0.0";
+    const std::string replacement =
+            "\\"x\\":1.0000000000000e-1,\\"y\\":1.00000000000000e-1,\\"z\\":0.1,\\"w\\":0.0";
+    if (original.size() != replacement.size()) return false;
+    const size_t found = source.find(original);
+    if (found == std::string::npos || source.find(original, found + 1) != std::string::npos)
+        return false;
+    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    return true;
+}
+
 bool patch_particles(std::vector<uint8_t>& raw) {
     const std::string source(raw.begin(), raw.end());
     const std::string marker = "\"name\":\"wind_group\"";
@@ -159,8 +206,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     output.assign(input, input + kHeaderSize);
     size_t cursor = kHeaderSize;
     uint32_t block = 0;
+    bool entry_scene = false;
     bool particles = false;
     bool sky_paint_mesh = false;
+    bool pathway_light_sky_mesh = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -178,7 +227,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool change = block == kParticlesBlock || block == kSkyPaintMeshBlock;
+        bool change = block == kEntrySceneBlock || block == kParticlesBlock ||
+                block == kSkyPaintMeshBlock || block == kPathwayLightSkyMeshBlock;
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -190,12 +240,18 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 return false;
             }
             bool ok = false;
-            if (block == kParticlesBlock) {
+            if (block == kEntrySceneBlock) {
+                ok = patch_entry_scene(raw);
+                entry_scene = ok;
+            } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw);
                 particles = ok;
-            } else {
+            } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
                 sky_paint_mesh = ok;
+            } else {
+                ok = patch_pathway_light_sky_mesh(raw);
+                pathway_light_sky_mesh = ok;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -211,7 +267,19 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kSkyPaintMeshBlock) {
+            if (block == kEntrySceneBlock || block == kPathwayLightSkyMeshBlock) {
+                const int level = block == kEntrySceneBlock ? 15 : 20;
+                const size_t produced = ZSTD_compress(compressed.data(), bound,
+                        raw.data(), raw.size(), level);
+                if (ZSTD_isError(produced) || produced != frame_size) {
+                    error = "FBCLAY block " + std::to_string(block) +
+                            " color patch did not match original Zstd size (expected " +
+                            std::to_string(frame_size) + ", got " +
+                            std::to_string(produced) + ")";
+                    return false;
+                }
+                compressed_size = produced;
+            } else if (block == kSkyPaintMeshBlock) {
                 // Zstd 1.5.7 parameters verified to encode the exact #121214 mesh
                 // into this firmware's original 26,643-byte frame, with no padding.
                 ZSTD_CCtx* context = ZSTD_createCCtx();
@@ -312,7 +380,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        !particles || !sky_paint_mesh) {
+        !entry_scene || !particles || !sky_paint_mesh || !pathway_light_sky_mesh) {
         error = "FBCLAY block table did not match the expected VrShell build";
         return false;
     }
