@@ -434,7 +434,8 @@ public class SettingsActivity extends Activity {
         final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
                 .setTitle(t("Цвет перехода", "Transition colour"))
                 .setView(scroll)
-                .setNegativeButton(t("Отмена", "Cancel"), null);
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setPositiveButton(t("Применить цвет", "Apply colour"), null);
 
         final androidx.appcompat.app.AlertDialog dialog = builder.create();
         for (int i = 0; i < presets.length; i++) {
@@ -446,8 +447,9 @@ public class SettingsActivity extends Activity {
             content.addView(chip, lp(i == 0 ? 10 : 6));
         }
 
-        MaterialButton save = actionButton(t("Применить введённый цвет", "Apply entered colour"),
-                v -> {
+        dialog.show();
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
                     int rgb = parseColour(input.getText().toString());
                     if (rgb < 0) {
                         status.setText(t("Неверный цвет. Пример: F50010",
@@ -456,9 +458,7 @@ public class SettingsActivity extends Activity {
                     }
                     applyColour(rgb, colourValue, dialog);
                 });
-        content.addView(save, lp(18));
 
-        dialog.show();
         if (dialog.getWindow() != null) {
             // Fill the panel rather than wrapping the content.
             dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -504,8 +504,7 @@ public class SettingsActivity extends Activity {
             return;
         }
         colourValue.setText(colourLabel(rgb));
-        status.setText(t("Цвет сохранён. Нажми «Применить цвет», затем перезапусти VrShell.",
-                "Colour saved. Press \"Apply colour\", then restart VrShell."));
+        status.setText(t("Цвет сохранён. Перезапусти VrShell.", "Colour saved. Restart VrShell."));
     }
 
     private void addTransitionControls(LinearLayout root) {

@@ -1,3 +1,8 @@
+## 1.4.0
+
+- Release build. The colour picker's main button is now Apply colour, the choice is stored and patched in one step, and choosing a preset applies it immediately.
+- Релиз. Основная кнопка выбора цвета теперь «Применить цвет», выбор сохраняется и применяется за один шаг, пресет срабатывает сразу.
+
 ## 1.3.55
 
 - Fix the dialog type reported by the Material builder.
