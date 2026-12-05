@@ -24,7 +24,7 @@ public final class Keys {
     public static final String TRANSPARENT_DESTINATION_CARD = "questalpha_transparent_destination_card";
     /** Enable the VrShell Transition FBCLAY replacement (on by default). */
     public static final String VRSHELL_PATHWAY_ENABLED = "questalpha_vrshell_pathway_enabled";
-    /** Transition colour as a packed 0xRRGGBB integer (default black). */
+    /** Transition colour as a packed 0xRRGGBB integer (default graphite #121214). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */
     public static final String DIAGNOSTIC_LOGS = "questalpha_diagnostic_logs";
