@@ -196,7 +196,7 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     const std::string original =
             R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
     const std::string replacement =
-            R"("x":0.070588235294117,"y":0.07058823529411765,"z":0.08,"w":0.0)";
+            R"("x":0.1000000000000000,"y":0.10000000000000000,"z":0.1,"w":0.0)";
     if (original.size() != replacement.size()) return false;
     const size_t found = source.find(original);
     if (found == std::string::npos ||
