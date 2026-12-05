@@ -1,3 +1,8 @@
+## 1.3.47
+
+- Settings now match ShadeAlpha: collapsible filled cards, MaterialSwitch rows and MaterialButton actions. Release builds enable R8 and resource shrinking, which brings the APK back down.
+- Настройки теперь как в ShadeAlpha: сворачиваемые карточки, переключатели MaterialSwitch и кнопки MaterialButton. В релизе включены R8 и сжатие ресурсов, что уменьшает APK.
+
 ## 1.3.46
 
 - Fix the Material switch type: MaterialSwitch extends CompoundButton, not Switch.

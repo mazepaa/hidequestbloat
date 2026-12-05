@@ -3,3 +3,16 @@
 # warnings for the compileOnly stub.
 -keep class de.robv.android.xposed.** { *; }
 -dontwarn de.robv.android.xposed.**
+
+# Xposed and LSPosed load these by name through reflection.
+-keep class dev.hidequestbloat.HideQuestBloat { *; }
+-keep class * implements de.robv.android.xposed.IXposedHookLoadPackage { *; }
+-keep class * implements de.robv.android.xposed.IXposedHookZygoteInit { *; }
+-keepclassmembers class de.robv.android.xposed.** { *; }
+-keep class de.robv.android.xposed.** { *; }
+
+# The native bridge is resolved by symbol name.
+-keepclasseswithmembernames class * { native <methods>; }
+
+# Activity entry point.
+-keep class dev.hidequestbloat.SettingsActivity { *; }

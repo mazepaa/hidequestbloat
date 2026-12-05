@@ -112,48 +112,66 @@ public class SettingsActivity extends Activity {
         return tv;
     }
 
-    /** Rounded, outlined card used for every settings group. */
-    private MaterialCardView newCard() {
-        MaterialCardView card = new MaterialCardView(this);
-        card.setRadius(dp(24));
-        card.setCardElevation(0f);
-        card.setStrokeWidth(dp(1));
-        card.setStrokeColor(MaterialColors.getColor(this,
-                com.google.android.material.R.attr.colorOutline, 0xFF3A3A42));
-        card.setCardBackgroundColor(MaterialColors.getColor(this,
-                com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFF1E1E22));
-        card.setUseCompatPadding(false);
-        card.setPreventCornerOverlap(false);
-        return card;
+    /** Small caption used under a row title. */
+    private TextView note(String s) {
+        TextView tv = text(s, 12, false);
+        tv.setTextColor(MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
+        return tv;
     }
 
-    /** Wraps the following rows in a card and returns the card's inner column. */
-    private LinearLayout startCard(LinearLayout root) {
-        MaterialCardView card = newCard();
+    /**
+     * Collapsible group card in the same style as ShadeAlpha: a filled Material 3 surface with
+     * a tappable header and an animated body. Returns the body container.
+     */
+    private LinearLayout addGroup(LinearLayout root, String title) {
+        final MaterialCardView card = new MaterialCardView(this);
+        card.setRadius(dp(24));
+        card.setCardElevation(0f);
+        card.setStrokeWidth(0);
+        card.setCardBackgroundColor(MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorSurfaceContainer, 0xFF1A1A1E));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardLp.topMargin = dp(8);
+        cardLp.topMargin = dp(12);
         root.addView(card, cardLp);
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(18), dp(4), dp(10), dp(4));
         card.addView(column, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return column;
-    }
 
-    /** Compact section title placed above its card. */
-    private void addGroupTitle(LinearLayout root, String title) {
-        TextView label = text(title.toUpperCase(Locale.getDefault()), 11, true);
-        label.setTextColor(MaterialColors.getColor(this,
-                com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
-        label.setLetterSpacing(0.12f);
-        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        labelLp.topMargin = dp(16);
-        labelLp.leftMargin = dp(6);
-        root.addView(label, labelLp);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(16), dp(20), dp(16));
+        header.setClickable(true);
+        header.setFocusable(true);
+        TypedValue ripple = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+        header.setBackgroundResource(ripple.resourceId);
+
+        TextView titleTv = text(title, 17, true);
+        titleTv.setGravity(Gravity.CENTER);
+        header.addView(titleTv, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        column.addView(header);
+
+        final LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(20), 0, dp(20), dp(16));
+        column.addView(body, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final boolean[] open = {true};
+        header.setOnClickListener(v -> {
+            open[0] = !open[0];
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            android.transition.TransitionManager.beginDelayedTransition(root,
+                    new android.transition.AutoTransition().setDuration(180));
+            body.setVisibility(open[0] ? View.VISIBLE : View.GONE);
+        });
+        return body;
     }
 
     private View buildUi() {
@@ -187,8 +205,7 @@ public class SettingsActivity extends Activity {
         updateLanguageButton();
         root.addView(header);
 
-        addGroupTitle(root, t("Док-бар", "Dock"));
-        final LinearLayout dockCard = startCard(root);
+        final LinearLayout dockCard = addGroup(root, t("Док-бар", "Dock"));
         profileSwitch = addSwitchRow(dockCard,
                 t("Скрыть кнопку профиля", "Hide profile button"),
                 t("Аватар в док-баре System UX.", "Avatar in the System UX dock bar."),
@@ -245,8 +262,7 @@ public class SettingsActivity extends Activity {
         addTransitionControls(root);
         addPinLimitControl(root);
 
-        addGroupTitle(root, t("Диагностика", "Diagnostics"));
-        final LinearLayout diagCard = startCard(root);
+        final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"));
         logsSwitch = addSwitchRow(diagCard,
                 t("Диагностические логи", "Diagnostic logging"),
                 t("По умолчанию выключены. Включай только для поиска проблем; выключение останавливает новые записи.",
@@ -407,8 +423,7 @@ public class SettingsActivity extends Activity {
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(0, dp(12), 0, dp(10));
 
-        addGroupTitle(root, t("Переход", "Transition"));
-        final LinearLayout transitionCard = startCard(root);
+        final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
