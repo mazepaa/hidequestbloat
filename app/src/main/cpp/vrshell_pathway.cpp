@@ -234,9 +234,9 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
         source.find(floor_marker, floor_entity + floor_marker.size()) != std::string::npos)
         return false;
     const size_t components_end = source.find(R"(],"attributes":[]})", floor_entity);
-    const size_t next_entity = source.find(R"({"id":)", floor_entity + floor_marker.size());
+    const size_t floor_next_entity = source.find(R"({"id":)", floor_entity + floor_marker.size());
     if (components_end == std::string::npos ||
-        (next_entity != std::string::npos && components_end > next_entity))
+        (floor_next_entity != std::string::npos && components_end > floor_next_entity))
         return false;
     const std::string floor_tint =
             R"(,{"data":{"class":"horizon::platform_api::MaterialPropertyOverridesPlatformComponent","version":1,"data":{"constantParameters":[{"class":"horizon::renderer::ConstantMaterialParameter","data":{"parameterName":"matParams.tintColor","value":{"x":0.25,"y":1.0,"z":0.2,"w":0.0}}}]}},"dataType":"horizon::DataDefinitionAsset"})";
