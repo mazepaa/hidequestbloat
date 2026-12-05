@@ -275,15 +275,23 @@ public class SettingsActivity extends Activity {
             String result;
             Process process = null;
             try {
-                String command = "echo '--- HideQuestBloat VrShell process log'; "
+                String command = "echo '--- target package UIDs'; "
+                        + "cmd package list packages -U 2>/dev/null | grep -E 'com\\.oculus\\.(vrshell|systemux)' || true; "
+                        + "echo '--- target processes'; "
+                        + "ps -A -o USER,PID,NAME 2>/dev/null | grep -E 'com\\.oculus\\.(vrshell|systemux)' || true; "
+                        + "echo '--- LSPosed log directory'; "
+                        + "ls -la /data/adb/lspd/log /data/adb/lspd 2>/dev/null; "
+                        + "echo '--- HideQuestBloat VrShell process log'; "
                         + "for f in /data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log "
                         + "/data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log.1 "
                         + "/data/data/com.oculus.vrshell/files/hidequestbloat-pathway.log; do "
-                        + "if [ -r \"$f\" ]; then echo \"### $f\"; tail -n 500 \"$f\"; fi; done; "
-                        + "echo '--- LSPosed verbose.log'; tail -n 500 /data/adb/lspd/log/verbose.log 2>/dev/null; "
-                        + "echo '--- LSPosed modules.log'; tail -n 500 /data/adb/lspd/log/modules.log 2>/dev/null; "
-                        + "echo '--- relevant logcat'; logcat -d -v time 2>/dev/null | "
-                        + "grep -E 'HideQuestBloat|LSPosed|Xposed' | tail -n 700";
+                        + "if [ -r \\"$f\\" ]; then echo \\"### $f\\"; tail -n 500 \\"$f\\"; fi; done; "
+                        + "echo '--- LSPosed verbose.log'; "
+                        + "if [ -r /data/adb/lspd/log/verbose.log ]; then tail -n 700 /data/adb/lspd/log/verbose.log; else echo '(missing)'; fi; "
+                        + "echo '--- LSPosed modules.log'; "
+                        + "if [ -r /data/adb/lspd/log/modules.log ]; then tail -n 700 /data/adb/lspd/log/modules.log; else echo '(missing)'; fi; "
+                        + "echo '--- relevant all-buffer logcat'; logcat -b all -d -v time 2>/dev/null | "
+                        + "grep -E 'HideQuestBloat|LSPosed|Xposed|com\\.oculus\\.(vrshell|systemux)' | tail -n 1200";
                 process = new ProcessBuilder("su", "-c", command)
                         .redirectErrorStream(true).start();
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
