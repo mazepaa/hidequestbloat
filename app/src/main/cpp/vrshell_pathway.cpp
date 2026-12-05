@@ -160,19 +160,37 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
     // Pathway_1p explicitly tints pathway_light_sky purple. Keep the JSON
-    // byte length unchanged; scientific notation below is valid JSON and
-    // represents neutral 0.1 RGB while preserving the original field sizes.
-    const std::string source(raw.begin(), raw.end());
+    // byte length unchanged and use compact decimal forms for stable Zstd packing.
+    std::string source(raw.begin(), raw.end());
     const std::string original =
             R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
     const std::string replacement =
-            R"("x":1.0000000000000e-1,"y":1.00000000000000e-1,"z":0.1,"w":0.0)";
+            R"("x":0.1000000000000000,"y":0.10000000000000000,"z":0.1,"w":0.0)";
     if (original.size() != replacement.size()) return false;
     const size_t found = source.find(original);
-    if (found == std::string::npos || source.find(original, found + 1) != std::string::npos)
-        return false;
+    if (found == std::string::npos ||
+        source.find(original, found + 1) != std::string::npos) return false;
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
 
+    // Normalize only pathway_light_sky's near-1 scale (visually identical).
+    // This creates enough room in the original frame for the optional lower-sky
+    // collapse plus a valid 8-byte-or-larger Zstd skippable padding frame.
+    source.assign(raw.begin(), raw.end());
+    const std::string sky_marker = R"("name":"pathway_light_sky")";
+    const size_t sky_entity = source.find(sky_marker);
+    if (sky_entity == std::string::npos ||
+        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos)
+        return false;
+    const std::string original_scale =
+            R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
+    const std::string normalized_scale =
+            R"("localScale":{"x":1.0000000000000000,"y":1.0,"z":1.0000000000000000})";
+    if (original_scale.size() != normalized_scale.size()) return false;
+    const size_t scale_at = source.find(original_scale, sky_entity);
+    const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
+    if (scale_at == std::string::npos ||
+        (next_entity != std::string::npos && scale_at > next_entity)) return false;
+    std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
     return true;
 }
 
@@ -299,10 +317,15 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             size_t best_size = 0;
             if (block == kEntrySceneBlock || block == kPathwayLightSkyMeshBlock) {
                 const int level = block == kEntrySceneBlock ? 15 : 20;
+                auto fits_original_frame = [&](size_t size) {
+                    return !ZSTD_isError(size) &&
+                            (size == frame_size ||
+                             (size < frame_size && frame_size - size >= 8));
+                };
                 size_t produced = ZSTD_compress(compressed.data(), bound,
                         raw.data(), raw.size(), level);
                 if (block == kEntrySceneBlock && optional_sky_collapse &&
-                    (ZSTD_isError(produced) || produced != frame_size)) {
+                    !fits_original_frame(produced)) {
                     // The optional lower-layer experiment did not fit. Restore the
                     // proven tint-only scene and keep all other FBCLAY modifications.
                     raw.swap(entry_scene_fallback);
@@ -310,9 +333,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             raw.data(), raw.size(), level);
                     optional_sky_collapse = false;
                 }
-                if (ZSTD_isError(produced) || produced != frame_size) {
+                if (!fits_original_frame(produced)) {
                     error = "FBCLAY block " + std::to_string(block) +
-                            " color patch did not match original Zstd size (expected " +
+                            " color patch did not fit original Zstd frame (expected " +
                             std::to_string(frame_size) + ", got " +
                             std::to_string(produced) + ")";
                     return false;
