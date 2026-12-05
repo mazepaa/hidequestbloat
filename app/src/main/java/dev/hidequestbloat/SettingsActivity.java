@@ -52,6 +52,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton particleGroup2Switch;
     private CompoundButton windEffectSwitch;
     private CompoundButton skyPaintSwitch;
+    private CompoundButton upperSkyDomeSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -368,7 +369,8 @@ public class SettingsActivity extends Activity {
                     + "Particle group 1: " + Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP1, 0) + System.lineSeparator()
                     + "Particle group 2: " + Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) + System.lineSeparator()
                     + "Wind effect: " + Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) + System.lineSeparator()
-                    + "Sky paint layer: " + Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) + System.lineSeparator() + System.lineSeparator()
+                    + "Sky paint layer: " + Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) + System.lineSeparator()
+                    + "Upper sky dome: " + Prefs.read(this, Keys.VRSHELL_UPPER_SKY_DOME, 1) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
             runOnUiThread(() -> {
@@ -550,6 +552,11 @@ public class SettingsActivity extends Activity {
                 t("Показывать слой sky_paint", "Show sky_paint layer"),
                 t("Возвращает нижний слой неба в переход.", "Keeps the lower sky_paint layer visible in the transition."),
                 Keys.VRSHELL_SKY_PAINT, true);
+        upperSkyDomeSwitch = addSwitchRow(transitionCard,
+                t("Верхний купол неба", "Upper sky dome"),
+                t("Отдельная оболочка перехода pathway_light_sky. Выключение скрывает её целиком.",
+                  "Separate pathway_light_sky transition dome. Turning this off hides the whole dome."),
+                Keys.VRSHELL_UPPER_SKY_DOME, true);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
@@ -804,6 +811,9 @@ public class SettingsActivity extends Activity {
         }
         if (skyPaintSwitch != null) {
             skyPaintSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) == 1);
+        }
+        if (upperSkyDomeSwitch != null) {
+            upperSkyDomeSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_UPPER_SKY_DOME, 1) == 1);
         }
         syncing = false;
     }
