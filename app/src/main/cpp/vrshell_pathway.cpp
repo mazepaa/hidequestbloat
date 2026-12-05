@@ -64,8 +64,11 @@ std::atomic<int> g_asset_requests{0};
 std::atomic<int> g_asset_intercepts{0};
 std::atomic<int> g_open_failures{0};
 std::atomic<int> g_incomplete_reports{0};
-// Reason the last patch attempt was rejected, published for the Java side.
+std::atomic<int> g_resolve_failures{0};
+std::atomic<int> g_worker_state{0}; // 0=not started, 1=waiting, 2=missing libandroid symbols, 3=hooks ready, 4=timeout
+std::mutex g_error_mutex;
 std::string g_last_error;
+std::string g_resolve_error;
 void write_status(const char* stage) {
     LOGI("NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d asset_requests=%d asset_intercepts=%d replacement_loaded=%d",
             stage, g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
@@ -433,8 +436,25 @@ bool resolve_originals() {
     g_seek = reinterpret_cast<SeekFn>(resolve_android("AAsset_seek64"));
     g_seek_legacy = reinterpret_cast<SeekFn>(resolve_android("AAsset_seek"));
     g_close = reinterpret_cast<CloseFn>(resolve_android("AAsset_close"));
-    return g_open && g_get_buffer && g_get_length && g_read && g_remaining &&
-           g_seek && g_seek_legacy && g_close;
+    std::string missing;
+    const char* names[] = {"AAssetManager_open", "AAsset_getBuffer", "AAsset_getLength64",
+            "AAsset_read", "AAsset_getRemainingLength64", "AAsset_seek64",
+            "AAsset_seek", "AAsset_close"};
+    void* values[] = {reinterpret_cast<void*>(g_open), reinterpret_cast<void*>(g_get_buffer),
+            reinterpret_cast<void*>(g_get_length), reinterpret_cast<void*>(g_read),
+            reinterpret_cast<void*>(g_remaining), reinterpret_cast<void*>(g_seek),
+            reinterpret_cast<void*>(g_seek_legacy), reinterpret_cast<void*>(g_close)};
+    for (size_t i = 0; i < 8; ++i) {
+        if (!values[i]) {
+            if (!missing.empty()) missing += ",";
+            missing += names[i];
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_error_mutex);
+        g_resolve_error = missing;
+    }
+    return missing.empty();
 }
 
 bool make_slot_writable(ElfW(Addr)* slot) {
@@ -543,6 +563,8 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
             for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rel)); ++i) apply(entries[i].r_offset, entries[i].r_info);
         }
     }
+    g_imports_seen.store(matched);
+    g_slots_patched.store(patched);
     // The supplied Quest 3S VrShell libshell.so imports eight hooked AAsset functions:
     // open, getBuffer, getLength64, close, read, getRemainingLength64, seek and seek64.
     // Require every import actually present in this build before declaring the hook ready.
@@ -550,6 +572,7 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
     if (matched == kExpectedImports && patched == kExpectedImports) {
         LOGI("libshell pathway asset hooks installed (%d/%d GOT entries)", patched, matched);
         g_patched.store(true);
+        g_worker_state.store(3);
         write_status("hooks_installed");
     } else {
         const int report = ++g_incomplete_reports;
@@ -636,19 +659,41 @@ bool load_replacement() {
 }
 
 void* worker(void*) {
+    g_worker_state.store(1);
     write_status("watcher_started");
     for (int attempt = 0; attempt < 600 && !g_patched.load(); ++attempt) {
-        if (load_replacement() && resolve_originals()) {
-            dl_iterate_phdr(patch_relocations, nullptr);
-        } else if (g_replacement) {
-            LOGE("could not resolve required libandroid AAsset functions");
-            return nullptr;
+        const bool replacement_ready = load_replacement();
+        if (replacement_ready) {
+            if (resolve_originals()) {
+                g_worker_state.store(1);
+                dl_iterate_phdr(patch_relocations, nullptr);
+            } else {
+                g_worker_state.store(2);
+                const int failures = ++g_resolve_failures;
+                if (failures == 1 || failures % 50 == 0) {
+                    std::string missing;
+                    {
+                        std::lock_guard<std::mutex> lock(g_error_mutex);
+                        missing = g_resolve_error;
+                    }
+                    LOGE("libandroid AAsset symbols unresolved (attempt %d): %s",
+                            failures, missing.c_str());
+                    __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                            "HideQuestBloat/Pathway: unresolved libandroid symbols: %s",
+                            missing.c_str());
+                }
+            }
         }
         if (!g_patched.load()) usleep(100000);
     }
     if (!g_patched.load()) {
-        LOGE("timed out waiting for libshell.so or replacement package");
+        g_worker_state.store(4);
+        LOGE("timed out waiting for libshell.so or required AAsset hooks");
         write_status("timeout_no_hooks");
+        __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                "HideQuestBloat/Pathway: timeout; library_seen=%d imports=%d patched=%d resolve_failures=%d",
+                g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
+                g_slots_patched.load(), g_resolve_failures.load());
     }
     return nullptr;
 }
@@ -658,6 +703,27 @@ void* worker(void*) {
 extern "C" JNIEXPORT void JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativeSetLogging(JNIEnv*, jclass, jboolean enabled) {
     g_logging.store(enabled == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
+    std::string detail;
+    {
+        std::lock_guard<std::mutex> lock(g_error_mutex);
+        detail = g_resolve_error;
+        if (!g_last_error.empty()) {
+            if (!detail.empty()) detail += "; ";
+            detail += "patch_error=" + g_last_error;
+        }
+    }
+    char buffer[768];
+    std::snprintf(buffer, sizeof(buffer),
+            "state=%d library_seen=%d imports_seen=%d slots_patched=%d asset_requests=%d asset_intercepts=%d resolve_failures=%d replacement_loaded=%d detail=%s",
+            g_worker_state.load(), g_library_seen.load() ? 1 : 0,
+            g_imports_seen.load(), g_slots_patched.load(), g_asset_requests.load(),
+            g_asset_intercepts.load(), g_resolve_failures.load(),
+            g_replacement ? 1 : 0, detail.c_str());
+    return env->NewStringUTF(buffer);
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
@@ -679,7 +745,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
         __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
                             "HideQuestBloat/Pathway: FBCLAY rejected: %s", error.c_str());
         // Publish the reason so Java can report it through LogGate as well.
-        g_last_error = error;
+        { std::lock_guard<std::mutex> lock(g_error_mutex); g_last_error = error; }
         return nullptr;
     }
     if (output.size() > static_cast<size_t>(std::numeric_limits<jsize>::max())) return nullptr;
