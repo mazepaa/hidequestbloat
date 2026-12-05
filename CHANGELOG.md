@@ -1,3 +1,8 @@
+## 1.3.41
+
+- The sky mesh now uses the same Zstd parameter sweep as the floor, so it accepts every colour too.
+- Меш неба теперь использует тот же перебор параметров Zstd, что и пол, поэтому принимает любой цвет.
+
 ## 1.3.40
 
 - Add the Zstd presets that fit the sky mesh for every colour, so the whole transition now takes the chosen colour.

@@ -394,7 +394,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw);
                 particles = ok;
-            } else if (block == kSkyPaintMeshBlock) {
+            } else if (block == kSkyPaintMeshBlock || block == kPathwayLightSkyMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
                 sky_paint_mesh = ok;
             } else if (block == kPathwayLightFloorMeshBlock) {
@@ -418,7 +418,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kEntrySceneBlock || block == kPathwayLightSkyMeshBlock) {
+            if (block == kEntrySceneBlock) {
                 auto fits_original_frame = [&](size_t size) {
                     return !ZSTD_isError(size) &&
                             (size == frame_size ||
@@ -435,8 +435,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             raw.data(), raw.size(), level);
                     if (fits_original_frame(produced)) break;
                 }
-                if (block == kEntrySceneBlock && optional_sky_collapse &&
-                    !fits_original_frame(produced)) {
+                if (optional_sky_collapse && !fits_original_frame(produced)) {
                     // The optional lower-layer experiment did not fit. Restore the
                     // proven tint-only scene and keep all other FBCLAY modifications.
                     raw.swap(entry_scene_fallback);
