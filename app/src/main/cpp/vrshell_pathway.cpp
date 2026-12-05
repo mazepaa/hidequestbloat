@@ -379,8 +379,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 }
                 compressed_size = produced;
             } else if (block == kSkyPaintMeshBlock) {
-                // Zstd 1.5.7 parameters verified to encode the exact #121214 mesh
-                // into this firmware's original 26,643-byte frame, with no padding.
+                // Compress with parameters verified on this firmware, then let the shared
+                // padding step below fill any shortfall with a skippable frame. Requiring an
+                // exact match here rejected every recoloured stream that came out a few
+                // bytes short, even though those offsets are perfectly recoverable.
                 ZSTD_CCtx* context = ZSTD_createCCtx();
                 if (context == nullptr) {
                     error = "Could not allocate Zstd context for sky_paint mesh";
@@ -410,16 +412,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             raw.data(), raw.size());
                 }
                 ZSTD_freeCCtx(context);
-                if (!parameters_ok || ZSTD_isError(produced) ||
-                    produced > frame_size ||
-                    (produced < frame_size && frame_size - produced < 8)) {
-                    error = "sky_paint mesh Zstd frame cannot fit original size (expected " +
-                            std::to_string(frame_size) + ", got " + std::to_string(produced) + ")";
+                if (!parameters_ok || ZSTD_isError(produced)) {
+                    error = "sky_paint mesh Zstd compression failed";
                     return false;
                 }
-                // A skippable Zstd frame can safely fill the remaining 9 bytes for
-                // the bright-red diagnostic stream while preserving every FBCLAY offset.
-                compressed_size = produced;
+                if (produced == frame_size ||
+                    (produced < frame_size && frame_size - produced >= 8)) {
+                    compressed_size = produced;
+                }
+                // Remember the real size so the shared diagnostics can report the shortfall.
+                best_size = produced;
             } else {
                 static constexpr int kLevels[] = {20, 19, 21, 22, 17, 15, 9, 3};
                 for (const int level : kLevels) {

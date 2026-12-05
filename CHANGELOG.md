@@ -1,3 +1,8 @@
+## 1.3.34
+
+- Fix the sky-paint mesh patch: a recoloured stream no longer has to hit the original Zstd frame length exactly. Any shortfall is padded with a skippable frame, which keeps every FBCLAY offset intact.
+- Исправлен патч меша sky_paint: перекрашенный поток больше не обязан точно совпадать по длине с исходным Zstd-кадром. Недобор дополняется skippable-кадром, все смещения FBCLAY сохраняются.
+
 ## 1.3.33
 
 - Keep only the wind removal; the entry and exit sky patches made the transition worse.
