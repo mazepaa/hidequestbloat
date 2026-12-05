@@ -81,10 +81,13 @@ constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
+constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
 constexpr size_t kSkyPaintColorOffset = 17616;
 constexpr size_t kSkyPaintVertexStride = 20;
 constexpr size_t kSkyPaintVertexCount = 1529;
+constexpr size_t kPathwayLightFloorColorOffset = 12240;
+constexpr size_t kPathwayLightFloorVertexCount = 1090;
 constexpr size_t kPathwayLightSkyColorOffset = 17648;
 constexpr size_t kPathwayLightSkyVertexCount = 1558;
 
@@ -127,6 +130,34 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
         raw[offset] = 0x12;
         raw[offset + 1] = 0x12;
         raw[offset + 2] = 0x14;
+        raw[offset + 3] = 0xff;
+    }
+    return true;
+}
+
+bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
+    // Pathway_1p entity pathway_light_floor resolves to the flat floor mesh:
+    // FBCLAY block 157, 1,090 vertices, 20-byte stride, RGBA8 at byte 12,240.
+    // Validate the supplied Quest 3S layout before changing any vertex colors.
+    if (raw.size() != 34032 || raw.size() < 8 ||
+        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
+        return false;
+    }
+    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
+        const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
+        if (offset + 4 > raw.size() ||
+            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
+            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
+            return false;
+        }
+    }
+    // Neutral grey #525252 was selected because it recompresses to this block's
+    // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
+    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
+        const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
+        raw[offset] = 0x52;
+        raw[offset + 1] = 0x52;
+        raw[offset + 2] = 0x52;
         raw[offset + 3] = 0xff;
     }
     return true;
@@ -251,6 +282,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool entry_scene = false;
     bool particles = false;
     bool sky_paint_mesh = false;
+    bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
 
     while (cursor < old_index && block < kBlockCount) {
@@ -270,7 +302,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool change = block == kEntrySceneBlock || block == kParticlesBlock ||
-                block == kSkyPaintMeshBlock || block == kPathwayLightSkyMeshBlock;
+                block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
+                block == kPathwayLightSkyMeshBlock;
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -297,6 +330,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
                 sky_paint_mesh = ok;
+            } else if (block == kPathwayLightFloorMeshBlock) {
+                ok = patch_pathway_light_floor_mesh(raw);
+                pathway_light_floor_mesh = ok;
             } else {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
@@ -442,7 +478,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        !entry_scene || !particles || !sky_paint_mesh || !pathway_light_sky_mesh) {
+        !entry_scene || !particles || !sky_paint_mesh || !pathway_light_floor_mesh ||
+        !pathway_light_sky_mesh) {
         error = "FBCLAY block table did not match the expected VrShell build";
         return false;
     }
