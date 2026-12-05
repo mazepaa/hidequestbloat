@@ -27,7 +27,7 @@ final class VrshellPathway {
 
     private VrshellPathway() {}
 
-    private static native byte[] nativePatchPackage(byte[] source);
+    private static native byte[] nativePatchPackage(byte[] source, int brightnessPreset);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native void nativeSetLogging(boolean enabled);
     private static native String nativeGetStatus();
@@ -70,7 +70,7 @@ final class VrshellPathway {
             }
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
-            byte[] patched = nativePatchPackage(original);
+            byte[] patched = nativePatchPackage(original, Prefs.read(context, Keys.PATHWAY_BRIGHTNESS, 1));
             if (patched == null || patched.length < original.length / 2) {
                 fail("FBCLAY patcher rejected this VrShell build");
                 return;
