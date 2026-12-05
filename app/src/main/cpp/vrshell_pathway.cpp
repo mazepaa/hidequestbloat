@@ -123,13 +123,13 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
         }
     }
 
-    // #121214 is the closest byte-exact dark graphite that recompresses to
+    // Bright diagnostic red #F50010 is written into this mesh; compression
     // this build's original Zstd frame length; the original FBCLAY index stays put.
     for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
         const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0x12;
-        raw[offset + 1] = 0x12;
-        raw[offset + 2] = 0x14;
+        raw[offset] = 0xf5;
+        raw[offset + 1] = 0x00;
+        raw[offset + 2] = 0x10;
         raw[offset + 3] = 0xff;
     }
     return true;
@@ -151,13 +151,13 @@ bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
             return false;
         }
     }
-    // Neutral grey #525252 was selected because it recompresses to this block's
+    // Bright diagnostic red #F50010 recompresses to this block's
     // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
     for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
         const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0x52;
-        raw[offset + 1] = 0x52;
-        raw[offset + 2] = 0x52;
+        raw[offset] = 0xf5;
+        raw[offset + 1] = 0x00;
+        raw[offset + 2] = 0x10;
         raw[offset + 3] = 0xff;
     }
     return true;
@@ -181,24 +181,22 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
     }
     for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
         const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = 0x12;
-        raw[offset + 1] = 0x12;
-        raw[offset + 2] = 0x14;
+        raw[offset] = 0xf5;
+        raw[offset + 1] = 0x00;
+        raw[offset + 2] = 0x10;
         raw[offset + 3] = 0xff;
     }
     return true;
 }
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Pathway_1p explicitly tints pathway_light_sky purple. Also apply a
-    // channel-balancing tint to pathway_light_floor: its FBX vertex colors are
-    // white, so the plum cast comes from the floor material/texture, not the mesh.
-    // The asymmetric tint suppresses red/blue and restores green to neutralize it.
+    // Diagnostic build: tint pathway_light_sky pure red and recolor all three known
+    // Pathway_1p meshes. Any purple left visible points to a texture/material path.
     std::string source(raw.begin(), raw.end());
     const std::string original =
             R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
     const std::string replacement =
-            R"("x":0.1000000000000000,"y":0.10000000000000000,"z":0.1,"w":0.0)";
+            R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.0,"w":0.0)";
     if (original.size() != replacement.size()) return false;
     const size_t found = source.find(original);
     if (found == std::string::npos ||
