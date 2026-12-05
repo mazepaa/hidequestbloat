@@ -164,9 +164,9 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     // represents neutral 0.1 RGB while preserving the original field sizes.
     const std::string source(raw.begin(), raw.end());
     const std::string original =
-            "\\"x\\":0.4000000059604645,\\"y\\":0.10000000149011612,\\"z\\":0.5,\\"w\\":0.0";
+            R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
     const std::string replacement =
-            "\\"x\\":1.0000000000000e-1,\\"y\\":1.00000000000000e-1,\\"z\\":0.1,\\"w\\":0.0";
+            R"("x":1.0000000000000e-1,"y":1.00000000000000e-1,"z":0.1,"w":0.0)";
     if (original.size() != replacement.size()) return false;
     const size_t found = source.find(original);
     if (found == std::string::npos || source.find(original, found + 1) != std::string::npos)
