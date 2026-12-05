@@ -283,19 +283,29 @@ bool patch_particles(std::vector<uint8_t>& raw, int effects) {
         !set_particle_group_scale(source, "wind_group", (effects & 4) != 0)) return false;
     // These are exact integer-valued JSON numbers. Shortening their spelling preserves
     // every transform value while making room in the fixed-size FBCLAY Zstd frame.
-    const std::pair<const char*, const char*> compact_numbers[] = {
+    const std::pair<const char*, const char*> compact_zeroes[] = {
         {":0.0,", ":0,"}, {":0.0}", ":0}"},
-        {":-0.0,", ":0,"}, {":-0.0}", ":0}"},
-        {":1.0,", ":1,"}, {":1.0}", ":1}"}
+        {":-0.0,", ":0,"}, {":-0.0}", ":0}"}
     };
-    for (const auto& pair : compact_numbers) {
-        size_t at = 0;
-        const std::string from(pair.first);
-        const std::string to(pair.second);
-        while ((at = source.find(from, at)) != std::string::npos) {
-            source.replace(at, from.size(), to);
-            at += to.size();
+    auto compact_tokens = [&](const std::pair<const char*, const char*>* pairs, size_t count) {
+        for (size_t i = 0; i < count; ++i) {
+            size_t at = 0;
+            const std::string from(pairs[i].first);
+            const std::string to(pairs[i].second);
+            while ((at = source.find(from, at)) != std::string::npos) {
+                source.replace(at, from.size(), to);
+                at += to.size();
+            }
         }
+    };
+    compact_tokens(compact_zeroes, sizeof(compact_zeroes) / sizeof(compact_zeroes[0]));
+    // This spelling is the smallest valid frame for the group-2-only combination.
+    // Keep its 1.0 literals intact; all other masks use the shorter equivalent integer form.
+    if (effects != 2) {
+        const std::pair<const char*, const char*> compact_ones[] = {
+            {":1.0,", ":1,"}, {":1.0}", ":1}"}
+        };
+        compact_tokens(compact_ones, sizeof(compact_ones) / sizeof(compact_ones[0]));
     }
     raw.assign(source.begin(), source.end());
     return true;
