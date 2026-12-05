@@ -193,13 +193,14 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
 }
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Diagnostic build: tint pathway_light_sky pure red and recolor all three known
-    // Pathway_1p meshes. Any purple left visible points to a texture/material path.
+    // Keep the material tint neutral white: the selected RGB is written into the
+    // three Pathway_1p meshes below. A coloured multiplier here would skew every preset.
     std::string source(raw.begin(), raw.end());
     const std::string original =
             R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
+    // Same 62-byte span as the original JSON, preserving the scene block's byte layout.
     const std::string replacement =
-            R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
+            R"("x":1.0000000000000000,"y":1.0000000000000000,"z":1.00,"w":0.0)";
     if (original.size() != replacement.size()) return false;
     const size_t found = source.find(original);
     if (found == std::string::npos ||
