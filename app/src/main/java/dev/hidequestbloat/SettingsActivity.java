@@ -48,6 +48,9 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
+    private CompoundButton particleGroup1Switch;
+    private CompoundButton particleGroup2Switch;
+    private CompoundButton windEffectSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -521,6 +524,19 @@ public class SettingsActivity extends Activity {
 
         final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
 
+        particleGroup1Switch = addSwitchRow(transitionCard,
+                t("Группа частиц 1", "Particle group 1"),
+                t("Включает первую группу сферических частиц.", "Shows the first group of sphere particles."),
+                Keys.VRSHELL_PARTICLES_GROUP1, true);
+        particleGroup2Switch = addSwitchRow(transitionCard,
+                t("Группа частиц 2", "Particle group 2"),
+                t("Включает вторую группу сферических частиц.", "Shows the second group of sphere particles."),
+                Keys.VRSHELL_PARTICLES_GROUP2, true);
+        windEffectSwitch = addSwitchRow(transitionCard,
+                t("Эффект ветра", "Wind effect"),
+                t("Включает геометрию ветра в переходе.", "Shows the wind meshes in the transition."),
+                Keys.VRSHELL_WIND_EFFECT, true);
+
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
                 "Цвет фона перехода. Боковые потоки скрыты, частицы и логотип остаются.",
@@ -673,6 +689,11 @@ public class SettingsActivity extends Activity {
 
     private CompoundButton addSwitchRow(LinearLayout root, String title, String subtitle,
                                         final String key) {
+        return addSwitchRow(root, title, subtitle, key, false);
+    }
+
+    private CompoundButton addSwitchRow(LinearLayout root, String title, String subtitle,
+                                        final String key, final boolean restartVrShell) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -710,8 +731,11 @@ public class SettingsActivity extends Activity {
                             status.setText(t("Не сохранено: нет доступа или root.",
                                     "Not saved: no permission or root."));
                         } else {
-                            status.setText(t("Сохранено. Перезапусти System UX.",
-                                    "Saved. Restart System UX."));
+                            status.setText(restartVrShell
+                                    ? t("Сохранено. Перезапусти VrShell для применения.",
+                                        "Saved. Restart VrShell to apply.")
+                                    : t("Сохранено. Перезапусти System UX.",
+                                        "Saved. Restart System UX."));
                         }
                         updatePermission();
                     });
@@ -754,6 +778,15 @@ public class SettingsActivity extends Activity {
         }
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
+        }
+        if (particleGroup1Switch != null) {
+            particleGroup1Switch.setChecked(Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP1, 0) == 1);
+        }
+        if (particleGroup2Switch != null) {
+            particleGroup2Switch.setChecked(Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1);
+        }
+        if (windEffectSwitch != null) {
+            windEffectSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) == 1);
         }
         syncing = false;
     }
