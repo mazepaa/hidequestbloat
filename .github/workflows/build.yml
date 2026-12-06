@@ -1,5 +1,5 @@
 name: Build HideQuestBloat APK
-# Test branch build includes LSPosed upper-sky patch
+# Build, verify and optionally publish the signed HideQuestBloat APK.
 
 on:
   workflow_dispatch:
