@@ -352,7 +352,7 @@ public class SettingsActivity extends Activity {
                         "System settings write permission (otherwise su)."),
                 12, false);
         grantNote.setTextColor(0xFF888888);
-        root.addView(grantNote, lp(4));
+        diagCard.addView(grantNote, lp(4));
 
         status = text("", 13, false);
         status.setPadding(0, dp(8), 0, 0);
