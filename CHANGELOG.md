@@ -1,3 +1,8 @@
+## 1.4.3
+
+- Add an independent NUX-D home-environment option to hide the prism waves, floating motes and dome layers while preserving the skybox and floor.
+- Добавлена отдельная настройка домашней среды NUX-D: скрывает призматические волны, парящие частицы и сегменты купола, сохраняя небо и пол.
+
 ## 1.4.2
 
 - The default transition colour is graphite #121214 again; pure black cannot be encoded into the mesh slots.
