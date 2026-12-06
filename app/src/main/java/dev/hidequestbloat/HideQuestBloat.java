@@ -18,16 +18,7 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
             return;
         }
 
-        // Log every callback before filtering. The module's scope is intentionally limited
-        // to this app plus SystemUX and VrShell, so this gives us a definitive record of
-        // which scoped processes LSPosed actually dispatches to.
-        XposedBridge.log("HideQuestBloat: handleLoadPackage package="
-                + lpparam.packageName + " process=" + lpparam.processName);
-
-        if (!QuestHooks.isTarget(lpparam.packageName)) {
-            XposedBridge.log("HideQuestBloat: ignored package=" + lpparam.packageName);
-            return;
-        }
+        if (!QuestHooks.isTarget(lpparam.packageName)) return;
 
         // Keep all existing stable System UX / VrShell hooks independent from the
         // optional native FBCLAY replacement. A failure in the transition hook must
@@ -70,8 +61,6 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                     }
                 }
             });
-            XposedBridge.log("HideQuestBloat: registered Application.attach hook for "
-                    + lpparam.packageName);
         } catch (Throwable t) {
             XposedBridge.log("HideQuestBloat: could not attach VrShell transition hook: " + t);
         }
