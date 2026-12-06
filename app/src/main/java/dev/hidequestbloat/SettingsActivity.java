@@ -48,6 +48,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
+    private CompoundButton skyWispsSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -315,7 +316,7 @@ public class SettingsActivity extends Activity {
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
         final LinearLayout skyCard = addGroup(root, t("Верхнее небо", "Upper sky"));
-        addSwitchRow(skyCard,
+        skyWispsSwitch = addSwitchRow(skyCard,
                 t("Ослабить воздушные полосы на 50%", "Lower sky wisps by 50%"),
                 t("Сдвигает две группы длинных полупрозрачных полос вниз. Применяется после перезапуска VrShell.",
                         "Moves the two long translucent-wisp groups downward. Applies after restarting VrShell."),
@@ -745,6 +746,9 @@ public class SettingsActivity extends Activity {
         }
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
+        }
+        if (skyWispsSwitch != null) {
+            skyWispsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) == 1);
         }
         syncing = false;
     }
