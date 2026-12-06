@@ -34,7 +34,7 @@ static std::atomic<bool> g_logging{false};
 namespace {
 
 // RGB written into every recoloured vertex; set from the module setting before patching.
-uint8_t g_target_rgb[3] = {0xF5, 0x00, 0x10};
+uint8_t g_target_rgb[3] = {0x12, 0x12, 0x14};
 
 using OpenFn = AAsset* (*)(AAssetManager*, const char*, int);
 using BufferFn = const void* (*)(const AAsset*);
@@ -163,7 +163,7 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
         }
     }
 
-    // Bright diagnostic red #F50010 is written into this mesh; compression
+    // The selected transition colour is written into this mesh; compression
     // this build's original Zstd frame length; the original FBCLAY index stays put.
     for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
         const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
@@ -191,7 +191,7 @@ bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
             return false;
         }
     }
-    // Bright diagnostic red #F50010 recompresses to this block's
+    // The selected transition colour recompresses to this block's
     // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
     for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
         const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
@@ -230,7 +230,7 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
 }
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Diagnostic build: tint pathway_light_sky pure red and recolor all three known
+    // Apply the selected transition tint and recolour all three known
     // Pathway_1p meshes. Any purple left visible points to a texture/material path.
     std::string source(raw.begin(), raw.end());
     const std::string original =
@@ -376,10 +376,9 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
             {19, 14, 10, 9}, {19, 13, 10, 9}, {19, 15, 10, 9}, {19, 16, 10, 9},
             {20, 14, 10, 9}, {20, 15, 10, 9},
             {19, 0, 0, 9}, {19, 0, 12, 9}, {19, 16, 0, 9},
-            {20, 0, 0, 0},   {20, 0, 0, 0}, {15, 0, 0, 0},  {9, 0, 0, 0},
+            {20, 0, 0, 0}, {15, 0, 0, 0},  {9, 0, 0, 0},
             {3, 0, 0, 0},    {22, 0, 0, 0},
     };
-    bool any = false;
     size_t best = 0;
     for (const Preset& preset : kPresets) {
         size_t result = 0;
@@ -413,10 +412,9 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
             produced = result;
             return true;
         }
-        any = true;
     }
     produced = best;
-    return any ? false : false;
+    return false;
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
