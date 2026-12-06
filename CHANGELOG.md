@@ -1,3 +1,8 @@
+## 1.4.6
+
+- Add an experimental LSPosed scope and scene-archive hook for Environment NUXD. The optional switch hides only the separate `dome_c_top_01` mesh; it is off by default.
+- Добавлены экспериментальная область LSPosed и перехват архива сцены Environment NUXD. Отдельный переключатель скрывает только меш `dome_c_top_01`; по умолчанию он выключен.
+
 ## 1.4.5
 
 - Separate transition controls into entering, exiting and shared effects; clarify that the floor and upper sky dome belong to the exit scene.
