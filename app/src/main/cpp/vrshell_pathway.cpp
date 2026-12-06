@@ -82,6 +82,7 @@ void write_status(const char* stage) {
 constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
+constexpr uint32_t kSkyWispsSceneBlock = 149;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
@@ -252,6 +253,23 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     return true;
 }
 
+bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
+    // Raw byte patch only: preserve every unrelated HSTF number and JSON byte.
+    if (raw.size() != 27208) return false;
+    const std::string original = "0.10861101001501084";
+    const std::string replacement = "-0.3913889899849818";
+    if (original.size() != replacement.size()) return false;
+    std::string source(raw.begin(), raw.end());
+    size_t count = 0;
+    size_t at = source.find(original);
+    while (at != std::string::npos) {
+        std::memcpy(raw.data() + at, replacement.data(), replacement.size());
+        ++count;
+        at = source.find(original, at + original.size());
+    }
+    return count == 2;
+}
+
 bool patch_particles(std::vector<uint8_t>& raw) {
     const std::string source(raw.begin(), raw.end());
     const std::string marker = "\"name\":\"wind_group\"";
@@ -324,7 +342,7 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error) {
+                   std::string& error, bool pathway_enabled, bool sky_wisps_enabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -345,6 +363,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
+    bool sky_wisps_scene = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -362,9 +381,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool change = block == kEntrySceneBlock || block == kParticlesBlock ||
+        bool pathway_block = block == kEntrySceneBlock || block == kParticlesBlock ||
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
                 block == kPathwayLightSkyMeshBlock;
+        bool change = (pathway_enabled && pathway_block) ||
+                (sky_wisps_enabled && block == kSkyWispsSceneBlock);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -384,7 +405,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
-            if (block == kEntrySceneBlock) {
+            if (block == kSkyWispsSceneBlock) {
+                const size_t produced = ZSTD_compress(compressed.data(), bound,
+                        raw.data(), raw.size(), 20);
+                if (ZSTD_isError(produced) || produced != frame_size) {
+                    error = "Sky-wisps HSTF block does not fit its original Zstd frame";
+                    return false;
+                }
+                compressed_size = produced;
+                best_size = produced;
+            } else if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw);
                 if (ok) {
                     entry_scene_fallback = raw; // known-good tint-only scene
@@ -400,9 +430,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kPathwayLightFloorMeshBlock) {
                 ok = patch_pathway_light_floor_mesh(raw);
                 pathway_light_floor_mesh = ok;
-            } else {
+            } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
+            } else {
+                ok = patch_sky_wisps_scene(raw);
+                sky_wisps_scene = ok;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -593,8 +626,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        !entry_scene || !particles || !sky_paint_mesh || !pathway_light_floor_mesh ||
-        !pathway_light_sky_mesh) {
+        (pathway_enabled && (!entry_scene || !particles || !sky_paint_mesh ||
+                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
+        (sky_wisps_enabled && !sky_wisps_scene)) {
         error = "FBCLAY block table did not match the expected VrShell build";
         return false;
     }
@@ -1028,7 +1062,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source) {
+        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1038,7 +1072,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
 
     std::vector<uint8_t> output;
     std::string error;
-    if (!patch_package(input.data(), input.size(), output, error)) {
+    if (!patch_package(input.data(), input.size(), output, error,
+                       pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
