@@ -101,7 +101,7 @@ HideQuestBloat is a configuration app plus an LSPosed module. Installing the APK
 6. Launch HideQuestBloat.
 7. If Android asks for permission to modify system settings, grant it. The app can also try to write settings through root access.
 8. Enable the features you want.
-9. For transition and sky changes, use **Restart VrShell**. Dock changes apply when the dock is rebuilt; if it does not refresh, restart System UX manually.
+9. For transition-effect changes, use **Restart VrShell**. Dock changes apply when the dock is rebuilt; if it does not refresh, restart System UX manually.
 
 The app displays a status message after attempting to save a setting or restart the interface. If a setting cannot be saved, check root access and the system-settings permission.
 
@@ -179,7 +179,7 @@ Diagnostic logging is disabled by default to avoid unnecessary log entries durin
 - The built-in app filter is fixed to Browser, Store, Messenger, and Share; its entries cannot currently be edited in the app.
 - The pinned-app limit is intentionally restricted to 5–8.
 - The pause placeholder can be switched between transparent and the original Horizon OS appearance in app settings.
-- Transition and sky patches target the FBCLAY layout verified on the tested Quest 3S firmware. A future Horizon OS update may change the asset structure and require a compatibility update.
+- Transition-effect patches target the FBCLAY layout verified on the tested Quest 3S firmware. A future Horizon OS update may change the asset structure and require a compatibility update.
 - The module requires root, Zygisk, and LSPosed. It cannot work as a regular standalone Android app.
 
 ## Updating
