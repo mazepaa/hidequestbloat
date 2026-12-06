@@ -94,6 +94,7 @@ constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
 constexpr uint32_t kFisheyeDarkTextureBlock = 23;
 constexpr uint32_t kFisheyeLightTextureBlock = 78;
+constexpr uint32_t kPulseAssetBlock = 255;
 constexpr size_t kFisheyeTextureHeaderSize = 64;
 constexpr size_t kFisheyeTexturePayloadSize = 77536;
 constexpr size_t kFisheyeTextureBlockCount = 4846;
@@ -316,6 +317,106 @@ bool patch_transition_scene(std::vector<uint8_t>& raw) {
     return true;
 }
 
+/**
+ * Round JSON float literals without touching quoted IDs or names. Six decimal places
+ * are far below visible precision for this small pulse asset and leave room for RGB tint.
+ */
+bool compact_json_floats(std::string& json) {
+    bool in_string = false;
+    bool escaped = false;
+    size_t i = 0;
+    while (i < json.size()) {
+        const char ch = json[i];
+        if (in_string) {
+            if (escaped) escaped = false;
+            else if (ch == '\\') escaped = true;
+            else if (ch == '"') in_string = false;
+            ++i;
+            continue;
+        }
+        if (ch == '"') {
+            in_string = true;
+            ++i;
+            continue;
+        }
+        if (ch != '-' && (ch < '0' || ch > '9')) {
+            ++i;
+            continue;
+        }
+
+        const size_t start = i;
+        if (json[i] == '-') ++i;
+        while (i < json.size() && json[i] >= '0' && json[i] <= '9') ++i;
+        bool floating = false;
+        if (i < json.size() && json[i] == '.') {
+            floating = true;
+            ++i;
+            while (i < json.size() && json[i] >= '0' && json[i] <= '9') ++i;
+        }
+        if (i < json.size() && (json[i] == 'e' || json[i] == 'E')) {
+            floating = true;
+            ++i;
+            if (i < json.size() && (json[i] == '+' || json[i] == '-')) ++i;
+            while (i < json.size() && json[i] >= '0' && json[i] <= '9') ++i;
+        }
+        if (!floating) continue;
+
+        const std::string token = json.substr(start, i - start);
+        char* end = nullptr;
+        const double value = std::strtod(token.c_str(), &end);
+        if (end == token.c_str() || *end != '\\0') return false;
+        char formatted[64];
+        const int length = std::snprintf(formatted, sizeof(formatted), "%.6f", value);
+        if (length <= 0 || static_cast<size_t>(length) >= sizeof(formatted)) return false;
+        std::string compact(formatted, static_cast<size_t>(length));
+        while (compact.size() > 2 && compact.back() == '0') compact.pop_back();
+        if (!compact.empty() && compact.back() == '.') compact.push_back('0');
+        json.replace(start, i - start, compact);
+        i = start + compact.size();
+    }
+    return !in_string;
+}
+
+/** Patch the standalone pulse prefab (FBCLAY block 255), not the transition dome. */
+bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
+    if (raw.size() != 7800 || raw.empty() || raw[0] != '{') return false;
+    std::string source(raw.begin(), raw.end());
+    const std::string inner = R"("name":"inner_pulse")";
+    const std::string outer = R"("name":"outer_pulse")";
+    if (source.find(inner) == std::string::npos ||
+        source.find(inner, source.find(inner) + inner.size()) != std::string::npos ||
+        source.find(outer) == std::string::npos ||
+        source.find(outer, source.find(outer) + outer.size()) != std::string::npos) return false;
+
+    const std::string original =
+            R"("tint":{"r":1.0,"g":1.0,"b":1.0,"a":1.0})";
+    if (std::count(source.begin(), source.end(), '\\0') != 0) return false;
+    size_t occurrences = 0;
+    for (size_t at = source.find(original); at != std::string::npos;
+         at = source.find(original, at + original.size())) ++occurrences;
+    if (occurrences != 2) return false;
+
+    char tint[160];
+    const double red = static_cast<double>((rgb >> 16) & 0xFF) / 255.0;
+    const double green = static_cast<double>((rgb >> 8) & 0xFF) / 255.0;
+    const double blue = static_cast<double>(rgb & 0xFF) / 255.0;
+    const int written = std::snprintf(tint, sizeof(tint),
+            "\\"tint\\":{\\"r\\":%.6f,\\"g\\":%.6f,\\"b\\":%.6f,\\"a\\":%.1f}",
+            red, green, blue, enabled ? 1.0 : 0.0);
+    if (written <= 0 || static_cast<size_t>(written) >= sizeof(tint)) return false;
+    const std::string replacement(tint, static_cast<size_t>(written));
+    size_t at = 0;
+    for (int i = 0; i < 2; ++i) {
+        at = source.find(original, at);
+        if (at == std::string::npos) return false;
+        source.replace(at, original.size(), replacement);
+        at += replacement.size();
+    }
+    if (!compact_json_floats(source)) return false;
+    raw.assign(source.begin(), source.end());
+    return true;
+}
+
 bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
     // Hide both parent groups by setting their local scale to zero.
     // Patch only the two verified scale records, preserving every other HSTF byte.
@@ -419,7 +520,8 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, bool pathway_enabled, bool sky_wisps_enabled,
-                   bool home_sky_effects_enabled) {
+                   bool home_sky_effects_enabled, bool pulse_patch_needed,
+                   bool pulse_enabled, uint32_t pulse_rgb) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -444,6 +546,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool transition_scene = false;
     bool fisheye_dark_texture = false;
     bool fisheye_light_texture = false;
+    bool pulse_asset = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -468,7 +571,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 block == kFisheyeLightTextureBlock;
         bool change = (pathway_enabled && pathway_block) ||
                 (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
-                (home_sky_effects_enabled && fisheye_block);
+                (home_sky_effects_enabled && fisheye_block) ||
+                (pulse_patch_needed && block == kPulseAssetBlock);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -517,6 +621,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_fisheye_texture(raw);
                 if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
                 else fisheye_light_texture = ok;
+            } else if (block == kPulseAssetBlock) {
+                ok = patch_pulse_asset(raw, pulse_enabled, pulse_rgb);
+                pulse_asset = ok;
             } else {
                 ok = patch_sky_wisps_scene(raw);
                 sky_wisps_scene = ok;
@@ -722,7 +829,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
         (sky_wisps_enabled && !sky_wisps_scene) ||
-        (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
+        (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture)) ||
+        (pulse_patch_needed && !pulse_asset)) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
@@ -1174,7 +1282,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
         JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled,
-        jboolean home_sky_effects_enabled) {
+        jboolean home_sky_effects_enabled, jboolean pulse_patch_needed, jboolean pulse_enabled,
+        jint pulse_rgb) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1184,9 +1293,12 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
 
     std::vector<uint8_t> output;
     std::string error;
+    if (pulse_rgb < 0 || pulse_rgb > 0xFFFFFF) return nullptr;
     if (!patch_package(input.data(), input.size(), output, error,
                        pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE,
-                       home_sky_effects_enabled == JNI_TRUE)) {
+                       home_sky_effects_enabled == JNI_TRUE,
+                       pulse_patch_needed == JNI_TRUE, pulse_enabled == JNI_TRUE,
+                       static_cast<uint32_t>(pulse_rgb))) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
