@@ -615,14 +615,14 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                (block == kSkyPaintMeshBlock && !clouds_enabled) ||
-                block == kPathwayLightFloorMeshBlock ||
-                (block == kPathwayLightSkyMeshBlock && !clouds_enabled);
+                block == kPathwayLightFloorMeshBlock;
+        bool sky_cloud_block = block == kSkyPaintMeshBlock ||
+                block == kPathwayLightSkyMeshBlock;
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
                 block == kFisheyeLightTextureBlock;
         bool change = (pathway_enabled && pathway_block) ||
+                ((!clouds_enabled) && (sky_cloud_block || fisheye_block)) ||
                 ((!snowflakes_enabled || !wind_enabled) && block == kParticlesBlock) ||
-                (!clouds_enabled && fisheye_block) ||
                 (pulse_patch_needed && block == kPulseAssetBlock) ||
                 (!pulse_enabled && block == kEntrySceneBlock);
         if (!change) {
@@ -865,10 +865,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
-                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
+        (pathway_enabled && (!entry_scene || !transition_scene ||
+                !pathway_light_floor_mesh)) ||
+        (!clouds_enabled && (!sky_paint_mesh || !pathway_light_sky_mesh ||
+                !fisheye_dark_texture || !fisheye_light_texture)) ||
         ((!snowflakes_enabled || !wind_enabled) && !particles) ||
-        (!clouds_enabled && (!fisheye_dark_texture || !fisheye_light_texture)) ||
         (pulse_patch_needed && !pulse_asset) ||
         (!pulse_enabled && !pulse_instance)) {
         error = "FBCLAY block table did not match the expected VrShell build or transition-effect layout";
