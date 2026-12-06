@@ -561,8 +561,8 @@ public class SettingsActivity extends Activity {
                 Keys.VRSHELL_SKY_PAINT, true);
         upperSkyDomeSwitch = addSwitchRow(transitionCard,
                 t("Верхний купол неба", "Upper sky dome"),
-                t("Отдельная оболочка перехода pathway_light_sky. Выключение скрывает её целиком.",
-                  "Separate pathway_light_sky transition dome. Turning this off hides the whole dome."),
+                t("Скрывает верхний купол и слой sky_paint, чтобы убрать всё небо перехода.",
+                  "Hides the upper dome and sky_paint layer to remove the transition sky."),
                 Keys.VRSHELL_UPPER_SKY_DOME, true);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
