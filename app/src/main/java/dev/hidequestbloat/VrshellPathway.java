@@ -142,6 +142,35 @@ final class VrshellPathway {
         }
     }
 
+    /** Runs only inside com.meta.environment.prod.nuxd, not inside VrShell. */
+    static void installNuxd(Context context) {
+        if (context == null || started) return;
+        started = true;
+        try {
+            LogGate.log("NUX-D scene pathway entered");
+            loadNative();
+            nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
+            byte[] originalScene = readNuxdScene(context);
+            byte[] patchedScene = patchNuxdScene(originalScene);
+            LogGate.log("NUX-D archive patched: original=" + originalScene.length
+                    + " replacement=" + patchedScene.length);
+            if (!nativeInstallSceneBuffer(patchedScene)) {
+                throw new IllegalStateException("native NUX-D scene interceptor refused buffer");
+            }
+            LogGate.log("NUX-D replacement buffer staged; starting process-local asset watcher");
+            if (!nativeStartWatcher()) {
+                throw new IllegalStateException("native NUX-D asset watcher could not start");
+            }
+            status("NUX-D scene buffer staged; waiting for native asset imports");
+            startStatusReporter();
+        } catch (Throwable t) {
+            started = false;
+            LogGate.log("NUX-D scene pathway failed: " + t);
+            status("NUX-D scene pathway failed: " + t.getClass().getSimpleName()
+                    + ": " + t.getMessage());
+        }
+    }
+
     private static byte[] readNuxdScene(Context context) throws Exception {
         ApplicationInfo info = context.getPackageManager()
                 .getApplicationInfo("com.meta.environment.prod.nuxd", 0);
