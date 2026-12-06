@@ -69,6 +69,32 @@ final class VrshellPathway {
 
             boolean watcherStarted = false;
 
+            // NUX-D is a separate APK scene archive. Patch its nine verified visual
+            // meshes in a ZIP copy, then let libshell serve it only when the original
+            // scene.zip asset has the exact NUX-D size from the supplied firmware.
+            if (homeSkyEffectsEnabled) {
+                try {
+                    byte[] originalScene = readNuxdScene(context);
+                    byte[] patchedScene = patchNuxdScene(originalScene);
+                    if (patchedScene == null || patchedScene.length < 1024 * 1024) {
+                        throw new IllegalStateException("patched NUX-D scene is unexpectedly small");
+                    }
+                    if (!nativeInstallSceneBuffer(patchedScene)) {
+                        throw new IllegalStateException("native NUX-D scene interceptor refused the buffer");
+                    }
+                    status("NUX-D scene replacement accepted (" + patchedScene.length
+                            + " bytes); waiting for libshell asset hook");
+                    LogGate.log("NUX-D scene patched in memory: source=" + originalScene.length
+                            + " replacement=" + patchedScene.length);
+                    watcherStarted = true;
+                } catch (Throwable t) {
+                    status("NUX-D scene failed: " + t.getClass().getSimpleName()
+                            + ": " + t.getMessage());
+                    LogGate.log("NUX-D scene patch failed: " + t);
+                }
+            }
+
+
             // Keep the existing FBCLAY transition path isolated from the home-scene patch.
             if (pathwayEnabled || skyWispsEnabled) {
                 try {
@@ -102,31 +128,6 @@ final class VrshellPathway {
                 }
             }
 
-
-            // NUX-D is a separate APK scene archive. Patch its nine verified visual
-            // meshes in a ZIP copy, then let libshell serve it only when the original
-            // scene.zip asset has the exact NUX-D size from the supplied firmware.
-            if (homeSkyEffectsEnabled) {
-                try {
-                    byte[] originalScene = readNuxdScene(context);
-                    byte[] patchedScene = patchNuxdScene(originalScene);
-                    if (patchedScene == null || patchedScene.length < 1024 * 1024) {
-                        throw new IllegalStateException("patched NUX-D scene is unexpectedly small");
-                    }
-                    if (!nativeInstallSceneBuffer(patchedScene)) {
-                        throw new IllegalStateException("native NUX-D scene interceptor refused the buffer");
-                    }
-                    status("NUX-D scene replacement accepted (" + patchedScene.length
-                            + " bytes); waiting for libshell asset hook");
-                    LogGate.log("NUX-D scene patched in memory: source=" + originalScene.length
-                            + " replacement=" + patchedScene.length);
-                    watcherStarted = true;
-                } catch (Throwable t) {
-                    status("NUX-D scene failed: " + t.getClass().getSimpleName()
-                            + ": " + t.getMessage());
-                    LogGate.log("NUX-D scene patch failed: " + t);
-                }
-            }
 
             if (watcherStarted) {
                 if (!nativeStartWatcher()) {
