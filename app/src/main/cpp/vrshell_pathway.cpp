@@ -86,6 +86,7 @@ void write_status(const char* stage) {
 constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
+constexpr uint32_t kTransitionSceneBlock = 261;
 constexpr uint32_t kSkyWispsSceneBlock = 149;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
@@ -293,6 +294,28 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     return true;
 }
 
+bool patch_transition_scene(std::vector<uint8_t>& raw) {
+    // Pathway_3p contains Three_Dots and splashlogo. Hide only its white dome.
+    if (raw.size() != 24377) return false;
+    const std::string source(raw.begin(), raw.end());
+    const std::string marker = R"("name":"sky_paint_dark")";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const std::string original =
+            R"("localScale":{"x":1.0,"y":0.9999999403953552,"z":1.0})";
+    const std::string hidden =
+            R"("localScale":{"x":0.0,"y":0.0000000000000000,"z":0.0})";
+    if (original.size() != hidden.size()) return false;
+    const size_t scale = source.find(original, entity);
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    if (scale == std::string::npos ||
+        (next_entity != std::string::npos && scale > next_entity) ||
+        source.find(original, scale + original.size()) != std::string::npos) return false;
+    std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
+    return true;
+}
+
 bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
     // Hide both parent groups by setting their local scale to zero.
     // Patch only the two verified scale records, preserving every other HSTF byte.
@@ -420,6 +443,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
     bool sky_wisps_scene = false;
+    bool transition_scene = false;
     bool fisheye_dark_texture = false;
     bool fisheye_light_texture = false;
 
@@ -439,9 +463,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool pathway_block = block == kEntrySceneBlock || block == kParticlesBlock ||
-                block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
-                block == kPathwayLightSkyMeshBlock;
+        bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
+                block == kParticlesBlock || block == kSkyPaintMeshBlock ||
+                block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
                 block == kFisheyeLightTextureBlock;
         bool change = (pathway_enabled && pathway_block) ||
@@ -476,6 +500,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     optional_sky_collapse = try_collapse_entry_sky(raw);
                 }
                 entry_scene = ok;
+            } else if (block == kTransitionSceneBlock) {
+                ok = patch_transition_scene(raw);
+                transition_scene = ok;
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw);
                 particles = ok;
@@ -694,7 +721,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !particles || !sky_paint_mesh ||
+        (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
         (sky_wisps_enabled && !sky_wisps_scene) ||
         (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
