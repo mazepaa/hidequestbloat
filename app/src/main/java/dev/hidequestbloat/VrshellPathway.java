@@ -198,6 +198,14 @@ final class VrshellPathway {
                 }
                 java.util.zip.ZipEntry copy = new java.util.zip.ZipEntry(entry.getName());
                 if (entry.getTime() >= 0) copy.setTime(entry.getTime());
+                // NUX-D's stock scene archive stores every member uncompressed. Keep that
+                // layout: the native world loader can memory-map these assets directly.
+                java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+                crc.update(content);
+                copy.setMethod(java.util.zip.ZipEntry.STORED);
+                copy.setSize(content.length);
+                copy.setCompressedSize(content.length);
+                copy.setCrc(crc.getValue());
                 out.putNextEntry(copy);
                 if (!entry.isDirectory()) out.write(content);
                 out.closeEntry();
