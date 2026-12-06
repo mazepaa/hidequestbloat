@@ -801,7 +801,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
+        (pathway_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
         ((!snowflakes_enabled || !wind_enabled) && !particles) ||
         (!clouds_enabled && (!fisheye_dark_texture || !fisheye_light_texture)) ||
