@@ -247,7 +247,7 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool clouds_enabled) {
     }
 
     // Normalize only pathway_light_sky's near-1 scale (visually identical).
-    // Keep sky_paint intact: the cloud toggle controls only the fisheye cloud textures.
+    // Keep both sky layers intact when clouds are enabled; only normalize the harmless scale.
     source.assign(raw.begin(), raw.end());
     const std::string sky_marker = R"("name":"pathway_light_sky")";
     const size_t sky_entity = source.find(sky_marker);
@@ -427,53 +427,6 @@ bool set_mesh_visibility_for_entities(std::string& source, const std::string& na
     return count == expected_count;
 }
 
-/** Legacy transform helpers retained for other asset variants. */
-bool collapse_named_entities(std::string& source, const std::string& name,
-                             size_t expected_count) {
-    const std::string marker = R"("name":")" + name + R"(")";
-    const std::string hidden = R"({"x":0.0,"y":0.0,"z":0.0})";
-    size_t cursor = 0;
-    size_t count = 0;
-    while (true) {
-        const size_t entity = source.find(marker, cursor);
-        if (entity == std::string::npos) break;
-        const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-        const std::string key = R"("localScale":)";
-        const size_t scale = source.find(key, entity);
-        if (scale == std::string::npos ||
-            (next_entity != std::string::npos && scale > next_entity)) return false;
-        const size_t value = scale + key.size();
-        if (value >= source.size() || source[value] != '{') return false;
-        const size_t end = source.find('}', value);
-        if (end == std::string::npos ||
-            (next_entity != std::string::npos && end > next_entity)) return false;
-        source.replace(value, end - value + 1, hidden);
-        cursor = value + hidden.size();
-        ++count;
-    }
-    return count == expected_count;
-}
-
-/** Collapse one named FBCLAY entity without depending on its original float precision. */
-bool collapse_entity_scale(std::string& source, const std::string& name) {
-    const std::string marker = R"("name":")" + name + R"(")";
-    const size_t entity = source.find(marker);
-    if (entity == std::string::npos ||
-        source.find(marker, entity + marker.size()) != std::string::npos) return false;
-    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-    const std::string key = R"("localScale":)";
-    const size_t scale = source.find(key, entity);
-    if (scale == std::string::npos ||
-        (next_entity != std::string::npos && scale > next_entity)) return false;
-    const size_t value = scale + key.size();
-    if (value >= source.size() || source[value] != '{') return false;
-    const size_t end = source.find('}', value);
-    if (end == std::string::npos ||
-        (next_entity != std::string::npos && end > next_entity)) return false;
-    source.replace(value, end - value + 1, R"({"x":0.0,"y":0.0,"z":0.0})");
-    return true;
-}
-
 /** Patch the standalone pulse prefab (FBCLAY block 255), not the transition dome. */
 bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
     if (raw.size() != 7800 || raw.empty() || raw[0] != '{') return false;
@@ -534,27 +487,7 @@ bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
                      bool wind_enabled) {
     if (raw.size() != 21583) return false;
     std::string source(raw.begin(), raw.end());
-    const std::string scale = R"("localScale":{"x":1.0,"y":1.0,"z":1.0})";
-    const std::string hidden = R"("localScale":{"x":0.0,"y":0.0,"z":0.0})";
-    if (scale.size() != hidden.size()) return false;
-    const std::pair<const char*, bool> groups[] = {
-            {"particles_group1", snowflakes_enabled},
-            {"particles_group2", snowflakes_enabled}
-    };
-    for (const auto& item : groups) {
-        const std::string marker = R"("name":")" + std::string(item.first) + R"(")";
-        const size_t group = source.find(marker);
-        if (group == std::string::npos ||
-            source.find(marker, group + marker.size()) != std::string::npos) return false;
-        const size_t next_entity = source.find(R"({"id":)", group + marker.size());
-        const size_t found = source.find(scale, group);
-        if (found == std::string::npos ||
-            (next_entity != std::string::npos && found > next_entity)) return false;
-        const size_t duplicate = source.find(scale, found + scale.size());
-        if (duplicate != std::string::npos &&
-            (next_entity == std::string::npos || duplicate < next_entity)) return false;
-        if (!item.second) source.replace(found, scale.size(), hidden);
-    }
+    // Do not touch the group transforms: only the individual effect meshes are targeted.
     if (!snowflakes_enabled) {
         // Hide each rendered mesh itself. The entities are flat siblings and their group
         // transforms do not reliably propagate visibility through the prefab hierarchy.
