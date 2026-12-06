@@ -377,6 +377,26 @@ bool compact_json_floats(std::string& json) {
     return !in_string;
 }
 
+/** Collapse one named FBCLAY entity without depending on its original float precision. */
+bool collapse_entity_scale(std::string& source, const std::string& name) {
+    const std::string marker = R"("name":")" + name + R"(")";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    const std::string key = R"("localScale":)";
+    const size_t scale = source.find(key, entity);
+    if (scale == std::string::npos ||
+        (next_entity != std::string::npos && scale > next_entity)) return false;
+    const size_t value = scale + key.size();
+    if (value >= source.size() || source[value] != '{') return false;
+    const size_t end = source.find('}', value);
+    if (end == std::string::npos ||
+        (next_entity != std::string::npos && end > next_entity)) return false;
+    source.replace(value, end - value + 1, R"({"x":0.0,"y":0.0,"z":0.0})");
+    return true;
+}
+
 /** Patch the standalone pulse prefab (FBCLAY block 255), not the transition dome. */
 bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
     if (raw.size() != 7800 || raw.empty() || raw[0] != '{') return false;
@@ -412,6 +432,9 @@ bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
         source.replace(at, original.size(), replacement);
         at += replacement.size();
     }
+    if (!enabled &&
+        (!collapse_entity_scale(source, "inner_pulse") ||
+         !collapse_entity_scale(source, "outer_pulse"))) return false;
     if (!compact_json_floats(source) || source.size() > raw.size()) return false;
     source.append(raw.size() - source.size(), ' ');
     raw.assign(source.begin(), source.end());
@@ -429,8 +452,7 @@ bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
     if (scale.size() != hidden.size()) return false;
     const std::pair<const char*, bool> groups[] = {
             {"particles_group1", snowflakes_enabled},
-            {"particles_group2", snowflakes_enabled},
-            {"wind_group", wind_enabled}
+            {"particles_group2", snowflakes_enabled}
     };
     for (const auto& item : groups) {
         const std::string marker = R"("name":")" + std::string(item.first) + R"(")";
@@ -445,6 +467,15 @@ bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
         if (duplicate != std::string::npos &&
             (next_entity == std::string::npos || duplicate < next_entity)) return false;
         if (!item.second) source.replace(found, scale.size(), hidden);
+    }
+    if (!wind_enabled) {
+        // wind_group is not a transform parent for the seven mesh entities in this asset.
+        // Collapse every rendered mesh itself; changing only wind_group leaves the bands visible.
+        if (!collapse_entity_scale(source, "wind_group")) return false;
+        for (int i = 1; i <= 7; ++i) {
+            if (!collapse_entity_scale(source, "wind_" + std::to_string(i) + "_geo1"))
+                return false;
+        }
     }
     if (!compact_json_floats(source) || source.size() > raw.size()) return false;
     source.append(raw.size() - source.size(), ' ');
