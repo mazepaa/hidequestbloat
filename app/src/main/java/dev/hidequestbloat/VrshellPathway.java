@@ -27,7 +27,7 @@ final class VrshellPathway {
 
     private VrshellPathway() {}
 
-    private static native byte[] nativePatchPackage(byte[] source);
+    private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled, boolean skyWispsEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native void nativeSetLogging(boolean enabled);
     private static native void nativeSetTargetColor(int rgb);
@@ -45,8 +45,10 @@ final class VrshellPathway {
 
     /** Applies the patch in-process. Safe to call more than once; only the first run acts. */
     static void install(Context context) {
-        if (!Prefs.vrShellPathwayEnabled(context)) {
-            status("skipped: disabled");
+        final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
+        final boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
+        if (!pathwayEnabled && !skyWispsEnabled) {
+            status("skipped: pathway and sky-wisps disabled");
             return;
         }
         if (started) {
@@ -54,11 +56,11 @@ final class VrshellPathway {
             return;
         }
         started = true;
-        LogGate.log("install entered; pathway enabled");
+        LogGate.log("install entered; pathway=" + pathwayEnabled + " sky_wisps=" + skyWispsEnabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
-            nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
+            if (pathwayEnabled) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
 
             LogGate.log("native logging enabled="
                     + (Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1));
@@ -72,7 +74,7 @@ final class VrshellPathway {
             }
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
-            byte[] patched = nativePatchPackage(original);
+            byte[] patched = nativePatchPackage(original, pathwayEnabled, skyWispsEnabled);
             if (patched == null || patched.length < original.length / 2) {
                 fail("FBCLAY patcher rejected this VrShell build");
                 return;
@@ -119,7 +121,7 @@ final class VrshellPathway {
                     return;
                 }
             }
-        }, "HideQuestBloat-PathwayStatus");
+        }, "HideQuestBloat-VrShellStatus");
         reporter.setDaemon(true);
         reporter.start();
     }
