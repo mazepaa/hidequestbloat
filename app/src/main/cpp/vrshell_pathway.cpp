@@ -87,7 +87,6 @@ constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kTransitionSceneBlock = 261;
-constexpr uint32_t kSkyWispsSceneBlock = 149;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
@@ -417,52 +416,32 @@ bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
     return true;
 }
 
-bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
-    // Hide both parent groups by setting their local scale to zero.
-    // Patch only the two verified scale records, preserving every other HSTF byte.
-    if (raw.size() != 27208) return false;
+bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
+                     bool wind_enabled) {
+    if (raw.size() != 21583) return false;
     const std::string source(raw.begin(), raw.end());
-    const std::string markers[] = {
-            R"("name":"lines_group")",
-            R"q("name":"lines_group(1)")q"
+    const std::string scale = R"("localScale":{"x":1.0,"y":1.0,"z":1.0})";
+    const std::string hidden = R"("localScale":{"x":0.0,"y":0.0,"z":0.0})";
+    if (scale.size() != hidden.size()) return false;
+    const std::pair<const char*, bool> groups[] = {
+            {"particles_group1", snowflakes_enabled},
+            {"particles_group2", snowflakes_enabled},
+            {"wind_group", wind_enabled}
     };
-    const std::string originals[] = {
-            R"("localScale":{"x":0.3746824264526367,"y":1.006808876991272,"z":0.3746824264526367})",
-            R"("localScale":{"x":0.3746824562549591,"y":1.0068086385726929,"z":0.3746824562549591})"
-    };
-    const std::string replacements[] = {
-            R"("localScale":{"x":0.0000000000000000,"y":0.000000000000000,"z":0.0000000000000000})",
-            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0000000000000000})"
-    };
-    for (size_t i = 0; i < 2; ++i) {
-        const size_t group = source.find(markers[i]);
+    for (const auto& item : groups) {
+        const std::string marker = R"("name":")" + std::string(item.first) + R"(")";
+        const size_t group = source.find(marker);
         if (group == std::string::npos ||
-            source.find(markers[i], group + markers[i].size()) != std::string::npos ||
-            originals[i].size() != replacements[i].size()) return false;
-        const size_t scale = source.find(originals[i], group);
-        const size_t next_entity = source.find(R"({"id":)", group + markers[i].size());
-        if (scale == std::string::npos ||
-            (next_entity != std::string::npos && scale > next_entity) ||
-            source.find(originals[i], scale + originals[i].size()) != std::string::npos) return false;
-        std::memcpy(raw.data() + scale, replacements[i].data(), replacements[i].size());
+            source.find(marker, group + marker.size()) != std::string::npos) return false;
+        const size_t next_entity = source.find(R"({"id":)", group + marker.size());
+        const size_t found = source.find(scale, group);
+        if (found == std::string::npos ||
+            (next_entity != std::string::npos && found > next_entity) ||
+            source.find(scale, found + scale.size()) != std::string::npos) return false;
+        if (!item.second) std::memcpy(raw.data() + found, hidden.data(), hidden.size());
     }
     return true;
 }
-
-bool patch_particles(std::vector<uint8_t>& raw) {
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = "\"name\":\"wind_group\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos) return false;
-    const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    const size_t found = source.find(scale, group);
-    if (found == std::string::npos) return false;
-    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
-    if (replacement.size() != scale.size()) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
-    return true;
-}
-
 /**
  * Tries a spread of Zstd parameter sets until the payload fits the original frame slot.
  *
