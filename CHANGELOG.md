@@ -1,3 +1,8 @@
+## 1.4.4
+
+- Initialize the NUX-D scene interceptor inside the NUX-D process and add the environment package to LSPosed scope.
+- Исправлена точка запуска патча NUX-D: перехватчик теперь запускается непосредственно в процессе домашней среды, пакет добавлен в область LSPosed.
+
 ## 1.4.3
 
 - Add an independent NUX-D home-environment option to hide the prism waves, floating motes and dome layers while preserving the skybox and floor.
