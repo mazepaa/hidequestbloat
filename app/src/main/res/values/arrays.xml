@@ -7,6 +7,5 @@
     <string-array name="xposed_scope">
         <item>com.oculus.systemux</item>
         <item>com.oculus.vrshell</item>
-        <item>com.meta.environment.prod.nuxd</item>
     </string-array>
 </resources>
