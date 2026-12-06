@@ -49,13 +49,17 @@ If both versions are installed, the sideloaded version is preferred. The Library
 - **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default.
 - **Pulse** — independently show or hide the inner and outer pulse layers. Enabled by default; disabling it does not affect the dome, snowflakes, loading dots or logo.
 - **Pulse colour** — choose a preset or enter a custom hexadecimal colour for both pulse layers. Original white `#FFFFFF` is the default. Changing the colour does not turn the pulse back on if it is disabled.
-- Turn off **Customize transition** to restore the stock transition. Restart VrShell after changing this switch or the colour.
+- **Snowflakes** — independently show or hide both snow-particle groups in the transition.
+- **Wind bands** — independently show or hide the seven wind meshes in the transition.
+- **Clouds** — independently show or hide the two cloudy fisheye layers.
+- All three effects are enabled by default and can be toggled separately. Restart VrShell after changing any transition option.
+- Turn off **Customize transition** to restore the stock background transition.
 - All settings groups open collapsed; tap a group header to expand it.
 
 ### App settings
 
 - **Russian / English interface** — switch the language from the button in the settings header. The selection is saved between launches.
-- **Restart VrShell** — restarts the shell so that transition and sky changes can take effect without rebooting the headset.
+- **Restart VrShell** — restarts the shell so that transition effects can take effect without rebooting the headset.
 - **Diagnostic logging** — optional troubleshooting logs. Logging is off by default; enable it only when investigating a problem. Turning it off stops new diagnostic entries.
 
 ## Screenshots
@@ -118,15 +122,16 @@ The app displays a status message after attempting to save a setting or restart 
 | Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
 | Pulse | Shows or hides the inner and outer pulse layers | On |
 | Pulse colour | Colour of both pulse layers; original white is `#FFFFFF` | `#FFFFFF` |
-| Home sky effects | Replaces the two pathway fisheye layers | On |
-| Upper sky wisps | Hides the two upper-sky wisp groups | Off |
+| Snowflakes | Shows or hides both transition snow-particle groups | On |
+| Wind bands | Shows or hides the seven transition wind meshes | On |
+| Clouds | Shows or hides the two cloudy transition fisheye layers | On |
 | Diagnostic logging | Enables additional troubleshooting messages | Off |
 
 ### How settings are applied
 
 The settings screen stores values in Android's system settings so that the hooked Horizon OS processes can read them. Depending on the headset's permission state, the app uses the system-settings write permission or falls back to root.
 
-Dock changes are read by the hooked System UX process and may need its next activity or dock rebuild. Transition and sky changes are applied inside VrShell and require **Restart VrShell**. This restarts the shell, not the headset.
+Dock changes are read by the hooked System UX process and may need its next activity or dock rebuild. Transition and effect changes are applied inside VrShell and require **Restart VrShell**. This restarts the shell, not the headset.
 
 A full headset reboot is normally not needed once the module is active. A reboot may still be necessary after first enabling the LSPosed module or changing its scope.
 
