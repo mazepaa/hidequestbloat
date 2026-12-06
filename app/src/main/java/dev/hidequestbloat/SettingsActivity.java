@@ -608,8 +608,8 @@ public class SettingsActivity extends Activity {
                 Keys.WIND_BANDS_ENABLED);
         cloudsSwitch = addSwitchRow(section,
                 t("Облака", "Clouds"),
-                t("Отключает два облачных fisheye-слоя перехода.",
-                        "Disables the two cloudy fisheye layers in the transition."),
+                t("Показывает или скрывает облака при входе и выходе.",
+                        "Shows or hides clouds in both entry and exit transitions."),
                 Keys.CLOUDS_ENABLED);
 
         // The shell restart belongs next to the colour controls: that is the step the
