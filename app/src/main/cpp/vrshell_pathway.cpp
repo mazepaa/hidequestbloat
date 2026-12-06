@@ -446,20 +446,26 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     block == kPathwayLightSkyMeshBlock;
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
-            bool optional_sky_collapse = false;
+            bool collapse_sky_paint = false;
+            const bool upper_dome_disabled = (effects & 16) == 0;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw, (effects & 16) != 0);
+                ok = patch_entry_scene(raw, !upper_dome_disabled);
                 if (ok) {
-                    entry_scene_fallback = raw; // known-good scene with selected upper-dome state
-                    // Bit 3 keeps the separate sky_paint layer visible; otherwise preserve
-                    // the current compact transition by collapsing that lower layer.
-                    optional_sky_collapse = (effects & 8) == 0 &&
+                    entry_scene_fallback = raw; // selected upper-dome state before optional lower-layer edit
+                    // Hiding the upper dome also hides sky_paint. Otherwise bit 3 controls
+                    // the lower layer independently, as before.
+                    collapse_sky_paint = (upper_dome_disabled || (effects & 8) == 0) &&
                             try_collapse_entry_sky(raw);
+                    if (upper_dome_disabled && !collapse_sky_paint) {
+                        error = "Could not collapse sky_paint while upper dome is disabled";
+                        ok = false;
+                    }
                 }
                 entry_scene = ok;
                 if (ok) {
-                    LOGI("entry scene applied: upper_sky_dome=%d sky_paint=%d",
-                            (effects & 16) != 0 ? 1 : 0, (effects & 8) != 0 ? 1 : 0);
+                    LOGI("entry scene applied: upper_sky_dome=%d sky_paint_visible=%d",
+                            upper_dome_disabled ? 0 : 1,
+                            (!collapse_sky_paint && (effects & 8) != 0) ? 1 : 0);
                 }
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw, effects);
@@ -508,16 +514,17 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             raw.data(), raw.size(), level);
                     if (fits_original_frame(produced)) break;
                 }
-                if (optional_sky_collapse && !fits_original_frame(produced)) {
-                    // The optional lower-layer experiment did not fit. Restore the
-                    // proven tint-only scene and keep all other FBCLAY modifications.
+                if (collapse_sky_paint && !fits_original_frame(produced) &&
+                        !upper_dome_disabled) {
+                    // When only the optional lower-layer setting is active, preserve the
+                    // selected upper-dome state if the extra edit cannot fit the frame.
                     raw.swap(entry_scene_fallback);
                     for (const int level : kCandidateLevels) {
                         produced = ZSTD_compress(compressed.data(), bound,
                                 raw.data(), raw.size(), level);
                         if (fits_original_frame(produced)) break;
                     }
-                    optional_sky_collapse = false;
+                    collapse_sky_paint = false;
                 }
                 if (!fits_original_frame(produced)) {
                     if (block == kPathwayLightSkyMeshBlock) {
