@@ -1184,17 +1184,9 @@ Java_dev_hidequestbloat_VrshellPathway_nativeInstallBuffer(JNIEnv* env, jclass,
         std::free(owned);
         return JNI_FALSE;
     }
-    if (g_started.exchange(true)) return JNI_TRUE;
-
-    pthread_t thread;
-    const int rc = pthread_create(&thread, nullptr, worker, nullptr);
-    if (rc != 0) {
-        LOGE("pthread_create failed: %d", rc);
-        g_started.store(false);
-        return JNI_FALSE;
-    }
-    pthread_detach(thread);
-    LOGI("in-process pathway override watcher started");
+    // The Java caller starts the watcher only after every requested replacement
+    // buffer has been installed, avoiding a race with the first scene/OBB open.
+    LOGI("FBCLAY replacement buffer staged");
     return JNI_TRUE;
 }
 
@@ -1222,15 +1214,21 @@ Java_dev_hidequestbloat_VrshellPathway_nativeInstallSceneBuffer(
     LOGI("NUX-D scene replacement adopted from memory (%zu bytes)", g_scene_replacement_size);
     write_status("nuxd_scene_replacement_loaded");
 
+    LOGI("NUX-D scene replacement buffer staged");
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeStartWatcher(JNIEnv*, jclass) {
     if (g_started.exchange(true)) return JNI_TRUE;
     pthread_t thread;
     const int rc = pthread_create(&thread, nullptr, worker, nullptr);
     if (rc != 0) {
-        LOGE("pthread_create failed for NUX-D scene watcher: %d", rc);
+        LOGE("pthread_create failed for asset watcher: %d", rc);
         g_started.store(false);
         return JNI_FALSE;
     }
     pthread_detach(thread);
-    LOGI("NUX-D scene asset watcher started");
+    LOGI("in-process asset replacement watcher started");
     return JNI_TRUE;
 }
