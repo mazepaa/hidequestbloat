@@ -245,8 +245,7 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
 
     // Normalize only pathway_light_sky's near-1 scale (visually identical).
-    // This creates enough room in the original frame for the optional lower-sky
-    // collapse plus a valid 8-byte-or-larger Zstd skippable padding frame.
+    // Keep sky_paint intact: the cloud toggle controls only the fisheye cloud textures.
     source.assign(raw.begin(), raw.end());
     const std::string sky_marker = R"("name":"pathway_light_sky")";
     const size_t sky_entity = source.find(sky_marker);
@@ -264,34 +263,6 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
         (next_entity != std::string::npos && scale_at > next_entity)) return false;
     std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
 
-    return true;
-}
-
-bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
-    // Optional diagnostic experiment. Failure must never cancel the proven tint,
-    // mesh-color and wind patches: the caller falls back to the tint-only scene
-    // if this variant cannot be encoded into the original Zstd frame length.
-    const std::string source(raw.begin(), raw.end());
-    const std::string sky_marker = R"("name":"sky_paint")";
-    const size_t sky_entity = source.find(sky_marker);
-    if (sky_entity == std::string::npos ||
-        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos) return false;
-    const std::string original_scale =
-            R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string collapsed_scale =
-            R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
-    if (original_scale.size() != collapsed_scale.size()) return false;
-    const size_t scale_at = source.find(original_scale, sky_entity);
-    const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
-    if (scale_at == std::string::npos ||
-        (next_entity != std::string::npos && scale_at > next_entity)) return false;
-    // The same numeric scale is also used by pathway_light_sky before sky_paint.
-    // Only reject duplicates inside this entity, not later entities in the scene.
-    const size_t duplicate_in_entity = source.find(
-            original_scale, scale_at + original_scale.size());
-    if (duplicate_in_entity != std::string::npos &&
-        (next_entity == std::string::npos || duplicate_in_entity < next_entity)) return false;
-    std::memcpy(raw.data() + scale_at, collapsed_scale.data(), collapsed_scale.size());
     return true;
 }
 
