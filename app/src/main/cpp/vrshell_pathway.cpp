@@ -233,28 +233,6 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool show_pathway_light_sky) {
     if (selected_scale.size() != normalized_scale.size()) return false;
     std::memcpy(raw.data() + scale_at, selected_scale.data(), selected_scale.size());
 
-    // A zero transform scale should hide the mesh. Also move it well outside the
-    // transition volume: this is a second, independent visibility safeguard for
-    // runtimes that clamp or ignore zero-sized mesh transforms.
-    if (!show_pathway_light_sky) {
-        source.assign(raw.begin(), raw.end());
-        const std::string original_position =
-                R"("localPosition":{"x":0.0,"y":-1.7000000476837159,"z":0.0})";
-        const std::string hidden_position =
-                R"("localPosition":{"x":0.0,"y":-9999.0,"z":0.0})";
-        const size_t position_at = source.find(original_position, sky_entity);
-        const size_t duplicate_position = position_at == std::string::npos
-                ? std::string::npos
-                : source.find(original_position, position_at + original_position.size());
-        if (position_at == std::string::npos ||
-            (next_entity != std::string::npos && position_at > next_entity) ||
-            (duplicate_position != std::string::npos &&
-                    (next_entity == std::string::npos || duplicate_position < next_entity)))
-            return false;
-        source.replace(position_at, original_position.size(), hidden_position);
-        raw.assign(source.begin(), source.end());
-    }
-
     return true;
 }
 
