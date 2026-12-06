@@ -30,6 +30,10 @@ public final class Keys {
     public static final String VRSHELL_SKY_WISPS_ENABLED = "questalpha_vrshell_sky_wisps_enabled";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
+    /** Show the Pathway pulse animation (default on). */
+    public static final String VRSHELL_PULSE_ENABLED = "questalpha_vrshell_pulse_enabled";
+    /** Pulse colour as a packed 0xRRGGBB integer (default original white). */
+    public static final String VRSHELL_PULSE_COLOR = "questalpha_vrshell_pulse_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */
     public static final String DIAGNOSTIC_LOGS = "questalpha_diagnostic_logs";
     /** Left inset of the clock pill, dp; hidden tuning value (default 10). */
