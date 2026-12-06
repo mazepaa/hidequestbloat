@@ -1,4 +1,5 @@
 name: Build HideQuestBloat APK
+# Test branch build includes LSPosed upper-sky patch
 
 on:
   workflow_dispatch:
