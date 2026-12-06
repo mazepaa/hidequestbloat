@@ -87,7 +87,7 @@ final class Prefs {
         return c != null && read(c, Keys.VRSHELL_SKY_WISPS_ENABLED, 0) == 1;
     }
 
-    /** Transition colour as 0xRRGGBB; falls back to the diagnostic red when unset. */
+    /** Transition colour as 0xRRGGBB; defaults to graphite. */
     static int vrShellPathwayColor(Context c) {
         if (c == null) return DEFAULT_PATHWAY_COLOR;
         final int value = read(c, Keys.VRSHELL_PATHWAY_COLOR, DEFAULT_PATHWAY_COLOR);
