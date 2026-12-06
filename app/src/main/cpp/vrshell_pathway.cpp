@@ -436,8 +436,10 @@ bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
         const size_t next_entity = source.find(R"({"id":)", group + marker.size());
         const size_t found = source.find(scale, group);
         if (found == std::string::npos ||
-            (next_entity != std::string::npos && found > next_entity) ||
-            source.find(scale, found + scale.size()) != std::string::npos) return false;
+            (next_entity != std::string::npos && found > next_entity)) return false;
+        const size_t duplicate = source.find(scale, found + scale.size());
+        if (duplicate != std::string::npos &&
+            (next_entity == std::string::npos || duplicate < next_entity)) return false;
         if (!item.second) std::memcpy(raw.data() + found, hidden.data(), hidden.size());
     }
     return true;
