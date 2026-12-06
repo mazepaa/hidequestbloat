@@ -207,18 +207,18 @@ final class VrshellPathway {
                 "dome_c_bottom_01", "dome_c_bottom_02", "dome_c_bottom_03",
                 "dome_c_bottom_04", "dome_c_bottom_05", "dome_c_bottom_06"
         };
-        String markerPrefix = "\\"name\\":\\"";
-        String meshMarker = "\\"class\\":\\"horizon::platform_api::MeshPlatformComponent\\"";
-        String visible = "\\"isVisibleSelf\\":true";
-        String hidden = "\\"isVisibleSelf\\":false";
+        String markerPrefix = "\"name\":\"";
+        String meshMarker = "\"class\":\"horizon::platform_api::MeshPlatformComponent\"";
+        String visible = "\"isVisibleSelf\":true";
+        String hidden = "\"isVisibleSelf\":false";
         StringBuilder result = new StringBuilder(template);
         for (String name : names) {
-            String marker = markerPrefix + name + "\\"";
+            String marker = markerPrefix + name + "\"";
             int nameAt = result.indexOf(marker);
             if (nameAt < 0 || result.indexOf(marker, nameAt + marker.length()) >= 0) {
                 throw new IllegalStateException("NUX-D entity missing or duplicated: " + name);
             }
-            int nextEntity = result.indexOf("{\\"id\\":", nameAt + marker.length());
+            int nextEntity = result.indexOf("{\"id\":", nameAt + marker.length());
             if (nextEntity < 0) nextEntity = result.length();
             int meshAt = result.indexOf(meshMarker, nameAt);
             if (meshAt < 0 || meshAt >= nextEntity) {
