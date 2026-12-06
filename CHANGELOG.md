@@ -1,3 +1,8 @@
+## 1.4.3
+
+- Transition sky control now hides both sky layers when the upper dome is disabled. Particle groups 1 and 2 share one Snowflakes switch, and Diagnostics starts collapsed.
+- Переключатель верхнего купола теперь скрывает оба слоя неба. Группы частиц 1 и 2 объединены в один переключатель «Снежинки», а раздел «Диагностика» по умолчанию свёрнут.
+
 ## 1.4.2
 
 - The default transition colour is graphite #121214 again; pure black cannot be encoded into the mesh slots.
