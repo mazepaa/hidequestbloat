@@ -47,11 +47,11 @@ If both versions are installed, the sideloaded version is preferred. The Library
 
 - **Customize transition** — enabled by default. Hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
 - **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default.
-- **Pulse** — independently show or hide the inner and outer pulse layers. Enabled by default; disabling collapses the actual prefab and the inner-pulse scene instance, so an instance override cannot make it reappear.
+- **Pulse** — independently show or hide the inner and outer pulse layers through their mesh visibility flags. Enabled by default.
 - **Pulse colour** — choose a preset or enter a custom hexadecimal colour for both pulse layers. Original white `#FFFFFF` is the default. Changing the colour does not turn the pulse back on if it is disabled.
-- **Snowflakes** — independently show or hide all 16 rendered snow-particle meshes in the transition; the particle groups are flat siblings, not transform parents.
+- **Snowflakes** — independently show or hide all 16 rendered snow-particle meshes in the transition.
 - **Wind bands** — independently show or hide all seven rendered wind meshes in the transition.
-- **Clouds** — independently show or hide the two cloudy fisheye layers without hiding the underlying sky mesh.
+- **Clouds**** — independently show or hide the cloud layers in both entry and exit transitions. When enabled, both sky meshes are preserved; when disabled, both are recoloured and the fisheye textures are cleared.
 - All three effects are enabled by default and can be toggled separately. Restart VrShell after changing any transition option.
 - Use **Restore original sky** to turn off transition-scene customization and restore the stock sky. This action restarts VrShell and leaves the independent snow, wind, cloud and pulse settings unchanged.
 - All settings groups open collapsed; tap a group header to expand it.
