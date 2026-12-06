@@ -24,10 +24,12 @@ public final class Keys {
     public static final String TRANSPARENT_DESTINATION_CARD = "questalpha_transparent_destination_card";
     /** Enable the VrShell Transition FBCLAY replacement (on by default). */
     public static final String VRSHELL_PATHWAY_ENABLED = "questalpha_vrshell_pathway_enabled";
-    /** Replace the two VrShell pathway fisheye textures (1 = on). */
-    public static final String HOME_SKY_EFFECTS_ENABLED = "questalpha_home_sky_effects_enabled";
-    /** Enable the independent upper-sky wisps adjustment (1 = on). */
-    public static final String VRSHELL_SKY_WISPS_ENABLED = "questalpha_vrshell_sky_wisps_enabled";
+    /** Show the transition cloud/fisheye layers (default on). */
+    public static final String CLOUDS_ENABLED = "questalpha_home_sky_effects_enabled";
+    /** Show the transition snow particle groups (default on). */
+    public static final String SNOWFLAKES_ENABLED = "questalpha_vrshell_snowflakes_enabled";
+    /** Show the transition wind bands (default on). */
+    public static final String WIND_BANDS_ENABLED = "questalpha_vrshell_wind_bands_enabled";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Show the Pathway pulse animation (default on). */
