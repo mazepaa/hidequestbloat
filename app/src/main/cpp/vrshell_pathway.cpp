@@ -364,7 +364,7 @@ bool compact_json_floats(std::string& json) {
         const std::string token = json.substr(start, i - start);
         char* end = nullptr;
         const double value = std::strtod(token.c_str(), &end);
-        if (end == token.c_str() || *end != '\\0') return false;
+        if (end == token.c_str() || *end != '\0') return false;
         char formatted[64];
         const int length = std::snprintf(formatted, sizeof(formatted), "%.6f", value);
         if (length <= 0 || static_cast<size_t>(length) >= sizeof(formatted)) return false;
@@ -390,7 +390,7 @@ bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
 
     const std::string original =
             R"("tint":{"r":1.0,"g":1.0,"b":1.0,"a":1.0})";
-    if (std::count(source.begin(), source.end(), '\\0') != 0) return false;
+    if (std::count(source.begin(), source.end(), '\0') != 0) return false;
     size_t occurrences = 0;
     for (size_t at = source.find(original); at != std::string::npos;
          at = source.find(original, at + original.size())) ++occurrences;
@@ -401,7 +401,7 @@ bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
     const double green = static_cast<double>((rgb >> 8) & 0xFF) / 255.0;
     const double blue = static_cast<double>(rgb & 0xFF) / 255.0;
     const int written = std::snprintf(tint, sizeof(tint),
-            "\\"tint\\":{\\"r\\":%.6f,\\"g\\":%.6f,\\"b\\":%.6f,\\"a\\":%.1f}",
+            "\"tint\":{\"r\":%.6f,\"g\":%.6f,\"b\":%.6f,\"a\":%.1f}",
             red, green, blue, enabled ? 1.0 : 0.0);
     if (written <= 0 || static_cast<size_t>(written) >= sizeof(tint)) return false;
     const std::string replacement(tint, static_cast<size_t>(written));
