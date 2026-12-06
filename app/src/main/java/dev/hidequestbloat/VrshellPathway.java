@@ -29,6 +29,7 @@ final class VrshellPathway {
 
     private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled, boolean skyWispsEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
+    private static native boolean nativeInstallSceneBuffer(byte[] replacement);
     private static native void nativeSetLogging(boolean enabled);
     private static native void nativeSetTargetColor(int rgb);
     private static native String nativeGetStatus();
@@ -47,8 +48,9 @@ final class VrshellPathway {
     static void install(Context context) {
         final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
         final boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
-        if (!pathwayEnabled && !skyWispsEnabled) {
-            status("skipped: pathway and sky-wisps disabled");
+        final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
+        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled) {
+            status("skipped: all scene and transition patches disabled");
             return;
         }
         if (started) {
@@ -56,41 +58,179 @@ final class VrshellPathway {
             return;
         }
         started = true;
-        LogGate.log("install entered; pathway=" + pathwayEnabled + " sky_wisps=" + skyWispsEnabled);
+        LogGate.log("install entered; pathway=" + pathwayEnabled
+                + " sky_wisps=" + skyWispsEnabled
+                + " home_sky_effects=" + homeSkyEffectsEnabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
             if (pathwayEnabled) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
 
-            LogGate.log("native logging enabled="
-                    + (Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1));
-            ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
-            LogGate.log("VrShell APK sourceDir=" + info.sourceDir
-                    + " splits=" + (info.splitSourceDirs == null ? 0 : info.splitSourceDirs.length));
-            byte[] original = readAsset(info);
-            if (original.length < 1024 * 1024) {
-                fail("VrShell resource is unexpectedly small (" + original.length + " bytes)");
-                return;
+            boolean watcherStarted = false;
+
+            // NUX-D is a separate APK scene archive. Patch its nine verified visual
+            // meshes in a ZIP copy, then let libshell serve it only when the original
+            // scene.zip asset has the exact NUX-D size from the supplied firmware.
+            if (homeSkyEffectsEnabled) {
+                try {
+                    byte[] originalScene = readNuxdScene(context);
+                    byte[] patchedScene = patchNuxdScene(originalScene);
+                    if (patchedScene == null || patchedScene.length < 1024 * 1024) {
+                        throw new IllegalStateException("patched NUX-D scene is unexpectedly small");
+                    }
+                    if (!nativeInstallSceneBuffer(patchedScene)) {
+                        throw new IllegalStateException("native NUX-D scene interceptor refused the buffer");
+                    }
+                    status("NUX-D scene replacement accepted (" + patchedScene.length
+                            + " bytes); waiting for libshell asset hook");
+                    LogGate.log("NUX-D scene patched in memory: source=" + originalScene.length
+                            + " replacement=" + patchedScene.length);
+                    watcherStarted = true;
+                } catch (Throwable t) {
+                    status("NUX-D scene failed: " + t.getClass().getSimpleName()
+                            + ": " + t.getMessage());
+                    LogGate.log("NUX-D scene patch failed: " + t);
+                }
             }
 
-            LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
-            byte[] patched = nativePatchPackage(original, pathwayEnabled, skyWispsEnabled);
-            if (patched == null || patched.length < original.length / 2) {
-                fail("FBCLAY patcher rejected this VrShell build");
-                return;
+            // Keep the existing FBCLAY transition path isolated from the home-scene patch.
+            if (pathwayEnabled || skyWispsEnabled) {
+                try {
+                    ApplicationInfo info = context.getPackageManager()
+                            .getApplicationInfo(VR_SHELL, 0);
+                    LogGate.log("VrShell APK sourceDir=" + info.sourceDir
+                            + " splits=" + (info.splitSourceDirs == null ? 0 : info.splitSourceDirs.length));
+                    byte[] original = readAsset(info);
+                    if (original.length < 1024 * 1024) {
+                        throw new IllegalStateException("VrShell resource is unexpectedly small ("
+                                + original.length + " bytes)");
+                    }
+
+                    LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
+                    byte[] patched = nativePatchPackage(original, pathwayEnabled, skyWispsEnabled);
+                    if (patched == null || patched.length < original.length / 2) {
+                        throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
+                    }
+
+                    LogGate.log("native FBCLAY patch returned " + patched.length + " bytes");
+                    if (!nativeInstallBuffer(patched)) {
+                        throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
+                    }
+                    status("VrShell transition replacement accepted (" + patched.length
+                            + " bytes); GOT hook installation is pending");
+                    watcherStarted = true;
+                } catch (Throwable t) {
+                    status("VrShell transition patch failed: " + t.getClass().getSimpleName()
+                            + ": " + t.getMessage());
+                    LogGate.log("VrShell transition patch failed: " + t);
+                }
             }
 
-            LogGate.log("native FBCLAY patch returned " + patched.length + " bytes");
-            if (!nativeInstallBuffer(patched)) {
-                fail("native interceptor refused the replacement buffer");
-                return;
-            }
-            status("replacement buffer accepted (" + patched.length + " bytes); GOT hook installation is pending");
-            LogGate.log("nativeInstallBuffer accepted replacement; waiting for native hook status");
-            startStatusReporter();
+            if (watcherStarted) startStatusReporter();
+            else started = false;
         } catch (Throwable t) {
             fail(t.getClass().getSimpleName() + ": " + t.getMessage());
         }
+    }
+
+    private static byte[] readNuxdScene(Context context) throws Exception {
+        ApplicationInfo info = context.getPackageManager()
+                .getApplicationInfo("com.meta.environment.prod.nuxd", 0);
+        java.util.ArrayList<String> apkPaths = new java.util.ArrayList<>();
+        apkPaths.add(info.sourceDir);
+        if (info.splitSourceDirs != null) {
+            java.util.Collections.addAll(apkPaths, info.splitSourceDirs);
+        }
+        Exception last = null;
+        for (String apkPath : apkPaths) {
+            try (ZipFile apk = new ZipFile(apkPath)) {
+                ZipEntry entry = apk.getEntry("assets/scene.zip");
+                if (entry == null) continue;
+                try (InputStream in = apk.getInputStream(entry);
+                     ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    if (out.size() != 10063087) {
+                        throw new IllegalStateException("unexpected NUX-D scene size: " + out.size());
+                    }
+                    LogGate.log("loaded NUX-D scene.zip from " + apkPath
+                            + " (" + out.size() + " bytes)");
+                    return out.toByteArray();
+                }
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        throw new IllegalStateException("assets/scene.zip not found in NUX-D APK"
+                + (last == null ? "" : "; last error: " + last.getMessage()), last);
+    }
+
+    private static byte[] patchNuxdScene(byte[] source) throws Exception {
+        final String templatePath = "content/meta/nux/nux_d/nux_d.hstf/template";
+        try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(
+                     new java.io.ByteArrayInputStream(source));
+             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+             java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(bytes)) {
+            boolean patchedTemplate = false;
+            java.util.zip.ZipEntry entry;
+            byte[] buffer = new byte[64 * 1024];
+            while ((entry = in.getNextEntry()) != null) {
+                byte[] content;
+                try (ByteArrayOutputStream item = new ByteArrayOutputStream()) {
+                    int n;
+                    while ((n = in.read(buffer)) != -1) item.write(buffer, 0, n);
+                    content = item.toByteArray();
+                }
+                if (templatePath.equals(entry.getName())) {
+                    if (patchedTemplate) throw new IllegalStateException("duplicate NUX-D scene template");
+                    content = patchNuxdTemplate(content);
+                    patchedTemplate = true;
+                }
+                java.util.zip.ZipEntry copy = new java.util.zip.ZipEntry(entry.getName());
+                if (entry.getTime() >= 0) copy.setTime(entry.getTime());
+                out.putNextEntry(copy);
+                if (!entry.isDirectory()) out.write(content);
+                out.closeEntry();
+                in.closeEntry();
+            }
+            if (!patchedTemplate) throw new IllegalStateException("NUX-D scene template not found");
+            out.finish();
+            return bytes.toByteArray();
+        }
+    }
+
+    private static byte[] patchNuxdTemplate(byte[] source) {
+        String template = new String(source, java.nio.charset.StandardCharsets.UTF_8);
+        String[] names = {
+                "prism_wave_a_01", "motes_c_04", "dome_c_top_01",
+                "dome_c_bottom_01", "dome_c_bottom_02", "dome_c_bottom_03",
+                "dome_c_bottom_04", "dome_c_bottom_05", "dome_c_bottom_06"
+        };
+        String markerPrefix = "\\"name\\":\\"";
+        String meshMarker = "\\"class\\":\\"horizon::platform_api::MeshPlatformComponent\\"";
+        String visible = "\\"isVisibleSelf\\":true";
+        String hidden = "\\"isVisibleSelf\\":false";
+        StringBuilder result = new StringBuilder(template);
+        for (String name : names) {
+            String marker = markerPrefix + name + "\\"";
+            int nameAt = result.indexOf(marker);
+            if (nameAt < 0 || result.indexOf(marker, nameAt + marker.length()) >= 0) {
+                throw new IllegalStateException("NUX-D entity missing or duplicated: " + name);
+            }
+            int nextEntity = result.indexOf("{\\"id\\":", nameAt + marker.length());
+            if (nextEntity < 0) nextEntity = result.length();
+            int meshAt = result.indexOf(meshMarker, nameAt);
+            if (meshAt < 0 || meshAt >= nextEntity) {
+                throw new IllegalStateException("NUX-D mesh component missing: " + name);
+            }
+            int visibleAt = result.indexOf(visible, meshAt);
+            if (visibleAt < 0 || visibleAt >= nextEntity) {
+                throw new IllegalStateException("NUX-D visibility field missing: " + name);
+            }
+            result.replace(visibleAt, visibleAt + visible.length(), hidden);
+        }
+        return result.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /**
