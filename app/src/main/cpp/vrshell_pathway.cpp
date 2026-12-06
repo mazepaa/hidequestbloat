@@ -815,7 +815,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         ((!snowflakes_enabled || !wind_enabled) && !particles) ||
         (!clouds_enabled && (!fisheye_dark_texture || !fisheye_light_texture)) ||
         (pulse_patch_needed && !pulse_asset)) {
-        error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
+        error = "FBCLAY block table did not match the expected VrShell build or transition-effect layout";
         return false;
     }
 
