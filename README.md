@@ -52,7 +52,7 @@ If both versions are installed, the sideloaded version is preferred. The Library
 - **Snowflakes** — independently show or hide all 16 rendered snow-particle meshes in the transition.
 - **Wind bands** — independently show or hide all seven rendered wind meshes in the transition.
 - **Clouds** — independently show or hide the cloud layers in both entry and exit transitions. When enabled, both sky meshes are preserved; when disabled, both are recoloured and the fisheye textures are cleared.
-- All three effects are enabled by default and can be toggled separately. Restart VrShell after changing any transition option.
+- All four effects are enabled by default and can be toggled separately. Restart VrShell after changing any transition option.
 - Use **Restore original sky** to turn off transition-scene customization and restore the stock sky. This action restarts VrShell and leaves the independent snow, wind, cloud and pulse settings unchanged.
 - All settings groups open collapsed; tap a group header to expand it.
 
