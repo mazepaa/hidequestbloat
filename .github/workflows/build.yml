@@ -17,7 +17,7 @@ on:
     branches: [main, 'feature/**']
     tags: ['v*']
 
-# Feature branches build downloadable artifacts; publishing remains tag-only.
+# Feature branches build downloadable artifacts only; publishing remains tag-only.
 permissions:
   contents: write
 
