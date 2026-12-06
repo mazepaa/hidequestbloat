@@ -1,3 +1,8 @@
+## 1.4.5
+
+- Separate transition controls into entering, exiting and shared effects; clarify that the floor and upper sky dome belong to the exit scene.
+- Разделены настройки перехода на вход, выход и общие эффекты; уточнено, что пол и верхний купол относятся к сцене выхода.
+
 ## 1.4.4
 
 - Fix setting persistence verification: a missing system setting can no longer be mistaken for a successfully saved zero value.
