@@ -405,8 +405,8 @@ bool set_mesh_visibility_for_entities(std::string& source, const std::string& na
             if (key != std::string::npos && key < end) {
                 size_t value_at = key + visibility_marker.size();
                 while (value_at < end && (source[value_at] == ' ' ||
-                        source[value_at] == '\\n' || source[value_at] == '\\r' ||
-                        source[value_at] == '\\t')) ++value_at;
+                        source[value_at] == '\n' || source[value_at] == '\r' ||
+                        source[value_at] == '\t')) ++value_at;
                 size_t old_length = 0;
                 if (source.compare(value_at, 4, "true") == 0) old_length = 4;
                 else if (source.compare(value_at, 5, "false") == 0) old_length = 5;
