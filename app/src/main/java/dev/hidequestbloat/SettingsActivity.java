@@ -317,9 +317,9 @@ public class SettingsActivity extends Activity {
 
         final LinearLayout skyCard = addGroup(root, t("Верхнее небо", "Upper sky"));
         skyWispsSwitch = addSwitchRow(skyCard,
-                t("Ослабить воздушные полосы на 50%", "Lower sky wisps by 50%"),
-                t("Сдвигает две группы длинных полупрозрачных полос вниз. Применяется после перезапуска VrShell.",
-                        "Moves the two long translucent-wisp groups downward. Applies after restarting VrShell."),
+                t("Убрать воздушные полосы", "Remove sky wisps"),
+                t("Полностью скрывает две группы полупрозрачных полос. Применяется после перезапуска VrShell.",
+                        "Hides both translucent-wisp groups completely. Applies after restarting VrShell."),
                 Keys.VRSHELL_SKY_WISPS_ENABLED);
 
         addTransitionControls(root);
