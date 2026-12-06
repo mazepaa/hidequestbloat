@@ -48,8 +48,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
-    private CompoundButton particleGroup1Switch;
-    private CompoundButton particleGroup2Switch;
+    private CompoundButton snowflakesSwitch;
     private CompoundButton windEffectSwitch;
     private CompoundButton skyPaintSwitch;
     private CompoundButton upperSkyDomeSwitch;
@@ -181,6 +180,10 @@ public class SettingsActivity extends Activity {
      * a tappable header and an animated body. Returns the body container.
      */
     private LinearLayout addGroup(LinearLayout root, String title) {
+        return addGroup(root, title, true);
+    }
+
+    private LinearLayout addGroup(LinearLayout root, String title, boolean initiallyOpen) {
         final MaterialCardView card = new MaterialCardView(this);
         card.setRadius(dp(24));
         card.setCardElevation(0f);
@@ -211,6 +214,11 @@ public class SettingsActivity extends Activity {
         titleTv.setGravity(Gravity.CENTER);
         header.addView(titleTv, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView chevron = text("⌄", 20, true);
+        chevron.setTextColor(MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
+        header.addView(chevron, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         column.addView(header);
 
         final LinearLayout body = new LinearLayout(this);
@@ -219,13 +227,16 @@ public class SettingsActivity extends Activity {
         column.addView(body, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final boolean[] open = {true};
+        final boolean[] open = {initiallyOpen};
+        body.setVisibility(initiallyOpen ? View.VISIBLE : View.GONE);
+        chevron.setRotation(initiallyOpen ? 180f : 0f);
         header.setOnClickListener(v -> {
             open[0] = !open[0];
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
             android.transition.TransitionManager.beginDelayedTransition(root,
                     new android.transition.AutoTransition().setDuration(180));
             body.setVisibility(open[0] ? View.VISIBLE : View.GONE);
+            chevron.animate().rotation(open[0] ? 180f : 0f).setDuration(180).start();
         });
         return body;
     }
@@ -322,7 +333,7 @@ public class SettingsActivity extends Activity {
         addTransitionControls(root);
         addPinLimitControl(dockCard);
 
-        final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"));
+        final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"), false);
         logsSwitch = addSwitchRow(diagCard,
                 t("Диагностические логи", "Diagnostic logging"),
                 t("По умолчанию выключены. Включай только для поиска проблем; выключение останавливает новые записи.",
@@ -536,14 +547,10 @@ public class SettingsActivity extends Activity {
                 "Каждый эффект можно включать независимо. После изменения перезапусти VrShell.",
                 "Each effect can be toggled independently. Restart VrShell after changing them.")), lp(2));
 
-        particleGroup1Switch = addSwitchRow(transitionCard,
-                t("Группа частиц 1", "Particle group 1"),
-                t("Включает первую группу сферических частиц.", "Shows the first group of sphere particles."),
-                Keys.VRSHELL_PARTICLES_GROUP1, true);
-        particleGroup2Switch = addSwitchRow(transitionCard,
-                t("Группа частиц 2", "Particle group 2"),
-                t("Включает вторую группу сферических частиц.", "Shows the second group of sphere particles."),
-                Keys.VRSHELL_PARTICLES_GROUP2, true);
+        snowflakesSwitch = addCombinedSwitchRow(transitionCard,
+                t("Снежинки", "Snowflakes"),
+                t("Включает обе группы частиц одновременно.", "Toggles both particle groups together."),
+                Keys.VRSHELL_PARTICLES_GROUP1, Keys.VRSHELL_PARTICLES_GROUP2, true);
         windEffectSwitch = addSwitchRow(transitionCard,
                 t("Эффект ветра", "Wind effect"),
                 t("Включает геометрию ветра в переходе.", "Shows the wind meshes in the transition."),
@@ -774,6 +781,73 @@ public class SettingsActivity extends Activity {
         return sw;
     }
 
+    private CompoundButton addCombinedSwitchRow(LinearLayout root, String title, String subtitle,
+                                                   String firstKey, String secondKey,
+                                                   boolean restartVrShell) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), dp(8), dp(10));
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.addView(text(title, 14, true));
+        TextView sub = text(subtitle, 11, false);
+        sub.setTextColor(0xFF888888);
+        column.addView(sub);
+        row.addView(column, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final MaterialSwitch sw = new MaterialSwitch(this);
+        sw.setShowText(false);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        swLp.setMarginStart(dp(12));
+        row.addView(sw, swLp);
+
+        sw.setOnCheckedChangeListener((button, checked) -> {
+            if (syncing) return;
+            final int value = checked ? 1 : 0;
+            final int oldFirst = Prefs.read(this, firstKey, 0);
+            final int oldSecond = Prefs.read(this, secondKey, 0);
+            button.setEnabled(false);
+            new Thread(() -> {
+                boolean ok = writeSetting(firstKey, value);
+                if (ok) ok = writeSetting(secondKey, value);
+                if (!ok) {
+                    writeSetting(firstKey, oldFirst);
+                    writeSetting(secondKey, oldSecond);
+                }
+                final boolean success = ok;
+                runOnUiThread(() -> {
+                    button.setEnabled(true);
+                    if (!success) {
+                        syncing = true;
+                        button.setChecked(oldFirst == 1 && oldSecond == 1);
+                        syncing = false;
+                        status.setText(t("Не сохранено: нет доступа или root.",
+                                "Not saved: no permission or root."));
+                    } else {
+                        status.setText(restartVrShell
+                                ? t("Сохранено. Перезапусти VrShell для применения.",
+                                    "Saved. Restart VrShell to apply.")
+                                : t("Сохранено. Перезапусти System UX.",
+                                    "Saved. Restart System UX."));
+                    }
+                    updatePermission();
+                });
+            }).start();
+        });
+
+        row.setOnClickListener(v -> sw.toggle());
+        root.addView(row, lp(0));
+        View divider = new View(this);
+        divider.setBackgroundColor(0x22888888);
+        root.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+        return sw;
+    }
+
     private void syncSwitches() {
         syncing = true;
         if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE, 1) == 1);
@@ -800,11 +874,10 @@ public class SettingsActivity extends Activity {
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
         }
-        if (particleGroup1Switch != null) {
-            particleGroup1Switch.setChecked(Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP1, 0) == 1);
-        }
-        if (particleGroup2Switch != null) {
-            particleGroup2Switch.setChecked(Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1);
+        if (snowflakesSwitch != null) {
+            snowflakesSwitch.setChecked(
+                    Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP1, 0) == 1
+                    && Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1);
         }
         if (windEffectSwitch != null) {
             windEffectSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) == 1);
