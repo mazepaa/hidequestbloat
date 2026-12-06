@@ -24,6 +24,35 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
         XposedBridge.log("HideQuestBloat: handleLoadPackage package="
                 + lpparam.packageName + " process=" + lpparam.processName);
 
+        if ("com.meta.environment.prod.nuxd".equals(lpparam.packageName)) {
+            try {
+                XposedBridge.hookAllMethods(Application.class, "attach", new XC_MethodHook() {
+                    private boolean initialized;
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (initialized) return;
+                        initialized = true;
+                        try {
+                            Context context = (Context) param.args[0];
+                            LogGate.setContext(context);
+                            LogGate.log("NUX-D Application.attach reached; process=" + lpparam.processName);
+                            if (Prefs.homeSkyEffectsEnabled(context)) {
+                                VrshellPathway.installNuxd(context);
+                            } else {
+                                LogGate.log("NUX-D home sky patch disabled by setting");
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log("HideQuestBloat: NUX-D startup failed: " + t);
+                        }
+                    }
+                });
+                XposedBridge.log("HideQuestBloat: registered NUX-D Application.attach hook");
+            } catch (Throwable t) {
+                XposedBridge.log("HideQuestBloat: could not register NUX-D attach hook: " + t);
+            }
+            return;
+        }
+
         if (!QuestHooks.isTarget(lpparam.packageName)) {
             XposedBridge.log("HideQuestBloat: ignored package=" + lpparam.packageName);
             return;
