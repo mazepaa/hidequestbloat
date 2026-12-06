@@ -27,8 +27,8 @@ final class VrshellPathway {
     private VrshellPathway() {}
 
     private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
-            boolean skyWispsEnabled, boolean homeSkyEffectsEnabled, boolean pulsePatchNeeded,
-            boolean pulseEnabled, int pulseRgb);
+            boolean snowflakesEnabled, boolean windBandsEnabled, boolean cloudsEnabled,
+            boolean pulsePatchNeeded, boolean pulseEnabled, int pulseRgb);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
@@ -48,13 +48,14 @@ final class VrshellPathway {
     /** Applies all requested VrShell FBCLAY changes in-process. */
     static void install(Context context) {
         final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
-        final boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
-        final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
+        final boolean snowflakesEnabled = Prefs.snowflakesEnabled(context);
+        final boolean windBandsEnabled = Prefs.windBandsEnabled(context);
+        final boolean cloudsEnabled = Prefs.cloudsEnabled(context);
         final boolean pulseEnabled = Prefs.vrShellPulseEnabled(context);
         final int pulseColor = Prefs.vrShellPulseColor(context);
         final boolean pulsePatchNeeded = !pulseEnabled
                 || pulseColor != Prefs.DEFAULT_PULSE_COLOR;
-        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled
+        if (!pathwayEnabled && snowflakesEnabled && windBandsEnabled && cloudsEnabled
                 && !pulsePatchNeeded) {
             status("skipped: all scene, transition and pulse patches disabled or stock");
             return;
@@ -65,8 +66,9 @@ final class VrshellPathway {
         }
         started = true;
         LogGate.log("install entered; pathway=" + pathwayEnabled
-                + " sky_wisps=" + skyWispsEnabled
-                + " home_sky_effects=" + homeSkyEffectsEnabled
+                + " snowflakes=" + snowflakesEnabled
+                + " wind_bands=" + windBandsEnabled
+                + " clouds=" + cloudsEnabled
                 + " pulse_enabled=" + pulseEnabled
                 + " pulse_patch=" + pulsePatchNeeded
                 + " pulse_color=#" + String.format(java.util.Locale.US, "%06X", pulseColor));
@@ -86,21 +88,23 @@ final class VrshellPathway {
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
             byte[] patched = nativePatchPackage(original, pathwayEnabled,
-                    skyWispsEnabled, homeSkyEffectsEnabled, pulsePatchNeeded,
-                    pulseEnabled, pulseColor);
+                    snowflakesEnabled, windBandsEnabled, cloudsEnabled,
+                    pulsePatchNeeded, pulseEnabled, pulseColor);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
 
             LogGate.log("native FBCLAY patch returned " + patched.length + " bytes"
-                    + "; fisheye_white=" + homeSkyEffectsEnabled
+                    + "; snowflakes=" + snowflakesEnabled
+                    + "; wind_bands=" + windBandsEnabled
+                    + "; clouds=" + cloudsEnabled
                     + "; pulse_patch=" + pulsePatchNeeded
                     + "; pulse_enabled=" + pulseEnabled);
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
             status("VrShell replacement accepted (" + patched.length
-                    + " bytes); blocks 23/78 white=" + homeSkyEffectsEnabled
+                    + " bytes); snow/wind/cloud options applied"
                     + "; GOT hook installation is pending");
             if (!nativeStartWatcher()) {
                 throw new IllegalStateException("native asset watcher could not be started");
