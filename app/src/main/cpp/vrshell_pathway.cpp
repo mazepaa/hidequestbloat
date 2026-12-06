@@ -124,8 +124,8 @@ bool patch_fisheye_texture(std::vector<uint8_t>& raw) {
     // 64-byte TXTR header followed by 4,846 16-byte ASTC blocks.
     if (raw.size() != 77600 || read_u32(raw.data()) != 32 ||
         std::memcmp(raw.data() + 4, "TXTR", 4) != 0 ||
-        raw[52] != 0x68 || raw[53] != 0x01 ||
-        raw[54] != 0x80 || raw[55] != 0x02 ||
+        raw[48] != 0x68 || raw[49] != 0x01 ||
+        raw[50] != 0x80 || raw[51] != 0x02 ||
         raw.size() - kFisheyeTextureHeaderSize != kFisheyeTexturePayloadSize ||
         (raw.size() - kFisheyeTextureHeaderSize) / 16 != kFisheyeTextureBlockCount) {
         return false;
