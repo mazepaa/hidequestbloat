@@ -1,3 +1,12 @@
+## 1.4.9
+
+- Fix pulse disabling by collapsing the actual inner and outer pulse prefab transforms, not relying only on material alpha.
+- Fix wind-band disabling by collapsing all seven rendered wind mesh transforms; the wind_group entity is not their transform parent.
+- Add an explicit **Restore original sky** action that disables transition-scene customization and restarts VrShell without changing the independent snow, wind, cloud or pulse options.
+- Исправлено отключение пульса: теперь скрываются реальные трансформы внутреннего и внешнего слоёв, а не только прозрачность материала.
+- Исправлено отключение ветра: скрываются все семь отдельных мешей ветровых полос; wind_group не является их родительским трансформом.
+- Добавлена отдельная кнопка «Вернуть штатное небо»: она отключает изменение сцены перехода и перезапускает VrShell, не меняя независимые настройки снега, ветра, облаков и пульса.
+
 ## 1.4.8
 
 - Add independent pulse visibility and HEX colour controls. Pulse colour is applied to both inner and outer pulse layers; disabling pulse makes both layers transparent without affecting the transition dome, snowflakes, loading dots or logo.
