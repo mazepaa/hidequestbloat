@@ -36,6 +36,8 @@ public final class Keys {
     public static final String VRSHELL_UPPER_SKY_DOME = "questalpha_vrshell_upper_sky_dome";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite #121214). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
+    /** Hide the upper cloud dome in the Environment NUXD scene (experimental, default off). */
+    public static final String NUXD_HIDE_CLOUDS = "questalpha_nuxd_hide_clouds";
     /** Enable verbose LSPosed diagnostic logging (default off). */
     public static final String DIAGNOSTIC_LOGS = "questalpha_diagnostic_logs";
     /** Left inset of the clock pill, dp; hidden tuning value (default 10). */
