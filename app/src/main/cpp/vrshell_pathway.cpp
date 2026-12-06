@@ -348,7 +348,84 @@ bool compact_json_floats(std::string& json) {
     return !in_string;
 }
 
-/** Collapse every flat mesh entity sharing a name; snow particles are not transform children. */
+/** Set MeshPlatformComponent visibility directly; transform scaling can be ignored by prefab overrides. */
+size_t matching_json_object_end(const std::string& source, size_t open) {
+    if (open >= source.size() || source[open] != '{') return std::string::npos;
+    size_t depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (size_t i = open; i < source.size(); ++i) {
+        const char ch = source[i];
+        if (in_string) {
+            if (escaped) escaped = false;
+            else if (ch == '\\\\') escaped = true;
+            else if (ch == '"') in_string = false;
+            continue;
+        }
+        if (ch == '"') in_string = true;
+        else if (ch == '{') ++depth;
+        else if (ch == '}' && --depth == 0) return i;
+    }
+    return std::string::npos;
+}
+
+bool set_mesh_visibility_for_entities(std::string& source, const std::string& name,
+                                      size_t expected_count, bool visible) {
+    const std::string entity_marker = R"("name":")" + name + R"(")";
+    const std::string mesh_marker =
+            R"("class":"horizon::platform_api::MeshPlatformComponent")";
+    const std::string data_marker = R"("data":)";
+    const std::string visibility_marker = R"("isVisibleSelf":)";
+    const std::string value = visible ? "true" : "false";
+    size_t cursor = 0;
+    size_t count = 0;
+    while (true) {
+        const size_t entity = source.find(entity_marker, cursor);
+        if (entity == std::string::npos) break;
+        size_t component_cursor = entity + entity_marker.size();
+        size_t component_count = 0;
+        while (true) {
+            const size_t next_entity = source.find(R"({"id":)", entity + entity_marker.size());
+            const size_t component = source.find(mesh_marker, component_cursor);
+            if (component == std::string::npos ||
+                (next_entity != std::string::npos && component > next_entity)) break;
+            const size_t data_key = source.find(data_marker, component + mesh_marker.size());
+            if (data_key == std::string::npos ||
+                (next_entity != std::string::npos && data_key > next_entity)) return false;
+            const size_t open = source.find('{', data_key + data_marker.size());
+            if (open == std::string::npos ||
+                (next_entity != std::string::npos && open > next_entity)) return false;
+            size_t end = matching_json_object_end(source, open);
+            if (end == std::string::npos ||
+                (next_entity != std::string::npos && end > next_entity)) return false;
+
+            const size_t key = source.find(visibility_marker, open + 1);
+            if (key != std::string::npos && key < end) {
+                size_t value_at = key + visibility_marker.size();
+                while (value_at < end && (source[value_at] == ' ' ||
+                        source[value_at] == '\\n' || source[value_at] == '\\r' ||
+                        source[value_at] == '\\t')) ++value_at;
+                size_t old_length = 0;
+                if (source.compare(value_at, 4, "true") == 0) old_length = 4;
+                else if (source.compare(value_at, 5, "false") == 0) old_length = 5;
+                else return false;
+                source.replace(value_at, old_length, value);
+            } else {
+                source.insert(open + 1, visibility_marker + value + ",");
+            }
+            end = matching_json_object_end(source, open);
+            if (end == std::string::npos) return false;
+            component_cursor = end + 1;
+            ++component_count;
+        }
+        if (component_count == 0) return false;
+        ++count;
+        cursor = entity + entity_marker.size();
+    }
+    return count == expected_count;
+}
+
+/** Legacy transform helpers retained for other asset variants. */
 bool collapse_named_entities(std::string& source, const std::string& name,
                              size_t expected_count) {
     const std::string marker = R"("name":")" + name + R"(")";
@@ -431,9 +508,8 @@ bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
         at += replacement.size();
     }
     if (!enabled &&
-        (!collapse_entity_scale(source, "pulse") ||
-         !collapse_entity_scale(source, "inner_pulse") ||
-         !collapse_entity_scale(source, "outer_pulse"))) return false;
+        (!set_mesh_visibility_for_entities(source, "inner_pulse", 1, false) ||
+         !set_mesh_visibility_for_entities(source, "outer_pulse", 1, false))) return false;
     if (!compact_json_floats(source) || source.size() > raw.size()) return false;
     source.append(raw.size() - source.size(), ' ');
     raw.assign(source.begin(), source.end());
@@ -442,53 +518,10 @@ bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
 
 bool compact_json_floats(std::string& json);
 
-/** The Pathway_1p instance delta overrides the inner pulse transform from its prefab. */
+/** Hide the pulse instance's mesh components directly, including both prefab deltas. */
 bool patch_pulse_instance(std::vector<uint8_t>& raw) {
     std::string source(raw.begin(), raw.end());
-    const std::string entity_marker = R"("name":"pulse")";
-    const size_t entity = source.find(entity_marker);
-    if (entity == std::string::npos ||
-        source.find(entity_marker, entity + entity_marker.size()) != std::string::npos)
-        return false;
-
-    const std::string delta_marker =
-            R"("sourceId":"ba20b16f-84a4-4d86-9e8c-09477c457647")";
-    const size_t delta = source.find(delta_marker, entity);
-    const size_t entity_end = source.find(R"({"id":)", entity + entity_marker.size());
-    if (delta == std::string::npos ||
-        (entity_end != std::string::npos && delta > entity_end)) return false;
-    const size_t next_delta = source.find(R"({"sourceId":)", delta + delta_marker.size());
-    const size_t delta_end = next_delta == std::string::npos ? entity_end : next_delta;
-
-    const std::string transform_marker =
-            R"("class":"horizon::platform_api::TransformPlatformComponent")";
-    const size_t transform = source.find(transform_marker, delta);
-    if (transform == std::string::npos ||
-        (delta_end != std::string::npos && transform > delta_end)) return false;
-    const std::string position_marker = R"("localPosition":)";
-    const size_t position = source.find(position_marker, transform);
-    if (position == std::string::npos ||
-        (delta_end != std::string::npos && position > delta_end)) return false;
-    const size_t value = position + position_marker.size();
-    if (value >= source.size() || source[value] != '{') return false;
-    const size_t end = source.find('}', value);
-    if (end == std::string::npos ||
-        (delta_end != std::string::npos && end > delta_end)) return false;
-
-    const std::string scale_marker = R"("localScale":)";
-    const size_t existing_scale = source.find(scale_marker, transform);
-    const std::string hidden_scale = R"({"x":0.0,"y":0.0,"z":0.0})";
-    if (existing_scale != std::string::npos &&
-        (delta_end == std::string::npos || existing_scale < delta_end)) {
-        const size_t scale_value = existing_scale + scale_marker.size();
-        const size_t scale_end = source.find('}', scale_value);
-        if (scale_end == std::string::npos ||
-            (delta_end != std::string::npos && scale_end > delta_end)) return false;
-        source.replace(scale_value, scale_end - scale_value + 1, hidden_scale);
-    } else {
-        source.insert(end + 1, R"(,"localScale":)" + hidden_scale);
-    }
-
+    if (!set_mesh_visibility_for_entities(source, "pulse", 1, false)) return false;
     if (!compact_json_floats(source) || source.size() > raw.size()) return false;
     source.append(raw.size() - source.size(), ' ');
     raw.assign(source.begin(), source.end());
@@ -521,23 +554,21 @@ bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
         if (!item.second) source.replace(found, scale.size(), hidden);
     }
     if (!snowflakes_enabled) {
-        // The 16 sphere meshes are flat siblings, not children of particles_group1/2.
-        // Collapsing only those two group transforms leaves the snowflake meshes visible.
+        // Hide each rendered mesh itself. The entities are flat siblings and their group
+        // transforms do not reliably propagate visibility through the prefab hierarchy.
         const std::pair<const char*, size_t> snow_meshes[] = {
                 {"sphere", 4}, {"sphere(1)", 4}, {"sphere(2)", 2},
                 {"sphere(3)", 2}, {"sphere(4)", 2}, {"sphere(5)", 2}
         };
         for (const auto& item : snow_meshes) {
-            if (!collapse_named_entities(source, item.first, item.second)) return false;
+            if (!set_mesh_visibility_for_entities(source, item.first, item.second, false))
+                return false;
         }
     }
     if (!wind_enabled) {
-        // wind_group is not a transform parent for the seven mesh entities in this asset.
-        // Collapse every rendered mesh itself; changing only wind_group leaves the bands visible.
-        if (!collapse_entity_scale(source, "wind_group")) return false;
         for (int i = 1; i <= 7; ++i) {
-            if (!collapse_entity_scale(source, "wind_" + std::to_string(i) + "_geo1"))
-                return false;
+            if (!set_mesh_visibility_for_entities(
+                    source, "wind_" + std::to_string(i) + "_geo1", 1, false)) return false;
         }
     }
     if (!compact_json_floats(source) || source.size() > raw.size()) return false;
@@ -621,7 +652,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     uint32_t block = 0;
     bool entry_scene = false;
     bool particles = false;
-    bool sky_paint_mesh = false;
+    // When clouds are enabled, preserve the entry sky-paint mesh so its cloud detail remains visible.\n    bool sky_paint_mesh = clouds_enabled;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
     bool transition_scene = false;
@@ -647,7 +678,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kSkyPaintMeshBlock ||
+                (block == kSkyPaintMeshBlock && !clouds_enabled) ||
                 block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
                 block == kFisheyeLightTextureBlock;
