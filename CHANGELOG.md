@@ -1,3 +1,12 @@
+## 1.4.4
+
+- Fix setting persistence verification: a missing system setting can no longer be mistaken for a successfully saved zero value.
+- Separate the upper sky dome from the sky_paint floor layer; toggling the dome no longer changes the floor setting.
+- Remove chevron arrows from all section headers while keeping the Diagnostics section collapsed by default.
+- Исправлена проверка сохранения: отсутствующая системная настройка больше не принимается за успешно записанный ноль.
+- Верхний купол отделён от слоя пола sky_paint; переключатель купола больше не меняет настройку пола.
+- Убраны стрелки из заголовков разделов; раздел диагностики по-прежнему закрыт при запуске.
+
 ## 1.4.3
 
 - Transition sky control now hides both sky layers when the upper dome is disabled. Particle groups 1 and 2 share one Snowflakes switch, and Diagnostics starts collapsed.
