@@ -1,3 +1,8 @@
+## 1.4.5
+
+- Compact diagnostic reports: recent module logs, relevant process deaths and filtered crash frames only; capped at 90 lines.
+- Диагностический отчёт сокращён: только последние записи модуля, завершения нужных процессов и отфильтрованные строки падений; максимум 90 строк.
+
 ## 1.4.4
 
 - Initialize the NUX-D scene interceptor inside the NUX-D process and add the environment package to LSPosed scope.
