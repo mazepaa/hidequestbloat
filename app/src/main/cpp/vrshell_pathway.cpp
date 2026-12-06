@@ -54,9 +54,13 @@ SeekFn g_seek_legacy = nullptr;
 CloseFn g_close = nullptr;
 
 std::mutex g_asset_mutex;
-std::unordered_map<AAsset*, off64_t> g_cursors;
+struct AssetCursor { off64_t position; bool scene; };
+std::unordered_map<AAsset*, AssetCursor> g_cursors;
 const uint8_t* g_replacement = nullptr;
 size_t g_replacement_size = 0;
+const uint8_t* g_scene_replacement = nullptr;
+size_t g_scene_replacement_size = 0;
+constexpr off64_t kNuxdSceneZipSize = 10063087;
 std::string g_replacement_path;
 std::atomic<bool> g_started{false};
 std::atomic<bool> g_patched{false};
@@ -76,7 +80,7 @@ void write_status(const char* stage) {
     LOGI("NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d asset_requests=%d asset_intercepts=%d replacement_loaded=%d",
             stage, g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
             g_slots_patched.load(), g_asset_requests.load(), g_asset_intercepts.load(),
-            g_replacement ? 1 : 0);
+            (g_replacement || g_scene_replacement) ? 1 : 0);
 }
 
 constexpr size_t kHeaderSize = 24;
@@ -679,73 +683,90 @@ bool is_target_asset(const char* name) {
     return name && std::strstr(name, "com.oculus.vrshell.obb.png") != nullptr;
 }
 
+bool is_scene_asset(const char* name) {
+    return name && std::strstr(name, "scene.zip") != nullptr;
+}
+
 AAsset* hook_open(AAssetManager* manager, const char* filename, int mode) {
-    if (is_target_asset(filename)) g_asset_requests.fetch_add(1);
+    const bool obb = is_target_asset(filename);
+    const bool possible_scene = is_scene_asset(filename) && g_scene_replacement != nullptr;
+    if (obb || possible_scene) g_asset_requests.fetch_add(1);
+
     AAsset* asset = g_open ? g_open(manager, filename, mode) : nullptr;
-    if (asset && is_target_asset(filename)) {
+    if (!asset) return nullptr;
+
+    bool scene = false;
+    bool intercept = obb;
+    if (possible_scene && g_get_length &&
+        g_get_length(asset) == kNuxdSceneZipSize) {
+        scene = true;
+        intercept = true;
+    }
+    if (intercept) {
         const int n = g_asset_intercepts.fetch_add(1) + 1;
-        if (n <= 3) __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
-                "HideQuestBloat/Pathway: OBB open intercepted #%d (%s)", n, filename);
-        write_status("asset_intercepted");
+        __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                "HideQuestBloat/Pathway: asset open intercepted #%d scene=%d name=%s",
+                n, scene ? 1 : 0, filename ? filename : "(null)");
+        write_status(scene ? "nuxd_scene_intercepted" : "asset_intercepted");
         std::lock_guard<std::mutex> lock(g_asset_mutex);
-        g_cursors[asset] = 0;
-        LOGI("intercepted asset open: %s", filename);
+        g_cursors[asset] = AssetCursor{0, scene};
+        LOGI("intercepted asset open: %s scene=%d", filename ? filename : "(null)", scene ? 1 : 0);
+    } else if (possible_scene) {
+        const off64_t length = g_get_length ? g_get_length(asset) : -1;
+        LOGI("scene.zip request did not match NUX-D size: %lld", static_cast<long long>(length));
     }
     return asset;
 }
 
 const void* hook_get_buffer(const AAsset* asset) {
-    {
-        std::lock_guard<std::mutex> lock(g_asset_mutex);
-        if (g_cursors.find(const_cast<AAsset*>(asset)) != g_cursors.end()) return g_replacement;
-    }
-    return g_get_buffer ? g_get_buffer(asset) : nullptr;
+    std::lock_guard<std::mutex> lock(g_asset_mutex);
+    auto it = g_cursors.find(const_cast<AAsset*>(asset));
+    if (it == g_cursors.end()) return g_get_buffer ? g_get_buffer(asset) : nullptr;
+    return it->second.scene ? g_scene_replacement : g_replacement;
 }
 
 off64_t hook_get_length(const AAsset* asset) {
-    {
-        std::lock_guard<std::mutex> lock(g_asset_mutex);
-        if (g_cursors.find(const_cast<AAsset*>(asset)) != g_cursors.end())
-            return static_cast<off64_t>(g_replacement_size);
-    }
-    return g_get_length ? g_get_length(asset) : 0;
+    std::lock_guard<std::mutex> lock(g_asset_mutex);
+    auto it = g_cursors.find(const_cast<AAsset*>(asset));
+    if (it == g_cursors.end()) return g_get_length ? g_get_length(asset) : 0;
+    return static_cast<off64_t>(it->second.scene ? g_scene_replacement_size : g_replacement_size);
 }
 
 int hook_read(AAsset* asset, void* buffer, size_t count) {
     std::lock_guard<std::mutex> lock(g_asset_mutex);
     auto it = g_cursors.find(asset);
     if (it == g_cursors.end()) return g_read ? g_read(asset, buffer, count) : -1;
-    const off64_t left = static_cast<off64_t>(g_replacement_size) - it->second;
+    const uint8_t* data = it->second.scene ? g_scene_replacement : g_replacement;
+    const size_t size = it->second.scene ? g_scene_replacement_size : g_replacement_size;
+    const off64_t left = static_cast<off64_t>(size) - it->second.position;
     if (left <= 0) return 0;
     const size_t n = count < static_cast<size_t>(left) ? count : static_cast<size_t>(left);
-    std::memcpy(buffer, g_replacement + it->second, n);
-    it->second += static_cast<off64_t>(n);
+    std::memcpy(buffer, data + it->second.position, n);
+    it->second.position += static_cast<off64_t>(n);
     return static_cast<int>(n);
 }
 
 off64_t hook_remaining(const AAsset* asset) {
-    {
-        std::lock_guard<std::mutex> lock(g_asset_mutex);
-        auto it = g_cursors.find(const_cast<AAsset*>(asset));
-        if (it != g_cursors.end()) {
-            const off64_t left = static_cast<off64_t>(g_replacement_size) - it->second;
-            return left > 0 ? left : 0;
-        }
-    }
-    return g_remaining ? g_remaining(asset) : 0;
+    std::lock_guard<std::mutex> lock(g_asset_mutex);
+    auto it = g_cursors.find(const_cast<AAsset*>(asset));
+    if (it == g_cursors.end()) return g_remaining ? g_remaining(asset) : 0;
+    const size_t size = it->second.scene ? g_scene_replacement_size : g_replacement_size;
+    const off64_t left = static_cast<off64_t>(size) - it->second.position;
+    return left > 0 ? left : 0;
 }
 
 off64_t hook_seek_common(AAsset* asset, off64_t offset, int whence, SeekFn original) {
     std::lock_guard<std::mutex> lock(g_asset_mutex);
     auto it = g_cursors.find(asset);
     if (it == g_cursors.end()) return original ? original(asset, offset, whence) : -1;
+    const size_t size = it->second.scene ? g_scene_replacement_size : g_replacement_size;
     off64_t base = 0;
-    if (whence == SEEK_CUR) base = it->second;
-    else if (whence == SEEK_END) base = static_cast<off64_t>(g_replacement_size);
+    if (whence == SEEK_CUR) base = it->second.position;
+    else if (whence == SEEK_END) base = static_cast<off64_t>(size);
     else if (whence != SEEK_SET) return -1;
     const off64_t next = base + offset;
-    if (next < 0 || next > static_cast<off64_t>(g_replacement_size)) return -1;
-    it->second = next;
+    if (next < 0 || next > static_cast<off64_t>(size)) return -1;
+    it->second.position = next;
     return next;
 }
 
@@ -950,7 +971,7 @@ bool set_replacement_buffer(const uint8_t* data, size_t size) {
 }
 
 bool load_replacement() {
-    if (g_replacement) return true;
+    if (g_replacement || g_scene_replacement) return true;
     // Android may expose the same app data through different aliases/namespaces.
     // Try the configured path plus canonical /data/data and proc-root aliases.
     std::vector<std::string> candidates;
@@ -1003,7 +1024,7 @@ void* worker(void*) {
     g_worker_state.store(1);
     write_status("watcher_started");
     for (int attempt = 0; attempt < 600 && !g_patched.load(); ++attempt) {
-        const bool replacement_ready = load_replacement();
+        const bool replacement_ready = (g_replacement || g_scene_replacement) || load_replacement();
         if (replacement_ready) {
             if (resolve_originals()) {
                 g_worker_state.store(1);
@@ -1079,7 +1100,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
             g_worker_state.load(), g_library_seen.load() ? 1 : 0,
             g_imports_seen.load(), g_slots_patched.load(), g_asset_requests.load(),
             g_asset_intercepts.load(), g_resolve_failures.load(),
-            g_replacement ? 1 : 0, detail.c_str());
+            (g_replacement || g_scene_replacement) ? 1 : 0, detail.c_str());
     return env->NewStringUTF(buffer);
 }
 
@@ -1174,5 +1195,42 @@ Java_dev_hidequestbloat_VrshellPathway_nativeInstallBuffer(JNIEnv* env, jclass,
     }
     pthread_detach(thread);
     LOGI("in-process pathway override watcher started");
+    return JNI_TRUE;
+}
+
+/** Installs the pre-patched NUX-D scene.zip as a second independent asset replacement. */
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeInstallSceneBuffer(
+        JNIEnv* env, jclass, jbyteArray replacement) {
+    if (replacement == nullptr) return JNI_FALSE;
+    const jsize length = env->GetArrayLength(replacement);
+    if (length < 1024 * 1024) {
+        LOGE("NUX-D scene replacement is unexpectedly small: %d bytes", length);
+        return JNI_FALSE;
+    }
+    if (g_scene_replacement != nullptr) return JNI_TRUE;
+
+    auto* owned = static_cast<uint8_t*>(std::malloc(static_cast<size_t>(length)));
+    if (owned == nullptr) return JNI_FALSE;
+    env->GetByteArrayRegion(replacement, 0, length, reinterpret_cast<jbyte*>(owned));
+    if (env->ExceptionCheck()) {
+        std::free(owned);
+        return JNI_FALSE;
+    }
+    g_scene_replacement = owned;
+    g_scene_replacement_size = static_cast<size_t>(length);
+    LOGI("NUX-D scene replacement adopted from memory (%zu bytes)", g_scene_replacement_size);
+    write_status("nuxd_scene_replacement_loaded");
+
+    if (g_started.exchange(true)) return JNI_TRUE;
+    pthread_t thread;
+    const int rc = pthread_create(&thread, nullptr, worker, nullptr);
+    if (rc != 0) {
+        LOGE("pthread_create failed for NUX-D scene watcher: %d", rc);
+        g_started.store(false);
+        return JNI_FALSE;
+    }
+    pthread_detach(thread);
+    LOGI("NUX-D scene asset watcher started");
     return JNI_TRUE;
 }
