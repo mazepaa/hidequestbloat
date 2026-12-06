@@ -1,0 +1,198 @@
+package dev.hidequestbloat;
+
+import android.content.Context;
+import android.provider.Settings;
+
+/**
+ * Cached read of Settings.System options inside the hooked Quest processes.
+ * A layout pass can ask for them many times per second, so the values live for 300 ms.
+ */
+final class Prefs {
+
+    private static final long TTL_MS = 300;
+
+    private static volatile boolean hideProfile = false;
+    private static volatile boolean hideCallBar = false;
+    private static volatile boolean libraryRemap = true;
+    private static volatile boolean batteryPercent = false;
+    private static volatile boolean hideBatteryIcon = false;
+    private static volatile boolean hideNotifications = false;
+    private static volatile boolean hideNotificationBadge = false;
+    private static volatile boolean hidePassthrough = false;
+    private static volatile boolean transparentDestinationCard = true;
+    private static volatile int dockInset = 10;
+    private static volatile long readAt = 0;
+
+    private Prefs() {}
+
+    static boolean hideProfile(Context c) {
+        refresh(c);
+        return hideProfile;
+    }
+
+    static boolean hideCallBar(Context c) {
+        refresh(c);
+        return hideCallBar;
+    }
+
+    static boolean libraryRemap(Context c) {
+        refresh(c);
+        return libraryRemap;
+    }
+
+    static int dockInset(Context c) {
+        refresh(c);
+        return dockInset;
+    }
+
+    static boolean batteryPercent(Context c) {
+        refresh(c);
+        return batteryPercent;
+    }
+
+    static boolean hideBatteryIcon(Context c) {
+        refresh(c);
+        return hideBatteryIcon;
+    }
+
+    static boolean hideNotifications(Context c) {
+        refresh(c);
+        return hideNotifications;
+    }
+
+    static boolean hideNotificationBadge(Context c) {
+        refresh(c);
+        return hideNotificationBadge;
+    }
+
+    static boolean hidePassthrough(Context c) {
+        refresh(c);
+        return hidePassthrough;
+    }
+
+    static boolean transparentDestinationCard(Context c) {
+        refresh(c);
+        return transparentDestinationCard;
+    }
+
+    static boolean vrShellPathwayEnabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
+    }
+
+    /** Transition colour as 0xRRGGBB; falls back to graphite when unset. */
+    static int vrShellPathwayColor(Context c) {
+        if (c == null) return DEFAULT_PATHWAY_COLOR;
+        final int value = read(c, Keys.VRSHELL_PATHWAY_COLOR, DEFAULT_PATHWAY_COLOR);
+        return value >= 0 && value <= 0xFFFFFF ? value : DEFAULT_PATHWAY_COLOR;
+    }
+
+    static final int DEFAULT_PATHWAY_COLOR = 0x121214;
+
+    private static void refresh(Context c) {
+        long now = android.os.SystemClock.uptimeMillis();
+        long last = readAt;
+        if (last != 0 && now - last < TTL_MS) return;
+        if (c == null) return;
+        readAt = now;
+        // Defaults chosen for a clean dock: profile, call banner, unread badge and
+        // passthrough are off; the battery percentage is shown.
+        hideProfile = read(c, Keys.HIDE_PROFILE, 1) == 1;
+        hideCallBar = read(c, Keys.HIDE_CALLBAR, 1) == 1;
+        // Default is on: the remap is the point of this build.
+        libraryRemap = read(c, Keys.LIBRARY_REMAP, 1) == 1;
+        batteryPercent = read(c, Keys.BATTERY_PERCENT, 1) == 1;
+        hideBatteryIcon = read(c, Keys.HIDE_BATTERY_ICON) == 1;
+        hideNotifications = read(c, Keys.HIDE_NOTIFICATIONS) == 1;
+        hideNotificationBadge = read(c, Keys.HIDE_NOTIFICATION_BADGE, 1) == 1;
+        hidePassthrough = read(c, Keys.HIDE_PASSTHROUGH, 1) == 1;
+        // Default on to preserve the transparent pause-card appearance of 1.3.13.
+        transparentDestinationCard = read(c, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1;
+        int inset = read(c, Keys.DOCK_INSET, 10);
+        dockInset = Math.max(0, Math.min(40, inset));
+    }
+
+    static int read(Context c, String key) {
+        return read(c, key, 0);
+    }
+
+    static int read(Context c, String key, int def) {
+        try {
+            return Settings.System.getInt(c.getContentResolver(), key, def);
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+}
+
+
+/** Central switch for module diagnostics with a durable per-target-process log. */
+final class LogGate {
+    private static volatile android.content.Context appContext;
+    private static volatile boolean enabled = false;
+    private static volatile long checkedAt = 0;
+    private static java.io.File logFile;
+    private static final long MAX_LOG_BYTES = 256L * 1024L;
+
+    private LogGate() {}
+
+    static synchronized void setContext(android.content.Context context) {
+        if (context == null) return;
+        appContext = context;
+        enabled = Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
+        checkedAt = android.os.SystemClock.uptimeMillis();
+        try {
+            logFile = new java.io.File(context.getFilesDir(), "hidequestbloat-pathway.log");
+            if (logFile.exists() && logFile.length() > MAX_LOG_BYTES) {
+                java.io.File old = new java.io.File(logFile.getParentFile(),
+                        "hidequestbloat-pathway.log.1");
+                if (old.exists()) old.delete();
+                logFile.renameTo(old);
+            }
+            log("LOGGER_READY enabled=" + enabled + " file=" + logFile.getAbsolutePath());
+        } catch (Throwable ignored) {
+            // Diagnostics must never interfere with System UX hooks.
+        }
+    }
+
+    static void log(String message) {
+        try {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - checkedAt >= 1000) {
+                android.content.Context context = appContext;
+                if (context == null) {
+                    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+                    if (application instanceof android.content.Context) {
+                        context = (android.content.Context) application;
+                        appContext = context;
+                    }
+                }
+                if (context != null) enabled = Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
+                else enabled = false;
+                checkedAt = now;
+            }
+            if (!enabled) return;
+            String line = java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())
+                    + " HideQuestBloat: " + message + System.lineSeparator();
+            synchronized (LogGate.class) {
+                android.content.Context context = appContext;
+                if (logFile == null && context != null) {
+                    logFile = new java.io.File(context.getFilesDir(), "hidequestbloat-pathway.log");
+                }
+                if (logFile != null) {
+                    if (logFile.length() > MAX_LOG_BYTES) {
+                        java.io.File old = new java.io.File(logFile.getParentFile(),
+                                "hidequestbloat-pathway.log.1");
+                        if (old.exists()) old.delete();
+                        logFile.renameTo(old);
+                    }
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(logFile, true)) {
+                        out.write(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                }
+            }
+            de.robv.android.xposed.XposedBridge.log("HideQuestBloat: " + message);
+        } catch (Throwable ignored) {
+            // Diagnostics must never interfere with System UX hooks.
+        }
+    }
+}
