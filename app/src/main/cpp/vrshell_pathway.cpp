@@ -91,6 +91,11 @@ constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
+constexpr uint32_t kFisheyeDarkTextureBlock = 23;
+constexpr uint32_t kFisheyeLightTextureBlock = 78;
+constexpr size_t kFisheyeTextureHeaderSize = 64;
+constexpr size_t kFisheyeTexturePayloadSize = 77536;
+constexpr size_t kFisheyeTextureBlockCount = 4846;
 constexpr size_t kSkyPaintColorOffset = 17616;
 constexpr size_t kSkyPaintVertexStride = 20;
 constexpr size_t kSkyPaintVertexCount = 1529;
@@ -111,6 +116,32 @@ void write_u32(uint8_t* p, uint32_t v) {
     p[1] = static_cast<uint8_t>(v >> 8);
     p[2] = static_cast<uint8_t>(v >> 16);
     p[3] = static_cast<uint8_t>(v >> 24);
+}
+
+bool patch_fisheye_texture(std::vector<uint8_t>& raw) {
+    // VrShell FBCLAY blocks 23 and 78 are the two pathway_fisheye_*_fixed.png
+    // textures. This Quest 3S build stores a 360x640 ASTC 8x8 mip chain in a
+    // 64-byte TXTR header followed by 4,846 16-byte ASTC blocks.
+    if (raw.size() != 77600 || read_u32(raw.data()) != 32 ||
+        std::memcmp(raw.data() + 4, "TXTR", 4) != 0 ||
+        raw[52] != 0x68 || raw[53] != 0x01 ||
+        raw[54] != 0x80 || raw[55] != 0x02 ||
+        raw.size() - kFisheyeTextureHeaderSize != kFisheyeTexturePayloadSize ||
+        (raw.size() - kFisheyeTextureHeaderSize) / 16 != kFisheyeTextureBlockCount) {
+        return false;
+    }
+
+    // ASTC LDR void-extent block: full extent, constant opaque white RGBA16.
+    // Replacing every block (including all mip levels) removes the fisheye
+    // artwork while preserving the original texture dimensions and metadata.
+    static constexpr uint8_t kOpaqueWhiteAstcBlock[16] = {
+            0xfc, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+    };
+    for (size_t offset = kFisheyeTextureHeaderSize; offset < raw.size(); offset += 16) {
+        std::memcpy(raw.data() + offset, kOpaqueWhiteAstcBlock, sizeof(kOpaqueWhiteAstcBlock));
+    }
+    return true;
 }
 
 bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
@@ -366,7 +397,8 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error, bool pathway_enabled, bool sky_wisps_enabled) {
+                   std::string& error, bool pathway_enabled, bool sky_wisps_enabled,
+                   bool home_sky_effects_enabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -388,6 +420,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
     bool sky_wisps_scene = false;
+    bool fisheye_dark_texture = false;
+    bool fisheye_light_texture = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -408,8 +442,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         bool pathway_block = block == kEntrySceneBlock || block == kParticlesBlock ||
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
                 block == kPathwayLightSkyMeshBlock;
+        bool fisheye_block = block == kFisheyeDarkTextureBlock ||
+                block == kFisheyeLightTextureBlock;
         bool change = (pathway_enabled && pathway_block) ||
-                (sky_wisps_enabled && block == kSkyWispsSceneBlock);
+                (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
+                (home_sky_effects_enabled && fisheye_block);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -451,6 +488,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
+            } else if (block == kFisheyeDarkTextureBlock || block == kFisheyeLightTextureBlock) {
+                ok = patch_fisheye_texture(raw);
+                if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
+                else fisheye_light_texture = ok;
             } else {
                 ok = patch_sky_wisps_scene(raw);
                 sky_wisps_scene = ok;
@@ -655,8 +696,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     if (block != kBlockCount || cursor != old_index ||
         (pathway_enabled && (!entry_scene || !particles || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
-        (sky_wisps_enabled && !sky_wisps_scene)) {
-        error = "FBCLAY block table did not match the expected VrShell build";
+        (sky_wisps_enabled && !sky_wisps_scene) ||
+        (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
+        error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
 
@@ -1106,7 +1148,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled) {
+        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled,
+        jboolean home_sky_effects_enabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1117,7 +1160,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::vector<uint8_t> output;
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error,
-                       pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE)) {
+                       pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE,
+                       home_sky_effects_enabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
