@@ -443,8 +443,11 @@ bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
         const size_t duplicate = source.find(scale, found + scale.size());
         if (duplicate != std::string::npos &&
             (next_entity == std::string::npos || duplicate < next_entity)) return false;
-        if (!item.second) std::memcpy(raw.data() + found, hidden.data(), hidden.size());
+        if (!item.second) source.replace(found, scale.size(), hidden);
     }
+    if (!compact_json_floats(source) || source.size() > raw.size()) return false;
+    source.append(raw.size() - source.size(), ' ');
+    raw.assign(source.begin(), source.end());
     return true;
 }
 /**
