@@ -52,6 +52,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton windEffectSwitch;
     private CompoundButton skyPaintSwitch;
     private CompoundButton upperSkyDomeSwitch;
+    private CompoundButton cloudsSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -622,6 +623,15 @@ public class SettingsActivity extends Activity {
         addWideButton(section, restartShell, 8);
 
         transitionCard.addView(section);
+
+        LinearLayout environmentCard = addGroup(root, t("Окружение", "Environment"));
+        cloudsSwitch = addSwitchRow(environmentCard,
+                t("Скрыть облака окружения (эксперимент)", "Hide environment clouds (experimental)"),
+                t("Проверяет отдельный верхний купол в NUXD. После изменения перезапусти окружение.",
+                  "Tests the separate upper dome in NUXD. Restart the environment after changing."),
+                Keys.NUXD_HIDE_CLOUDS,
+                t("Сохранено. Перезапусти NUXD, чтобы применить.",
+                  "Saved. Restart NUXD to apply."));
     }
 
     private void runTransitionOperation(boolean enable, View restore) {
@@ -720,6 +730,14 @@ public class SettingsActivity extends Activity {
 
     private CompoundButton addSwitchRow(LinearLayout root, String title, String subtitle,
                                         final String key, final boolean restartVrShell) {
+        return addSwitchRow(root, title, subtitle, key,
+                restartVrShell
+                        ? t("Сохранено. Перезапусти VrShell для применения.", "Saved. Restart VrShell to apply.")
+                        : t("Сохранено. Перезапусти System UX.", "Saved. Restart System UX."));
+    }
+
+    private CompoundButton addSwitchRow(LinearLayout root, String title, String subtitle,
+                                        final String key, final String restartMessage) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -757,11 +775,7 @@ public class SettingsActivity extends Activity {
                             status.setText(t("Не сохранено: нет доступа или root.",
                                     "Not saved: no permission or root."));
                         } else {
-                            status.setText(restartVrShell
-                                    ? t("Сохранено. Перезапусти VrShell для применения.",
-                                        "Saved. Restart VrShell to apply.")
-                                    : t("Сохранено. Перезапусти System UX.",
-                                        "Saved. Restart System UX."));
+                            status.setText(restartMessage);
                         }
                         updatePermission();
                     });
@@ -885,6 +899,9 @@ public class SettingsActivity extends Activity {
         }
         if (upperSkyDomeSwitch != null) {
             upperSkyDomeSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_UPPER_SKY_DOME, 1) == 1);
+        }
+        if (cloudsSwitch != null) {
+            cloudsSwitch.setChecked(Prefs.read(this, Keys.NUXD_HIDE_CLOUDS, 0) == 1);
         }
         syncing = false;
     }
