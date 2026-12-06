@@ -30,6 +30,7 @@ final class VrshellPathway {
     private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled, boolean skyWispsEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeInstallSceneBuffer(byte[] replacement);
+    private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
     private static native void nativeSetTargetColor(int rgb);
     private static native String nativeGetStatus();
@@ -127,8 +128,14 @@ final class VrshellPathway {
                 }
             }
 
-            if (watcherStarted) startStatusReporter();
-            else started = false;
+            if (watcherStarted) {
+                if (!nativeStartWatcher()) {
+                    throw new IllegalStateException("native asset watcher could not be started");
+                }
+                startStatusReporter();
+            } else {
+                started = false;
+            }
         } catch (Throwable t) {
             fail(t.getClass().getSimpleName() + ": " + t.getMessage());
         }
