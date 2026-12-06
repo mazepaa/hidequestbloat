@@ -587,7 +587,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     uint32_t block = 0;
     bool entry_scene = false;
     bool particles = false;
-    // When clouds are enabled, preserve the entry sky-paint mesh so its cloud detail remains visible.\n    bool sky_paint_mesh = clouds_enabled;
+    // When clouds are enabled, preserve the entry sky-paint mesh so its cloud detail remains visible.
+    bool sky_paint_mesh = clouds_enabled;
     bool pathway_light_floor_mesh = false;
     // Preserve both entry/exit sky meshes when the cloud layers are enabled.\n    bool pathway_light_sky_mesh = clouds_enabled;
     bool transition_scene = false;
