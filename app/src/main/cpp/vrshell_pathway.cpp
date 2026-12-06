@@ -406,14 +406,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kSkyWispsSceneBlock) {
-                const size_t produced = ZSTD_compress(compressed.data(), bound,
-                        raw.data(), raw.size(), 20);
-                if (ZSTD_isError(produced) || produced != frame_size) {
-                    error = "Sky-wisps HSTF block does not fit its original Zstd frame";
-                    return false;
-                }
-                compressed_size = produced;
-                best_size = produced;
+                ok = patch_sky_wisps_scene(raw);
+                sky_wisps_scene = ok;
             } else if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw);
                 if (ok) {
@@ -451,7 +445,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kEntrySceneBlock) {
+            if (block == kSkyWispsSceneBlock) {
+                const size_t produced = ZSTD_compress(compressed.data(), bound,
+                        raw.data(), raw.size(), 20);
+                if (ZSTD_isError(produced) || produced != frame_size) {
+                    error = "Sky-wisps HSTF block does not fit its original Zstd frame";
+                    return false;
+                }
+                compressed_size = produced;
+                best_size = produced;
+            } else if (block == kEntrySceneBlock) {
                 auto fits_original_frame = [&](size_t size) {
                     return !ZSTD_isError(size) &&
                             (size == frame_size ||
