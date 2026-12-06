@@ -28,7 +28,7 @@ public final class Keys {
     public static final String HOME_SKY_EFFECTS_ENABLED = "questalpha_home_sky_effects_enabled";
     /** Enable the independent upper-sky wisps adjustment (1 = on). */
     public static final String VRSHELL_SKY_WISPS_ENABLED = "questalpha_vrshell_sky_wisps_enabled";
-    /** Transition colour as a packed 0xRRGGBB integer (default black). */
+    /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */
     public static final String DIAGNOSTIC_LOGS = "questalpha_diagnostic_logs";
