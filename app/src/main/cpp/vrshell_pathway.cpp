@@ -22,6 +22,7 @@
 #include <atomic>
 #include <vector>
 #include <algorithm>
+#include <utility>
 #include <limits>
 #include <zstd.h>
 
@@ -87,13 +88,13 @@ constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kTransitionSceneBlock = 261;
-constexpr uint32_t kSkyWispsSceneBlock = 149;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
 constexpr uint32_t kFisheyeDarkTextureBlock = 23;
 constexpr uint32_t kFisheyeLightTextureBlock = 78;
+constexpr uint32_t kPulseAssetBlock = 255;
 constexpr size_t kFisheyeTextureHeaderSize = 64;
 constexpr size_t kFisheyeTexturePayloadSize = 77536;
 constexpr size_t kFisheyeTextureBlockCount = 4846;
@@ -229,23 +230,24 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_entry_scene(std::vector<uint8_t>& raw) {
+bool patch_entry_scene(std::vector<uint8_t>& raw, bool clouds_enabled) {
     // Apply the selected transition tint and recolour all three known
     // Pathway_1p meshes. Any purple left visible points to a texture/material path.
     std::string source(raw.begin(), raw.end());
-    const std::string original =
-            R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
-    const std::string replacement =
-            R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
-    if (original.size() != replacement.size()) return false;
-    const size_t found = source.find(original);
-    if (found == std::string::npos ||
-        source.find(original, found + 1) != std::string::npos) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    if (!clouds_enabled) {
+        const std::string original =
+                R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
+        const std::string replacement =
+                R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
+        if (original.size() != replacement.size()) return false;
+        const size_t found = source.find(original);
+        if (found == std::string::npos ||
+            source.find(original, found + 1) != std::string::npos) return false;
+        std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    }
 
     // Normalize only pathway_light_sky's near-1 scale (visually identical).
-    // This creates enough room in the original frame for the optional lower-sky
-    // collapse plus a valid 8-byte-or-larger Zstd skippable padding frame.
+    // Keep both sky layers intact when clouds are enabled; only normalize the harmless scale.
     source.assign(raw.begin(), raw.end());
     const std::string sky_marker = R"("name":"pathway_light_sky")";
     const size_t sky_entity = source.find(sky_marker);
@@ -263,34 +265,6 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
         (next_entity != std::string::npos && scale_at > next_entity)) return false;
     std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
 
-    return true;
-}
-
-bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
-    // Optional diagnostic experiment. Failure must never cancel the proven tint,
-    // mesh-color and wind patches: the caller falls back to the tint-only scene
-    // if this variant cannot be encoded into the original Zstd frame length.
-    const std::string source(raw.begin(), raw.end());
-    const std::string sky_marker = R"("name":"sky_paint")";
-    const size_t sky_entity = source.find(sky_marker);
-    if (sky_entity == std::string::npos ||
-        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos) return false;
-    const std::string original_scale =
-            R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string collapsed_scale =
-            R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
-    if (original_scale.size() != collapsed_scale.size()) return false;
-    const size_t scale_at = source.find(original_scale, sky_entity);
-    const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
-    if (scale_at == std::string::npos ||
-        (next_entity != std::string::npos && scale_at > next_entity)) return false;
-    // The same numeric scale is also used by pathway_light_sky before sky_paint.
-    // Only reject duplicates inside this entity, not later entities in the scene.
-    const size_t duplicate_in_entity = source.find(
-            original_scale, scale_at + original_scale.size());
-    if (duplicate_in_entity != std::string::npos &&
-        (next_entity == std::string::npos || duplicate_in_entity < next_entity)) return false;
-    std::memcpy(raw.data() + scale_at, collapsed_scale.data(), collapsed_scale.size());
     return true;
 }
 
@@ -316,52 +290,227 @@ bool patch_transition_scene(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
-    // Hide both parent groups by setting their local scale to zero.
-    // Patch only the two verified scale records, preserving every other HSTF byte.
-    if (raw.size() != 27208) return false;
-    const std::string source(raw.begin(), raw.end());
-    const std::string markers[] = {
-            R"("name":"lines_group")",
-            R"q("name":"lines_group(1)")q"
-    };
-    const std::string originals[] = {
-            R"("localScale":{"x":0.3746824264526367,"y":1.006808876991272,"z":0.3746824264526367})",
-            R"("localScale":{"x":0.3746824562549591,"y":1.0068086385726929,"z":0.3746824562549591})"
-    };
-    const std::string replacements[] = {
-            R"("localScale":{"x":0.0000000000000000,"y":0.000000000000000,"z":0.0000000000000000})",
-            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0000000000000000})"
-    };
-    for (size_t i = 0; i < 2; ++i) {
-        const size_t group = source.find(markers[i]);
-        if (group == std::string::npos ||
-            source.find(markers[i], group + markers[i].size()) != std::string::npos ||
-            originals[i].size() != replacements[i].size()) return false;
-        const size_t scale = source.find(originals[i], group);
-        const size_t next_entity = source.find(R"({"id":)", group + markers[i].size());
-        if (scale == std::string::npos ||
-            (next_entity != std::string::npos && scale > next_entity) ||
-            source.find(originals[i], scale + originals[i].size()) != std::string::npos) return false;
-        std::memcpy(raw.data() + scale, replacements[i].data(), replacements[i].size());
+/**
+ * Round JSON float literals without touching quoted IDs or names. Six decimal places
+ * are far below visible precision for this small pulse asset and leave room for RGB tint.
+ */
+bool compact_json_floats(std::string& json) {
+    bool in_string = false;
+    bool escaped = false;
+    size_t i = 0;
+    while (i < json.size()) {
+        const char ch = json[i];
+        if (in_string) {
+            if (escaped) escaped = false;
+            else if (ch == '\\') escaped = true;
+            else if (ch == '"') in_string = false;
+            ++i;
+            continue;
+        }
+        if (ch == '"') {
+            in_string = true;
+            ++i;
+            continue;
+        }
+        if (ch != '-' && (ch < '0' || ch > '9')) {
+            ++i;
+            continue;
+        }
+
+        const size_t start = i;
+        if (json[i] == '-') ++i;
+        while (i < json.size() && json[i] >= '0' && json[i] <= '9') ++i;
+        bool floating = false;
+        if (i < json.size() && json[i] == '.') {
+            floating = true;
+            ++i;
+            while (i < json.size() && json[i] >= '0' && json[i] <= '9') ++i;
+        }
+        if (i < json.size() && (json[i] == 'e' || json[i] == 'E')) {
+            floating = true;
+            ++i;
+            if (i < json.size() && (json[i] == '+' || json[i] == '-')) ++i;
+            while (i < json.size() && json[i] >= '0' && json[i] <= '9') ++i;
+        }
+        if (!floating) continue;
+
+        const std::string token = json.substr(start, i - start);
+        char* end = nullptr;
+        const double value = std::strtod(token.c_str(), &end);
+        if (end == token.c_str() || *end != '\0') return false;
+        char formatted[64];
+        const int length = std::snprintf(formatted, sizeof(formatted), "%.6f", value);
+        if (length <= 0 || static_cast<size_t>(length) >= sizeof(formatted)) return false;
+        std::string compact(formatted, static_cast<size_t>(length));
+        while (compact.size() > 2 && compact.back() == '0') compact.pop_back();
+        if (!compact.empty() && compact.back() == '.') compact.push_back('0');
+        json.replace(start, i - start, compact);
+        i = start + compact.size();
     }
+    return !in_string;
+}
+
+/** Set MeshPlatformComponent visibility directly; transform scaling can be ignored by prefab overrides. */
+size_t matching_json_object_end(const std::string& source, size_t open) {
+    if (open >= source.size() || source[open] != '{') return std::string::npos;
+    size_t depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (size_t i = open; i < source.size(); ++i) {
+        const char ch = source[i];
+        if (in_string) {
+            if (escaped) escaped = false;
+            else if (ch == '\\') escaped = true;
+            else if (ch == '"') in_string = false;
+            continue;
+        }
+        if (ch == '"') in_string = true;
+        else if (ch == '{') ++depth;
+        else if (ch == '}' && --depth == 0) return i;
+    }
+    return std::string::npos;
+}
+
+bool set_mesh_visibility_for_entities(std::string& source, const std::string& name,
+                                      size_t expected_count, bool visible) {
+    const std::string entity_marker = R"("name":")" + name + R"(")";
+    const std::string mesh_marker =
+            R"("class":"horizon::platform_api::MeshPlatformComponent")";
+    const std::string data_marker = R"("data":)";
+    const std::string visibility_marker = R"("isVisibleSelf":)";
+    const std::string value = visible ? "true" : "false";
+    size_t cursor = 0;
+    size_t count = 0;
+    while (true) {
+        const size_t entity = source.find(entity_marker, cursor);
+        if (entity == std::string::npos) break;
+        size_t component_cursor = entity + entity_marker.size();
+        size_t component_count = 0;
+        while (true) {
+            const size_t next_entity = source.find(R"({"id":)", entity + entity_marker.size());
+            const size_t component = source.find(mesh_marker, component_cursor);
+            if (component == std::string::npos ||
+                (next_entity != std::string::npos && component > next_entity)) break;
+            const size_t data_key = source.find(data_marker, component + mesh_marker.size());
+            if (data_key == std::string::npos ||
+                (next_entity != std::string::npos && data_key > next_entity)) return false;
+            const size_t open = source.find('{', data_key + data_marker.size());
+            if (open == std::string::npos ||
+                (next_entity != std::string::npos && open > next_entity)) return false;
+            size_t end = matching_json_object_end(source, open);
+            if (end == std::string::npos ||
+                (next_entity != std::string::npos && end > next_entity)) return false;
+
+            const size_t key = source.find(visibility_marker, open + 1);
+            if (key != std::string::npos && key < end) {
+                size_t value_at = key + visibility_marker.size();
+                while (value_at < end && (source[value_at] == ' ' ||
+                        source[value_at] == '\n' || source[value_at] == '\r' ||
+                        source[value_at] == '\t')) ++value_at;
+                size_t old_length = 0;
+                if (source.compare(value_at, 4, "true") == 0) old_length = 4;
+                else if (source.compare(value_at, 5, "false") == 0) old_length = 5;
+                else return false;
+                source.replace(value_at, old_length, value);
+            } else {
+                source.insert(open + 1, visibility_marker + value + ",");
+            }
+            end = matching_json_object_end(source, open);
+            if (end == std::string::npos) return false;
+            component_cursor = end + 1;
+            ++component_count;
+        }
+        if (component_count == 0) return false;
+        ++count;
+        cursor = entity + entity_marker.size();
+    }
+    return count == expected_count;
+}
+
+/** Patch the standalone pulse prefab (FBCLAY block 255), not the transition dome. */
+bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
+    if (raw.size() != 7800 || raw.empty() || raw[0] != '{') return false;
+    std::string source(raw.begin(), raw.end());
+    const std::string inner = R"("name":"inner_pulse")";
+    const std::string outer = R"("name":"outer_pulse")";
+    if (source.find(inner) == std::string::npos ||
+        source.find(inner, source.find(inner) + inner.size()) != std::string::npos ||
+        source.find(outer) == std::string::npos ||
+        source.find(outer, source.find(outer) + outer.size()) != std::string::npos) return false;
+
+    const std::string original =
+            R"("tint":{"r":1.0,"g":1.0,"b":1.0,"a":1.0})";
+    if (std::count(source.begin(), source.end(), '\0') != 0) return false;
+    size_t occurrences = 0;
+    for (size_t at = source.find(original); at != std::string::npos;
+         at = source.find(original, at + original.size())) ++occurrences;
+    if (occurrences != 2) return false;
+
+    char tint[160];
+    const double red = static_cast<double>((rgb >> 16) & 0xFF) / 255.0;
+    const double green = static_cast<double>((rgb >> 8) & 0xFF) / 255.0;
+    const double blue = static_cast<double>(rgb & 0xFF) / 255.0;
+    const int written = std::snprintf(tint, sizeof(tint),
+            "\"tint\":{\"r\":%.6f,\"g\":%.6f,\"b\":%.6f,\"a\":%.1f}",
+            red, green, blue, enabled ? 1.0 : 0.0);
+    if (written <= 0 || static_cast<size_t>(written) >= sizeof(tint)) return false;
+    const std::string replacement(tint, static_cast<size_t>(written));
+    size_t at = 0;
+    for (int i = 0; i < 2; ++i) {
+        at = source.find(original, at);
+        if (at == std::string::npos) return false;
+        source.replace(at, original.size(), replacement);
+        at += replacement.size();
+    }
+    if (!enabled &&
+        (!set_mesh_visibility_for_entities(source, "inner_pulse", 1, false) ||
+         !set_mesh_visibility_for_entities(source, "outer_pulse", 1, false))) return false;
+    if (!compact_json_floats(source) || source.size() > raw.size()) return false;
+    source.append(raw.size() - source.size(), ' ');
+    raw.assign(source.begin(), source.end());
     return true;
 }
 
-bool patch_particles(std::vector<uint8_t>& raw) {
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = "\"name\":\"wind_group\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos) return false;
-    const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    const size_t found = source.find(scale, group);
-    if (found == std::string::npos) return false;
-    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
-    if (replacement.size() != scale.size()) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+bool compact_json_floats(std::string& json);
+
+/** Hide the pulse instance's mesh components directly, including both prefab deltas. */
+bool patch_pulse_instance(std::vector<uint8_t>& raw) {
+    std::string source(raw.begin(), raw.end());
+    if (!set_mesh_visibility_for_entities(source, "pulse", 1, false)) return false;
+    if (!compact_json_floats(source) || source.size() > raw.size()) return false;
+    source.append(raw.size() - source.size(), ' ');
+    raw.assign(source.begin(), source.end());
     return true;
 }
 
+bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
+                     bool wind_enabled) {
+    if (raw.size() != 21583) return false;
+    std::string source(raw.begin(), raw.end());
+    // Do not touch the group transforms: only the individual effect meshes are targeted.
+    if (!snowflakes_enabled) {
+        // Hide each rendered mesh itself. The entities are flat siblings and their group
+        // transforms do not reliably propagate visibility through the prefab hierarchy.
+        const std::pair<const char*, size_t> snow_meshes[] = {
+                {"sphere", 4}, {"sphere(1)", 4}, {"sphere(2)", 2},
+                {"sphere(3)", 2}, {"sphere(4)", 2}, {"sphere(5)", 2}
+        };
+        for (const auto& item : snow_meshes) {
+            if (!set_mesh_visibility_for_entities(source, item.first, item.second, false))
+                return false;
+        }
+    }
+    if (!wind_enabled) {
+        for (int i = 1; i <= 7; ++i) {
+            if (!set_mesh_visibility_for_entities(
+                    source, "wind_" + std::to_string(i) + "_geo1", 1, false)) return false;
+        }
+    }
+    if (!compact_json_floats(source) || source.size() > raw.size()) return false;
+    source.append(raw.size() - source.size(), ' ');
+    raw.assign(source.begin(), source.end());
+    return true;
+}
 /**
  * Tries a spread of Zstd parameter sets until the payload fits the original frame slot.
  *
@@ -418,8 +567,9 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error, bool pathway_enabled, bool sky_wisps_enabled,
-                   bool home_sky_effects_enabled) {
+                   std::string& error, bool pathway_enabled, bool snowflakes_enabled,
+                   bool wind_enabled, bool clouds_enabled, bool pulse_patch_needed,
+                   bool pulse_enabled, uint32_t pulse_rgb) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -437,13 +587,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     uint32_t block = 0;
     bool entry_scene = false;
     bool particles = false;
-    bool sky_paint_mesh = false;
+    // When clouds are enabled, preserve the entry sky-paint mesh so its cloud detail remains visible.
+    bool sky_paint_mesh = clouds_enabled;
     bool pathway_light_floor_mesh = false;
-    bool pathway_light_sky_mesh = false;
-    bool sky_wisps_scene = false;
+    // Preserve both entry/exit sky meshes when the cloud layers are enabled.
+    bool pathway_light_sky_mesh = clouds_enabled;
     bool transition_scene = false;
     bool fisheye_dark_texture = false;
     bool fisheye_light_texture = false;
+    bool pulse_asset = false;
+    bool pulse_instance = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -462,13 +615,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kParticlesBlock || block == kSkyPaintMeshBlock ||
-                block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
+                block == kPathwayLightFloorMeshBlock;
+        bool sky_cloud_block = block == kSkyPaintMeshBlock ||
+                block == kPathwayLightSkyMeshBlock;
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
                 block == kFisheyeLightTextureBlock;
         bool change = (pathway_enabled && pathway_block) ||
-                (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
-                (home_sky_effects_enabled && fisheye_block);
+                ((!clouds_enabled) && (sky_cloud_block || fisheye_block)) ||
+                ((!snowflakes_enabled || !wind_enabled) && block == kParticlesBlock) ||
+                (pulse_patch_needed && block == kPulseAssetBlock) ||
+                (!pulse_enabled && block == kEntrySceneBlock);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -486,23 +642,21 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     block == kPathwayLightFloorMeshBlock ||
                     block == kPathwayLightSkyMeshBlock;
             bool ok = false;
-            std::vector<uint8_t> entry_scene_fallback;
-            bool optional_sky_collapse = false;
-            if (block == kSkyWispsSceneBlock) {
-                ok = patch_sky_wisps_scene(raw);
-                sky_wisps_scene = ok;
-            } else if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
-                if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
+            if (block == kEntrySceneBlock) {
+                ok = true;
+                if (pathway_enabled) {
+                    ok = patch_entry_scene(raw, clouds_enabled);
+                    entry_scene = ok;
                 }
-                entry_scene = ok;
+                if (ok && !pulse_enabled) {
+                    ok = patch_pulse_instance(raw);
+                    pulse_instance = ok;
+                }
             } else if (block == kTransitionSceneBlock) {
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
             } else if (block == kParticlesBlock) {
-                ok = patch_particles(raw);
+                ok = patch_particles(raw, snowflakes_enabled, wind_enabled);
                 particles = ok;
             } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
@@ -517,9 +671,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_fisheye_texture(raw);
                 if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
                 else fisheye_light_texture = ok;
+            } else if (block == kPulseAssetBlock) {
+                ok = patch_pulse_asset(raw, pulse_enabled, pulse_rgb);
+                pulse_asset = ok;
             } else {
-                ok = patch_sky_wisps_scene(raw);
-                sky_wisps_scene = ok;
+                error = "No patch handler for requested FBCLAY block " + std::to_string(block);
+                return false;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -535,11 +692,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kSkyWispsSceneBlock) {
+            if (block == kParticlesBlock) {
                 size_t produced = 0;
                 if (!compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
                                       frame_size, produced)) {
-                    error = "Sky-wisps HSTF block does not fit its original Zstd frame";
+                    error = "Particle controls do not fit their original Zstd frame";
                     return false;
                 }
                 compressed_size = produced;
@@ -560,17 +717,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     produced = ZSTD_compress(compressed.data(), bound,
                             raw.data(), raw.size(), level);
                     if (fits_original_frame(produced)) break;
-                }
-                if (optional_sky_collapse && !fits_original_frame(produced)) {
-                    // The optional lower-layer experiment did not fit. Restore the
-                    // proven tint-only scene and keep all other FBCLAY modifications.
-                    raw.swap(entry_scene_fallback);
-                    for (const int level : kCandidateLevels) {
-                        produced = ZSTD_compress(compressed.data(), bound,
-                                raw.data(), raw.size(), level);
-                        if (fits_original_frame(produced)) break;
-                    }
-                    optional_sky_collapse = false;
                 }
                 if (!fits_original_frame(produced)) {
                     if (block == kPathwayLightSkyMeshBlock) {
@@ -602,50 +748,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     }
                 }
                 compressed_size = produced;
-                best_size = produced;
-            } else if (block == kSkyPaintMeshBlock) {
-                // Compress with parameters verified on this firmware, then let the shared
-                // padding step below fill any shortfall with a skippable frame. Requiring an
-                // exact match here rejected every recoloured stream that came out a few
-                // bytes short, even though those offsets are perfectly recoverable.
-                ZSTD_CCtx* context = ZSTD_createCCtx();
-                if (context == nullptr) {
-                    error = "Could not allocate Zstd context for sky_paint mesh";
-                    return false;
-                }
-                const int parameters[][2] = {
-                    {ZSTD_c_compressionLevel, 20},
-                    {ZSTD_c_windowLog, 16},
-                    {ZSTD_c_hashLog, 14},
-                    {ZSTD_c_chainLog, 16},
-                    {ZSTD_c_searchLog, 3},
-                    {ZSTD_c_minMatch, 3},
-                    {ZSTD_c_strategy, 9}
-                };
-                bool parameters_ok = true;
-                for (const auto& parameter : parameters) {
-                    const size_t result = ZSTD_CCtx_setParameter(
-                            context, static_cast<ZSTD_cParameter>(parameter[0]), parameter[1]);
-                    if (ZSTD_isError(result)) {
-                        parameters_ok = false;
-                        break;
-                    }
-                }
-                size_t produced = 0;
-                if (parameters_ok) {
-                    produced = ZSTD_compress2(context, compressed.data(), bound,
-                            raw.data(), raw.size());
-                }
-                ZSTD_freeCCtx(context);
-                if (!parameters_ok || ZSTD_isError(produced)) {
-                    error = "sky_paint mesh Zstd compression failed";
-                    return false;
-                }
-                if (produced == frame_size ||
-                    (produced < frame_size && frame_size - produced >= 8)) {
-                    compressed_size = produced;
-                }
-                // Remember the real size so the shared diagnostics can report the shortfall.
                 best_size = produced;
             } else {
                 size_t swept = 0;
@@ -719,11 +821,14 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
-                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
-        (sky_wisps_enabled && !sky_wisps_scene) ||
-        (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
-        error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
+        (pathway_enabled && (!entry_scene || !transition_scene ||
+                !pathway_light_floor_mesh)) ||
+        (!clouds_enabled && (!sky_paint_mesh || !pathway_light_sky_mesh ||
+                !fisheye_dark_texture || !fisheye_light_texture)) ||
+        ((!snowflakes_enabled || !wind_enabled) && !particles) ||
+        (pulse_patch_needed && !pulse_asset) ||
+        (!pulse_enabled && !pulse_instance)) {
+        error = "FBCLAY block table did not match the expected VrShell build or transition-effect layout";
         return false;
     }
 
@@ -1173,8 +1278,9 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled,
-        jboolean home_sky_effects_enabled) {
+        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean snowflakes_enabled,
+        jboolean wind_enabled, jboolean clouds_enabled, jboolean pulse_patch_needed, jboolean pulse_enabled,
+        jint pulse_rgb) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1184,9 +1290,12 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
 
     std::vector<uint8_t> output;
     std::string error;
+    if (pulse_rgb < 0 || pulse_rgb > 0xFFFFFF) return nullptr;
     if (!patch_package(input.data(), input.size(), output, error,
-                       pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE,
-                       home_sky_effects_enabled == JNI_TRUE)) {
+                       pathway_enabled == JNI_TRUE, snowflakes_enabled == JNI_TRUE,
+                       wind_enabled == JNI_TRUE, clouds_enabled == JNI_TRUE,
+                       pulse_patch_needed == JNI_TRUE, pulse_enabled == JNI_TRUE,
+                       static_cast<uint32_t>(pulse_rgb))) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
