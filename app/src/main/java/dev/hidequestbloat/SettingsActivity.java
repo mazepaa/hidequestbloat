@@ -309,8 +309,8 @@ public class SettingsActivity extends Activity {
         final LinearLayout homeSkyCard = addGroup(root, t("Домашняя среда", "Home environment"));
         homeSkySwitch = addSwitchRow(homeSkyCard,
                 t("Убрать облачные и ветреные полосы", "Remove cloudy and windy bands"),
-                t("Скрывает волны, парящие частицы и сегменты купола NUX-D. Небо и пол остаются. Нужен перезапуск VrShell.",
-                        "Hides NUX-D waves, floating motes and dome layers. The skybox and floor remain. Restart VrShell to apply."),
+                t("Заменяет два fisheye-слоя анимации перехода VrShell. Остальные элементы сцены сохраняются. Нужен перезапуск VrShell.",
+                        "Replaces the two fisheye layers in the VrShell transition. Other scene elements remain. Restart VrShell to apply."),
                 Keys.HOME_SKY_EFFECTS_ENABLED);
 
         addTransitionControls(root);
