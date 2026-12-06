@@ -688,7 +688,7 @@ bool is_scene_asset(const char* name) {
 }
 
 AAsset* hook_open(AAssetManager* manager, const char* filename, int mode) {
-    const bool obb = is_target_asset(filename);
+    const bool obb = is_target_asset(filename) && g_replacement != nullptr;
     const bool possible_scene = is_scene_asset(filename) && g_scene_replacement != nullptr;
     if (obb || possible_scene) g_asset_requests.fetch_add(1);
 
