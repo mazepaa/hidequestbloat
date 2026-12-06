@@ -254,20 +254,35 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
 }
 
 bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
-    // Raw byte patch only: preserve every unrelated HSTF number and JSON byte.
+    // Hide both parent groups by setting their local scale to zero.
+    // Patch only the two verified scale records, preserving every other HSTF byte.
     if (raw.size() != 27208) return false;
-    const std::string original = "0.10861101001501084";
-    const std::string replacement = "-0.3913889899849818";
-    if (original.size() != replacement.size()) return false;
-    std::string source(raw.begin(), raw.end());
-    size_t count = 0;
-    size_t at = source.find(original);
-    while (at != std::string::npos) {
-        std::memcpy(raw.data() + at, replacement.data(), replacement.size());
-        ++count;
-        at = source.find(original, at + original.size());
+    const std::string source(raw.begin(), raw.end());
+    const std::string markers[] = {
+            R"("name":"lines_group")",
+            R"("name":"lines_group(1)")"
+    };
+    const std::string originals[] = {
+            R"("localScale":{"x":0.3746824264526367,"y":1.006808876991272,"z":0.3746824264526367})",
+            R"("localScale":{"x":0.3746824562549591,"y":1.0068086385726929,"z":0.3746824562549591})"
+    };
+    const std::string replacements[] = {
+            R"("localScale":{"x":0.0000000000000000,"y":0.000000000000000,"z":0.0000000000000000})",
+            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0000000000000000})"
+    };
+    for (size_t i = 0; i < 2; ++i) {
+        const size_t group = source.find(markers[i]);
+        if (group == std::string::npos ||
+            source.find(markers[i], group + markers[i].size()) != std::string::npos ||
+            originals[i].size() != replacements[i].size()) return false;
+        const size_t scale = source.find(originals[i], group);
+        const size_t next_entity = source.find(R"({"id":)", group + markers[i].size());
+        if (scale == std::string::npos ||
+            (next_entity != std::string::npos && scale > next_entity) ||
+            source.find(originals[i], scale + originals[i].size()) != std::string::npos) return false;
+        std::memcpy(raw.data() + scale, replacements[i].data(), replacements[i].size());
     }
-    return count == 2;
+    return true;
 }
 
 bool patch_particles(std::vector<uint8_t>& raw) {
@@ -446,9 +461,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             size_t compressed_size = 0;
             size_t best_size = 0;
             if (block == kSkyWispsSceneBlock) {
-                const size_t produced = ZSTD_compress(compressed.data(), bound,
-                        raw.data(), raw.size(), 20);
-                if (ZSTD_isError(produced) || produced != frame_size) {
+                size_t produced = 0;
+                if (!compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
+                                      frame_size, produced)) {
                     error = "Sky-wisps HSTF block does not fit its original Zstd frame";
                     return false;
                 }
