@@ -484,22 +484,28 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Saves the selected colour; the VrShell hook applies it on the next shell start. */
+    /** Saves the colour off the UI thread; VrShell applies it on the next shell start. */
     private void applyColour(int rgb, TextView colourValue, androidx.appcompat.app.AlertDialog dialog) {
-        if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)
-                || !writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 1)) {
-            status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
-            return;
-        }
-        colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
-        if (transitionSwitch != null) {
-            syncing = true;
-            transitionSwitch.setChecked(true);
-            syncing = false;
-        }
         dialog.dismiss();
-        status.setText(t("Цвет сохранён. Перезапусти VrShell, чтобы применить его.",
-                "Colour saved. Restart VrShell to apply it."));
+        status.setText(t("Сохраняю цвет…", "Saving colour…"));
+        new Thread(() -> {
+            boolean saved = writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb);
+            boolean enabled = saved && writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 1);
+            runOnUiThread(() -> {
+                if (!saved || !enabled) {
+                    status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
+                    return;
+                }
+                colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
+                if (transitionSwitch != null) {
+                    syncing = true;
+                    transitionSwitch.setChecked(true);
+                    syncing = false;
+                }
+                status.setText(t("Цвет сохранён. Перезапусти VrShell, чтобы применить его.",
+                        "Colour saved. Restart VrShell to apply it."));
+            });
+        }, "hqb-save-transition-colour").start();
     }
 
     /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
