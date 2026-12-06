@@ -2,7 +2,6 @@ package dev.hidequestbloat;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
-import android.util.Log;
 
 import de.robv.android.xposed.XposedBridge;
 
@@ -155,7 +154,10 @@ final class VrshellPathway {
                 ZipEntry entry = apk.getEntry(ASSET);
                 if (entry == null) continue;
                 try (InputStream in = apk.getInputStream(entry);
-                     ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                     ByteArrayOutputStream out = new ByteArrayOutputStream(
+                             entry.getSize() > 0
+                                     ? (int) Math.min(entry.getSize(), 16L * 1024 * 1024)
+                                     : 64 * 1024)) {
                     byte[] buffer = new byte[64 * 1024];
                     int n;
                     while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
