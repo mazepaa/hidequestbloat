@@ -24,6 +24,15 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
         XposedBridge.log("HideQuestBloat: handleLoadPackage package="
                 + lpparam.packageName + " process=" + lpparam.processName);
 
+        if ("com.meta.environment.prod.nuxd".equals(lpparam.packageName)) {
+            try {
+                NuxdClouds.install(lpparam);
+            } catch (Throwable t) {
+                XposedBridge.log("HideQuestBloat: NUXD cloud hook startup failed: " + t);
+            }
+            return;
+        }
+
         if (!QuestHooks.isTarget(lpparam.packageName)) {
             XposedBridge.log("HideQuestBloat: ignored package=" + lpparam.packageName);
             return;
