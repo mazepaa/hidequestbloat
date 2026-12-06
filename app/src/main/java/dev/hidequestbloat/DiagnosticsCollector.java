@@ -32,8 +32,12 @@ final class DiagnosticsCollector {
             + "done\n"
             + "if [ \"$found\" = 0 ]; then echo 'missing: hidequestbloat-pathway.log is not readable from this shell "
             + "or was not created'; fi\n"
-            + "echo '=== VRSHELL PROCESS DEATH EVENTS ==='\n"
-            + "logcat -b events -d -v threadtime 2>&1 | grep -E 'am_proc_died|am_crash|am_kill' | tail -n 40\n"
+            + "echo '=== NUXD MODULE LOG ==='\n"
+            + "if [ -r /data/user/0/com.meta.environment.prod.nuxd/files/hidequestbloat-pathway.log ]; then "
+            + "tail -n 120 /data/user/0/com.meta.environment.prod.nuxd/files/hidequestbloat-pathway.log; "
+            + "else echo 'missing: NUXD log not created/readable'; fi\n"
+            + "echo '=== VRSHELL / NUXD PROCESS DEATH EVENTS ==='\n"
+            + "logcat -b events -d -v threadtime 2>&1 | grep -E 'am_proc_died|am_crash|am_kill' | grep -E 'vrshell|nuxd|systemux' | tail -n 40\n"
             + "echo '=== CRASH BUFFER ==='\n"
             + "logcat -b crash -d -v threadtime 2>&1 | tail -n 60\n"
             + "echo '=== ROOT ==='\n"
@@ -50,7 +54,7 @@ final class DiagnosticsCollector {
             + "echo '=== LOGCAT: HideQuestBloat ==='\n"
             + "logcat -b all -d -v threadtime 2>&1 | grep HideQuestBloat | tail -n 40\n"
             + "echo '=== LOGCAT: LSPosed + VrShell ==='\n"
-            + "logcat -b all -d -v threadtime 2>&1 | grep -E 'LSPosed.*(vrshell|hidequestbloat)' "
+            + "logcat -b all -d -v threadtime 2>&1 | grep -E 'LSPosed.*(vrshell|hidequestbloat|nuxd)' "
             + "| tail -n 40\n"
             + "exit\n";
 
