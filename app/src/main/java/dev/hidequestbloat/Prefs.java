@@ -75,17 +75,22 @@ final class Prefs {
         return transparentDestinationCard;
     }
 
-    static boolean homeSkyEffectsEnabled(Context c) {
-        return c != null && read(c, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1;
+    static boolean cloudsEnabled(Context c) {
+        return c != null && read(c, Keys.CLOUDS_ENABLED, 1) == 1;
+    }
+
+    static boolean snowflakesEnabled(Context c) {
+        return c != null && read(c, Keys.SNOWFLAKES_ENABLED, 1) == 1;
+    }
+
+    static boolean windBandsEnabled(Context c) {
+        return c != null && read(c, Keys.WIND_BANDS_ENABLED, 1) == 1;
     }
 
     static boolean vrShellPathwayEnabled(Context c) {
         return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
     }
 
-    static boolean vrShellSkyWispsEnabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_SKY_WISPS_ENABLED, 0) == 1;
-    }
 
     /** Transition colour as 0xRRGGBB; defaults to graphite. */
     static int vrShellPathwayColor(Context c) {
