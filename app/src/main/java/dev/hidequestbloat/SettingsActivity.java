@@ -214,11 +214,6 @@ public class SettingsActivity extends Activity {
         titleTv.setGravity(Gravity.CENTER);
         header.addView(titleTv, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView chevron = text("⌄", 20, true);
-        chevron.setTextColor(MaterialColors.getColor(this,
-                com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
-        header.addView(chevron, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         column.addView(header);
 
         final LinearLayout body = new LinearLayout(this);
@@ -229,14 +224,12 @@ public class SettingsActivity extends Activity {
 
         final boolean[] open = {initiallyOpen};
         body.setVisibility(initiallyOpen ? View.VISIBLE : View.GONE);
-        chevron.setRotation(initiallyOpen ? 180f : 0f);
         header.setOnClickListener(v -> {
             open[0] = !open[0];
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
             android.transition.TransitionManager.beginDelayedTransition(root,
                     new android.transition.AutoTransition().setDuration(180));
             body.setVisibility(open[0] ? View.VISIBLE : View.GONE);
-            chevron.animate().rotation(open[0] ? 180f : 0f).setDuration(180).start();
         });
         return body;
     }
@@ -556,13 +549,12 @@ public class SettingsActivity extends Activity {
                 t("Включает геометрию ветра в переходе.", "Shows the wind meshes in the transition."),
                 Keys.VRSHELL_WIND_EFFECT, true);
         skyPaintSwitch = addSwitchRow(transitionCard,
-                t("Показывать слой sky_paint", "Show sky_paint layer"),
-                t("Возвращает нижний слой неба в переход.", "Keeps the lower sky_paint layer visible in the transition."),
+                t("Показывать пол при выходе из игры", "Show floor when exiting a game"),
+                t("Управляет слоем пола при выходе из игры.", "Controls the floor layer shown when exiting a game."),
                 Keys.VRSHELL_SKY_PAINT, true);
         upperSkyDomeSwitch = addSwitchRow(transitionCard,
                 t("Верхний купол неба", "Upper sky dome"),
-                t("Скрывает верхний купол и слой sky_paint, чтобы убрать всё небо перехода.",
-                  "Hides the upper dome and sky_paint layer to remove the transition sky."),
+                t("Отключает только верхний купол неба.", "Hides only the upper sky dome."),
                 Keys.VRSHELL_UPPER_SKY_DOME, true);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
@@ -911,15 +903,29 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    private static final int MISSING_SETTING = Integer.MIN_VALUE;
+
+    /** Reads a stored value without confusing a missing key with a real zero. */
+    private int readStoredSetting(String key) {
+        try {
+            return Settings.System.getInt(getContentResolver(), key, MISSING_SETTING);
+        } catch (Throwable ignored) {
+            return MISSING_SETTING;
+        }
+    }
+
     private boolean writeSetting(String key, int value) {
         if (Settings.System.canWrite(this)) {
             try {
-                Settings.System.putInt(getContentResolver(), key, value);
+                if (Settings.System.putInt(getContentResolver(), key, value)
+                        && readStoredSetting(key) == value) {
+                    return true;
+                }
             } catch (Throwable ignored) {
-                // fall through to su
+                // Fall through to the root writer.
             }
         }
-        if (Prefs.read(this, key) == value) return true;
+        if (readStoredSetting(key) == value) return true;
         return writeViaSu(key, value);
     }
 
@@ -933,10 +939,11 @@ public class SettingsActivity extends Activity {
                 p.destroy();
                 return false;
             }
+            if (p.exitValue() != 0) return false;
         } catch (Throwable t) {
             if (p != null) p.destroy();
             return false;
         }
-        return Prefs.read(this, key) == value;
+        return readStoredSetting(key) == value;
     }
 }
