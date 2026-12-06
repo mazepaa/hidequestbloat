@@ -823,7 +823,7 @@ public class SettingsActivity extends Activity {
                     button.setEnabled(true);
                     if (!success) {
                         syncing = true;
-                        button.setChecked(oldFirst == 1 && oldSecond == 1);
+                        button.setChecked(oldFirst == 1 || oldSecond == 1);
                         syncing = false;
                         status.setText(t("Не сохранено: нет доступа или root.",
                                 "Not saved: no permission or root."));
@@ -877,7 +877,7 @@ public class SettingsActivity extends Activity {
         if (snowflakesSwitch != null) {
             snowflakesSwitch.setChecked(
                     Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP1, 0) == 1
-                    && Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1);
+                    || Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1);
         }
         if (windEffectSwitch != null) {
             windEffectSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) == 1);
