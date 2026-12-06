@@ -535,11 +535,25 @@ public class SettingsActivity extends Activity {
 
         final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
 
-        transitionCard.addView(text(t("Эффекты перехода", "Transition effects"), 15, true), lp(4));
+        transitionCard.addView(text(t("При входе в игру", "When entering a game"), 15, true), lp(4));
         transitionCard.addView(note(t(
-                "Каждый эффект можно включать независимо. После изменения перезапусти VrShell.",
-                "Each effect can be toggled independently. Restart VrShell after changing them.")), lp(2));
+                "Отдельные переключатели эффектов входа пока не обнаружены. Цвет анимации задаётся ниже.",
+                "Separate controls for entry effects have not been identified yet. The transition colour is set below.")), lp(2));
 
+        transitionCard.addView(text(t("При выходе из игры", "When exiting a game"), 15, true), lp(14));
+        skyPaintSwitch = addSwitchRow(transitionCard,
+                t("Показывать пол", "Show floor"),
+                t("Управляет слоем пола при выходе из игры.", "Controls the floor layer shown when exiting a game."),
+                Keys.VRSHELL_SKY_PAINT, true);
+        upperSkyDomeSwitch = addSwitchRow(transitionCard,
+                t("Верхний купол неба", "Upper sky dome"),
+                t("Управляет верхним куполом неба в сцене выхода.", "Controls the upper sky dome in the exit scene."),
+                Keys.VRSHELL_UPPER_SKY_DOME, true);
+
+        transitionCard.addView(text(t("Общие эффекты перехода", "Shared transition effects"), 15, true), lp(14));
+        transitionCard.addView(note(t(
+                "Эти эффекты относятся к анимации перехода. После изменения перезапусти VrShell.",
+                "These effects belong to the transition animation. Restart VrShell after changing them.")), lp(2));
         snowflakesSwitch = addCombinedSwitchRow(transitionCard,
                 t("Снежинки", "Snowflakes"),
                 t("Включает обе группы частиц одновременно.", "Toggles both particle groups together."),
@@ -548,14 +562,6 @@ public class SettingsActivity extends Activity {
                 t("Эффект ветра", "Wind effect"),
                 t("Включает геометрию ветра в переходе.", "Shows the wind meshes in the transition."),
                 Keys.VRSHELL_WIND_EFFECT, true);
-        skyPaintSwitch = addSwitchRow(transitionCard,
-                t("Показывать пол при выходе из игры", "Show floor when exiting a game"),
-                t("Управляет слоем пола при выходе из игры.", "Controls the floor layer shown when exiting a game."),
-                Keys.VRSHELL_SKY_PAINT, true);
-        upperSkyDomeSwitch = addSwitchRow(transitionCard,
-                t("Верхний купол неба", "Upper sky dome"),
-                t("Отключает только верхний купол неба.", "Hides only the upper sky dome."),
-                Keys.VRSHELL_UPPER_SKY_DOME, true);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(

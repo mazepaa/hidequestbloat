@@ -1,5 +1,0 @@
-* text=auto eol=lf
-gradlew text eol=lf
-*.jar binary
-*.jks binary
-*.png binary

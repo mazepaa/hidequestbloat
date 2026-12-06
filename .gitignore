@@ -1,7 +1,0 @@
-# Сборка и IDE
-.gradle/
-build/
-local.properties
-.idea/
-*.iml
-*.apk
