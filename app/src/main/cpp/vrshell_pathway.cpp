@@ -451,12 +451,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_entry_scene(raw, !upper_dome_disabled);
                 if (ok) {
                     entry_scene_fallback = raw; // selected upper-dome state before optional lower-layer edit
-                    // Hiding the upper dome also hides sky_paint. Otherwise bit 3 controls
-                    // the lower layer independently, as before.
-                    collapse_sky_paint = (upper_dome_disabled || (effects & 8) == 0) &&
+                    // sky_paint is the separate floor layer shown while exiting a game.
+                    // Its visibility is controlled only by bit 3, never by the upper dome.
+                    collapse_sky_paint = (effects & 8) == 0 &&
                             try_collapse_entry_sky(raw);
-                    if (upper_dome_disabled && !collapse_sky_paint) {
-                        error = "Could not collapse sky_paint while upper dome is disabled";
+                    if ((effects & 8) == 0 && !collapse_sky_paint) {
+                        error = "Could not collapse the sky_paint floor layer";
                         ok = false;
                     }
                 }
@@ -515,10 +515,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             raw.data(), raw.size(), level);
                     if (fits_original_frame(produced)) break;
                 }
-                if (collapse_sky_paint && !fits_original_frame(produced) &&
-                        !upper_dome_disabled) {
-                    // When only the optional lower-layer setting is active, preserve the
-                    // selected upper-dome state if the extra edit cannot fit the frame.
+                if (collapse_sky_paint && !fits_original_frame(produced)) {
+                    // If the optional floor-layer edit does not fit, keep the selected
+                    // upper-dome state and fall back to the scene without that floor edit.
                     raw.swap(entry_scene_fallback);
                     for (const int level : kCandidateLevels) {
                         produced = ZSTD_compress(compressed.data(), bound,
