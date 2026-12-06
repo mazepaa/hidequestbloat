@@ -49,6 +49,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
     private CompoundButton skyWispsSwitch;
+    private CompoundButton homeSkySwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -322,6 +323,13 @@ public class SettingsActivity extends Activity {
                         "Hides both translucent-wisp groups completely. Applies after restarting VrShell."),
                 Keys.VRSHELL_SKY_WISPS_ENABLED);
 
+        final LinearLayout homeSkyCard = addGroup(root, t("Домашняя среда", "Home environment"));
+        homeSkySwitch = addSwitchRow(homeSkyCard,
+                t("Убрать облачные и ветреные полосы", "Remove cloudy and windy bands"),
+                t("Скрывает волны, парящие частицы и сегменты купола NUX-D. Небо и пол остаются. Нужен перезапуск VrShell.",
+                        "Hides NUX-D waves, floating motes and dome layers. The skybox and floor remain. Restart VrShell to apply."),
+                Keys.HOME_SKY_EFFECTS_ENABLED);
+
         addTransitionControls(root);
         addPinLimitControl(dockCard);
 
@@ -369,6 +377,7 @@ public class SettingsActivity extends Activity {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
                     + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + System.lineSeparator()
                     + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) + System.lineSeparator()
+                    + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -749,6 +758,9 @@ public class SettingsActivity extends Activity {
         }
         if (skyWispsSwitch != null) {
             skyWispsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) == 1);
+        }
+        if (homeSkySwitch != null) {
+            homeSkySwitch.setChecked(Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1);
         }
         syncing = false;
     }
