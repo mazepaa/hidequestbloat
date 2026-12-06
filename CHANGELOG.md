@@ -1,3 +1,8 @@
+## 1.4.6
+
+- Replace VrShell pathway fisheye textures in FBCLAY blocks 23 and 78 with opaque white ASTC, preserving the original container layout. Home sky effects now run in the VrShell process instead of the unrelated NUX-D scene archive.
+- Текстуры fisheye в блоках FBCLAY 23 и 78 заменяются непрозрачным белым ASTC с сохранением исходной структуры контейнера. Эффекты домашнего неба теперь обрабатываются непосредственно в VrShell, а не через посторонний архив NUX-D.
+
 ## 1.4.5
 
 - Compact diagnostic reports: recent module logs, relevant process deaths and filtered crash frames only; capped at 90 lines.
