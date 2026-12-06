@@ -75,7 +75,8 @@ final class VrshellPathway {
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
-            if (pathwayEnabled) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
+            // Cloud-only changes also recolour the sky layers when transition customization is off.
+            nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
 
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
             LogGate.log("VrShell APK sourceDir=" + info.sourceDir
