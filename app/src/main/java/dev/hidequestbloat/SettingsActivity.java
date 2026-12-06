@@ -375,7 +375,8 @@ public class SettingsActivity extends Activity {
                     + "Particle group 2: " + Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) + System.lineSeparator()
                     + "Wind effect: " + Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) + System.lineSeparator()
                     + "Sky paint layer: " + Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) + System.lineSeparator()
-                    + "Upper sky dome: " + Prefs.read(this, Keys.VRSHELL_UPPER_SKY_DOME, 1) + System.lineSeparator() + System.lineSeparator()
+                    + "Upper sky dome: " + Prefs.read(this, Keys.VRSHELL_UPPER_SKY_DOME, 1) + System.lineSeparator()
+                    + "NUXD hide clouds: " + Prefs.read(this, Keys.NUXD_HIDE_CLOUDS, 0) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
             runOnUiThread(() -> {
