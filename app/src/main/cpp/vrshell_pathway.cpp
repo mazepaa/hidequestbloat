@@ -411,15 +411,18 @@ bool patch_pulse_asset(std::vector<uint8_t>& raw, bool enabled, uint32_t rgb) {
         source.replace(at, original.size(), replacement);
         at += replacement.size();
     }
-    if (!compact_json_floats(source)) return false;
+    if (!compact_json_floats(source) || source.size() > raw.size()) return false;
+    source.append(raw.size() - source.size(), ' ');
     raw.assign(source.begin(), source.end());
     return true;
 }
 
+bool compact_json_floats(std::string& json);
+
 bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
                      bool wind_enabled) {
     if (raw.size() != 21583) return false;
-    const std::string source(raw.begin(), raw.end());
+    std::string source(raw.begin(), raw.end());
     const std::string scale = R"("localScale":{"x":1.0,"y":1.0,"z":1.0})";
     const std::string hidden = R"("localScale":{"x":0.0,"y":0.0,"z":0.0})";
     if (scale.size() != hidden.size()) return false;
