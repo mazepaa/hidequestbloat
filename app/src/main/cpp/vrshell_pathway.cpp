@@ -360,7 +360,7 @@ size_t matching_json_object_end(const std::string& source, size_t open) {
         const char ch = source[i];
         if (in_string) {
             if (escaped) escaped = false;
-            else if (ch == '\\\\') escaped = true;
+            else if (ch == '\\') escaped = true;
             else if (ch == '"') in_string = false;
             continue;
         }
@@ -658,6 +658,97 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw, snowflakes_enabled, wind_enabled);
                 particles = ok;
+            } else if (block == kSkyPaintMeshBlock) {
+                ok = patch_sky_paint_mesh(raw);
+                sky_paint_mesh = ok;
+            } else if (block == kPathwayLightFloorMeshBlock) {
+                ok = patch_pathway_light_floor_mesh(raw);
+                pathway_light_floor_mesh = ok;
+            } else if (block == kPathwayLightSkyMeshBlock) {
+                ok = patch_pathway_light_sky_mesh(raw);
+                pathway_light_sky_mesh = ok;
+            } else if (block == kFisheyeDarkTextureBlock || block == kFisheyeLightTextureBlock) {
+                ok = patch_fisheye_texture(raw);
+                if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
+                else fisheye_light_texture = ok;
+            } else if (block == kPulseAssetBlock) {
+                ok = patch_pulse_asset(raw, pulse_enabled, pulse_rgb);
+                pulse_asset = ok;
+            } else {
+                error = "No patch handler for requested FBCLAY block " + std::to_string(block);
+                return false;
+            }
+            if (!ok) {
+                error = "Unexpected data in FBCLAY block " + std::to_string(block);
+                return false;
+            }
+
+            const size_t bound = ZSTD_compressBound(raw.size());
+            std::vector<uint8_t> compressed(bound);
+            // The frame must keep its original compressed length: the loader validates the
+            // container against its own size fields, so a shorter frame shifts every later
+            // offset and is rejected with ErrorBadVersion. Padding is only possible in whole
+            // skippable frames (8 bytes minimum), so a shortfall below that is a hard error
+            // rather than something to paper over.
+            size_t compressed_size = 0;
+            size_t best_size = 0;
+            if (block == kParticlesBlock) {
+                size_t produced = 0;
+                if (!compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
+                                      frame_size, produced)) {
+                    error = "Particle controls do not fit their original Zstd frame";
+                    return false;
+                }
+                compressed_size = produced;
+                best_size = produced;
+            } else if (block == kEntrySceneBlock) {
+                auto fits_original_frame = [&](size_t size) {
+                    return !ZSTD_isError(size) &&
+                            (size == frame_size ||
+                             (size < frame_size && frame_size - size >= 8));
+                };
+                // A recoloured JSON payload rarely lands on the exact original frame length,
+                // and a 1..7 byte shortfall cannot carry a skippable header. Try a spread of
+                // levels so at least one candidate is either exact or leaves enough room to
+                // pad; the shared padding step below then closes the gap.
+                static constexpr int kCandidateLevels[] = {15, 16, 14, 17, 13, 18, 12, 19, 20, 22};
+                size_t produced = 0;
+                for (const int level : kCandidateLevels) {
+                    produced = ZSTD_compress(compressed.data(), bound,
+                            raw.data(), raw.size(), level);
+                    if (fits_original_frame(produced)) break;
+                }
+                if (!fits_original_frame(produced)) {
+                    if (block == kPathwayLightSkyMeshBlock) {
+                        // This colour does not fit the sky mesh slot either. Serve the stock
+                        // payload so the other blocks keep their recolouring.
+                        raw = stock;
+                        produced = 0;
+                        for (const int level : kCandidateLevels) {
+                            produced = ZSTD_compress(compressed.data(), bound,
+                                    raw.data(), raw.size(), level);
+                            if (fits_original_frame(produced)) break;
+                        }
+                        if (fits_original_frame(produced)) {
+                            __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                                    "HideQuestBloat/Pathway: block %u kept stock colours "
+                                    "(target did not fit)", block);
+                        }
+                    }
+                    if (!fits_original_frame(produced)) {
+                        // A shortfall below the 8-byte skippable header cannot be padded, so
+                        // the block is rejected with exact numbers instead of being misreported.
+                        error = "FBCLAY block " + std::to_string(block) +
+                                " color patch did not fit original Zstd frame (expected " +
+                                std::to_string(frame_size) + ", got " +
+                                std::to_string(produced) + ", short by " +
+                                std::to_string(produced < frame_size ? frame_size - produced : 0) +
+                                " bytes which is too few to pad)";
+                        return false;
+                    }
+                }
+                compressed_size = produced;
+                best_size = produced;
             } else {
                 size_t swept = 0;
                 if (compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
