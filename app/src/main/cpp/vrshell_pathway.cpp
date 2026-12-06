@@ -498,8 +498,8 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error, bool pathway_enabled, bool sky_wisps_enabled,
-                   bool home_sky_effects_enabled, bool pulse_patch_needed,
+                   std::string& error, bool pathway_enabled, bool snowflakes_enabled,
+                   bool wind_enabled, bool clouds_enabled, bool pulse_patch_needed,
                    bool pulse_enabled, uint32_t pulse_rgb) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
@@ -521,7 +521,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
-    bool sky_wisps_scene = false;
     bool transition_scene = false;
     bool fisheye_dark_texture = false;
     bool fisheye_light_texture = false;
@@ -544,13 +543,13 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kParticlesBlock || block == kSkyPaintMeshBlock ||
+                block == kSkyPaintMeshBlock ||
                 block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
                 block == kFisheyeLightTextureBlock;
         bool change = (pathway_enabled && pathway_block) ||
-                (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
-                (home_sky_effects_enabled && fisheye_block) ||
+                ((!snowflakes_enabled || !wind_enabled) && block == kParticlesBlock) ||
+                (!clouds_enabled && fisheye_block) ||
                 (pulse_patch_needed && block == kPulseAssetBlock);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
@@ -571,10 +570,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
-            if (block == kSkyWispsSceneBlock) {
-                ok = patch_sky_wisps_scene(raw);
-                sky_wisps_scene = ok;
-            } else if (block == kEntrySceneBlock) {
+            if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw);
                 if (ok) {
                     entry_scene_fallback = raw; // known-good tint-only scene
@@ -585,7 +581,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
             } else if (block == kParticlesBlock) {
-                ok = patch_particles(raw);
+                ok = patch_particles(raw, snowflakes_enabled, wind_enabled);
                 particles = ok;
             } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
@@ -604,8 +600,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_pulse_asset(raw, pulse_enabled, pulse_rgb);
                 pulse_asset = ok;
             } else {
-                ok = patch_sky_wisps_scene(raw);
-                sky_wisps_scene = ok;
+                error = "No patch handler for requested FBCLAY block " + std::to_string(block);
+                return false;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -621,11 +617,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kSkyWispsSceneBlock) {
+            if (block == kParticlesBlock) {
                 size_t produced = 0;
                 if (!compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
                                       frame_size, produced)) {
-                    error = "Sky-wisps HSTF block does not fit its original Zstd frame";
+                    error = "Particle controls do not fit their original Zstd frame";
                     return false;
                 }
                 compressed_size = produced;
@@ -807,8 +803,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     if (block != kBlockCount || cursor != old_index ||
         (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
-        (sky_wisps_enabled && !sky_wisps_scene) ||
-        (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture)) ||
+        ((!snowflakes_enabled || !wind_enabled) && !particles) ||
+        (!clouds_enabled && (!fisheye_dark_texture || !fisheye_light_texture)) ||
         (pulse_patch_needed && !pulse_asset)) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
@@ -1260,8 +1256,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled,
-        jboolean home_sky_effects_enabled, jboolean pulse_patch_needed, jboolean pulse_enabled,
+        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean snowflakes_enabled,
+        jboolean wind_enabled, jboolean clouds_enabled, jboolean pulse_patch_needed, jboolean pulse_enabled,
         jint pulse_rgb) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
@@ -1274,8 +1270,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::string error;
     if (pulse_rgb < 0 || pulse_rgb > 0xFFFFFF) return nullptr;
     if (!patch_package(input.data(), input.size(), output, error,
-                       pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE,
-                       home_sky_effects_enabled == JNI_TRUE,
+                       pathway_enabled == JNI_TRUE, snowflakes_enabled == JNI_TRUE,
+                       wind_enabled == JNI_TRUE, clouds_enabled == JNI_TRUE,
                        pulse_patch_needed == JNI_TRUE, pulse_enabled == JNI_TRUE,
                        static_cast<uint32_t>(pulse_rgb))) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
