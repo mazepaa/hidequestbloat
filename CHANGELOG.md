@@ -1,3 +1,12 @@
+## 1.5.0
+
+- Fix pulse disabling at the Pathway_1p instance: its inner-pulse instance delta overrode the scale from the pulse prefab. The prefab and instance are now both collapsed when pulse is off.
+- Fix snowflake disabling by collapsing all 16 flat sphere meshes; the two particle-group transforms are not parents of those meshes.
+- Keep the Pathway_1p sky_paint mesh intact. The Clouds switch now affects only the two cloudy fisheye texture layers instead of also making the sky disappear.
+- Исправлено отключение пульса: delta внутреннего слоя в экземпляре Pathway_1p переопределял масштаб из prefab. Теперь скрываются и prefab, и сам экземпляр.
+- Исправлено отключение снежинок: скрываются все 16 отдельных сферических мешей; два трансформа групп не являются их родителями.
+- Сохранён меш sky_paint в Pathway_1p. Переключатель «Облака» теперь управляет только двумя fisheye-текстурами и больше не скрывает само небо.
+
 ## 1.4.9
 
 - Fix pulse disabling by collapsing the actual inner and outer pulse prefab transforms, not relying only on material alpha.
