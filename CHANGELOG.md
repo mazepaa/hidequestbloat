@@ -1,10 +1,10 @@
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
-- Add an explicit transition enable switch and make colour changes save safely without running VrShell hooks in the settings process.
+- Add one transition enable switch and make colour changes save safely without running VrShell hooks in the settings process.
 - Reduce startup allocation churn, remove unconditional LSPosed callback logging and correct the documented defaults and restart steps.
 - Скрыт белый купол sky-paint в переходе Pathway с тремя точками; снежинки, точки загрузки и логотип сохранены.
-- Добавлен отдельный переключатель перехода; выбор цвета сохраняется без запуска VrShell-хуков в процессе настроек.
+- Добавлен единый переключатель перехода; выбор цвета сохраняется без запуска VrShell-хуков в процессе настроек.
 - Уменьшены лишние выделения памяти при чтении ресурса, убрано безусловное логирование LSPosed, исправлены значения по умолчанию и инструкции по перезапуску.
 
 ## 1.4.6
