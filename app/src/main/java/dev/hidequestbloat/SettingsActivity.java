@@ -23,7 +23,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
 
-import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -53,7 +52,6 @@ public class SettingsActivity extends Activity {
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
-    private TextView pinLimitValue;
     private MaterialButton languageButton;
 
     @Override
@@ -156,21 +154,6 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.topMargin = dp(topDp);
         box.addView(button, p);
-    }
-
-    /** Two buttons side by side, as ShadeAlpha lays them out. */
-    private void addButtonRow(LinearLayout box, View left, View right, int topDp) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        l.setMarginEnd(dp(4));
-        LinearLayout.LayoutParams r = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        r.setMarginStart(dp(4));
-        row.addView(left, l);
-        row.addView(right, r);
-        box.addView(row, lp(topDp));
     }
 
     /**
@@ -522,15 +505,6 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private void saveColour(int rgb, TextView colourValue) {
-        if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)) {
-            status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
-            return;
-        }
-        colourValue.setText(colourLabel(rgb));
-        status.setText(t("Цвет сохранён. Перезапусти VrShell.", "Colour saved. Restart VrShell."));
-    }
-
     private void addTransitionControls(LinearLayout root) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
@@ -566,13 +540,6 @@ public class SettingsActivity extends Activity {
         buttons.addView(choose, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        MaterialButton restore = actionButton(t("Вернуть оригинал", "Restore original"), null);
-        LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        restoreLp.topMargin = dp(8);
-        section.addView(restore, restoreLp);
-        restore.setOnClickListener(v -> runTransitionOperation(false, restore));
-
         section.addView(buttons, lp(4));
 
         // The shell restart belongs next to the colour controls: that is the step the
@@ -601,35 +568,6 @@ public class SettingsActivity extends Activity {
         addWideButton(section, restartShell, 8);
 
         transitionCard.addView(section);
-    }
-
-    private void runTransitionOperation(boolean enable, View restore) {
-        restore.setEnabled(false);
-        status.setText(enable
-                ? t("Включаю изменение цвета перехода…", "Enabling the transition colour…")
-                : t("Отключаю изменение цвета перехода…", "Disabling the transition colour…"));
-        new Thread(() -> {
-            boolean ok = writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, enable ? 1 : 0);
-            String error = ok ? null
-                    : t("Не удалось сохранить настройку перехода.",
-                        "Could not save the transition setting.");
-            final boolean success = ok;
-            final String detail = error;
-            runOnUiThread(() -> {
-                restore.setEnabled(true);
-                if (success && !enable && transitionSwitch != null) {
-                    syncing = true;
-                    transitionSwitch.setChecked(false);
-                    syncing = false;
-                }
-                status.setText(success
-                        ? t("Исходный переход восстановлен. Перезапусти VrShell.",
-                            "Original transition restored. Restart VrShell.")
-                        : t("Ошибка: ", "Error: ") +
-                            (detail == null || detail.isEmpty()
-                                ? t("неизвестная ошибка", "unknown error") : detail));
-            });
-        }, "hqb-transition-patch").start();
     }
 
         /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
