@@ -50,6 +50,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton destinationCardSwitch;
     private CompoundButton skyWispsSwitch;
     private CompoundButton homeSkySwitch;
+    private CompoundButton transitionSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -484,22 +485,22 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Stores the colour, patches the container and restarts the shell in one step. */
+    /** Saves the selected colour; the VrShell hook applies it on the next shell start. */
     private void applyColour(int rgb, TextView colourValue, androidx.appcompat.app.AlertDialog dialog) {
-        if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)) {
+        if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)
+                || !writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 1)) {
             status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
             return;
         }
         colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
+        if (transitionSwitch != null) {
+            syncing = true;
+            transitionSwitch.setChecked(true);
+            syncing = false;
+        }
         dialog.dismiss();
-
-        status.setText(t("Применяю ", "Applying ") + colourLabel(rgb) + "…");
-        new Thread(() -> {
-            VrshellPathway.install(this);
-            runOnUiThread(() -> status.setText(
-                    t("Цвет применён. Перезапусти VrShell, чтобы увидеть его.",
-                      "Colour applied. Restart VrShell to see it.")));
-        }, "hqb-apply-colour").start();
+        status.setText(t("Цвет сохранён. Перезапусти VrShell, чтобы применить его.",
+                "Colour saved. Restart VrShell to apply it."));
     }
 
     /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
@@ -531,6 +532,12 @@ public class SettingsActivity extends Activity {
         section.setPadding(0, dp(12), 0, dp(10));
 
         final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
+
+        transitionSwitch = addSwitchRow(section,
+                t("Изменить анимацию перехода", "Customize transition"),
+                t("Убирает белый купол, сохраняя снежинки, точки загрузки и логотип. Нужен перезапуск VrShell.",
+                        "Hides the white dome while keeping snowflakes, loading dots and logo. Restart VrShell to apply."),
+                Keys.VRSHELL_PATHWAY_ENABLED);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
@@ -576,8 +583,14 @@ public class SettingsActivity extends Activity {
                     restartShell.setEnabled(false);
                     status.setText(t("Перезапускаю VrShell…", "Restarting VrShell…"));
                     new Thread(() -> {
-                        restartVrShell();
-                        runOnUiThread(() -> restartShell.setEnabled(true));
+                        boolean restarted = restartVrShell();
+                        runOnUiThread(() -> {
+                            restartShell.setEnabled(true);
+                            status.setText(restarted
+                                    ? t("VrShell перезапущен.", "VrShell restarted.")
+                                    : t("Не удалось перезапустить VrShell. Перезапусти его вручную.",
+                                        "Could not restart VrShell. Restart it manually."));
+                        });
                     }, "hqb-vrshell-restart").start();
                 }).show());
         addWideButton(section, restartShell, 8);
@@ -599,9 +612,14 @@ public class SettingsActivity extends Activity {
             final String detail = error;
             runOnUiThread(() -> {
                 restore.setEnabled(true);
+                if (success && !enable && transitionSwitch != null) {
+                    syncing = true;
+                    transitionSwitch.setChecked(false);
+                    syncing = false;
+                }
                 status.setText(success
-                        ? t("Готово. Изменение применится после обычной перезагрузки шлема.",
-                            "Done. The change applies after a normal headset reboot.")
+                        ? t("Исходный переход восстановлен. Перезапусти VrShell.",
+                            "Original transition restored. Restart VrShell.")
                         : t("Ошибка: ", "Error: ") +
                             (detail == null || detail.isEmpty()
                                 ? t("неизвестная ошибка", "unknown error") : detail));
@@ -712,7 +730,8 @@ public class SettingsActivity extends Activity {
                                     "Not saved: no permission or root."));
                         } else {
                             status.setText((Keys.HOME_SKY_EFFECTS_ENABLED.equals(key)
-                                    || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key))
+                                    || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key)
+                                    || Keys.VRSHELL_PATHWAY_ENABLED.equals(key))
                                     ? t("Сохранено. Перезапусти VrShell.",
                                         "Saved. Restart VrShell.")
                                     : t("Сохранено. Перезапусти System UX.",
@@ -765,6 +784,9 @@ public class SettingsActivity extends Activity {
         }
         if (homeSkySwitch != null) {
             homeSkySwitch.setChecked(Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1);
+        }
+        if (transitionSwitch != null) {
+            transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1);
         }
         syncing = false;
     }
