@@ -237,9 +237,8 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool show_pathway_light_sky) {
 }
 
 bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
-    // Optional diagnostic experiment. Failure must never cancel the proven tint,
-    // mesh-color and wind patches: the caller falls back to the tint-only scene
-    // if this variant cannot be encoded into the original Zstd frame length.
+    // Collapse the lower sky_paint entity. This is optional when only its own
+    // switch is off, but required when the upper-dome master switch is off too.
     const std::string source(raw.begin(), raw.end());
     const std::string sky_marker = R"("name":"sky_paint")";
     const size_t sky_entity = source.find(sky_marker);
@@ -481,7 +480,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 pathway_light_sky_mesh = ok;
             }
             if (!ok) {
-                error = "Unexpected data in FBCLAY block " + std::to_string(block);
+                if (error.empty()) {
+                    error = "Unexpected data in FBCLAY block " + std::to_string(block);
+                }
                 return false;
             }
             // Particle JSON may use shorter equivalent numeric literals; keep the per-block
