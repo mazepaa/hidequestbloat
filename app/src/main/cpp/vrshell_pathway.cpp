@@ -247,8 +247,13 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     const size_t scale_at = source.find(original_scale, sky_entity);
     const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
     if (scale_at == std::string::npos ||
-        (next_entity != std::string::npos && scale_at > next_entity) ||
-        source.find(original_scale, scale_at + original_scale.size()) != std::string::npos) return false;
+        (next_entity != std::string::npos && scale_at > next_entity)) return false;
+    // The same numeric scale is also used by pathway_light_sky before sky_paint.
+    // Only reject duplicates inside this entity, not later entities in the scene.
+    const size_t duplicate_in_entity = source.find(
+            original_scale, scale_at + original_scale.size());
+    if (duplicate_in_entity != std::string::npos &&
+        (next_entity == std::string::npos || duplicate_in_entity < next_entity)) return false;
     std::memcpy(raw.data() + scale_at, collapsed_scale.data(), collapsed_scale.size());
     return true;
 }
