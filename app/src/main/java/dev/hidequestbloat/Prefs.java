@@ -94,7 +94,18 @@ final class Prefs {
         return value >= 0 && value <= 0xFFFFFF ? value : DEFAULT_PATHWAY_COLOR;
     }
 
+    static boolean vrShellPulseEnabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_PULSE_ENABLED, 1) == 1;
+    }
+
+    static int vrShellPulseColor(Context c) {
+        if (c == null) return DEFAULT_PULSE_COLOR;
+        final int value = read(c, Keys.VRSHELL_PULSE_COLOR, DEFAULT_PULSE_COLOR);
+        return value >= 0 && value <= 0xFFFFFF ? value : DEFAULT_PULSE_COLOR;
+    }
+
     static final int DEFAULT_PATHWAY_COLOR = 0x121214;
+    static final int DEFAULT_PULSE_COLOR = 0xFFFFFF;
 
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
