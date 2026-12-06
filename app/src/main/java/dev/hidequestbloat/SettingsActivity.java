@@ -358,7 +358,7 @@ public class SettingsActivity extends Activity {
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
-                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + System.lineSeparator()
+                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
                     + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) + System.lineSeparator()
                     + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
@@ -698,9 +698,9 @@ public class SettingsActivity extends Activity {
 
     private void syncSwitches() {
         syncing = true;
-        if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
-        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
-        if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT) == 1);
+        if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE, 1) == 1);
+        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR, 1) == 1);
+        if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT, 1) == 1);
         if (batteryIconSwitch != null) {
             batteryIconSwitch.setChecked(Prefs.read(this, Keys.HIDE_BATTERY_ICON) == 1);
         }
@@ -708,10 +708,10 @@ public class SettingsActivity extends Activity {
             notificationsSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATIONS) == 1);
         }
         if (notificationBadgeSwitch != null) {
-            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE) == 1);
+            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE, 1) == 1);
         }
         if (passthroughSwitch != null) {
-            passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH) == 1);
+            passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH, 1) == 1);
         }
         if (librarySwitch != null) {
             librarySwitch.setChecked(Prefs.read(this, Keys.LIBRARY_REMAP, 1) == 1);
