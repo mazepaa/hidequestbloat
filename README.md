@@ -47,7 +47,10 @@ If both versions are installed, the sideloaded version is preferred. The Library
 
 - **Customize transition** — enabled by default. Hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
 - **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default.
+- **Pulse** — independently show or hide the inner and outer pulse layers. Enabled by default; disabling it does not affect the dome, snowflakes, loading dots or logo.
+- **Pulse colour** — choose a preset or enter a custom hexadecimal colour for both pulse layers. Original white `#FFFFFF` is the default. Changing the colour does not turn the pulse back on if it is disabled.
 - Turn off **Customize transition** to restore the stock transition. Restart VrShell after changing this switch or the colour.
+- All settings groups open collapsed; tap a group header to expand it.
 
 ### App settings
 
@@ -113,6 +116,8 @@ The app displays a status message after attempting to save a setting or restart 
 | Pinned-app limit | Sets the maximum to 5–8 pinned apps | 8 |
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
 | Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
+| Pulse | Shows or hides the inner and outer pulse layers | On |
+| Pulse colour | Colour of both pulse layers; original white is `#FFFFFF` | `#FFFFFF` |
 | Home sky effects | Replaces the two pathway fisheye layers | On |
 | Upper sky wisps | Hides the two upper-sky wisp groups | Off |
 | Diagnostic logging | Enables additional troubleshooting messages | Off |
@@ -235,7 +240,10 @@ Lightning Launcher можно установить обычным APK-файло
 
 - **Изменить анимацию перехода** — включено по умолчанию. Скрывает белый купол в переходе Pathway с тремя точками, сохраняя снежинки, точки загрузки и логотип.
 - **Цвет перехода** — можно выбрать графитовый или другой готовый цвет либо указать собственный HEX-код. По умолчанию используется графит `#121214`.
+- **Пульс** — независимо включает и скрывает внутренний и внешний слои пульса. Включён по умолчанию; отключение не влияет на купол, снежинки, точки загрузки и логотип.
+- **Цвет пульса** — задаёт цвет обоих слоёв готовым пресетом или HEX-кодом. Исходный белый цвет `#FFFFFF` используется по умолчанию. Выбор цвета не включает отключённый пульс.
 - Выключи **«Изменить анимацию перехода»**, чтобы вернуть штатный переход. После изменения переключателя или цвета перезапусти VrShell.
+- Все разделы настроек при запуске свёрнуты. Нажми на заголовок раздела, чтобы раскрыть его.
 
 ### Настройки приложения
 
@@ -301,6 +309,8 @@ HideQuestBloat состоит из приложения с настройкам�
 | Лимит закреплённых приложений | Максимум от 5 до 8 приложений в доке | 8 |
 | Прозрачная заглушка паузы | Убирает фон и затемнение карточки паузы | Вкл. |
 | Изменить анимацию перехода | Скрывает белый купол, сохраняя снежинки, точки и логотип | Вкл. |
+| Пульс | Показывает или скрывает внутренний и внешний слои пульса | Вкл. |
+| Цвет пульса | Цвет обоих слоёв; исходный белый `#FFFFFF` | `#FFFFFF` |
 | Эффекты домашнего неба | Заменяет два слоя fisheye перехода | Вкл. |
 | Воздушные полосы верхнего неба | Скрывает две группы полос | Выкл. |
 | Диагностические логи | Включает дополнительные сообщения для поиска проблем | Выкл. |
