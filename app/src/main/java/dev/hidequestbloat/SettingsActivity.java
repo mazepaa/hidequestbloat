@@ -314,6 +314,13 @@ public class SettingsActivity extends Activity {
                         "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
+        final LinearLayout skyCard = addGroup(root, t("Верхнее небо", "Upper sky"));
+        addSwitchRow(skyCard,
+                t("Ослабить воздушные полосы на 50%", "Lower sky wisps by 50%"),
+                t("Сдвигает две группы длинных полупрозрачных полос вниз. Применяется после перезапуска VrShell.",
+                        "Moves the two long translucent-wisp groups downward. Applies after restarting VrShell."),
+                Keys.VRSHELL_SKY_WISPS_ENABLED);
+
         addTransitionControls(root);
         addPinLimitControl(dockCard);
 
@@ -360,6 +367,7 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
                     + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + System.lineSeparator()
+                    + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
