@@ -27,7 +27,8 @@ final class VrshellPathway {
     private VrshellPathway() {}
 
     private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
-            boolean skyWispsEnabled, boolean homeSkyEffectsEnabled);
+            boolean skyWispsEnabled, boolean homeSkyEffectsEnabled, boolean pulsePatchNeeded,
+            boolean pulseEnabled, int pulseRgb);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
@@ -49,8 +50,13 @@ final class VrshellPathway {
         final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
         final boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
         final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
-        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled) {
-            status("skipped: all scene and transition patches disabled");
+        final boolean pulseEnabled = Prefs.vrShellPulseEnabled(context);
+        final int pulseColor = Prefs.vrShellPulseColor(context);
+        final boolean pulsePatchNeeded = !pulseEnabled
+                || pulseColor != Prefs.DEFAULT_PULSE_COLOR;
+        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled
+                && !pulsePatchNeeded) {
+            status("skipped: all scene, transition and pulse patches disabled or stock");
             return;
         }
         if (started) {
@@ -60,7 +66,10 @@ final class VrshellPathway {
         started = true;
         LogGate.log("install entered; pathway=" + pathwayEnabled
                 + " sky_wisps=" + skyWispsEnabled
-                + " home_sky_effects=" + homeSkyEffectsEnabled);
+                + " home_sky_effects=" + homeSkyEffectsEnabled
+                + " pulse_enabled=" + pulseEnabled
+                + " pulse_patch=" + pulsePatchNeeded
+                + " pulse_color=#" + String.format(java.util.Locale.US, "%06X", pulseColor));
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
@@ -77,13 +86,16 @@ final class VrshellPathway {
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
             byte[] patched = nativePatchPackage(original, pathwayEnabled,
-                    skyWispsEnabled, homeSkyEffectsEnabled);
+                    skyWispsEnabled, homeSkyEffectsEnabled, pulsePatchNeeded,
+                    pulseEnabled, pulseColor);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
 
             LogGate.log("native FBCLAY patch returned " + patched.length + " bytes"
-                    + "; fisheye_white=" + homeSkyEffectsEnabled);
+                    + "; fisheye_white=" + homeSkyEffectsEnabled
+                    + "; pulse_patch=" + pulsePatchNeeded
+                    + "; pulse_enabled=" + pulseEnabled);
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
