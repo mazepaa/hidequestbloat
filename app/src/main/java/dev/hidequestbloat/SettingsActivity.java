@@ -521,6 +521,37 @@ public class SettingsActivity extends Activity {
                         "Customizes the transition background and hides the white dome. Effects below can be toggled independently."),
                 Keys.VRSHELL_PATHWAY_ENABLED);
 
+        MaterialButton restoreSky = actionButton(
+                t("Вернуть штатное небо", "Restore original sky"), null);
+        restoreSky.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
+                .setTitle(t("Вернуть штатное небо?", "Restore the original sky?"))
+                .setMessage(t("Отключит изменение сцены перехода и перезапустит VrShell. Остальные переключатели эффектов останутся без изменений.",
+                        "Turns off transition scene customization and restarts VrShell. The other effect switches stay unchanged."))
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setPositiveButton(t("Вернуть небо", "Restore sky"), (dialog, which) -> {
+                    restoreSky.setEnabled(false);
+                    status.setText(t("Возвращаю штатное небо…", "Restoring original sky…"));
+                    new Thread(() -> {
+                        boolean saved = writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 0);
+                        boolean restarted = saved && restartVrShell();
+                        runOnUiThread(() -> {
+                            restoreSky.setEnabled(true);
+                            if (saved) {
+                                syncing = true;
+                                transitionSwitch.setChecked(false);
+                                syncing = false;
+                            }
+                            status.setText(restarted
+                                    ? t("Штатное небо восстановлено.", "Original sky restored.")
+                                    : (saved
+                                        ? t("Настройка сохранена, но VrShell не перезапустился. Перезапусти его вручную.",
+                                            "Setting saved, but VrShell did not restart. Restart it manually.")
+                                        : t("Не удалось сохранить настройку.", "Could not save the setting.")));
+                        });
+                    }, "hqb-restore-sky").start();
+                }).show());
+        addWideButton(section, restoreSky, 6);
+
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
                 "Цвет фона перехода. Точки загрузки и логотип сохраняются.",
