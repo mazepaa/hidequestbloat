@@ -1,3 +1,32 @@
+## 1.4.7
+
+- Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
+- Add one transition enable switch and make colour changes save safely without running VrShell hooks in the settings process.
+- Reduce startup allocation churn, remove unconditional LSPosed callback logging and correct the documented defaults and restart steps.
+- Скрыт белый купол sky-paint в переходе Pathway с тремя точками; снежинки, точки загрузки и логотип сохранены.
+- Добавлен единый переключатель перехода; выбор цвета сохраняется без запуска VrShell-хуков в процессе настроек.
+- Уменьшены лишние выделения памяти при чтении ресурса, убрано безусловное логирование LSPosed, исправлены значения по умолчанию и инструкции по перезапуску.
+
+## 1.4.6
+
+- Replace VrShell pathway fisheye textures in FBCLAY blocks 23 and 78 with opaque white ASTC, preserving the original container layout. Home sky effects now run in the VrShell process instead of the unrelated NUX-D scene archive.
+- Текстуры fisheye в блоках FBCLAY 23 и 78 заменяются непрозрачным белым ASTC с сохранением исходной структуры контейнера. Эффекты домашнего неба теперь обрабатываются непосредственно в VrShell, а не через посторонний архив NUX-D.
+
+## 1.4.5
+
+- Compact diagnostic reports: recent module logs, relevant process deaths and filtered crash frames only; capped at 90 lines.
+- Диагностический отчёт сокращён: только последние записи модуля, завершения нужных процессов и отфильтрованные строки падений; максимум 90 строк.
+
+## 1.4.4
+
+- Initialize the NUX-D scene interceptor inside the NUX-D process and add the environment package to LSPosed scope.
+- Исправлена точка запуска патча NUX-D: перехватчик теперь запускается непосредственно в процессе домашней среды, пакет добавлен в область LSPosed.
+
+## 1.4.3
+
+- Add an independent NUX-D home-environment option to hide the prism waves, floating motes and dome layers while preserving the skybox and floor.
+- Добавлена отдельная настройка домашней среды NUX-D: скрывает призматические волны, парящие частицы и сегменты купола, сохраняя небо и пол.
+
 ## 1.4.2
 
 - The default transition colour is graphite #121214 again; pure black cannot be encoded into the mesh slots.

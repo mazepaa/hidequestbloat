@@ -5,6 +5,7 @@
 
     <queries>
         <package android:name="com.oculus.vrshell" />
+        <package android:name="com.meta.environment.prod.nuxd" />
     </queries>
 
     <application

@@ -2,7 +2,6 @@ package dev.hidequestbloat;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
-import android.util.Log;
 
 import de.robv.android.xposed.XposedBridge;
 
@@ -27,8 +26,10 @@ final class VrshellPathway {
 
     private VrshellPathway() {}
 
-    private static native byte[] nativePatchPackage(byte[] source);
+    private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
+            boolean skyWispsEnabled, boolean homeSkyEffectsEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
+    private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
     private static native void nativeSetTargetColor(int rgb);
     private static native String nativeGetStatus();
@@ -43,10 +44,13 @@ final class VrshellPathway {
         LogGate.log(TAG + ": " + value);
     }
 
-    /** Applies the patch in-process. Safe to call more than once; only the first run acts. */
+    /** Applies all requested VrShell FBCLAY changes in-process. */
     static void install(Context context) {
-        if (!Prefs.vrShellPathwayEnabled(context)) {
-            status("skipped: disabled");
+        final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
+        final boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
+        final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
+        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled) {
+            status("skipped: all scene and transition patches disabled");
             return;
         }
         if (started) {
@@ -54,37 +58,41 @@ final class VrshellPathway {
             return;
         }
         started = true;
-        LogGate.log("install entered; pathway enabled");
+        LogGate.log("install entered; pathway=" + pathwayEnabled
+                + " sky_wisps=" + skyWispsEnabled
+                + " home_sky_effects=" + homeSkyEffectsEnabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
-            nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
+            if (pathwayEnabled) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
 
-            LogGate.log("native logging enabled="
-                    + (Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1));
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
             LogGate.log("VrShell APK sourceDir=" + info.sourceDir
                     + " splits=" + (info.splitSourceDirs == null ? 0 : info.splitSourceDirs.length));
             byte[] original = readAsset(info);
             if (original.length < 1024 * 1024) {
-                fail("VrShell resource is unexpectedly small (" + original.length + " bytes)");
-                return;
+                throw new IllegalStateException("VrShell resource is unexpectedly small ("
+                        + original.length + " bytes)");
             }
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
-            byte[] patched = nativePatchPackage(original);
-            if (patched == null || patched.length < original.length / 2) {
-                fail("FBCLAY patcher rejected this VrShell build");
-                return;
+            byte[] patched = nativePatchPackage(original, pathwayEnabled,
+                    skyWispsEnabled, homeSkyEffectsEnabled);
+            if (patched == null || patched.length != original.length) {
+                throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
 
-            LogGate.log("native FBCLAY patch returned " + patched.length + " bytes");
+            LogGate.log("native FBCLAY patch returned " + patched.length + " bytes"
+                    + "; fisheye_white=" + homeSkyEffectsEnabled);
             if (!nativeInstallBuffer(patched)) {
-                fail("native interceptor refused the replacement buffer");
-                return;
+                throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
-            status("replacement buffer accepted (" + patched.length + " bytes); GOT hook installation is pending");
-            LogGate.log("nativeInstallBuffer accepted replacement; waiting for native hook status");
+            status("VrShell replacement accepted (" + patched.length
+                    + " bytes); blocks 23/78 white=" + homeSkyEffectsEnabled
+                    + "; GOT hook installation is pending");
+            if (!nativeStartWatcher()) {
+                throw new IllegalStateException("native asset watcher could not be started");
+            }
             startStatusReporter();
         } catch (Throwable t) {
             fail(t.getClass().getSimpleName() + ": " + t.getMessage());
@@ -119,7 +127,7 @@ final class VrshellPathway {
                     return;
                 }
             }
-        }, "HideQuestBloat-PathwayStatus");
+        }, "HideQuestBloat-VrShellStatus");
         reporter.setDaemon(true);
         reporter.start();
     }
@@ -146,7 +154,10 @@ final class VrshellPathway {
                 ZipEntry entry = apk.getEntry(ASSET);
                 if (entry == null) continue;
                 try (InputStream in = apk.getInputStream(entry);
-                     ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                     ByteArrayOutputStream out = new ByteArrayOutputStream(
+                             entry.getSize() > 0
+                                     ? (int) Math.min(entry.getSize(), 16L * 1024 * 1024)
+                                     : 64 * 1024)) {
                     byte[] buffer = new byte[64 * 1024];
                     int n;
                     while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);

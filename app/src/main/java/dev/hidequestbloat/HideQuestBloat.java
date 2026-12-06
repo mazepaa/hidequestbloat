@@ -18,16 +18,7 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
             return;
         }
 
-        // Log every callback before filtering. The module's scope is intentionally limited
-        // to this app plus SystemUX and VrShell, so this gives us a definitive record of
-        // which scoped processes LSPosed actually dispatches to.
-        XposedBridge.log("HideQuestBloat: handleLoadPackage package="
-                + lpparam.packageName + " process=" + lpparam.processName);
-
-        if (!QuestHooks.isTarget(lpparam.packageName)) {
-            XposedBridge.log("HideQuestBloat: ignored package=" + lpparam.packageName);
-            return;
-        }
+        if (!QuestHooks.isTarget(lpparam.packageName)) return;
 
         // Keep all existing stable System UX / VrShell hooks independent from the
         // optional native FBCLAY replacement. A failure in the transition hook must
@@ -54,21 +45,22 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                         LogGate.setContext(context);
                         LogGate.log("Application.attach reached for " + lpparam.packageName
                                 + " process=" + lpparam.processName);
-                        boolean enabled = Prefs.vrShellPathwayEnabled(context);
-                        LogGate.log("pathway setting=" + enabled);
-                        if (enabled) {
+                        boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
+                        boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
+                        boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
+                        LogGate.log("pathway=" + pathwayEnabled + " sky_wisps=" + skyWispsEnabled
+                                + " home_sky_effects=" + homeSkyEffectsEnabled);
+                        if (pathwayEnabled || skyWispsEnabled || homeSkyEffectsEnabled) {
                             LogGate.log("calling VrshellPathway.install");
                             VrshellPathway.install(context);
                         } else {
-                            LogGate.log("pathway install skipped: setting disabled");
+                            LogGate.log("VrShell asset patch skipped: all scene and transition features disabled");
                         }
                     } catch (Throwable t) {
                         XposedBridge.log("HideQuestBloat: transition hook startup failed: " + t);
                     }
                 }
             });
-            XposedBridge.log("HideQuestBloat: registered Application.attach hook for "
-                    + lpparam.packageName);
         } catch (Throwable t) {
             XposedBridge.log("HideQuestBloat: could not attach VrShell transition hook: " + t);
         }

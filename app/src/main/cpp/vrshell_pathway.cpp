@@ -34,7 +34,7 @@ static std::atomic<bool> g_logging{false};
 namespace {
 
 // RGB written into every recoloured vertex; set from the module setting before patching.
-uint8_t g_target_rgb[3] = {0xF5, 0x00, 0x10};
+uint8_t g_target_rgb[3] = {0x12, 0x12, 0x14};
 
 using OpenFn = AAsset* (*)(AAssetManager*, const char*, int);
 using BufferFn = const void* (*)(const AAsset*);
@@ -54,9 +54,13 @@ SeekFn g_seek_legacy = nullptr;
 CloseFn g_close = nullptr;
 
 std::mutex g_asset_mutex;
-std::unordered_map<AAsset*, off64_t> g_cursors;
+struct AssetCursor { off64_t position; bool scene; };
+std::unordered_map<AAsset*, AssetCursor> g_cursors;
 const uint8_t* g_replacement = nullptr;
 size_t g_replacement_size = 0;
+const uint8_t* g_scene_replacement = nullptr;
+size_t g_scene_replacement_size = 0;
+constexpr off64_t kNuxdSceneZipSize = 10063087;
 std::string g_replacement_path;
 std::atomic<bool> g_started{false};
 std::atomic<bool> g_patched{false};
@@ -76,16 +80,23 @@ void write_status(const char* stage) {
     LOGI("NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d asset_requests=%d asset_intercepts=%d replacement_loaded=%d",
             stage, g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
             g_slots_patched.load(), g_asset_requests.load(), g_asset_intercepts.load(),
-            g_replacement ? 1 : 0);
+            (g_replacement || g_scene_replacement) ? 1 : 0);
 }
 
 constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
+constexpr uint32_t kTransitionSceneBlock = 261;
+constexpr uint32_t kSkyWispsSceneBlock = 149;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
+constexpr uint32_t kFisheyeDarkTextureBlock = 23;
+constexpr uint32_t kFisheyeLightTextureBlock = 78;
+constexpr size_t kFisheyeTextureHeaderSize = 64;
+constexpr size_t kFisheyeTexturePayloadSize = 77536;
+constexpr size_t kFisheyeTextureBlockCount = 4846;
 constexpr size_t kSkyPaintColorOffset = 17616;
 constexpr size_t kSkyPaintVertexStride = 20;
 constexpr size_t kSkyPaintVertexCount = 1529;
@@ -108,6 +119,32 @@ void write_u32(uint8_t* p, uint32_t v) {
     p[3] = static_cast<uint8_t>(v >> 24);
 }
 
+bool patch_fisheye_texture(std::vector<uint8_t>& raw) {
+    // VrShell FBCLAY blocks 23 and 78 are the two pathway_fisheye_*_fixed.png
+    // textures. This Quest 3S build stores a 360x640 ASTC 8x8 mip chain in a
+    // 64-byte TXTR header followed by 4,846 16-byte ASTC blocks.
+    if (raw.size() != 77600 || read_u32(raw.data()) != 32 ||
+        std::memcmp(raw.data() + 4, "TXTR", 4) != 0 ||
+        raw[48] != 0x68 || raw[49] != 0x01 ||
+        raw[50] != 0x80 || raw[51] != 0x02 ||
+        raw.size() - kFisheyeTextureHeaderSize != kFisheyeTexturePayloadSize ||
+        (raw.size() - kFisheyeTextureHeaderSize) / 16 != kFisheyeTextureBlockCount) {
+        return false;
+    }
+
+    // ASTC LDR void-extent block: full extent, constant opaque white RGBA16.
+    // Replacing every block (including all mip levels) removes the fisheye
+    // artwork while preserving the original texture dimensions and metadata.
+    static constexpr uint8_t kOpaqueWhiteAstcBlock[16] = {
+            0xfc, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+    };
+    for (size_t offset = kFisheyeTextureHeaderSize; offset < raw.size(); offset += 16) {
+        std::memcpy(raw.data() + offset, kOpaqueWhiteAstcBlock, sizeof(kOpaqueWhiteAstcBlock));
+    }
+    return true;
+}
+
 bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
     // Exact layout verified against the supplied Quest 3S VrShell build:
     // MESH block 179, 1,529 vertices, 20-byte stride, RGBA8 at byte 17,616.
@@ -126,7 +163,7 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
         }
     }
 
-    // Bright diagnostic red #F50010 is written into this mesh; compression
+    // The selected transition colour is written into this mesh; compression
     // this build's original Zstd frame length; the original FBCLAY index stays put.
     for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
         const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
@@ -154,7 +191,7 @@ bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
             return false;
         }
     }
-    // Bright diagnostic red #F50010 recompresses to this block's
+    // The selected transition colour recompresses to this block's
     // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
     for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
         const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
@@ -193,7 +230,7 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
 }
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Diagnostic build: tint pathway_light_sky pure red and recolor all three known
+    // Apply the selected transition tint and recolour all three known
     // Pathway_1p meshes. Any purple left visible points to a texture/material path.
     std::string source(raw.begin(), raw.end());
     const std::string original =
@@ -246,9 +283,68 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     const size_t scale_at = source.find(original_scale, sky_entity);
     const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
     if (scale_at == std::string::npos ||
-        (next_entity != std::string::npos && scale_at > next_entity) ||
-        source.find(original_scale, scale_at + original_scale.size()) != std::string::npos) return false;
+        (next_entity != std::string::npos && scale_at > next_entity)) return false;
+    // The same numeric scale is also used by pathway_light_sky before sky_paint.
+    // Only reject duplicates inside this entity, not later entities in the scene.
+    const size_t duplicate_in_entity = source.find(
+            original_scale, scale_at + original_scale.size());
+    if (duplicate_in_entity != std::string::npos &&
+        (next_entity == std::string::npos || duplicate_in_entity < next_entity)) return false;
     std::memcpy(raw.data() + scale_at, collapsed_scale.data(), collapsed_scale.size());
+    return true;
+}
+
+bool patch_transition_scene(std::vector<uint8_t>& raw) {
+    // Pathway_3p contains Three_Dots and splashlogo. Hide only its white dome.
+    if (raw.size() != 24377) return false;
+    const std::string source(raw.begin(), raw.end());
+    const std::string marker = R"("name":"sky_paint_dark")";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const std::string original =
+            R"("localScale":{"x":1.0,"y":0.9999999403953552,"z":1.0})";
+    const std::string hidden =
+            R"("localScale":{"x":0.0,"y":0.0000000000000000,"z":0.0})";
+    if (original.size() != hidden.size()) return false;
+    const size_t scale = source.find(original, entity);
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    if (scale == std::string::npos ||
+        (next_entity != std::string::npos && scale > next_entity) ||
+        source.find(original, scale + original.size()) != std::string::npos) return false;
+    std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
+    return true;
+}
+
+bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
+    // Hide both parent groups by setting their local scale to zero.
+    // Patch only the two verified scale records, preserving every other HSTF byte.
+    if (raw.size() != 27208) return false;
+    const std::string source(raw.begin(), raw.end());
+    const std::string markers[] = {
+            R"("name":"lines_group")",
+            R"q("name":"lines_group(1)")q"
+    };
+    const std::string originals[] = {
+            R"("localScale":{"x":0.3746824264526367,"y":1.006808876991272,"z":0.3746824264526367})",
+            R"("localScale":{"x":0.3746824562549591,"y":1.0068086385726929,"z":0.3746824562549591})"
+    };
+    const std::string replacements[] = {
+            R"("localScale":{"x":0.0000000000000000,"y":0.000000000000000,"z":0.0000000000000000})",
+            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0000000000000000})"
+    };
+    for (size_t i = 0; i < 2; ++i) {
+        const size_t group = source.find(markers[i]);
+        if (group == std::string::npos ||
+            source.find(markers[i], group + markers[i].size()) != std::string::npos ||
+            originals[i].size() != replacements[i].size()) return false;
+        const size_t scale = source.find(originals[i], group);
+        const size_t next_entity = source.find(R"({"id":)", group + markers[i].size());
+        if (scale == std::string::npos ||
+            (next_entity != std::string::npos && scale > next_entity) ||
+            source.find(originals[i], scale + originals[i].size()) != std::string::npos) return false;
+        std::memcpy(raw.data() + scale, replacements[i].data(), replacements[i].size());
+    }
     return true;
 }
 
@@ -280,10 +376,9 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
             {19, 14, 10, 9}, {19, 13, 10, 9}, {19, 15, 10, 9}, {19, 16, 10, 9},
             {20, 14, 10, 9}, {20, 15, 10, 9},
             {19, 0, 0, 9}, {19, 0, 12, 9}, {19, 16, 0, 9},
-            {20, 0, 0, 0},   {20, 0, 0, 0}, {15, 0, 0, 0},  {9, 0, 0, 0},
+            {20, 0, 0, 0}, {15, 0, 0, 0},  {9, 0, 0, 0},
             {3, 0, 0, 0},    {22, 0, 0, 0},
     };
-    bool any = false;
     size_t best = 0;
     for (const Preset& preset : kPresets) {
         size_t result = 0;
@@ -317,14 +412,14 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
             produced = result;
             return true;
         }
-        any = true;
     }
     produced = best;
-    return any ? false : false;
+    return false;
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error) {
+                   std::string& error, bool pathway_enabled, bool sky_wisps_enabled,
+                   bool home_sky_effects_enabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -345,6 +440,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
+    bool sky_wisps_scene = false;
+    bool transition_scene = false;
+    bool fisheye_dark_texture = false;
+    bool fisheye_light_texture = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -362,9 +461,14 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool change = block == kEntrySceneBlock || block == kParticlesBlock ||
-                block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
-                block == kPathwayLightSkyMeshBlock;
+        bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
+                block == kParticlesBlock || block == kSkyPaintMeshBlock ||
+                block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
+        bool fisheye_block = block == kFisheyeDarkTextureBlock ||
+                block == kFisheyeLightTextureBlock;
+        bool change = (pathway_enabled && pathway_block) ||
+                (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
+                (home_sky_effects_enabled && fisheye_block);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -384,13 +488,19 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
-            if (block == kEntrySceneBlock) {
+            if (block == kSkyWispsSceneBlock) {
+                ok = patch_sky_wisps_scene(raw);
+                sky_wisps_scene = ok;
+            } else if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw);
                 if (ok) {
                     entry_scene_fallback = raw; // known-good tint-only scene
                     optional_sky_collapse = try_collapse_entry_sky(raw);
                 }
                 entry_scene = ok;
+            } else if (block == kTransitionSceneBlock) {
+                ok = patch_transition_scene(raw);
+                transition_scene = ok;
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw);
                 particles = ok;
@@ -400,9 +510,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kPathwayLightFloorMeshBlock) {
                 ok = patch_pathway_light_floor_mesh(raw);
                 pathway_light_floor_mesh = ok;
-            } else {
+            } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
+            } else if (block == kFisheyeDarkTextureBlock || block == kFisheyeLightTextureBlock) {
+                ok = patch_fisheye_texture(raw);
+                if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
+                else fisheye_light_texture = ok;
+            } else {
+                ok = patch_sky_wisps_scene(raw);
+                sky_wisps_scene = ok;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -418,7 +535,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kEntrySceneBlock) {
+            if (block == kSkyWispsSceneBlock) {
+                size_t produced = 0;
+                if (!compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
+                                      frame_size, produced)) {
+                    error = "Sky-wisps HSTF block does not fit its original Zstd frame";
+                    return false;
+                }
+                compressed_size = produced;
+                best_size = produced;
+            } else if (block == kEntrySceneBlock) {
                 auto fits_original_frame = [&](size_t size) {
                     return !ZSTD_isError(size) &&
                             (size == frame_size ||
@@ -593,9 +719,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        !entry_scene || !particles || !sky_paint_mesh || !pathway_light_floor_mesh ||
-        !pathway_light_sky_mesh) {
-        error = "FBCLAY block table did not match the expected VrShell build";
+        (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
+                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
+        (sky_wisps_enabled && !sky_wisps_scene) ||
+        (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
+        error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
 
@@ -622,73 +750,90 @@ bool is_target_asset(const char* name) {
     return name && std::strstr(name, "com.oculus.vrshell.obb.png") != nullptr;
 }
 
+bool is_scene_asset(const char* name) {
+    return name && std::strstr(name, "scene.zip") != nullptr;
+}
+
 AAsset* hook_open(AAssetManager* manager, const char* filename, int mode) {
-    if (is_target_asset(filename)) g_asset_requests.fetch_add(1);
+    const bool obb = is_target_asset(filename) && g_replacement != nullptr;
+    const bool possible_scene = is_scene_asset(filename) && g_scene_replacement != nullptr;
+    if (obb || possible_scene) g_asset_requests.fetch_add(1);
+
     AAsset* asset = g_open ? g_open(manager, filename, mode) : nullptr;
-    if (asset && is_target_asset(filename)) {
+    if (!asset) return nullptr;
+
+    bool scene = false;
+    bool intercept = obb;
+    if (possible_scene && g_get_length &&
+        g_get_length(asset) == kNuxdSceneZipSize) {
+        scene = true;
+        intercept = true;
+    }
+    if (intercept) {
         const int n = g_asset_intercepts.fetch_add(1) + 1;
-        if (n <= 3) __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
-                "HideQuestBloat/Pathway: OBB open intercepted #%d (%s)", n, filename);
-        write_status("asset_intercepted");
+        __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                "HideQuestBloat/Pathway: asset open intercepted #%d scene=%d name=%s",
+                n, scene ? 1 : 0, filename ? filename : "(null)");
+        write_status(scene ? "nuxd_scene_intercepted" : "asset_intercepted");
         std::lock_guard<std::mutex> lock(g_asset_mutex);
-        g_cursors[asset] = 0;
-        LOGI("intercepted asset open: %s", filename);
+        g_cursors[asset] = AssetCursor{0, scene};
+        LOGI("intercepted asset open: %s scene=%d", filename ? filename : "(null)", scene ? 1 : 0);
+    } else if (possible_scene) {
+        const off64_t length = g_get_length ? g_get_length(asset) : -1;
+        LOGI("scene.zip request did not match NUX-D size: %lld", static_cast<long long>(length));
     }
     return asset;
 }
 
 const void* hook_get_buffer(const AAsset* asset) {
-    {
-        std::lock_guard<std::mutex> lock(g_asset_mutex);
-        if (g_cursors.find(const_cast<AAsset*>(asset)) != g_cursors.end()) return g_replacement;
-    }
-    return g_get_buffer ? g_get_buffer(asset) : nullptr;
+    std::lock_guard<std::mutex> lock(g_asset_mutex);
+    auto it = g_cursors.find(const_cast<AAsset*>(asset));
+    if (it == g_cursors.end()) return g_get_buffer ? g_get_buffer(asset) : nullptr;
+    return it->second.scene ? g_scene_replacement : g_replacement;
 }
 
 off64_t hook_get_length(const AAsset* asset) {
-    {
-        std::lock_guard<std::mutex> lock(g_asset_mutex);
-        if (g_cursors.find(const_cast<AAsset*>(asset)) != g_cursors.end())
-            return static_cast<off64_t>(g_replacement_size);
-    }
-    return g_get_length ? g_get_length(asset) : 0;
+    std::lock_guard<std::mutex> lock(g_asset_mutex);
+    auto it = g_cursors.find(const_cast<AAsset*>(asset));
+    if (it == g_cursors.end()) return g_get_length ? g_get_length(asset) : 0;
+    return static_cast<off64_t>(it->second.scene ? g_scene_replacement_size : g_replacement_size);
 }
 
 int hook_read(AAsset* asset, void* buffer, size_t count) {
     std::lock_guard<std::mutex> lock(g_asset_mutex);
     auto it = g_cursors.find(asset);
     if (it == g_cursors.end()) return g_read ? g_read(asset, buffer, count) : -1;
-    const off64_t left = static_cast<off64_t>(g_replacement_size) - it->second;
+    const uint8_t* data = it->second.scene ? g_scene_replacement : g_replacement;
+    const size_t size = it->second.scene ? g_scene_replacement_size : g_replacement_size;
+    const off64_t left = static_cast<off64_t>(size) - it->second.position;
     if (left <= 0) return 0;
     const size_t n = count < static_cast<size_t>(left) ? count : static_cast<size_t>(left);
-    std::memcpy(buffer, g_replacement + it->second, n);
-    it->second += static_cast<off64_t>(n);
+    std::memcpy(buffer, data + it->second.position, n);
+    it->second.position += static_cast<off64_t>(n);
     return static_cast<int>(n);
 }
 
 off64_t hook_remaining(const AAsset* asset) {
-    {
-        std::lock_guard<std::mutex> lock(g_asset_mutex);
-        auto it = g_cursors.find(const_cast<AAsset*>(asset));
-        if (it != g_cursors.end()) {
-            const off64_t left = static_cast<off64_t>(g_replacement_size) - it->second;
-            return left > 0 ? left : 0;
-        }
-    }
-    return g_remaining ? g_remaining(asset) : 0;
+    std::lock_guard<std::mutex> lock(g_asset_mutex);
+    auto it = g_cursors.find(const_cast<AAsset*>(asset));
+    if (it == g_cursors.end()) return g_remaining ? g_remaining(asset) : 0;
+    const size_t size = it->second.scene ? g_scene_replacement_size : g_replacement_size;
+    const off64_t left = static_cast<off64_t>(size) - it->second.position;
+    return left > 0 ? left : 0;
 }
 
 off64_t hook_seek_common(AAsset* asset, off64_t offset, int whence, SeekFn original) {
     std::lock_guard<std::mutex> lock(g_asset_mutex);
     auto it = g_cursors.find(asset);
     if (it == g_cursors.end()) return original ? original(asset, offset, whence) : -1;
+    const size_t size = it->second.scene ? g_scene_replacement_size : g_replacement_size;
     off64_t base = 0;
-    if (whence == SEEK_CUR) base = it->second;
-    else if (whence == SEEK_END) base = static_cast<off64_t>(g_replacement_size);
+    if (whence == SEEK_CUR) base = it->second.position;
+    else if (whence == SEEK_END) base = static_cast<off64_t>(size);
     else if (whence != SEEK_SET) return -1;
     const off64_t next = base + offset;
-    if (next < 0 || next > static_cast<off64_t>(g_replacement_size)) return -1;
-    it->second = next;
+    if (next < 0 || next > static_cast<off64_t>(size)) return -1;
+    it->second.position = next;
     return next;
 }
 
@@ -893,7 +1038,7 @@ bool set_replacement_buffer(const uint8_t* data, size_t size) {
 }
 
 bool load_replacement() {
-    if (g_replacement) return true;
+    if (g_replacement || g_scene_replacement) return true;
     // Android may expose the same app data through different aliases/namespaces.
     // Try the configured path plus canonical /data/data and proc-root aliases.
     std::vector<std::string> candidates;
@@ -946,7 +1091,7 @@ void* worker(void*) {
     g_worker_state.store(1);
     write_status("watcher_started");
     for (int attempt = 0; attempt < 600 && !g_patched.load(); ++attempt) {
-        const bool replacement_ready = load_replacement();
+        const bool replacement_ready = (g_replacement || g_scene_replacement) || load_replacement();
         if (replacement_ready) {
             if (resolve_originals()) {
                 g_worker_state.store(1);
@@ -1022,13 +1167,14 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
             g_worker_state.load(), g_library_seen.load() ? 1 : 0,
             g_imports_seen.load(), g_slots_patched.load(), g_asset_requests.load(),
             g_asset_intercepts.load(), g_resolve_failures.load(),
-            g_replacement ? 1 : 0, detail.c_str());
+            (g_replacement || g_scene_replacement) ? 1 : 0, detail.c_str());
     return env->NewStringUTF(buffer);
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source) {
+        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled,
+        jboolean home_sky_effects_enabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1038,7 +1184,9 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
 
     std::vector<uint8_t> output;
     std::string error;
-    if (!patch_package(input.data(), input.size(), output, error)) {
+    if (!patch_package(input.data(), input.size(), output, error,
+                       pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE,
+                       home_sky_effects_enabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
@@ -1105,16 +1253,51 @@ Java_dev_hidequestbloat_VrshellPathway_nativeInstallBuffer(JNIEnv* env, jclass,
         std::free(owned);
         return JNI_FALSE;
     }
-    if (g_started.exchange(true)) return JNI_TRUE;
+    // The Java caller starts the watcher only after every requested replacement
+    // buffer has been installed, avoiding a race with the first scene/OBB open.
+    LOGI("FBCLAY replacement buffer staged");
+    return JNI_TRUE;
+}
 
+/** Installs the pre-patched NUX-D scene.zip as a second independent asset replacement. */
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeInstallSceneBuffer(
+        JNIEnv* env, jclass, jbyteArray replacement) {
+    if (replacement == nullptr) return JNI_FALSE;
+    const jsize length = env->GetArrayLength(replacement);
+    if (length < 1024 * 1024) {
+        LOGE("NUX-D scene replacement is unexpectedly small: %d bytes", length);
+        return JNI_FALSE;
+    }
+    if (g_scene_replacement != nullptr) return JNI_TRUE;
+
+    auto* owned = static_cast<uint8_t*>(std::malloc(static_cast<size_t>(length)));
+    if (owned == nullptr) return JNI_FALSE;
+    env->GetByteArrayRegion(replacement, 0, length, reinterpret_cast<jbyte*>(owned));
+    if (env->ExceptionCheck()) {
+        std::free(owned);
+        return JNI_FALSE;
+    }
+    g_scene_replacement = owned;
+    g_scene_replacement_size = static_cast<size_t>(length);
+    LOGI("NUX-D scene replacement adopted from memory (%zu bytes)", g_scene_replacement_size);
+    write_status("nuxd_scene_replacement_loaded");
+
+    LOGI("NUX-D scene replacement buffer staged");
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeStartWatcher(JNIEnv*, jclass) {
+    if (g_started.exchange(true)) return JNI_TRUE;
     pthread_t thread;
     const int rc = pthread_create(&thread, nullptr, worker, nullptr);
     if (rc != 0) {
-        LOGE("pthread_create failed: %d", rc);
+        LOGE("pthread_create failed for asset watcher: %d", rc);
         g_started.store(false);
         return JNI_FALSE;
     }
     pthread_detach(thread);
-    LOGI("in-process pathway override watcher started");
+    LOGI("in-process asset replacement watcher started");
     return JNI_TRUE;
 }

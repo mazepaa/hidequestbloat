@@ -14,7 +14,6 @@ import android.view.ViewGroup;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import com.google.android.material.card.MaterialCardView;
@@ -48,10 +47,12 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
+    private CompoundButton skyWispsSwitch;
+    private CompoundButton homeSkySwitch;
+    private CompoundButton transitionSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
-    private TextView pinLimitValue;
     private MaterialButton languageButton;
 
     @Override
@@ -154,21 +155,6 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.topMargin = dp(topDp);
         box.addView(button, p);
-    }
-
-    /** Two buttons side by side, as ShadeAlpha lays them out. */
-    private void addButtonRow(LinearLayout box, View left, View right, int topDp) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        l.setMarginEnd(dp(4));
-        LinearLayout.LayoutParams r = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        r.setMarginStart(dp(4));
-        row.addView(left, l);
-        row.addView(right, r);
-        box.addView(row, lp(topDp));
     }
 
     /**
@@ -314,6 +300,20 @@ public class SettingsActivity extends Activity {
                         "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
+        final LinearLayout skyCard = addGroup(root, t("Верхнее небо", "Upper sky"));
+        skyWispsSwitch = addSwitchRow(skyCard,
+                t("Убрать воздушные полосы", "Remove sky wisps"),
+                t("Полностью скрывает две группы полупрозрачных полос. Применяется после перезапуска VrShell.",
+                        "Hides both translucent-wisp groups completely. Applies after restarting VrShell."),
+                Keys.VRSHELL_SKY_WISPS_ENABLED);
+
+        final LinearLayout homeSkyCard = addGroup(root, t("Домашняя среда", "Home environment"));
+        homeSkySwitch = addSwitchRow(homeSkyCard,
+                t("Убрать облачные и ветреные полосы", "Remove cloudy and windy bands"),
+                t("Заменяет два fisheye-слоя анимации перехода VrShell. Остальные элементы сцены сохраняются. Нужен перезапуск VrShell.",
+                        "Replaces the two fisheye layers in the VrShell transition. Other scene elements remain. Restart VrShell to apply."),
+                Keys.HOME_SKY_EFFECTS_ENABLED);
+
         addTransitionControls(root);
         addPinLimitControl(dockCard);
 
@@ -359,7 +359,9 @@ public class SettingsActivity extends Activity {
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
-                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED) + System.lineSeparator()
+                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
+                    + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) + System.lineSeparator()
+                    + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -466,22 +468,28 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Stores the colour, patches the container and restarts the shell in one step. */
+    /** Saves the colour off the UI thread; VrShell applies it on the next shell start. */
     private void applyColour(int rgb, TextView colourValue, androidx.appcompat.app.AlertDialog dialog) {
-        if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)) {
-            status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
-            return;
-        }
-        colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
         dialog.dismiss();
-
-        status.setText(t("Применяю ", "Applying ") + colourLabel(rgb) + "…");
+        status.setText(t("Сохраняю цвет…", "Saving colour…"));
         new Thread(() -> {
-            VrshellPathway.install(this);
-            runOnUiThread(() -> status.setText(
-                    t("Цвет применён. Перезапусти VrShell, чтобы увидеть его.",
-                      "Colour applied. Restart VrShell to see it.")));
-        }, "hqb-apply-colour").start();
+            boolean saved = writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb);
+            boolean enabled = saved && writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 1);
+            runOnUiThread(() -> {
+                if (!saved || !enabled) {
+                    status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
+                    return;
+                }
+                colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
+                if (transitionSwitch != null) {
+                    syncing = true;
+                    transitionSwitch.setChecked(true);
+                    syncing = false;
+                }
+                status.setText(t("Цвет сохранён. Перезапусти VrShell, чтобы применить его.",
+                        "Colour saved. Restart VrShell to apply it."));
+            });
+        }, "hqb-save-transition-colour").start();
     }
 
     /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
@@ -498,15 +506,6 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private void saveColour(int rgb, TextView colourValue) {
-        if (!writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb)) {
-            status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
-            return;
-        }
-        colourValue.setText(colourLabel(rgb));
-        status.setText(t("Цвет сохранён. Перезапусти VrShell.", "Colour saved. Restart VrShell."));
-    }
-
     private void addTransitionControls(LinearLayout root) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
@@ -514,10 +513,16 @@ public class SettingsActivity extends Activity {
 
         final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
 
+        transitionSwitch = addSwitchRow(section,
+                t("Изменить анимацию перехода", "Customize transition"),
+                t("Убирает белый купол, сохраняя снежинки, точки загрузки и логотип. Нужен перезапуск VrShell.",
+                        "Hides the white dome while keeping snowflakes, loading dots and logo. Restart VrShell to apply."),
+                Keys.VRSHELL_PATHWAY_ENABLED);
+
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
-                "Цвет фона перехода. Боковые потоки скрыты, снежинки и логотип остаются.",
-                "Transition background colour. Side streams are hidden; snowflakes and logo stay."),
+                "Цвет фона перехода. Снежинки, три точки загрузки и логотип сохраняются.",
+                "Transition background colour. Snowflakes, three loading dots and logo are preserved."),
                 11, false);
         subtitle.setTextColor(0xFF888888);
         section.addView(subtitle);
@@ -536,13 +541,6 @@ public class SettingsActivity extends Activity {
         buttons.addView(choose, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        MaterialButton restore = actionButton(t("Вернуть оригинал", "Restore original"), null);
-        LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        restoreLp.topMargin = dp(8);
-        section.addView(restore, restoreLp);
-        restore.setOnClickListener(v -> runTransitionOperation(false, restore));
-
         section.addView(buttons, lp(4));
 
         // The shell restart belongs next to the colour controls: that is the step the
@@ -558,37 +556,19 @@ public class SettingsActivity extends Activity {
                     restartShell.setEnabled(false);
                     status.setText(t("Перезапускаю VrShell…", "Restarting VrShell…"));
                     new Thread(() -> {
-                        restartVrShell();
-                        runOnUiThread(() -> restartShell.setEnabled(true));
+                        boolean restarted = restartVrShell();
+                        runOnUiThread(() -> {
+                            restartShell.setEnabled(true);
+                            status.setText(restarted
+                                    ? t("VrShell перезапущен.", "VrShell restarted.")
+                                    : t("Не удалось перезапустить VrShell. Перезапусти его вручную.",
+                                        "Could not restart VrShell. Restart it manually."));
+                        });
                     }, "hqb-vrshell-restart").start();
                 }).show());
         addWideButton(section, restartShell, 8);
 
         transitionCard.addView(section);
-    }
-
-    private void runTransitionOperation(boolean enable, View restore) {
-        restore.setEnabled(false);
-        status.setText(enable
-                ? t("Включаю изменение цвета перехода…", "Enabling the transition colour…")
-                : t("Отключаю изменение цвета перехода…", "Disabling the transition colour…"));
-        new Thread(() -> {
-            boolean ok = writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, enable ? 1 : 0);
-            String error = ok ? null
-                    : t("Не удалось сохранить настройку перехода.",
-                        "Could not save the transition setting.");
-            final boolean success = ok;
-            final String detail = error;
-            runOnUiThread(() -> {
-                restore.setEnabled(true);
-                status.setText(success
-                        ? t("Готово. Изменение применится после обычной перезагрузки шлема.",
-                            "Done. The change applies after a normal headset reboot.")
-                        : t("Ошибка: ", "Error: ") +
-                            (detail == null || detail.isEmpty()
-                                ? t("неизвестная ошибка", "unknown error") : detail));
-            });
-        }, "hqb-transition-patch").start();
     }
 
         /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
@@ -693,8 +673,13 @@ public class SettingsActivity extends Activity {
                             status.setText(t("Не сохранено: нет доступа или root.",
                                     "Not saved: no permission or root."));
                         } else {
-                            status.setText(t("Сохранено. Перезапусти System UX.",
-                                    "Saved. Restart System UX."));
+                            status.setText((Keys.HOME_SKY_EFFECTS_ENABLED.equals(key)
+                                    || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key)
+                                    || Keys.VRSHELL_PATHWAY_ENABLED.equals(key))
+                                    ? t("Сохранено. Перезапусти VrShell.",
+                                        "Saved. Restart VrShell.")
+                                    : t("Сохранено. Перезапусти System UX.",
+                                        "Saved. Restart System UX."));
                         }
                         updatePermission();
                     });
@@ -714,9 +699,9 @@ public class SettingsActivity extends Activity {
 
     private void syncSwitches() {
         syncing = true;
-        if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE) == 1);
-        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR) == 1);
-        if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT) == 1);
+        if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE, 1) == 1);
+        if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR, 1) == 1);
+        if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT, 1) == 1);
         if (batteryIconSwitch != null) {
             batteryIconSwitch.setChecked(Prefs.read(this, Keys.HIDE_BATTERY_ICON) == 1);
         }
@@ -724,10 +709,10 @@ public class SettingsActivity extends Activity {
             notificationsSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATIONS) == 1);
         }
         if (notificationBadgeSwitch != null) {
-            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE) == 1);
+            notificationBadgeSwitch.setChecked(Prefs.read(this, Keys.HIDE_NOTIFICATION_BADGE, 1) == 1);
         }
         if (passthroughSwitch != null) {
-            passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH) == 1);
+            passthroughSwitch.setChecked(Prefs.read(this, Keys.HIDE_PASSTHROUGH, 1) == 1);
         }
         if (librarySwitch != null) {
             librarySwitch.setChecked(Prefs.read(this, Keys.LIBRARY_REMAP, 1) == 1);
@@ -737,6 +722,15 @@ public class SettingsActivity extends Activity {
         }
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
+        }
+        if (skyWispsSwitch != null) {
+            skyWispsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) == 1);
+        }
+        if (homeSkySwitch != null) {
+            homeSkySwitch.setChecked(Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1);
+        }
+        if (transitionSwitch != null) {
+            transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1);
         }
         syncing = false;
     }
