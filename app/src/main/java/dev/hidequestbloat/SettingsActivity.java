@@ -711,8 +711,12 @@ public class SettingsActivity extends Activity {
                             status.setText(t("Не сохранено: нет доступа или root.",
                                     "Not saved: no permission or root."));
                         } else {
-                            status.setText(t("Сохранено. Перезапусти System UX.",
-                                    "Saved. Restart System UX."));
+                            status.setText((Keys.HOME_SKY_EFFECTS_ENABLED.equals(key)
+                                    || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key))
+                                    ? t("Сохранено. Перезапусти VrShell.",
+                                        "Saved. Restart VrShell.")
+                                    : t("Сохранено. Перезапусти System UX.",
+                                        "Saved. Restart System UX."));
                         }
                         updatePermission();
                     });
