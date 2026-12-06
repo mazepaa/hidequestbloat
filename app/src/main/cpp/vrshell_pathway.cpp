@@ -230,19 +230,21 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_entry_scene(std::vector<uint8_t>& raw) {
+bool patch_entry_scene(std::vector<uint8_t>& raw, bool clouds_enabled) {
     // Apply the selected transition tint and recolour all three known
     // Pathway_1p meshes. Any purple left visible points to a texture/material path.
     std::string source(raw.begin(), raw.end());
-    const std::string original =
-            R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
-    const std::string replacement =
-            R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
-    if (original.size() != replacement.size()) return false;
-    const size_t found = source.find(original);
-    if (found == std::string::npos ||
-        source.find(original, found + 1) != std::string::npos) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    if (!clouds_enabled) {
+        const std::string original =
+                R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
+        const std::string replacement =
+                R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
+        if (original.size() != replacement.size()) return false;
+        const size_t found = source.find(original);
+        if (found == std::string::npos ||
+            source.find(original, found + 1) != std::string::npos) return false;
+        std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    }
 
     // Normalize only pathway_light_sky's near-1 scale (visually identical).
     // Keep sky_paint intact: the cloud toggle controls only the fisheye cloud textures.
@@ -654,7 +656,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool particles = false;
     // When clouds are enabled, preserve the entry sky-paint mesh so its cloud detail remains visible.\n    bool sky_paint_mesh = clouds_enabled;
     bool pathway_light_floor_mesh = false;
-    bool pathway_light_sky_mesh = false;
+    // Preserve both entry/exit sky meshes when the cloud layers are enabled.\n    bool pathway_light_sky_mesh = clouds_enabled;
     bool transition_scene = false;
     bool fisheye_dark_texture = false;
     bool fisheye_light_texture = false;
@@ -679,7 +681,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
 
         bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
                 (block == kSkyPaintMeshBlock && !clouds_enabled) ||
-                block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
+                block == kPathwayLightFloorMeshBlock ||
+                (block == kPathwayLightSkyMeshBlock && !clouds_enabled);
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
                 block == kFisheyeLightTextureBlock;
         bool change = (pathway_enabled && pathway_block) ||
@@ -707,7 +710,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             if (block == kEntrySceneBlock) {
                 ok = true;
                 if (pathway_enabled) {
-                    ok = patch_entry_scene(raw);
+                    ok = patch_entry_scene(raw, clouds_enabled);
                     entry_scene = ok;
                 }
                 if (ok && !pulse_enabled) {
