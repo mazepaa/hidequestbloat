@@ -64,7 +64,8 @@ final class VrshellPathway {
             if (Prefs.read(context, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1) effects |= 2;
             if (Prefs.read(context, Keys.VRSHELL_WIND_EFFECT, 0) == 1) effects |= 4;
             if (Prefs.read(context, Keys.VRSHELL_SKY_PAINT, 0) == 1) effects |= 8;
-            if (Prefs.read(context, Keys.VRSHELL_UPPER_SKY_DOME, 1) == 1) effects |= 16;
+            // Keep the upper sky dome enabled permanently; its toggle was removed.
+            effects |= 16;
             LogGate.log("transition effects mask=" + effects
                     + " (group1=" + ((effects & 1) != 0)
                     + ", group2=" + ((effects & 2) != 0)

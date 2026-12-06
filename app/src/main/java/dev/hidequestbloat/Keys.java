@@ -32,8 +32,6 @@ public final class Keys {
     public static final String VRSHELL_WIND_EFFECT = "questalpha_vrshell_wind_effect";
     /** Keep the lower sky_paint layer visible in the VrShell transition (default off). */
     public static final String VRSHELL_SKY_PAINT = "questalpha_vrshell_sky_paint";
-    /** Show the separate pathway_light_sky upper dome in the VrShell transition (default on). */
-    public static final String VRSHELL_UPPER_SKY_DOME = "questalpha_vrshell_upper_sky_dome";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite #121214). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Hide the upper cloud dome in the Environment NUXD scene (experimental, default off). */

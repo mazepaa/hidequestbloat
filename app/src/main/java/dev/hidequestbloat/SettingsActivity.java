@@ -51,7 +51,6 @@ public class SettingsActivity extends Activity {
     private CompoundButton snowflakesSwitch;
     private CompoundButton windEffectSwitch;
     private CompoundButton skyPaintSwitch;
-    private CompoundButton upperSkyDomeSwitch;
     private CompoundButton cloudsSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
@@ -375,7 +374,6 @@ public class SettingsActivity extends Activity {
                     + "Particle group 2: " + Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) + System.lineSeparator()
                     + "Wind effect: " + Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) + System.lineSeparator()
                     + "Sky paint layer: " + Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) + System.lineSeparator()
-                    + "Upper sky dome: " + Prefs.read(this, Keys.VRSHELL_UPPER_SKY_DOME, 1) + System.lineSeparator()
                     + "NUXD hide clouds: " + Prefs.read(this, Keys.NUXD_HIDE_CLOUDS, 0) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -547,10 +545,6 @@ public class SettingsActivity extends Activity {
                 t("Показывать пол", "Show floor"),
                 t("Управляет слоем пола при выходе из игры.", "Controls the floor layer shown when exiting a game."),
                 Keys.VRSHELL_SKY_PAINT, true);
-        upperSkyDomeSwitch = addSwitchRow(transitionCard,
-                t("Верхний купол неба", "Upper sky dome"),
-                t("Управляет верхним куполом неба в сцене выхода.", "Controls the upper sky dome in the exit scene."),
-                Keys.VRSHELL_UPPER_SKY_DOME, true);
 
         transitionCard.addView(text(t("Общие эффекты перехода", "Shared transition effects"), 15, true), lp(14));
         transitionCard.addView(note(t(
@@ -897,9 +891,6 @@ public class SettingsActivity extends Activity {
         }
         if (skyPaintSwitch != null) {
             skyPaintSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) == 1);
-        }
-        if (upperSkyDomeSwitch != null) {
-            upperSkyDomeSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_UPPER_SKY_DOME, 1) == 1);
         }
         if (cloudsSwitch != null) {
             cloudsSwitch.setChecked(Prefs.read(this, Keys.NUXD_HIDE_CLOUDS, 0) == 1);
