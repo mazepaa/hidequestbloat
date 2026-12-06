@@ -8,7 +8,7 @@
 
 **HideQuestBloat** is an LSPosed module for customizing the system dock and selected interface elements on Meta Quest running Horizon OS. It works inside the headset's system processes and applies changes directly to the existing interface — no replacement launcher or modified system APK is required.
 
-The module is designed to let you remove dock elements you do not use, make the battery level easier to read, adjust the pinned-app area, and change what the Library button does.
+The module lets you customize the dock, battery display, pinned apps and Library action, and replace the bright Horizon OS transition with a dark animation while preserving its snowflakes, loading dots and logo.
 
 > **Requirements:** a rooted headset, Zygisk, and an active LSPosed framework. This app does not root the headset or install the framework for you.
 
@@ -40,19 +40,19 @@ Lightning Launcher can be installed either as a sideloaded APK or from the Meta 
 
 If both versions are installed, the sideloaded version is preferred. The Library remapping option is enabled by default; install Lightning Launcher if you want to use the remapped short-tap action.
 
-### Pause destination card
-
-- **Transparent card surface** — clears the pause destination card background and hides its separate dark image overlay. The destination image, title, and action controls remain visible. This does **not** change the Horizon OS Transition animation gradient or colour.
-
 ### Pause destination placeholder
 
 - **Transparent pause placeholder** — enabled by default. It clears the pause destination card surface and hides its separate dark image overlay. Turn it off to restore the original Horizon OS appearance. The destination image, title, and action controls are kept. Restart System UX or reopen the pause card after changing the setting.
-- The separate Horizon OS Transition animation colour is not controlled by this option; its colour source is still being investigated.
+### Transition animation
+
+- **Customize transition** — enabled by default. Hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
+- **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default.
+- **Restore original** — disables the transition patch. Restart VrShell after changing this setting or the colour.
 
 ### App settings
 
 - **Russian / English interface** — switch the language from the button in the settings header. The selection is saved between launches.
-- **Restart System UX** — restarts the relevant Horizon OS interface processes so that changed settings can take effect without a full headset reboot.
+- **Restart VrShell** — restarts the shell so that transition and sky changes can take effect without rebooting the headset.
 - **Diagnostic logging** — optional troubleshooting logs. Logging is off by default; enable it only when investigating a problem. Turning it off stops new diagnostic entries.
 
 ## Screenshots
@@ -102,24 +102,28 @@ The app displays a status message after attempting to save a setting or restart 
 
 | Setting | What it does | Default |
 |---|---|---|
-| Hide profile button | Hides the avatar/profile area in the dock | Off |
-| Battery percentage | Displays the battery level as text | Off |
+| Hide profile button | Hides the avatar/profile area in the dock | On |
+| Battery percentage | Displays the battery level as text | On |
 | Hide battery icon | Hides the icon while leaving the percentage | Off |
 | Hide Notifications button | Hides the Notifications button | Off |
-| Hide unread counter | Hides only the unread badge | Off |
-| Hide passthrough | Hides the passthrough button | Off |
-| Hide call indicator | Hides the floating call dot, not window controls | Off |
+| Hide unread counter | Hides only the unread badge | On |
+| Hide passthrough | Hides the passthrough button | On |
+| Hide call indicator | Hides the floating call dot, not window controls | On |
 | Library button | Tap: Lightning Launcher; long press: stock Library | On |
 | Pinned-app limit | Sets the maximum to 5–8 pinned apps | 8 |
+| Transparent pause placeholder | Clears the pause-card surface and overlay | On |
+| Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
+| Home sky effects | Replaces the two pathway fisheye layers | On |
+| Upper sky wisps | Hides the two upper-sky wisp groups | Off |
 | Diagnostic logging | Enables additional troubleshooting messages | Off |
 
 ### How settings are applied
 
 The settings screen stores values in Android's system settings so that the hooked Horizon OS processes can read them. Depending on the headset's permission state, the app uses the system-settings write permission or falls back to root.
 
-Most switches and the pinned-app limit show a reminder to restart System UX after saving. The restart button stops the relevant interface processes in a specific order; Horizon OS brings the dock and panels back automatically after a short delay.
+Dock changes are read by the hooked System UX process and may need its next activity or dock rebuild. Transition and sky changes are applied inside VrShell and require **Restart VrShell**. This restarts the shell, not the headset.
 
-A full headset reboot is normally not needed just to apply a changed option once the module is already active. A reboot may still be necessary after first enabling the LSPosed module or changing its scope.
+A full headset reboot is normally not needed once the module is active. A reboot may still be necessary after first enabling the LSPosed module or changing its scope.
 
 ## Troubleshooting
 
@@ -128,7 +132,7 @@ A full headset reboot is normally not needed just to apply a changed option once
 - Confirm that HideQuestBloat is enabled in LSPosed.
 - Confirm that **both** `com.oculus.systemux` and `com.oculus.vrshell` are selected in the module scope.
 - Make sure the LSPosed framework is active.
-- Press **Restart System UX**. If the module was just activated or its scope changed, reboot the headset.
+- For transition and sky options, press **Restart VrShell**. For dock options, reopen the dock or restart System UX if the layout has not refreshed. If the module was just activated or its scope changed, reboot the headset.
 
 ### A setting does not save
 
@@ -165,7 +169,7 @@ Diagnostic logging is disabled by default to avoid unnecessary log entries durin
 - The built-in app filter is fixed to Browser, Store, Messenger, and Share; its entries cannot currently be edited in the app.
 - The pinned-app limit is intentionally restricted to 5–8.
 - The pause placeholder can be switched between transparent and the original Horizon OS appearance in app settings.
-- The pause-card transparency hook does not alter the separate Horizon OS Transition animation gradient; changing that animation colour is still under investigation.
+- Transition and sky patches target the FBCLAY layout verified on the tested Quest 3S firmware. A future Horizon OS update may change the asset structure and require a compatibility update.
 - The module requires root, Zygisk, and LSPosed. It cannot work as a regular standalone Android app.
 
 ## Updating
@@ -192,7 +196,7 @@ HideQuestBloat modifies the Horizon OS system interface through root access and 
 
 **HideQuestBloat** — LSPosed-модуль для настройки системной док-панели и отдельных элементов интерфейса Meta Quest на Horizon OS. Он работает внутри системных процессов гарнитуры и изменяет существующий интерфейс — без установки стороннего лаунчера вместо системного и без модификации системных APK.
 
-Модуль позволяет убрать ненужные элементы док-панели, сделать отображение заряда удобнее, настроить область закреплённых приложений и изменить действие кнопки «Библиотека».
+Модуль позволяет настроить док-панель, отображение заряда, закреплённые приложения и кнопку «Библиотека», а также заменить яркий переход Horizon OS на тёмную анимацию, сохранив снежинки, точки загрузки и логотип.
 
 > **Что потребуется:** root-доступ, Zygisk и работающий фреймворк LSPosed. Само приложение не получает root и не устанавливает фреймворк за тебя.
 
@@ -224,19 +228,19 @@ Lightning Launcher можно установить обычным APK-файло
 
 Если установлены обе версии, приоритет отдаётся обычной APK-сборке. Переназначение кнопки «Библиотека» включено по умолчанию; для действия по короткому нажатию установи Lightning Launcher.
 
-### Карточка назначения на экране паузы
-
-- **Прозрачный фон карточки** — убирает фон карточки назначения и отдельный тёмный слой поверх изображения. Само изображение, заголовок и кнопки действий остаются видимыми. Градиент/цвет анимации Horizon OS Transition эта функция **не изменяет**.
-
 ### Заглушка карточки паузы
 
 - **Прозрачная заглушка паузы** — включена по умолчанию. Делает фон карточки назначения прозрачным и скрывает отдельный тёмный слой поверх изображения. Выключи настройку, чтобы вернуть исходный вид Horizon OS. Изображение, заголовок и кнопки действий сохраняются. После изменения перезапусти System UX или заново открой карточку паузы.
-- Цвет отдельной анимации Horizon OS Transition эта настройка не меняет; источник её цвета пока исследуется.
+### Анимация перехода
+
+- **Изменить анимацию перехода** — включено по умолчанию. Скрывает белый купол в переходе Pathway с тремя точками, сохраняя снежинки, точки загрузки и логотип.
+- **Цвет перехода** — можно выбрать графитовый или другой готовый цвет либо указать собственный HEX-код. По умолчанию используется графит `#121214`.
+- **Вернуть оригинал** — отключает патч перехода. После изменения настройки или цвета перезапусти VrShell.
 
 ### Настройки приложения
 
 - **Русский / английский язык** — переключается кнопкой в шапке настроек. Выбор сохраняется между запусками.
-- **Перезапуск System UX** — перезапускает необходимые процессы интерфейса Horizon OS, чтобы применить изменения без полной перезагрузки гарнитуры.
+- **Перезапуск VrShell** — перезапускает оболочку, чтобы применить изменения перехода и неба без перезагрузки гарнитуры.
 - **Диагностические логи** — дополнительные записи для поиска проблем. По умолчанию выключены; включай их только при диагностике. После отключения новые диагностические записи прекращаются.
 
 ## Скриншоты
@@ -286,24 +290,28 @@ HideQuestBloat состоит из приложения с настройкам�
 
 | Настройка | Что делает | По умолчанию |
 |---|---|---|
-| Скрыть кнопку профиля | Убирает аватар и область профиля из док-панели | Выкл. |
-| Батарея в процентах | Показывает заряд числом | Выкл. |
+| Скрыть кнопку профиля | Убирает аватар и область профиля из док-панели | Вкл. |
+| Батарея в процентах | Показывает заряд числом | Вкл. |
 | Скрыть иконку батареи | Убирает значок, оставляя процент | Выкл. |
 | Скрыть кнопку уведомлений | Убирает кнопку уведомлений | Выкл. |
-| Скрыть счётчик непрочитанных | Убирает только бейдж со счётчиком | Выкл. |
-| Скрыть passthrough | Убирает кнопку passthrough | Выкл. |
-| Скрыть плашку звонка | Убирает плавающую точку звонка, не затрагивая кнопки окон | Выкл. |
+| Скрыть счётчик непрочитанных | Убирает только бейдж со счётчиком | Вкл. |
+| Скрыть passthrough | Убирает кнопку passthrough | Вкл. |
+| Скрыть плашку звонка | Убирает плавающую точку звонка, не затрагивая кнопки окон | Вкл. |
 | Кнопка «Библиотека» | Нажатие — Lightning Launcher; удержание — штатная библиотека | Вкл. |
 | Лимит закреплённых приложений | Максимум от 5 до 8 приложений в доке | 8 |
+| Прозрачная заглушка паузы | Убирает фон и затемнение карточки паузы | Вкл. |
+| Изменить анимацию перехода | Скрывает белый купол, сохраняя снежинки, точки и логотип | Вкл. |
+| Эффекты домашнего неба | Заменяет два слоя fisheye перехода | Вкл. |
+| Воздушные полосы верхнего неба | Скрывает две группы полос | Выкл. |
 | Диагностические логи | Включает дополнительные сообщения для поиска проблем | Выкл. |
 
 ### Как применяются настройки
 
 Экран настроек сохраняет значения в системных настройках Android, чтобы системные процессы Horizon OS, в которые загружен модуль, могли их прочитать. В зависимости от разрешений гарнитуры приложение использует разрешение на запись системных настроек или пытается выполнить запись через root.
 
-После сохранения большинства переключателей и лимита приложений приложение напоминает перезапустить System UX. Кнопка перезапуска останавливает необходимые процессы интерфейса в определённом порядке; Horizon OS автоматически поднимает док-панель и системные панели обратно через несколько секунд.
+Изменения док-панели считываются процессом System UX и могут примениться после следующего обновления дока или активности. Изменения перехода и неба применяются внутри VrShell — для них нажми **«Перезапустить VrShell»**. Перезапускается оболочка, а не вся гарнитура.
 
-Для обычного применения изменённых параметров полная перезагрузка гарнитуры, как правило, не нужна, если модуль уже активен. Перезагрузка может потребоваться после первой активации модуля в LSPosed или изменения его области действия.
+Полная перезагрузка обычно не нужна, если модуль уже активен. Она может потребоваться после первой активации модуля в LSPosed или изменения его области действия.
 
 ## Решение проблем
 
@@ -349,7 +357,7 @@ HideQuestBloat состоит из приложения с настройкам�
 - Список встроенных приложений для фильтрации фиксированный: Browser, Store, Messenger и Share. Изменить его через приложение пока нельзя.
 - Заглушку карточки паузы можно переключать между прозрачным и исходным видом в настройках приложения.
 - Лимит закреплённых приложений намеренно ограничен диапазоном 5–8.
-- Прозрачность карточки паузы не меняет отдельный градиент анимации Horizon OS Transition; способ изменения цвета самой анимации пока исследуется.
+- Патчи перехода и неба рассчитаны на структуру FBCLAY, проверенную на указанной сборке Quest 3S. После обновления Horizon OS структура ресурсов может измениться, и потребуется обновление совместимости.
 - Для работы необходимы root, Zygisk и LSPosed. Как обычное самостоятельное Android-приложение модуль не работает.
 
 ## Обновление
