@@ -22,7 +22,7 @@ permissions:
   contents: write
 
 env:
-  BUILD_TYPE: ${{ inputs.build_type || (startsWith(github.ref, 'refs/tags/v') && 'release' || ((startsWith(github.ref, 'refs/heads/feature/') || github.ref == 'refs/heads/test' || startsWith(github.head_ref, 'feature/')) && 'release' || 'debug')) }}
+  BUILD_TYPE: ${{ inputs.build_type || ((startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]'))) && 'release' || ((startsWith(github.ref, 'refs/heads/feature/') || github.ref == 'refs/heads/test' || startsWith(github.head_ref, 'feature/')) && 'release' || 'debug')) }}
 
 jobs:
   build:
@@ -174,11 +174,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # A main-branch commit marked [release] creates the version tag and release.
+      # The resulting tag push performs a second signed build but does not upload the asset twice.
       - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.apk.outputs.version }}
+          target_commitish: ${{ github.sha }}
           files: ${{ steps.apk.outputs.path }}
           body_path: release-notes.md
           generate_release_notes: false
-          name: HideQuestBloat ${{ github.ref_name }}
+          name: HideQuestBloat v${{ steps.apk.outputs.version }}
