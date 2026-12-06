@@ -243,10 +243,14 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool show_pathway_light_sky) {
         const std::string hidden_position =
                 R"("localPosition":{"x":0.0,"y":-9999.0,"z":0.0})";
         const size_t position_at = source.find(original_position, sky_entity);
+        const size_t duplicate_position = position_at == std::string::npos
+                ? std::string::npos
+                : source.find(original_position, position_at + original_position.size());
         if (position_at == std::string::npos ||
             (next_entity != std::string::npos && position_at > next_entity) ||
-            source.find(original_position, position_at + original_position.size()) !=
-                    std::string::npos) return false;
+            (duplicate_position != std::string::npos &&
+                    (next_entity == std::string::npos || duplicate_position < next_entity)))
+            return false;
         source.replace(position_at, original_position.size(), hidden_position);
         raw.assign(source.begin(), source.end());
     }
