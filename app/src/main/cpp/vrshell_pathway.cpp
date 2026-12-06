@@ -457,6 +457,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             try_collapse_entry_sky(raw);
                 }
                 entry_scene = ok;
+                if (ok) {
+                    LOGI("entry scene applied: upper_sky_dome=%d sky_paint=%d",
+                            (effects & 16) != 0 ? 1 : 0, (effects & 8) != 0 ? 1 : 0);
+                }
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw, effects);
                 particles = ok;
