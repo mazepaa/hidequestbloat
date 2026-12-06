@@ -75,6 +75,10 @@ final class Prefs {
         return transparentDestinationCard;
     }
 
+    static boolean homeSkyEffectsEnabled(Context c) {
+        return c != null && read(c, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1;
+    }
+
     static boolean vrShellPathwayEnabled(Context c) {
         return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
     }
