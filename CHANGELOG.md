@@ -1,11 +1,9 @@
-## 1.5.0
+## 1.5.1
 
-- Fix pulse disabling at the Pathway_1p instance: its inner-pulse instance delta overrode the scale from the pulse prefab. The prefab and instance are now both collapsed when pulse is off.
-- Fix snowflake disabling by collapsing all 16 flat sphere meshes; the two particle-group transforms are not parents of those meshes.
-- Keep the Pathway_1p sky_paint mesh intact. The Clouds switch now affects only the two cloudy fisheye texture layers instead of also making the sky disappear.
-- Исправлено отключение пульса: delta внутреннего слоя в экземпляре Pathway_1p переопределял масштаб из prefab. Теперь скрываются и prefab, и сам экземпляр.
-- Исправлено отключение снежинок: скрываются все 16 отдельных сферических мешей; два трансформа групп не являются их родителями.
-- Сохранён меш sky_paint в Pathway_1p. Переключатель «Облака» теперь управляет только двумя fisheye-текстурами и больше не скрывает само небо.
+- Hide pulse, snowflake and wind meshes through their own MeshPlatformComponent visibility flags instead of relying on transform scaling that prefab overrides can bypass.
+- Keep both entry and exit sky meshes unchanged while Clouds is enabled, so cloud details remain visible in both transition directions. Turning Clouds off recolours both sky layers and clears the fisheye textures.
+- Пульс, снежинки и полосы ветра теперь отключаются непосредственно через флаг видимости каждого MeshPlatformComponent, а не масштабированием, которое могли обходить prefab-переопределения.
+- При включённых «Облаках» сохраняются оба sky-меша — на входе и выходе. При отключении облаков оба слоя перекрашиваются, а fisheye-текстуры очищаются.
 
 ## 1.4.9
 
