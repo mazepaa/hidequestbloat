@@ -42,7 +42,7 @@ If both versions are installed, the sideloaded version is preferred. The Library
 
 ### Pause destination placeholder
 
-- **Transparent pause placeholder** — enabled by default. It clears the pause destination card surface and hides its separate dark image overlay. Turn it off to restore the original Horizon OS appearance. The destination image, title, and action controls are kept. Restart System UX or reopen the pause card after changing the setting.
+- **Transparent pause placeholder** — enabled by default. It clears the pause destination card surface and hides its separate dark image overlay. Turn it off to restore the original Horizon OS appearance. The destination image, title, and action controls are kept. Reopen the pause card after changing the setting.
 ### Transition animation
 
 - **Customize transition** — enabled by default. Hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
@@ -94,7 +94,7 @@ HideQuestBloat is a configuration app plus an LSPosed module. Installing the APK
 6. Launch HideQuestBloat.
 7. If Android asks for permission to modify system settings, grant it. The app can also try to write settings through root access.
 8. Enable the features you want.
-9. Press **Restart System UX** to apply the changes.
+9. For transition and sky changes, use **Restart VrShell**. Dock changes apply when the dock is rebuilt; if it does not refresh, restart System UX manually.
 
 The app displays a status message after attempting to save a setting or restart the interface. If a setting cannot be saved, check root access and the system-settings permission.
 
@@ -230,7 +230,7 @@ Lightning Launcher можно установить обычным APK-файло
 
 ### Заглушка карточки паузы
 
-- **Прозрачная заглушка паузы** — включена по умолчанию. Делает фон карточки назначения прозрачным и скрывает отдельный тёмный слой поверх изображения. Выключи настройку, чтобы вернуть исходный вид Horizon OS. Изображение, заголовок и кнопки действий сохраняются. После изменения перезапусти System UX или заново открой карточку паузы.
+- **Прозрачная заглушка паузы** — включена по умолчанию. Делает фон карточки назначения прозрачным и скрывает отдельный тёмный слой поверх изображения. Выключи настройку, чтобы вернуть исходный вид Horizon OS. Изображение, заголовок и кнопки действий сохраняются. После изменения заново открой карточку паузы.
 ### Анимация перехода
 
 - **Изменить анимацию перехода** — включено по умолчанию. Скрывает белый купол в переходе Pathway с тремя точками, сохраняя снежинки, точки загрузки и логотип.
@@ -282,7 +282,7 @@ HideQuestBloat состоит из приложения с настройкам�
 6. Запусти HideQuestBloat.
 7. Если Android запросит разрешение на изменение системных настроек, предоставь его. При необходимости приложение также пытается записывать настройки через root.
 8. Включи нужные функции.
-9. Нажми **«Перезапустить System UX»**, чтобы применить изменения.
+9. Для перехода и неба используй **«Перезапустить VrShell»**. Изменения док-панели применяются при её перестроении; если она не обновилась, перезапусти System UX вручную.
 
 После попытки сохранить настройку или перезапустить интерфейс приложение показывает статус операции. Если настройка не сохраняется, проверь root-доступ и разрешение на изменение системных настроек.
 
@@ -320,7 +320,7 @@ HideQuestBloat состоит из приложения с настройкам�
 - Проверь, что HideQuestBloat включён в LSPosed.
 - Убедись, что в области действия модуля выбраны **оба** пакета: `com.oculus.systemux` и `com.oculus.vrshell`.
 - Проверь, что фреймворк LSPosed активен.
-- Нажми **«Перезапустить System UX»**. Если модуль только что был включён или менялась область действия, перезагрузи гарнитуру.
+- Для перехода и неба нажми **«Перезапустить VrShell»**. Для док-панели открой её заново или перезапусти System UX, если интерфейс не обновился. Если модуль только что был включён или менялась область действия, перезагрузи гарнитуру.
 
 ### Настройка не сохраняется
 
