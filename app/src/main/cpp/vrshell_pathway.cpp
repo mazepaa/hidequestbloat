@@ -260,7 +260,7 @@ bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
     const std::string source(raw.begin(), raw.end());
     const std::string markers[] = {
             R"("name":"lines_group")",
-            R"("name":"lines_group(1)")"
+            R"q("name":"lines_group(1)")q"
     };
     const std::string originals[] = {
             R"("localScale":{"x":0.3746824264526367,"y":1.006808876991272,"z":0.3746824264526367})",
