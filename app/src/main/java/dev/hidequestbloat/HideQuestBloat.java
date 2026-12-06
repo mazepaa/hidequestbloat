@@ -54,13 +54,14 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                         LogGate.setContext(context);
                         LogGate.log("Application.attach reached for " + lpparam.packageName
                                 + " process=" + lpparam.processName);
-                        boolean enabled = Prefs.vrShellPathwayEnabled(context);
-                        LogGate.log("pathway setting=" + enabled);
-                        if (enabled) {
+                        boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
+                        boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
+                        LogGate.log("pathway=" + pathwayEnabled + " sky_wisps=" + skyWispsEnabled);
+                        if (pathwayEnabled || skyWispsEnabled) {
                             LogGate.log("calling VrshellPathway.install");
                             VrshellPathway.install(context);
                         } else {
-                            LogGate.log("pathway install skipped: setting disabled");
+                            LogGate.log("VrShell asset patch skipped: both features disabled");
                         }
                     } catch (Throwable t) {
                         XposedBridge.log("HideQuestBloat: transition hook startup failed: " + t);
