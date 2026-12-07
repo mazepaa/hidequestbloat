@@ -90,7 +90,7 @@ final class VrshellPathway {
             }
 
             LogGate.log("native FBCLAY patch returned " + patched.length
-                    + " bytes; background blocks left stock");
+                    + " bytes; transition floor colour and selected effect blocks patched only");
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
