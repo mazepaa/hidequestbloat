@@ -8,7 +8,7 @@
 
 **HideQuestBloat** is an LSPosed module for customizing the system dock and selected interface elements on Meta Quest running Horizon OS. It works inside the headset's system processes and applies changes directly to the existing interface — no replacement launcher or modified system APK is required.
 
-The module lets you customize the dock, battery display, pinned apps and Library action, and replace the bright Horizon OS transition with a dark animation while preserving its snowflakes, loading dots and logo.
+The module organizes its controls into four sections: Dock, Animation, Effects and Diagnostics. Transition and sky effects are optional and remain stock when switched off.
 
 > **Requirements:** a rooted headset, Zygisk, and an active LSPosed framework. This app does not root the headset or install the framework for you.
 
@@ -45,15 +45,25 @@ If both versions are installed, the sideloaded version is preferred. The Library
 - **Transparent pause placeholder** — enabled by default. It clears the pause destination card surface and hides its separate dark image overlay. Turn it off to restore the original Horizon OS appearance. The destination image, title, and action controls are kept. Reopen the pause card after changing the setting.
 ### Transition animation
 
-- **Customize transition** — enabled by default. Hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
+- **Customize transition** — off by default. When enabled, hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
 - **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default.
 - Turn off **Customize transition** to restore the stock transition. Restart VrShell after changing this switch or the colour.
+
+### Effects
+
+- **Remove air streaks** — independently hides the two upper streak groups and the wind-particle group. Off restores the original streaks and wind streams.
+- **Remove clouds and opposing bands** — replaces only the two transition fisheye textures. Off restores the original textures.
+- Both effect switches are off by default and apply after restarting VrShell. They do not depend on the Animation switch.
+
+### Diagnostics
+
+- **Diagnostic logging** — off by default. Enable it only when investigating a problem; restart VrShell to apply native logging changes. Log files are size-limited and rotated.
+- **Copy logs** — copies the module diagnostics for a bug report.
 
 ### App settings
 
 - **Russian / English interface** — switch the language from the button in the settings header. The selection is saved between launches.
-- **Restart VrShell** — restarts the shell so that transition and sky changes can take effect without rebooting the headset.
-- **Diagnostic logging** — optional troubleshooting logs. Logging is off by default; enable it only when investigating a problem. Turning it off stops new diagnostic entries.
+- **Restart VrShell** — restarts the shell so that transition and effects changes can take effect without rebooting the headset.
 
 ## Screenshots
 
@@ -112,9 +122,9 @@ The app displays a status message after attempting to save a setting or restart 
 | Library button | Tap: Lightning Launcher; long press: stock Library | On |
 | Pinned-app limit | Sets the maximum to 5–8 pinned apps | 8 |
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
-| Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
-| Home sky effects | Replaces the two pathway fisheye layers | On |
-| Upper sky wisps | Hides the two upper-sky wisp groups | Off |
+| Customize transition | Hides the white dome; keeps snowflakes, dots and logo | Off |
+| Remove clouds and opposing bands | Replaces the two transition fisheye layers | Off |
+| Remove air streaks | Hides upper streaks and wind particles | Off |
 | Diagnostic logging | Enables additional troubleshooting messages | Off |
 
 ### How settings are applied
@@ -233,15 +243,25 @@ Lightning Launcher можно установить обычным APK-файло
 - **Прозрачная заглушка паузы** — включена по умолчанию. Делает фон карточки назначения прозрачным и скрывает отдельный тёмный слой поверх изображения. Выключи настройку, чтобы вернуть исходный вид Horizon OS. Изображение, заголовок и кнопки действий сохраняются. После изменения заново открой карточку паузы.
 ### Анимация перехода
 
-- **Изменить анимацию перехода** — включено по умолчанию. Скрывает белый купол в переходе Pathway с тремя точками, сохраняя снежинки, точки загрузки и логотип.
+- **Изменить анимацию перехода** — выключено по умолчанию. При включении скрывает белый купол в переходе Pathway с тремя точками, сохраняя снежинки, точки загрузки и логотип.
 - **Цвет перехода** — можно выбрать графитовый или другой готовый цвет либо указать собственный HEX-код. По умолчанию используется графит `#121214`.
 - Выключи **«Изменить анимацию перехода»**, чтобы вернуть штатный переход. После изменения переключателя или цвета перезапусти VrShell.
+
+### Эффекты
+
+- **Убрать воздушные полосы** — независимо скрывает две верхние группы полос и группу частиц ветра. При выключении исходные полосы и потоки ветра возвращаются.
+- **Убрать облака и встречные полосы** — заменяет только две текстуры fisheye перехода. При выключении возвращаются оригинальные текстуры.
+- Обе настройки выключены по умолчанию и применяются после перезапуска VrShell. Они не зависят от настройки анимации.
+
+### Диагностика
+
+- **Диагностические логи** — выключены по умолчанию. Включай их только при поиске проблемы; для полного применения native-логирования перезапусти VrShell. Файл логов ограничен по размеру и ротируется.
+- **Скопировать логи** — копирует диагностические данные модуля для отчёта об ошибке.
 
 ### Настройки приложения
 
 - **Русский / английский язык** — переключается кнопкой в шапке настроек. Выбор сохраняется между запусками.
-- **Перезапуск VrShell** — перезапускает оболочку, чтобы применить изменения перехода и неба без перезагрузки гарнитуры.
-- **Диагностические логи** — дополнительные записи для поиска проблем. По умолчанию выключены; включай их только при диагностике. После отключения новые диагностические записи прекращаются.
+- **Перезапуск VrShell** — перезапускает оболочку, чтобы применить изменения анимации и эффектов без перезагрузки гарнитуры.
 
 ## Скриншоты
 
@@ -300,9 +320,9 @@ HideQuestBloat состоит из приложения с настройкам�
 | Кнопка «Библиотека» | Нажатие — Lightning Launcher; удержание — штатная библиотека | Вкл. |
 | Лимит закреплённых приложений | Максимум от 5 до 8 приложений в доке | 8 |
 | Прозрачная заглушка паузы | Убирает фон и затемнение карточки паузы | Вкл. |
-| Изменить анимацию перехода | Скрывает белый купол, сохраняя снежинки, точки и логотип | Вкл. |
-| Эффекты домашнего неба | Заменяет два слоя fisheye перехода | Вкл. |
-| Воздушные полосы верхнего неба | Скрывает две группы полос | Выкл. |
+| Изменить анимацию перехода | Скрывает белый купол, сохраняя снежинки, точки и логотип | Выкл. |
+| Убрать облака и встречные полосы | Заменяет две текстуры fisheye перехода | Выкл. |
+| Убрать воздушные полосы | Скрывает верхние полосы и потоки ветра | Выкл. |
 | Диагностические логи | Включает дополнительные сообщения для поиска проблем | Выкл. |
 
 ### Как применяются настройки
