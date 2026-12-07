@@ -21,29 +21,14 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-/**
- * Hides parts of the Horizon OS system UX without touching the per-window "— / ✕" controls.
- *
- * <p>The systemux / vrshell classes and fields are obfuscated and change between firmware
- * builds, so nothing here refers to a class or a field name. The hook catches the activity
- * lifecycle and looks the views up by their string resource id through
- * {@link Resources#getIdentifier}; that only depends on the id names, which survive updates.
- */
+/** Hooks selected Horizon OS dock and pause-card views by resource id. */
 public final class QuestHooks {
 
     private static final String TAG = "HideQuestBloat";
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
 
-    /**
-     * The avatar is a no-id CardView wrapping {@code profile_photo}, plus the round
-     * {@code profile_button} background and the transparent hit target. Hiding only the photo
-     * leaves the gray CardView behind, so the CardView parent is concealed as well.
-     *
-     * <p>GONE (not INVISIBLE) is intentional: the freed slot must collapse so the status pill
-     * (time / Wi-Fi / battery) starts at the left edge of the dock instead of sitting to the
-     * right of an invisible avatar.
-     */
+    /** GONE collapses the avatar slot so the status pill moves left. */
     private static final int PROFILE_VISIBILITY = View.GONE;
     private static final String ID_PROFILE_PHOTO = "profile_photo";
     private static final String[] IDS_PROFILE = {
@@ -102,8 +87,7 @@ public final class QuestHooks {
     private static volatile String libraryPkg = "";
     private static final View.OnLongClickListener LIBRARY_LONG = new View.OnLongClickListener() {
         @Override public boolean onLongClick(View v) {
-            // Read the stock action from this exact instance: the bar (and the button) is
-            // recreated after the Launcher/Library closes, so a cached listener would go stale.
+            // The button is recreated, so read its current stock listener.
             View.OnClickListener stock = findClickListener(v);
             if (stock != null) {
                 LogGate.log(TAG + ": long press -> stock library");
