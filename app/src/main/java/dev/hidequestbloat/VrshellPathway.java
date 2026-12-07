@@ -60,7 +60,7 @@ final class VrshellPathway {
         started = true;
         LogGate.log("install entered; pathway=" + pathwayEnabled
                 + " sky_wisps=" + skyWispsEnabled
-                + " home_sky_effects=" + homeSkyEffectsEnabled);
+                + " home_sky_effects=" + homeSkyEffectsEnabled\n                + " wind=" + windEnabled + " snow=" + snowEnabled + " pulse=" + pulseEnabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
@@ -83,7 +83,7 @@ final class VrshellPathway {
             }
 
             LogGate.log("native FBCLAY patch returned " + patched.length + " bytes"
-                    + "; fisheye_white=" + homeSkyEffectsEnabled);
+                    + "; fisheye_white=" + homeSkyEffectsEnabled\n                    + " wind=" + windEnabled + " snow=" + snowEnabled + " pulse=" + pulseEnabled);
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
