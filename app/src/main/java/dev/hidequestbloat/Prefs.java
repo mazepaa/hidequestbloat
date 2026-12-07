@@ -79,6 +79,10 @@ final class Prefs {
         return c != null && read(c, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1;
     }
 
+    static boolean vrShellExitSkyEnabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_EXIT_SKY_ENABLED, 1) == 1;
+    }
+
     static boolean vrShellPathwayEnabled(Context c) {
         return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
     }
