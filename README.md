@@ -47,7 +47,7 @@ If both versions are installed, the sideloaded version is preferred. The Library
 
 - **Customize transition** — enabled by default. Applies the selected colour to the Pathway transition while preserving the existing loading effects.
 - **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default.
-- **Hide clouds during loading** — independently hides the home-scene sky/cloud layers when VrShell loads. It does not change the transition colour.
+- **Hide clouds during loading** — hides only the two home-scene sky layers when VrShell loads. The exit scene and shared transition textures remain untouched; the selected transition colour is unchanged.
 - **Hide loading pulse rings** — hides the inner and outer pulse meshes. Wind-band and snowflake switches remain available.
 - Turn off **Customize transition** to restore the stock transition. Restart VrShell after changing this switch or the colour.
 
@@ -237,7 +237,7 @@ Lightning Launcher можно установить обычным APK-файло
 
 - **Изменить анимацию перехода** — включено по умолчанию. Применяет выбранный цвет к переходу Pathway, не затрагивая существующие эффекты загрузки.
 - **Цвет перехода** — можно выбрать графитовый или другой готовый цвет либо указать собственный HEX-код. По умолчанию используется графит `#121214`.
-- **Убрать облака при загрузке** — независимо скрывает облачные слои домашней сцены при запуске VrShell и не меняет цвет перехода.
+- **Убрать облака при загрузке** — скрывает только два слоя неба домашней сцены при запуске VrShell. Сцена выхода и общие текстуры перехода не затрагиваются; выбранный цвет перехода не меняется.
 - **Убрать пульсацию при загрузке** — скрывает внутреннее и внешнее пульсирующие кольца. Настройки ветровых полос и снежинок также сохранены.
 - Выключи **«Изменить анимацию перехода»**, чтобы вернуть штатный переход. После изменения переключателя или цвета перезапусти VrShell.
 
