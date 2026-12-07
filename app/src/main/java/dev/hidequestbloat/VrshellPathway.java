@@ -27,7 +27,7 @@ final class VrshellPathway {
     private VrshellPathway() {}
 
     private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
-            boolean homeSkyEffectsEnabled, boolean windEnabled, boolean snowEnabled, boolean pulseEnabled);
+            boolean exitSkyEnabled, boolean homeSkyEffectsEnabled, boolean windEnabled, boolean snowEnabled, boolean pulseEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
@@ -47,11 +47,12 @@ final class VrshellPathway {
     /** Applies all requested VrShell FBCLAY changes in-process. */
     static void install(Context context) {
         final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
+        final boolean exitSkyEnabled = Prefs.vrShellExitSkyEnabled(context);
         final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
         final boolean windEnabled = Prefs.vrShellWindEnabled(context);
         final boolean snowEnabled = Prefs.vrShellSnowEnabled(context);
         final boolean pulseEnabled = Prefs.vrShellPulseEnabled(context);
-        if (!pathwayEnabled && !homeSkyEffectsEnabled
+        if (!pathwayEnabled && !exitSkyEnabled && !homeSkyEffectsEnabled
                 && !windEnabled && !snowEnabled && !pulseEnabled) {
             status("skipped: all scene and transition patches disabled");
             return;
@@ -62,6 +63,7 @@ final class VrshellPathway {
         }
         started = true;
         LogGate.log("install entered; pathway=" + pathwayEnabled
+                + " exit_sky=" + exitSkyEnabled
                 + " home_sky_effects=" + homeSkyEffectsEnabled
                 + " wind=" + windEnabled + " snow=" + snowEnabled
                 + " pulse=" + pulseEnabled);
@@ -81,12 +83,13 @@ final class VrshellPathway {
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
             byte[] patched = nativePatchPackage(original, pathwayEnabled,
-                    homeSkyEffectsEnabled, windEnabled, snowEnabled, pulseEnabled);
+                    exitSkyEnabled, homeSkyEffectsEnabled, windEnabled, snowEnabled, pulseEnabled);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
 
             LogGate.log("native FBCLAY patch returned " + patched.length
+                    + "; exit_sky_hidden=" + exitSkyEnabled
                     + "; fisheye_white=" + homeSkyEffectsEnabled
                     + " wind=" + windEnabled + " snow=" + snowEnabled
                     + " pulse=" + pulseEnabled);
