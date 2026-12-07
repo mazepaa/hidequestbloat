@@ -773,7 +773,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         ((wind_enabled || snow_enabled) && !particles) ||
         (pulse_enabled && !pulse_scene) ||
         (home_sky_effects_enabled && (!entry_scene || !home_sky_layers_hidden))) {
-        error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
+        error = "FBCLAY block table did not match the expected VrShell build or home sky scene layout";
         return false;
     }
 
