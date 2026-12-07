@@ -69,6 +69,8 @@ std::atomic<int> g_imports_seen{0};
 std::atomic<int> g_slots_patched{0};
 std::atomic<int> g_asset_requests{0};
 std::atomic<int> g_asset_intercepts{0};
+std::atomic<uint64_t> g_asset_read_calls{0};
+std::atomic<uint64_t> g_asset_bytes_served{0};
 std::atomic<int> g_open_failures{0};
 std::atomic<int> g_incomplete_reports{0};
 std::atomic<int> g_resolve_failures{0};
@@ -133,15 +135,15 @@ bool patch_fisheye_texture(std::vector<uint8_t>& raw) {
         return false;
     }
 
-    // ASTC LDR void-extent block: full extent, constant opaque white RGBA16.
-    // Replacing every block (including all mip levels) removes the fisheye
-    // artwork while preserving the original texture dimensions and metadata.
-    static constexpr uint8_t kOpaqueWhiteAstcBlock[16] = {
+    // ASTC LDR void-extent block: full extent, constant transparent black RGBA16.
+    // Alpha is zero, so the fisheye layer contributes no pixels while all mip
+    // levels, dimensions and texture metadata remain valid.
+    static constexpr uint8_t kTransparentAstcBlock[16] = {
             0xfc, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
     };
     for (size_t offset = kFisheyeTextureHeaderSize; offset < raw.size(); offset += 16) {
-        std::memcpy(raw.data() + offset, kOpaqueWhiteAstcBlock, sizeof(kOpaqueWhiteAstcBlock));
+        std::memcpy(raw.data() + offset, kTransparentAstcBlock, sizeof(kTransparentAstcBlock));
     }
     return true;
 }
@@ -943,6 +945,13 @@ int hook_read(AAsset* asset, void* buffer, size_t count) {
     const size_t n = count < static_cast<size_t>(left) ? count : static_cast<size_t>(left);
     std::memcpy(buffer, data + it->second.position, n);
     it->second.position += static_cast<off64_t>(n);
+    const uint64_t read_number = g_asset_read_calls.fetch_add(1) + 1;
+    const uint64_t total_bytes = g_asset_bytes_served.fetch_add(n) + n;
+    if (read_number == 1 || (read_number & (read_number - 1)) == 0) {
+        LOGI("serving replacement asset read #%llu: %zu bytes (total=%llu)",
+                static_cast<unsigned long long>(read_number), n,
+                static_cast<unsigned long long>(total_bytes));
+    }
     return static_cast<int>(n);
 }
 
@@ -1292,10 +1301,13 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
     }
     char buffer[768];
     std::snprintf(buffer, sizeof(buffer),
-            "state=%d library_seen=%d imports_seen=%d slots_patched=%d asset_requests=%d asset_intercepts=%d resolve_failures=%d replacement_loaded=%d detail=%s",
+            "state=%d library_seen=%d imports_seen=%d slots_patched=%d asset_requests=%d asset_intercepts=%d asset_read_calls=%llu asset_bytes_served=%llu resolve_failures=%d replacement_loaded=%d detail=%s",
             g_worker_state.load(), g_library_seen.load() ? 1 : 0,
             g_imports_seen.load(), g_slots_patched.load(), g_asset_requests.load(),
-            g_asset_intercepts.load(), g_resolve_failures.load(),
+            g_asset_intercepts.load(),
+            static_cast<unsigned long long>(g_asset_read_calls.load()),
+            static_cast<unsigned long long>(g_asset_bytes_served.load()),
+            g_resolve_failures.load(),
             (g_replacement || g_scene_replacement) ? 1 : 0, detail.c_str());
     return env->NewStringUTF(buffer);
 }
