@@ -476,8 +476,8 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error, bool snowflakes_enabled, bool top_clouds_enabled,
-                   bool side_wind_enabled) {
+                   std::string& error, bool pathway_enabled, bool snowflakes_enabled,
+                   bool top_clouds_enabled, bool side_wind_enabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -493,8 +493,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     output.assign(input, input + kHeaderSize);
     size_t cursor = kHeaderSize;
     uint32_t block = 0;
+    bool entry_scene = false;
     bool particles = false;
     bool sky_wisps_scene = false;
+    bool pathway_light_floor_mesh = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -512,7 +514,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool change = (top_clouds_enabled && block == kSkyWispsSceneBlock) ||
+        bool change = (pathway_enabled &&
+                    (block == kEntrySceneBlock || block == kPathwayLightFloorMeshBlock)) ||
+                (top_clouds_enabled && block == kSkyWispsSceneBlock) ||
                 ((snowflakes_enabled || side_wind_enabled) && block == kParticlesBlock);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
@@ -527,11 +531,17 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // Kept untouched so a recolouring that cannot be re-encoded can fall back to the
             // stock payload instead of rejecting the whole container.
             const std::vector<uint8_t> stock = raw;
-            const bool is_mesh_block = false;
+            const bool is_mesh_block = block == kPathwayLightFloorMeshBlock;
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
-            if (block == kSkyWispsSceneBlock) {
+            if (block == kEntrySceneBlock) {
+                ok = patch_entry_scene(raw);
+                entry_scene = ok;
+            } else if (block == kPathwayLightFloorMeshBlock) {
+                ok = patch_pathway_light_floor_mesh(raw);
+                pathway_light_floor_mesh = ok;
+            } else if (block == kSkyWispsSceneBlock) {
                 ok = patch_sky_wisps_scene(raw);
                 sky_wisps_scene = ok;
             } else if (block == kParticlesBlock) {
@@ -736,6 +746,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
+        (pathway_enabled && (!entry_scene || !pathway_light_floor_mesh)) ||
         ((snowflakes_enabled || side_wind_enabled) && !particles) ||
         (top_clouds_enabled && !sky_wisps_scene)) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
@@ -1188,8 +1199,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source, jboolean snowflakes_enabled, jboolean top_clouds_enabled,
-        jboolean side_wind_enabled) {
+        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled,
+        jboolean snowflakes_enabled, jboolean top_clouds_enabled, jboolean side_wind_enabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1200,8 +1211,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::vector<uint8_t> output;
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error,
-                       snowflakes_enabled == JNI_TRUE, top_clouds_enabled == JNI_TRUE,
-                       side_wind_enabled == JNI_TRUE)) {
+                       pathway_enabled == JNI_TRUE, snowflakes_enabled == JNI_TRUE,
+                       top_clouds_enabled == JNI_TRUE, side_wind_enabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
