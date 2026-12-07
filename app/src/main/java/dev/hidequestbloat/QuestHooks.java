@@ -14,6 +14,8 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
+
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
@@ -95,8 +97,7 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
     private static boolean installed = false;
-    /** The live library button (kept for logging) and the cached id used to find new instances. */
-    private static volatile View libraryView;
+    private static volatile WeakReference<View> libraryView = new WeakReference<>(null);
     private static volatile int libraryId = 0;
     private static volatile String libraryPkg = "";
     private static final View.OnLongClickListener LIBRARY_LONG = new View.OnLongClickListener() {
@@ -699,7 +700,7 @@ public final class QuestHooks {
                     if (v == null || !isLibraryView(v)) return;
                     v.setOnLongClickListener(LIBRARY_LONG);
                     v.setLongClickable(true);
-                    libraryView = v;
+                    libraryView = new WeakReference<>(v);
                     LogGate.log(TAG + ": library armed on attach");
                 }
             });
@@ -1303,8 +1304,8 @@ public final class QuestHooks {
     private static void armLibraryButton(View decor, String pkg) {
         View lib = findById(decor, pkg, ID_LIBRARY);
         if (lib == null) return;
-        if (lib != libraryView) {
-            libraryView = lib;
+        if (lib != libraryView.get()) {
+            libraryView = new WeakReference<>(lib);
             LogGate.log(TAG + ": library armed");
         }
         // The app may reset listeners on rebuild; re-arm the long press on every pass, and
