@@ -47,9 +47,9 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
-    private CompoundButton skyWispsSwitch;
-    private CompoundButton homeSkySwitch;
-    private CompoundButton transitionSwitch;
+    private CompoundButton snowflakesSwitch;
+    private CompoundButton topCloudsSwitch;
+    private CompoundButton sideWindSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -200,7 +200,8 @@ public class SettingsActivity extends Activity {
         column.addView(body, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final boolean[] open = {true};
+        final boolean[] open = {false};
+        body.setVisibility(View.GONE);
         header.setOnClickListener(v -> {
             open[0] = !open[0];
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
@@ -300,20 +301,6 @@ public class SettingsActivity extends Activity {
                         "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
-        final LinearLayout skyCard = addGroup(root, t("Верхнее небо", "Upper sky"));
-        skyWispsSwitch = addSwitchRow(skyCard,
-                t("Убрать воздушные полосы", "Remove sky wisps"),
-                t("Полностью скрывает две группы полупрозрачных полос. Применяется после перезапуска VrShell.",
-                        "Hides both translucent-wisp groups completely. Applies after restarting VrShell."),
-                Keys.VRSHELL_SKY_WISPS_ENABLED);
-
-        final LinearLayout homeSkyCard = addGroup(root, t("Домашняя среда", "Home environment"));
-        homeSkySwitch = addSwitchRow(homeSkyCard,
-                t("Убрать облачные и ветреные полосы", "Remove cloudy and windy bands"),
-                t("Заменяет два fisheye-слоя анимации перехода VrShell. Остальные элементы сцены сохраняются. Нужен перезапуск VrShell.",
-                        "Replaces the two fisheye layers in the VrShell transition. Other scene elements remain. Restart VrShell to apply."),
-                Keys.HOME_SKY_EFFECTS_ENABLED);
-
         addTransitionControls(root);
         addPinLimitControl(dockCard);
 
@@ -359,9 +346,9 @@ public class SettingsActivity extends Activity {
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
-                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
-                    + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) + System.lineSeparator()
-                    + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()
+                    + "Snowflakes hidden: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_ENABLED) + System.lineSeparator()
+                    + "Top clouds hidden: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_ENABLED) + System.lineSeparator()
+                    + "Side wind hidden: " + Prefs.read(this, Keys.VRSHELL_SIDE_WIND_ENABLED) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -398,153 +385,28 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Human-readable form of a packed 0xRRGGBB colour. */
-    private String colourLabel(int rgb) {
-        return String.format(java.util.Locale.US, "#%06X", rgb & 0xFFFFFF);
-    }
-
-    /** Full-screen colour dialog; picking a colour applies it right away. */
-    private void showColourDialog(TextView colourValue) {
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(12), dp(20), dp(12));
-        scroll.addView(content, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView current = note(t("Текущий: ", "Current: ")
-                + colourLabel(Prefs.vrShellPathwayColor(this)));
-        content.addView(current);
-
-        final android.widget.EditText input = new android.widget.EditText(this);
-        input.setHint("#RRGGBB");
-        input.setText(colourLabel(Prefs.vrShellPathwayColor(this)).replace("#", ""));
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        content.addView(input, lp(12));
-
-        TextView presetTitle = text(t("Готовые цвета", "Presets"), 14, true);
-        presetTitle.setTextColor(MaterialColors.getColor(this,
-                com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
-        content.addView(presetTitle, lp(16));
-
-        final String[] presets = {"121214", "F50010", "1E88E5", "43A047", "8E24AA"};
-        final String[] presetLabels = {
-                t("графит", "graphite"), t("красный", "red"), t("синий", "blue"),
-                t("зелёный", "green"), t("фиолетовый", "violet")};
-
-        final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
-                .setTitle(t("Цвет перехода", "Transition colour"))
-                .setView(scroll)
-                .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setPositiveButton(t("Применить цвет", "Apply colour"), null);
-
-        final androidx.appcompat.app.AlertDialog dialog = builder.create();
-        for (int i = 0; i < presets.length; i++) {
-            final String hex = presets[i];
-            MaterialButton chip = actionButton(presetLabels[i] + "  #" + hex, v -> {
-                int rgb = parseColour(hex);
-                if (rgb >= 0) applyColour(rgb, colourValue, dialog);
-            });
-            content.addView(chip, lp(i == 0 ? 10 : 6));
-        }
-
-        dialog.show();
-        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    int rgb = parseColour(input.getText().toString());
-                    if (rgb < 0) {
-                        status.setText(t("Неверный цвет. Пример: F50010",
-                                "Invalid colour. Example: F50010"));
-                        return;
-                    }
-                    applyColour(rgb, colourValue, dialog);
-                });
-
-        if (dialog.getWindow() != null) {
-            // Fill the panel rather than wrapping the content.
-            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT);
-        }
-    }
-
-    /** Saves the colour off the UI thread; VrShell applies it on the next shell start. */
-    private void applyColour(int rgb, TextView colourValue, androidx.appcompat.app.AlertDialog dialog) {
-        dialog.dismiss();
-        status.setText(t("Сохраняю цвет…", "Saving colour…"));
-        new Thread(() -> {
-            boolean saved = writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb);
-            boolean enabled = saved && writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 1);
-            runOnUiThread(() -> {
-                if (!saved || !enabled) {
-                    status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
-                    return;
-                }
-                colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
-                if (transitionSwitch != null) {
-                    syncing = true;
-                    transitionSwitch.setChecked(true);
-                    syncing = false;
-                }
-                status.setText(t("Цвет сохранён. Перезапусти VrShell, чтобы применить его.",
-                        "Colour saved. Restart VrShell to apply it."));
-            });
-        }, "hqb-save-transition-colour").start();
-    }
-
-    /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
-    private int parseColour(String raw) {
-        if (raw == null) return -1;
-        String text = raw.trim();
-        if (text.startsWith("#")) text = text.substring(1);
-        if (text.startsWith("0x") || text.startsWith("0X")) text = text.substring(2);
-        if (text.length() != 6) return -1;
-        try {
-            return Integer.parseInt(text, 16) & 0xFFFFFF;
-        } catch (NumberFormatException e) {
-            return -1;
-        }
-    }
-
+    /** Independent transition scenery controls; background and colour are left stock. */
     private void addTransitionControls(LinearLayout root) {
-        LinearLayout section = new LinearLayout(this);
-        section.setOrientation(LinearLayout.VERTICAL);
-        section.setPadding(0, dp(12), 0, dp(10));
-
         final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
 
-        transitionSwitch = addSwitchRow(section,
-                t("Изменить анимацию перехода", "Customize transition"),
-                t("Убирает белый купол, сохраняя снежинки, точки загрузки и логотип. Нужен перезапуск VrShell.",
-                        "Hides the white dome while keeping snowflakes, loading dots and logo. Restart VrShell to apply."),
-                Keys.VRSHELL_PATHWAY_ENABLED);
+        snowflakesSwitch = addSwitchRow(transitionCard,
+                t("Убрать снежинки", "Hide snowflakes"),
+                t("Скрывает частицы-снежинки в анимации перехода.",
+                        "Hides the snowflake particles in the transition."),
+                Keys.VRSHELL_SNOWFLAKES_ENABLED);
 
-        section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
-        TextView subtitle = text(t(
-                "Цвет фона перехода. Снежинки, три точки загрузки и логотип сохраняются.",
-                "Transition background colour. Snowflakes, three loading dots and logo are preserved."),
-                11, false);
-        subtitle.setTextColor(0xFF888888);
-        section.addView(subtitle);
+        topCloudsSwitch = addSwitchRow(transitionCard,
+                t("Убрать облака сверху", "Hide upper clouds"),
+                t("Скрывает верхние полупрозрачные полосы, не меняя фон.",
+                        "Hides the upper translucent bands without changing the background."),
+                Keys.VRSHELL_TOP_CLOUDS_ENABLED);
 
-        final TextView colourValue = text(
-                t("Текущий цвет: ", "Current colour: ")
-                        + colourLabel(Prefs.vrShellPathwayColor(this)), 13, false);
-        colourValue.setTextColor(0xFFCCCCCC);
-        section.addView(colourValue, lp(4));
+        sideWindSwitch = addSwitchRow(transitionCard,
+                t("Убрать ветер по бокам", "Hide side wind"),
+                t("Скрывает боковые ветровые полосы.",
+                        "Hides the wind bands at the sides."),
+                Keys.VRSHELL_SIDE_WIND_ENABLED);
 
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-
-        MaterialButton choose = actionButton(t("Выбрать цвет", "Choose colour"),
-                v -> showColourDialog(colourValue));
-        buttons.addView(choose, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        section.addView(buttons, lp(4));
-
-        // The shell restart belongs next to the colour controls: that is the step the
-        // new colour needs before it becomes visible.
         MaterialButton restartShell = actionButton(
                 t("Перезапустить VrShell", "Restart VrShell"), null);
         restartShell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
@@ -566,9 +428,7 @@ public class SettingsActivity extends Activity {
                         });
                     }, "hqb-vrshell-restart").start();
                 }).show());
-        addWideButton(section, restartShell, 8);
-
-        transitionCard.addView(section);
+        addWideButton(transitionCard, restartShell, 8);
     }
 
         /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
@@ -673,9 +533,9 @@ public class SettingsActivity extends Activity {
                             status.setText(t("Не сохранено: нет доступа или root.",
                                     "Not saved: no permission or root."));
                         } else {
-                            status.setText((Keys.HOME_SKY_EFFECTS_ENABLED.equals(key)
-                                    || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key)
-                                    || Keys.VRSHELL_PATHWAY_ENABLED.equals(key))
+                            status.setText((Keys.VRSHELL_SNOWFLAKES_ENABLED.equals(key)
+                                    || Keys.VRSHELL_TOP_CLOUDS_ENABLED.equals(key)
+                                    || Keys.VRSHELL_SIDE_WIND_ENABLED.equals(key))
                                     ? t("Сохранено. Перезапусти VrShell.",
                                         "Saved. Restart VrShell.")
                                     : t("Сохранено. Перезапусти System UX.",
@@ -723,14 +583,14 @@ public class SettingsActivity extends Activity {
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
         }
-        if (skyWispsSwitch != null) {
-            skyWispsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) == 1);
+        if (snowflakesSwitch != null) {
+            snowflakesSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_ENABLED) == 1);
         }
-        if (homeSkySwitch != null) {
-            homeSkySwitch.setChecked(Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1);
+        if (topCloudsSwitch != null) {
+            topCloudsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_ENABLED) == 1);
         }
-        if (transitionSwitch != null) {
-            transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1);
+        if (sideWindSwitch != null) {
+            sideWindSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SIDE_WIND_ENABLED) == 1);
         }
         syncing = false;
     }
