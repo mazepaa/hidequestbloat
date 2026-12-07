@@ -9,25 +9,6 @@
 - Выбранный цвет неба сохраняется при включённых облаках; переключатель облаков отдельно управляет fisheye-слоями.
 - Сохранены независимые настройки пульса, снежинок и ветра, а также прежние функции док-бара.
 
-## 1.4.9
-
-- Fix pulse disabling by collapsing the actual inner and outer pulse prefab transforms, not relying only on material alpha.
-- Fix wind-band disabling by collapsing all seven rendered wind mesh transforms; the wind_group entity is not their transform parent.
-- Add an explicit **Restore original sky** action that disables transition-scene customization and restarts VrShell without changing the independent snow, wind, cloud or pulse options.
-- Исправлено отключение пульса: теперь скрываются реальные трансформы внутреннего и внешнего слоёв, а не только прозрачность материала.
-- Исправлено отключение ветра: скрываются все семь отдельных мешей ветровых полос; wind_group не является их родительским трансформом.
-- Добавлена отдельная кнопка «Вернуть штатное небо»: она отключает изменение сцены перехода и перезапускает VrShell, не меняя независимые настройки снега, ветра, облаков и пульса.
-
-## 1.4.8
-
-- Add independent pulse visibility and HEX colour controls. Pulse colour is applied to both inner and outer pulse layers; disabling pulse makes both layers transparent without affecting the transition dome, snowflakes, loading dots or logo.
-- Fix pulse colour selection so it patches the dedicated pulse asset instead of recolouring unrelated transition meshes. Selecting a pulse colour does not silently re-enable a pulse the user turned off.
-- Remove the ineffective upper-sky wisps control. Move all transition-related options into the single Transition group and add independent snowflake, wind-band and cloud toggles. Snow and wind switches now patch their own verified particle groups in FBCLAY block 242; clouds control the two fisheye texture layers.
-- Collapse every settings group on first launch; diagnostic logging remains off by default.
-- Добавлены отдельные настройки включения пульса и его HEX-цвета. Цвет применяется к внутреннему и внешнему слоям; отключение скрывает оба слоя и не затрагивает купол, снежинки, точки загрузки и логотип.
-- Исправлен выбор цвета пульса: теперь изменяется его собственный ресурс, а не посторонние меши перехода. Выбор цвета не включает пульс самовольно, если пользователь его отключил.
-- Все разделы настроек при открытии свёрнуты; диагностические логи по-прежнему выключены по умолчанию.
-
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
