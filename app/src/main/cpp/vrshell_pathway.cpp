@@ -282,9 +282,10 @@ bool patch_particles(std::vector<uint8_t>& raw, int effects) {
     // Block 242: the two sphere groups and wind are independently user-configurable.
     // Bit 0 = particles_group1, bit 1 = particles_group2, bit 2 = wind_group.
     std::string source(raw.begin(), raw.end());
-    if (!set_particle_group_scale(source, "particles_group1", (effects & 1) != 0) ||
-        !set_particle_group_scale(source, "particles_group2", (effects & 2) != 0) ||
-        !set_particle_group_scale(source, "wind_group", (effects & 4) != 0)) return false;
+    const bool snow = (effects & 1) != 0;
+    if (!set_particle_group_scale(source, "particles_group1", snow) ||
+        !set_particle_group_scale(source, "particles_group2", snow) ||
+        !set_particle_group_scale(source, "wind_group", (effects & 2) != 0)) return false;
     // These are exact integer-valued JSON numbers. Shortening their spelling preserves
     // every transform value while making room in the fixed-size FBCLAY Zstd frame.
     const std::pair<const char*, const char*> compact_zeroes[] = {
@@ -303,14 +304,6 @@ bool patch_particles(std::vector<uint8_t>& raw, int effects) {
         }
     };
     compact_tokens(compact_zeroes, sizeof(compact_zeroes) / sizeof(compact_zeroes[0]));
-    // This spelling is the smallest valid frame for the group-2-only combination.
-    // Keep its 1.0 literals intact; all other masks use the shorter equivalent integer form.
-    if ((effects & 7) != 2) {
-        const std::pair<const char*, const char*> compact_ones[] = {
-            {":1.0,", ":1,"}, {":1.0}", ":1}"}
-        };
-        compact_tokens(compact_ones, sizeof(compact_ones) / sizeof(compact_ones[0]));
-    }
     raw.assign(source.begin(), source.end());
     return true;
 }
@@ -385,6 +378,63 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
     return any ? false : false;
 }
 
+/**
+ * Hides the pulse mesh by removing its mesh component.
+ *
+ * <p>The pulse entity in the entry scene has only a transform and a
+ * MeshPlatformComponent — no localScale — so collapsing it the way particles are hidden is
+ * not possible. Dropping the mesh component stops the renderer from drawing it while the
+ * entity itself stays in the scene graph.
+ */
+bool hide_pulse_entity(std::vector<uint8_t>& raw) {
+    std::string source(raw.begin(), raw.end());
+    const std::string marker = R"("name":"pulse")";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+
+    const std::string mesh_class = R"("class":"horizon::platform_api::MeshPlatformComponent")";
+    const size_t start = source.find(mesh_class, entity);
+    if (start == std::string::npos || start > limit) return false;
+
+    // Walk back to the "{" that opens the component object holding this class field.
+    size_t open = start;
+    while (open > entity && source[open] != '{') --open;
+    if (source[open] != '{') return false;
+
+    // Find the matching close brace of that object.
+    int depth = 0;
+    size_t close = open;
+    bool in_string = false;
+    for (; close < source.size(); ++close) {
+        const char c = source[close];
+        if (c == '"' && (close == 0 || source[close - 1] != '\\')) in_string = !in_string;
+        if (in_string) continue;
+        if (c == '{') ++depth;
+        else if (c == '}') {
+            --depth;
+            if (depth == 0) break;
+        }
+    }
+    if (close >= source.size() || close > limit) return false;
+
+    // Remove the object plus a trailing comma so the array stays valid JSON.
+    size_t end = close + 1;
+    while (end < source.size() && (source[end] == ',' )) {
+        ++end;
+        break;
+    }
+    size_t begin = open;
+    while (begin > entity && (source[begin - 1] == ',' || source[begin - 1] == ' ')) --begin;
+
+    source.erase(begin, end - begin);
+    raw.assign(source.begin(), source.end());
+    return true;
+}
+
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, int effects) {
     static const char magic[] = "FBCLAYPACKAGE01";
@@ -446,25 +496,28 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool collapse_sky_paint = false;
-            const bool upper_dome_disabled = (effects & 16) == 0;
+            // Clouds cover the sky dome and the sky_paint layer; pulse hides its own mesh.
+            const bool clouds_on = (effects & 4) != 0;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw, !upper_dome_disabled);
+                ok = patch_entry_scene(raw, clouds_on);
                 if (ok) {
-                    entry_scene_fallback = raw; // selected upper-dome state before optional lower-layer edit
-                    // sky_paint is the separate floor layer shown while exiting a game.
-                    // Its visibility is controlled only by bit 3, never by the upper dome.
-                    collapse_sky_paint = (effects & 8) == 0 &&
-                            try_collapse_entry_sky(raw);
-                    if ((effects & 8) == 0 && !collapse_sky_paint) {
-                        error = "Could not collapse the sky_paint floor layer";
-                        ok = false;
+                    entry_scene_fallback = raw;
+                    if (!clouds_on) {
+                        collapse_sky_paint = try_collapse_entry_sky(raw);
+                        if (!collapse_sky_paint) {
+                            error = "Could not collapse the sky_paint layer";
+                            ok = false;
+                        }
+                    }
+                    if (ok && (effects & 8) == 0) {
+                        // Removing the mesh component frees bytes, so it is attempted last.
+                        LOGI("pulse hidden: %d", hide_pulse_entity(raw) ? 1 : 0);
                     }
                 }
                 entry_scene = ok;
                 if (ok) {
-                    LOGI("entry scene applied: upper_sky_dome=%d sky_paint_visible=%d",
-                            upper_dome_disabled ? 0 : 1,
-                            (!collapse_sky_paint && (effects & 8) != 0) ? 1 : 0);
+                    LOGI("entry scene applied: clouds=%d sky_paint=%d",
+                            clouds_on ? 1 : 0, collapse_sky_paint ? 0 : 1);
                 }
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw, effects);

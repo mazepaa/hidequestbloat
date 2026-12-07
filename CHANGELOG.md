@@ -1,3 +1,12 @@
+## 1.5.0
+
+- Three collapsed groups (Dock, Transition, Diagnostics) so the screen opens compact.
+- Transition effects split into Clouds (sky dome + sky_paint), Snowflakes (both particle groups), Wind and Pulse; the pulse is hidden by dropping its mesh component, which leaves the sky untouched.
+- A round question button next to the language switch explains every setting in detail, and the descriptions were rewritten in plain wording.
+- Три свёрнутые группы (Док-бар, Переход, Диагностика) — экран открывается компактно.
+- Эффекты перехода разделены на Облака (купол и sky_paint), Снежинки (обе группы частиц), Ветер и Пульс; пульс скрывается удалением меш-компонента, небо при этом не затрагивается.
+- Рядом с переключателем языка добавлена круглая кнопка «?» с подробным описанием каждой настройки; формулировки переписаны понятнее.
+
 ## 1.4.6
 
 - Add an experimental LSPosed scope and scene-archive hook for Environment NUXD. The optional switch hides only the separate `dome_c_top_01` mesh; it is off by default.

@@ -24,14 +24,14 @@ public final class Keys {
     public static final String TRANSPARENT_DESTINATION_CARD = "questalpha_transparent_destination_card";
     /** Enable the VrShell Transition FBCLAY replacement (on by default). */
     public static final String VRSHELL_PATHWAY_ENABLED = "questalpha_vrshell_pathway_enabled";
-    /** Show sphere particle group 1 in the VrShell transition (default off). */
-    public static final String VRSHELL_PARTICLES_GROUP1 = "questalpha_vrshell_particles_group1";
-    /** Show sphere particle group 2 in the VrShell transition (default off). */
-    public static final String VRSHELL_PARTICLES_GROUP2 = "questalpha_vrshell_particles_group2";
-    /** Show wind meshes in the VrShell transition (default off). */
-    public static final String VRSHELL_WIND_EFFECT = "questalpha_vrshell_wind_effect";
-    /** Keep the lower sky_paint layer visible in the VrShell transition (default off). */
-    public static final String VRSHELL_SKY_PAINT = "questalpha_vrshell_sky_paint";
+    /** Snowflakes: both sphere particle groups of the transition (default off). */
+    public static final String VRSHELL_SNOWFLAKES = "questalpha_vrshell_snowflakes";
+    /** Side wind streams of the transition (default off). */
+    public static final String VRSHELL_WIND = "questalpha_vrshell_wind";
+    /** Clouds: the sky dome and its paint layer (default on). */
+    public static final String VRSHELL_CLOUDS = "questalpha_vrshell_clouds";
+    /** Pulse: the pulsing mesh behind the logo (default on). */
+    public static final String VRSHELL_PULSE = "questalpha_vrshell_pulse";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite #121214). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Hide the upper cloud dome in the Environment NUXD scene (experimental, default off). */

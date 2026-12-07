@@ -59,13 +59,16 @@ final class VrshellPathway {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
             nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
+            // Bit layout shared with the native patcher.
+            final int FLAG_SNOWFLAKES = 1;   // both sphere particle groups
+            final int FLAG_WIND = 2;
+            final int FLAG_CLOUDS = 4;       // sky dome + sky_paint layer
+            final int FLAG_PULSE = 8;
             int effects = 0;
-            if (Prefs.read(context, Keys.VRSHELL_PARTICLES_GROUP1, 0) == 1) effects |= 1;
-            if (Prefs.read(context, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1) effects |= 2;
-            if (Prefs.read(context, Keys.VRSHELL_WIND_EFFECT, 0) == 1) effects |= 4;
-            if (Prefs.read(context, Keys.VRSHELL_SKY_PAINT, 0) == 1) effects |= 8;
-            // Keep the upper sky dome enabled permanently; its toggle was removed.
-            effects |= 16;
+            if (Prefs.read(context, Keys.VRSHELL_SNOWFLAKES, 0) == 1) effects |= FLAG_SNOWFLAKES;
+            if (Prefs.read(context, Keys.VRSHELL_WIND, 0) == 1) effects |= FLAG_WIND;
+            if (Prefs.read(context, Keys.VRSHELL_CLOUDS, 1) == 1) effects |= FLAG_CLOUDS;
+            if (Prefs.read(context, Keys.VRSHELL_PULSE, 1) == 1) effects |= FLAG_PULSE;
             LogGate.log("transition effects mask=" + effects
                     + " (group1=" + ((effects & 1) != 0)
                     + ", group2=" + ((effects & 2) != 0)

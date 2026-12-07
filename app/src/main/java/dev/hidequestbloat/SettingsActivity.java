@@ -50,7 +50,8 @@ public class SettingsActivity extends Activity {
     private CompoundButton destinationCardSwitch;
     private CompoundButton snowflakesSwitch;
     private CompoundButton windEffectSwitch;
-    private CompoundButton skyPaintSwitch;
+    private CompoundButton skyCloudsSwitch;
+    private CompoundButton pulseSwitch;
     private CompoundButton cloudsSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
@@ -180,7 +181,8 @@ public class SettingsActivity extends Activity {
      * a tappable header and an animated body. Returns the body container.
      */
     private LinearLayout addGroup(LinearLayout root, String title) {
-        return addGroup(root, title, true);
+        // Groups start collapsed so the screen opens compact.
+        return addGroup(root, title, false);
     }
 
     private LinearLayout addGroup(LinearLayout root, String title, boolean initiallyOpen) {
@@ -266,6 +268,20 @@ public class SettingsActivity extends Activity {
         languageButton.setInsetTop(0);
         languageButton.setInsetBottom(0);
         header.addView(languageButton);
+
+        MaterialButton helpButton = actionButton("?", v -> showHelp());
+        helpButton.setTextSize(15);
+        helpButton.setMinWidth(0);
+        helpButton.setMinimumWidth(0);
+        helpButton.setPadding(dp(12), dp(4), dp(12), dp(4));
+        helpButton.setInsetTop(0);
+        helpButton.setInsetBottom(0);
+        // A circular outline reads as an info affordance next to the language chip.
+        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        helpLp.setMarginStart(dp(8));
+        header.addView(helpButton, helpLp);
+
         updateLanguageButton();
         root.addView(header);
 
@@ -370,10 +386,10 @@ public class SettingsActivity extends Activity {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
                     + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator()
-                    + "Particle group 1: " + Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP1, 0) + System.lineSeparator()
-                    + "Particle group 2: " + Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) + System.lineSeparator()
-                    + "Wind effect: " + Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) + System.lineSeparator()
-                    + "Sky paint layer: " + Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) + System.lineSeparator()
+                    + "Snowflakes: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES, 0) + System.lineSeparator()
+                    + "Pulse: " + Prefs.read(this, Keys.VRSHELL_PULSE, 1) + System.lineSeparator()
+                    + "Wind: " + Prefs.read(this, Keys.VRSHELL_WIND, 0) + System.lineSeparator()
+                    + "Clouds: " + Prefs.read(this, Keys.VRSHELL_CLOUDS, 1) + System.lineSeparator()
                     + "NUXD hide clouds: " + Prefs.read(this, Keys.NUXD_HIDE_CLOUDS, 0) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -528,6 +544,106 @@ public class SettingsActivity extends Activity {
         status.setText(t("Цвет сохранён. Перезапусти VrShell.", "Colour saved. Restart VrShell."));
     }
 
+    /** Full description of what the module changes and how each setting behaves. */
+    private void showHelp() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(12));
+        scroll.addView(content);
+
+        content.addView(text(t("Как работает HideQuestBloat",
+                        "How HideQuestBloat works"), 17, true));
+
+        content.addView(note(t(
+                "Модуль работает через LSPosed внутри System UX и VrShell. Он меняет только "
+                        + "внешний вид оболочки: кнопки дока, панель переходов и карточку паузы. "
+                        + "Системные файлы не изменяются, откат — выключить переключатель.",
+                "The module runs through LSPosed inside System UX and VrShell. It only changes "
+                        + "how the shell looks: dock buttons, the transition panel and the pause "
+                        + "card. No system file is modified; turning a switch off reverts it.")),
+                lp(8));
+
+        content.addView(text(t("Док-бар", "Dock"), 15, true), lp(16));
+        content.addView(note(t(
+                "• Кнопка профиля — аватар в левом краю дока.\n"
+                        + "• Батарея в процентах — число рядом со значком батареи, само число "
+                        + "берётся из системы.\n"
+                        + "• Иконка батареи — скрывает только значок, процент остаётся.\n"
+                        + "• Кнопка уведомлений — значок колокольчика в доке.\n"
+                        + "• Счётчик непрочитанных — красный кружок с числом на колокольчике.\n"
+                        + "• Passthrough — кнопка включения камер в доке.\n"
+                        + "• Плашка звонка — небольшая панель, которая всплывает во время звонка.\n"
+                        + "• Кнопка «Библиотека» — обычное нажатие открывает Lightning Launcher, "
+                        + "долгое удержание — штатную библиотеку.\n"
+                        + "• Закреплённые приложения — сколько приложений помещается в доке (5–8).",
+                "• Profile button — the avatar at the left edge of the dock.\n"
+                        + "• Battery percentage — a number next to the battery icon, read from "
+                        + "the system.\n"
+                        + "• Battery icon — hides only the icon, the number stays.\n"
+                        + "• Notifications button — the bell in the dock.\n"
+                        + "• Unread badge — the red counter on that bell.\n"
+                        + "• Passthrough — the camera toggle button in the dock.\n"
+                        + "• Call banner — the small panel that appears during a call.\n"
+                        + "• Library button — a tap opens Lightning Launcher, a long press opens "
+                        + "the stock library.\n"
+                        + "• Pinned apps — how many apps fit in the dock (5–8).")),
+                lp(4));
+
+        content.addView(text(t("Переход", "Transition"), 15, true), lp(16));
+        content.addView(note(t(
+                "Анимация запуска и выхода из игры рисуется движком VrShell. Модуль подменяет "
+                        + "её ресурс-контейнер прямо в памяти, поэтому шлем не перезагружается "
+                        + "целиком — достаточно перезапустить VrShell.\n\n"
+                        + "• Облака — небо перехода. Если выключить, верхний купол и слой "
+                        + "sky_paint скрываются, остаётся ровный фон выбранного цвета.\n"
+                        + "• Снежинки — летящие частицы в двух группах сфер.\n"
+                        + "• Ветер — боковые потоки по краям экрана.\n"
+                        + "• Пульс — свечение вокруг логотипа.\n"
+                        + "• Цвет фона — цвет, в который красится небо и пол перехода. "
+                        + "Нажми «Выбрать цвет», введи HEX или выбери готовый — он применится сразу.",
+                "The enter/exit animation is drawn by the VrShell engine. The module replaces its "
+                        + "resource container in memory, so the headset does not need a full "
+                        + "reboot — restarting VrShell is enough.\n\n"
+                        + "• Clouds — the transition sky. Turning it off hides the upper dome and "
+                        + "the sky_paint layer, leaving a flat background of the chosen colour.\n"
+                        + "• Snowflakes — the floating particles in both sphere groups.\n"
+                        + "• Wind — the side streams along the screen edges.\n"
+                        + "• Pulse — the glow around the logo.\n"
+                        + "• Background colour — the colour applied to the sky and floor of the "
+                        + "transition. Press Choose colour, then type a HEX value or pick a "
+                        + "preset; it applies immediately.")),
+                lp(4));
+
+        content.addView(text(t("Диагностика", "Diagnostics"), 15, true), lp(16));
+        content.addView(note(t(
+                "• Диагностические логи — подробная запись работы модуля. Включённые логи "
+                        + "пишутся в файл и помогают разобрать проблему.\n"
+                        + "• Скопировать логи — кладёт свежую сводку в буфер обмена.\n"
+                        + "• Разрешить запись настроек — стандартное разрешение Android на запись "
+                        + "системных настроек, без него переключатели не сохранятся.",
+                "• Diagnostic logging — a detailed record of what the module does. It is written "
+                        + "to a file and helps diagnose a problem.\n"
+                        + "• Copy logs — puts a fresh summary on the clipboard.\n"
+                        + "• Allow settings write — the standard Android permission for writing "
+                        + "system settings; without it switches cannot be saved.")),
+                lp(4));
+
+        content.addView(text(t("После изменения переходовых настроек",
+                        "After changing transition settings"), 15, true), lp(16));
+        content.addView(note(t(
+                "Нажми «Перезапустить VrShell» в разделе «Переход». Оболочка закроется и "
+                        + "запустится заново; настройки и открытые приложения не пострадают.",
+                "Press Restart VrShell in the Transition section. The shell closes and starts "
+                        + "again; settings and open apps are not affected.")),
+                lp(4));
+
+        new MaterialAlertDialogBuilder(this)
+                .setView(scroll)
+                .setPositiveButton(t("Понятно", "Got it"), null)
+                .show();
+    }
+
     private void addTransitionControls(LinearLayout root) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
@@ -535,43 +651,42 @@ public class SettingsActivity extends Activity {
 
         final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
 
-        transitionCard.addView(text(t("При входе в игру", "When entering a game"), 15, true), lp(4));
         transitionCard.addView(note(t(
-                "Отдельные переключатели эффектов входа пока не обнаружены. Цвет анимации задаётся ниже.",
-                "Separate controls for entry effects have not been identified yet. The transition colour is set below.")), lp(2));
+                "Эффекты анимации перехода. После изменения перезапусти VrShell.",
+                "Transition animation effects. Restart VrShell after changing them.")), lp(4));
 
-        transitionCard.addView(text(t("При выходе из игры", "When exiting a game"), 15, true), lp(14));
-        skyPaintSwitch = addSwitchRow(transitionCard,
-                t("Показывать пол", "Show floor"),
-                t("Управляет слоем пола при выходе из игры.", "Controls the floor layer shown when exiting a game."),
-                Keys.VRSHELL_SKY_PAINT, true);
+        skyCloudsSwitch = addSwitchRow(transitionCard,
+                t("Облака", "Clouds"),
+                t("Небо и облачный купол перехода. Включай, если фон должен быть с облаками.",
+                        "The sky dome of the transition. Keep on for the cloudy background."),
+                Keys.VRSHELL_CLOUDS, true);
 
-        transitionCard.addView(text(t("Общие эффекты перехода", "Shared transition effects"), 15, true), lp(14));
-        transitionCard.addView(note(t(
-                "Эти эффекты относятся к анимации перехода. После изменения перезапусти VrShell.",
-                "These effects belong to the transition animation. Restart VrShell after changing them.")), lp(2));
-        snowflakesSwitch = addCombinedSwitchRow(transitionCard,
+        snowflakesSwitch = addSwitchRow(transitionCard,
                 t("Снежинки", "Snowflakes"),
-                t("Включает обе группы частиц одновременно.", "Toggles both particle groups together."),
-                Keys.VRSHELL_PARTICLES_GROUP1, Keys.VRSHELL_PARTICLES_GROUP2, true);
-        windEffectSwitch = addSwitchRow(transitionCard,
-                t("Эффект ветра", "Wind effect"),
-                t("Включает геометрию ветра в переходе.", "Shows the wind meshes in the transition."),
-                Keys.VRSHELL_WIND_EFFECT, true);
+                t("Летящие частицы в обеих группах.",
+                        "Floating particles from both sphere groups."),
+                Keys.VRSHELL_SNOWFLAKES, false);
 
-        section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
-        TextView subtitle = text(t(
-                "Цвет фона перехода. Частицы и ветер настраиваются отдельно.",
-                "Transition background colour. Particles and wind are configured separately."),
-                11, false);
-        subtitle.setTextColor(0xFF888888);
-        section.addView(subtitle);
+        windEffectSwitch = addSwitchRow(transitionCard,
+                t("Ветер", "Wind"),
+                t("Боковые потоки ветра по краям экрана.",
+                        "Side wind streams along the screen edges."),
+                Keys.VRSHELL_WIND, false);
+
+        pulseSwitch = addSwitchRow(transitionCard,
+                t("Пульс", "Pulse"),
+                t("Пульсирующее свечение вокруг логотипа.",
+                        "The pulsing glow around the logo."),
+                Keys.VRSHELL_PULSE, true);
+
+        transitionCard.addView(text(t("Цвет фона", "Background colour"), 15, true), lp(18));
+
 
         final TextView colourValue = text(
                 t("Текущий цвет: ", "Current colour: ")
                         + colourLabel(Prefs.vrShellPathwayColor(this)), 13, false);
         colourValue.setTextColor(0xFFCCCCCC);
-        section.addView(colourValue, lp(4));
+        transitionCard.addView(colourValue, lp(4));
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -581,7 +696,7 @@ public class SettingsActivity extends Activity {
         buttons.addView(choose, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        section.addView(buttons, lp(4));
+        transitionCard.addView(buttons, lp(4));
 
         MaterialButton restore = actionButton(t("Вернуть оригинал", "Restore original"), null);
         LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(
@@ -882,15 +997,16 @@ public class SettingsActivity extends Activity {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
         }
         if (snowflakesSwitch != null) {
-            snowflakesSwitch.setChecked(
-                    Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP1, 0) == 1
-                    || Prefs.read(this, Keys.VRSHELL_PARTICLES_GROUP2, 0) == 1);
+            snowflakesSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SNOWFLAKES, 0) == 1);
         }
         if (windEffectSwitch != null) {
-            windEffectSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_EFFECT, 0) == 1);
+            windEffectSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND, 0) == 1);
         }
-        if (skyPaintSwitch != null) {
-            skyPaintSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_PAINT, 0) == 1);
+        if (skyCloudsSwitch != null) {
+            skyCloudsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_CLOUDS, 1) == 1);
+        }
+        if (pulseSwitch != null) {
+            pulseSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PULSE, 1) == 1);
         }
         if (cloudsSwitch != null) {
             cloudsSwitch.setChecked(Prefs.read(this, Keys.NUXD_HIDE_CLOUDS, 0) == 1);
