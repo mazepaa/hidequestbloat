@@ -390,22 +390,23 @@ bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
 
         // Shorten editor-only labels to keep the edited JSON inside block 242's
         // fixed-size Zstandard slot. Entity IDs and runtime components are unchanged.
-        const std::string long_root = "\"name\":\"Particles_Group\"";
-        const std::string short_root = "\"name\":\"P\"";
-        const std::string long_particles = "\"name\":\"particles_root\"";
-        const std::string short_particles = "\"name\":\"r\"";
-        const size_t root_at = updated.find(long_root);
-        if (root_at == std::string::npos ||
-            updated.find(long_root, root_at + long_root.size()) != std::string::npos) {
-            return false;
+        const std::pair<std::string, std::string> editor_names[] = {
+                {"\"name\":\"Particles_Group\"", "\"name\":\"P\""},
+                {"\"name\":\"particles_root\"", "\"name\":\"r\""},
+                {"\"name\":\"particles_group1\"", "\"name\":\"p1\""},
+                {"\"name\":\"particles_group2\"", "\"name\":\"p2\""}
+        };
+        for (const auto& names : editor_names) {
+            const size_t name_at = updated.find(names.first);
+            if (name_at == std::string::npos ||
+                updated.find(names.first, name_at + names.first.size()) != std::string::npos) {
+                return false;
+            }
+            updated.replace(name_at, names.first.size(), names.second);
         }
-        updated.replace(root_at, long_root.size(), short_root);
-        const size_t particles_at = updated.find(long_particles);
-        if (particles_at == std::string::npos ||
-            updated.find(long_particles, particles_at + long_particles.size()) != std::string::npos) {
-            return false;
-        }
-        updated.replace(particles_at, long_particles.size(), short_particles);
+        if (updated.size() > raw.size()) return false;
+        // JSON permits trailing whitespace; use it to preserve the original raw block size.
+        updated.append(raw.size() - updated.size(), ' ');
         raw.assign(updated.begin(), updated.end());
     }
     if (side_wind_enabled) {
