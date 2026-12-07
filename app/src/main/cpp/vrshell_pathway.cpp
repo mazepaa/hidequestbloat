@@ -427,7 +427,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool sky_wisps_scene = false;
-    bool particles = false;
     bool transition_scene = false;
     bool fisheye_dark_texture = false;
     bool fisheye_light_texture = false;
