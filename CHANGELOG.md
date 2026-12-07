@@ -1,3 +1,10 @@
+## 1.4.13
+
+- Restore the verified exit-transition sky dome patch from v1.4.7 behind a dedicated on/off switch.
+- When the switch is off, FBCLAY block 261 is passed through unchanged; when on, only the white dome is hidden.
+- Восстановлено проверенное скрытие купола в анимации выхода из v1.4.7 с отдельным переключателем.
+- При выключенном переключателе блок FBCLAY 261 передаётся без изменений; при включённом скрывается только белый купол.
+
 ## 1.4.12
 
 - Remove the ineffective Sky wisps toggle and its unused scene patching.
