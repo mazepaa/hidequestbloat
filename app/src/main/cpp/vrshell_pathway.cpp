@@ -94,11 +94,6 @@ constexpr uint32_t kPulseSceneBlock = 255;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
-constexpr uint32_t kFisheyeDarkTextureBlock = 23;
-constexpr uint32_t kFisheyeLightTextureBlock = 78;
-constexpr size_t kFisheyeTextureHeaderSize = 64;
-constexpr size_t kFisheyeTexturePayloadSize = 77536;
-constexpr size_t kFisheyeTextureBlockCount = 4846;
 constexpr size_t kSkyPaintColorOffset = 17616;
 constexpr size_t kSkyPaintVertexStride = 20;
 constexpr size_t kSkyPaintVertexCount = 1529;
@@ -119,32 +114,6 @@ void write_u32(uint8_t* p, uint32_t v) {
     p[1] = static_cast<uint8_t>(v >> 8);
     p[2] = static_cast<uint8_t>(v >> 16);
     p[3] = static_cast<uint8_t>(v >> 24);
-}
-
-bool patch_fisheye_texture(std::vector<uint8_t>& raw) {
-    // VrShell FBCLAY blocks 23 and 78 are the two pathway_fisheye_*_fixed.png
-    // textures. This Quest 3S build stores a 360x640 ASTC 8x8 mip chain in a
-    // 64-byte TXTR header followed by 4,846 16-byte ASTC blocks.
-    if (raw.size() != 77600 || read_u32(raw.data()) != 32 ||
-        std::memcmp(raw.data() + 4, "TXTR", 4) != 0 ||
-        raw[48] != 0x68 || raw[49] != 0x01 ||
-        raw[50] != 0x80 || raw[51] != 0x02 ||
-        raw.size() - kFisheyeTextureHeaderSize != kFisheyeTexturePayloadSize ||
-        (raw.size() - kFisheyeTextureHeaderSize) / 16 != kFisheyeTextureBlockCount) {
-        return false;
-    }
-
-    // ASTC LDR void-extent block: full extent, constant transparent black RGBA16.
-    // Alpha is zero, so the fisheye layer contributes no pixels while all mip
-    // levels, dimensions and texture metadata remain valid.
-    static constexpr uint8_t kTransparentAstcBlock[16] = {
-            0xfc, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-    };
-    for (size_t offset = kFisheyeTextureHeaderSize; offset < raw.size(); offset += 16) {
-        std::memcpy(raw.data() + offset, kTransparentAstcBlock, sizeof(kTransparentAstcBlock));
-    }
-    return true;
 }
 
 bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
@@ -249,8 +218,9 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool pathway_enabled, bool hid
         source.assign(raw.begin(), raw.end());
     }
 
-    // The loading-cloud toggle hides the two home sky domes independently
-    // of transition customisation. Leave all sky records untouched when off.
+    // The loading-cloud toggle hides only the two home-scene sky domes.
+    // The shared fisheye textures belong to pathway_3p materials and are
+    // deliberately left untouched so the exit scene remains stock.
     if (!hide_sky) return pathway_enabled;
 
     const std::string sky_marker = R"("name":"pathway_light_sky")";
@@ -542,8 +512,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
-    bool fisheye_dark_texture = false;
-    bool fisheye_light_texture = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -565,13 +533,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 (pathway_enabled || home_sky_effects_enabled);
         bool pathway_mesh_block = block == kSkyPaintMeshBlock ||
                 block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
-        bool fisheye_block = block == kFisheyeDarkTextureBlock ||
-                block == kFisheyeLightTextureBlock;
         bool particles_block = block == kParticlesBlock && (wind_enabled || snow_enabled);
         bool pulse_block = block == kPulseSceneBlock && pulse_enabled;
         bool change = entry_scene_block || (pathway_enabled && pathway_mesh_block) ||
                 (transition_sky_enabled && block == kTransitionSceneBlock) ||
-                (home_sky_effects_enabled && fisheye_block) ||
                 particles_block || pulse_block;
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
@@ -617,10 +582,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
-            } else if (block == kFisheyeDarkTextureBlock || block == kFisheyeLightTextureBlock) {
-                ok = patch_fisheye_texture(raw);
-                if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
-                else fisheye_light_texture = ok;
             } else {
                 error = "Unexpected FBCLAY patch dispatch block " + std::to_string(block);
                 return false;
@@ -811,8 +772,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         (transition_sky_enabled && !transition_scene) ||
         ((wind_enabled || snow_enabled) && !particles) ||
         (pulse_enabled && !pulse_scene) ||
-        (home_sky_effects_enabled && (!entry_scene || !home_sky_layers_hidden ||
-                !fisheye_dark_texture || !fisheye_light_texture))) {
+        (home_sky_effects_enabled && (!entry_scene || !home_sky_layers_hidden))) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
