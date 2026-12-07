@@ -512,8 +512,8 @@ public class SettingsActivity extends Activity {
 
         transitionSwitch = addSwitchRow(section,
                 t("Изменить анимацию перехода", "Customize transition"),
-                t("Убирает белый купол, сохраняя снежинки, точки загрузки и логотип. Нужен перезапуск VrShell.",
-                        "Hides the white dome while keeping snowflakes, loading dots and logo. Restart VrShell to apply."),
+                t("Применяет выбранный цвет к элементам перехода, не скрывая купол при выходе. Нужен перезапуск VrShell.",
+                        "Applies the selected colour to transition elements without hiding the exit sky dome. Restart VrShell to apply."),
                 Keys.VRSHELL_PATHWAY_ENABLED);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
