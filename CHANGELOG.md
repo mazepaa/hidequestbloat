@@ -1,11 +1,9 @@
 ## 1.4.14
 
-- Keep both the home sky and the exit-transition sky stock; remove the controls that hid the primary sky domes.
-- Preserve the original home-sky entity data instead of normalizing or collapsing its scale.
-- Keep only independent secondary-environment controls: wind bands, snowflakes and pulse effects.
-- Основное домашнее небо и небо анимации выхода остаются штатными; переключатели скрытия куполов удалены.
-- Данные основного неба больше не изменяются и не схлопываются.
-- Оставлены только независимые переключатели второстепенных эффектов: ветровые полосы, снежинки и пульсация.
+- Stop rewriting the primary transition scene: sky, clouds, floor and exit dome remain stock.
+- Remove primary-scene and colour controls; keep only independent secondary-environment switches for wind bands, snowflakes and pulse effects.
+- Основная сцена перехода больше не переписывается: небо, облака, пол и купол выхода остаются штатными.
+- Удалены настройки основной сцены и цвета; оставлены только независимые переключатели второстепенных эффектов: ветровые полосы, снежинки и пульсация.
 
 ## 1.4.13
 
