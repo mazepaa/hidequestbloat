@@ -28,7 +28,13 @@ public final class Keys {
     public static final String HOME_SKY_EFFECTS_ENABLED = "questalpha_home_sky_effects_enabled";
     /** Enable the independent upper-sky wisps adjustment (1 = on). */
     public static final String VRSHELL_SKY_WISPS_ENABLED = "questalpha_vrshell_sky_wisps_enabled";
-    /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
+    /** Hide the wind-ribbon group in the VrShell transition scene (1 = hide). */
+    public static final String VRSHELL_WIND_ENABLED = "questalpha_vrshell_wind_enabled";
+    /** Hide snowflake particles in the VrShell transition scene (1 = hide). */
+    public static final String VRSHELL_SNOW_ENABLED = "questalpha_vrshell_snow_enabled";
+    /** Hide the inner and outer pulse meshes in the VrShell transition scene (1 = hide). */
+    public static final String VRSHELL_PULSE_ENABLED = "questalpha_vrshell_pulse_enabled";
+    /** Transition colour as a packed 0xRRGGBB integer (default black). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */
     public static final String DIAGNOSTIC_LOGS = "questalpha_diagnostic_logs";
