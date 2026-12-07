@@ -91,7 +91,7 @@ public class SettingsActivity extends Activity {
                 + "ОБЛАСТЬ LSPOSED\n"
                 + "Отметь оба пакета: com.oculus.systemux и com.oculus.vrshell. Первый отвечает за док и карточку паузы, второй — за домашнюю среду и Pathway. После первой активации или изменения Scope перезагрузи шлем.\n\n"
                 + "ДОК И ЗАКРЕПЛЁННЫЕ ПРИЛОЖЕНИЯ\n"
-                + "Настройки дока скрывают выбранные элементы System UX. Процент батареи добавляется рядом со значком; скрытие значка оставляет только процент. Переназначение «Библиотеки» открывает Lightning Launcher коротким нажатием, а штатную библиотеку — удержанием. Лимит закреплённых приложений ограничен 5–8, чтобы иконки не перекрывали часы.\n\n"
+                + "Скрытие профиля убирает аватар и освобождает его место. Процент батареи добавляет текущее значение с адаптивной шириной. Скрытие значка оставляет только процент и требует включённого отображения процентов. Скрытие уведомлений убирает всю кнопку, а скрытие счётчика — только бейдж. Скрытие passthrough убирает соответствующую кнопку. Скрытие плашки звонка убирает плавающую точку, но не кнопки управления звонком внутри окон. Переназначение «Библиотеки»: короткое нажатие открывает Lightning Launcher, удержание — штатную библиотеку. Прозрачная заглушка паузы убирает только фон карточки и тёмный слой; изображение, заголовок и кнопки остаются. Лимит закреплённых приложений — от 5 до 8: больше иконок могут перекрыть часы.\n\n"
                 + "АНИМАЦИЯ И ЭФФЕКТЫ\n"
                 + "Патч читает FBCLAY-ресурс из APK VrShell или его split APK, меняет только выбранные данные в памяти и передаёт буфер нативному перехватчику. Исходный APK не переписывается. Цвет меняет пол Pathway. Переключатели независимы: «Отключить снежинки» удаляет снежинки; «Отключить облака сверху» — верхние облака; «Отключить потоки ветра» — боковые потоки. Если переключатель выключен, эффект сохраняется.\n\n"
                 + "КАК ПРИМЕНЯЮТСЯ ИЗМЕНЕНИЯ\n"
@@ -103,7 +103,7 @@ public class SettingsActivity extends Activity {
                 + "LSPOSED SCOPE\n"
                 + "Select both com.oculus.systemux and com.oculus.vrshell. System UX handles the dock and pause card; VrShell handles the home environment and Pathway. Reboot after first activation or changing the LSPosed scope.\n\n"
                 + "DOCK AND PINNED APPS\n"
-                + "Dock switches hide selected System UX elements. Battery percentage adds a numeric value beside the icon; hiding the icon leaves the percentage. A short press on Library opens Lightning Launcher; a long press opens the stock Library. The pinned-app limit is 5–8 to prevent icons overlapping the clock.\n\n"
+                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide call banner removes the floating call dot, not in-window call controls. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. The pinned-app slider allows 5–8 icons; more can overlap the clock.\n\n"
                 + "ANIMATION AND EFFECTS\n"
                 + "The patch reads the FBCLAY asset from the VrShell APK or a split APK, edits selected data in memory and passes the buffer to the native interceptor. It never rewrites the installed APK. The animation option changes the Pathway floor colour. Effects are independent: Disable snowflakes removes snowflakes; Disable upper clouds removes upper clouds; Disable wind streams removes side wind. An off switch keeps its effect visible.\n\n"
                 + "APPLYING CHANGES\n"
@@ -400,10 +400,10 @@ public class SettingsActivity extends Activity {
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
-                    + "Animation enabled: " + Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED) + System.lineSeparator()
-                    + "Snowflakes disabled: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED) + System.lineSeparator()
-                    + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED) + System.lineSeparator()
-                    + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED) + System.lineSeparator()
+                    + "Animation enabled: " + Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) + System.lineSeparator()
+                    + "Snowflakes disabled: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED, 0) + System.lineSeparator()
+                    + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
+                    + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
