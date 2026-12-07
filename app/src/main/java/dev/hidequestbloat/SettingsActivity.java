@@ -341,7 +341,7 @@ public class SettingsActivity extends Activity {
 
         status = text("", 13, false);
         status.setPadding(0, dp(8), 0, 0);
-        diagCard.addView(status, lp(4));
+        root.addView(status, lp(8));
 
         TextView note = text(t(
                         "Область LSPosed: com.oculus.systemux, com.oculus.vrshell.",
