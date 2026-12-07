@@ -27,7 +27,8 @@ final class VrshellPathway {
     private VrshellPathway() {}
 
     private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
-            boolean skyWispsEnabled, boolean homeSkyEffectsEnabled);
+            boolean skyWispsEnabled, boolean homeSkyEffectsEnabled,
+            boolean windEnabled, boolean snowEnabled, boolean pulseEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
@@ -49,7 +50,11 @@ final class VrshellPathway {
         final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
         final boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
         final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
-        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled) {
+        final boolean windEnabled = Prefs.vrShellWindEnabled(context);
+        final boolean snowEnabled = Prefs.vrShellSnowEnabled(context);
+        final boolean pulseEnabled = Prefs.vrShellPulseEnabled(context);
+        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled
+                && !windEnabled && !snowEnabled && !pulseEnabled) {
             status("skipped: all scene and transition patches disabled");
             return;
         }
@@ -60,7 +65,9 @@ final class VrshellPathway {
         started = true;
         LogGate.log("install entered; pathway=" + pathwayEnabled
                 + " sky_wisps=" + skyWispsEnabled
-                + " home_sky_effects=" + homeSkyEffectsEnabled\n                + " wind=" + windEnabled + " snow=" + snowEnabled + " pulse=" + pulseEnabled);
+                + " home_sky_effects=" + homeSkyEffectsEnabled
+                + " wind=" + windEnabled + " snow=" + snowEnabled
+                + " pulse=" + pulseEnabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
@@ -77,13 +84,15 @@ final class VrshellPathway {
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
             byte[] patched = nativePatchPackage(original, pathwayEnabled,
-                    skyWispsEnabled, homeSkyEffectsEnabled);
+                    skyWispsEnabled, homeSkyEffectsEnabled, windEnabled, snowEnabled, pulseEnabled);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
 
-            LogGate.log("native FBCLAY patch returned " + patched.length + " bytes"
-                    + "; fisheye_white=" + homeSkyEffectsEnabled\n                    + " wind=" + windEnabled + " snow=" + snowEnabled + " pulse=" + pulseEnabled);
+            LogGate.log("native FBCLAY patch returned " + patched.length
+                    + "; fisheye_white=" + homeSkyEffectsEnabled
+                    + " wind=" + windEnabled + " snow=" + snowEnabled
+                    + " pulse=" + pulseEnabled);
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
