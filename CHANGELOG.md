@@ -1,10 +1,16 @@
 ## 1.4.10
 
-- Add detailed Russian and English in-app help beside the language selector.
-- Set requested defaults: selected dock items, 8 pinned apps, black transition floor, upper clouds and side wind disabled; snowflakes preserved.
-- Use a weak reference for the current Library view to avoid retaining a detached dock hierarchy.
-- Добавлена подробная справка на русском и английском рядом с выбором языка.
-- Установлены выбранные настройки по умолчанию: пункты дока 1, 2, 5–9, лимит 8, чёрный цвет перехода, верхние облака и боковой ветер отключены; снежинки сохранены.
+- Added an in-app help panel in English and Russian, accessible from the settings header.
+- Updated the settings header layout and language selector labels.
+- Set the default dock options, pinned-app limit (8), transparent pause placeholder and transition settings. The transition uses black; upper clouds and side wind are disabled, while snowflakes remain enabled.
+- Changed the Library view reference to a weak reference to avoid retaining a detached dock hierarchy.
+- Clarified the pause-placeholder setting description.
+
+- Добавлена встроенная справка на русском и английском языках, доступная из верхней панели настроек.
+- Обновлены расположение элементов верхней панели и подписи переключателя языка.
+- Установлены значения настроек по умолчанию: выбранные пункты док-панели, лимит закреплённых приложений 8, прозрачная заглушка паузы и параметры перехода. Цвет перехода — чёрный; верхние облака и боковые потоки отключены, снежинки остаются включёнными.
+- Для ссылки на представление «Библиотеки» используется WeakReference, чтобы не удерживать удалённую из интерфейса иерархию док-панели.
+- Уточнено описание настройки прозрачной заглушки паузы.
 
 ## 1.4.9-test
 
