@@ -114,8 +114,9 @@ The app displays a status message after attempting to save a setting or restart 
 | Pinned-app limit | Sets the maximum to 5–8 pinned apps | 8 |
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
 | Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
-| Home sky effects | Replaces the two pathway fisheye layers | On |
-| Upper sky wisps | Hides the two upper-sky wisp groups | Off |
+| Disable snowflakes | Removes transition snowflakes | Off |
+| Disable upper clouds | Removes upper cloud effects | On |
+| Disable wind streams | Removes side wind streams | On |
 | Diagnostic logging | Enables additional troubleshooting messages | Off |
 
 ### How settings are applied
@@ -303,8 +304,9 @@ HideQuestBloat состоит из приложения с настройкам�
 | Лимит закреплённых приложений | Максимум от 5 до 8 приложений в доке | 8 |
 | Прозрачная заглушка паузы | Убирает фон и затемнение карточки паузы | Вкл. |
 | Изменить анимацию перехода | Скрывает белый купол, сохраняя снежинки, точки и логотип | Вкл. |
-| Эффекты домашнего неба | Заменяет два слоя fisheye перехода | Вкл. |
-| Воздушные полосы верхнего неба | Скрывает две группы полос | Выкл. |
+| Отключить снежинки | Убирает снежинки перехода | Выкл. |
+| Отключить облака сверху | Убирает верхние облачные эффекты | Вкл. |
+| Отключить потоки ветра | Убирает боковые потоки ветра | Вкл. |
 | Диагностические логи | Включает дополнительные сообщения для поиска проблем | Выкл. |
 
 ### Как применяются настройки
