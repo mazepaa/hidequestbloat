@@ -75,6 +75,10 @@ final class Prefs {
         return transparentDestinationCard;
     }
 
+    static boolean homeSkyEffectsEnabled(Context c) {
+        return c != null && read(c, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1;
+    }
+
     static boolean vrShellPathwayEnabled(Context c) {
         return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
     }
@@ -91,14 +95,14 @@ final class Prefs {
         return c != null && read(c, Keys.VRSHELL_PULSE_ENABLED, 1) == 1;
     }
 
-    /** Transition colour as 0xRRGGBB; defaults to black. */
+    /** Transition colour as 0xRRGGBB; keep the v1.4.7 graphite default. */
     static int vrShellPathwayColor(Context c) {
         if (c == null) return DEFAULT_PATHWAY_COLOR;
         final int value = read(c, Keys.VRSHELL_PATHWAY_COLOR, DEFAULT_PATHWAY_COLOR);
         return value >= 0 && value <= 0xFFFFFF ? value : DEFAULT_PATHWAY_COLOR;
     }
 
-    static final int DEFAULT_PATHWAY_COLOR = 0x000000;
+    static final int DEFAULT_PATHWAY_COLOR = 0x121214;
 
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
