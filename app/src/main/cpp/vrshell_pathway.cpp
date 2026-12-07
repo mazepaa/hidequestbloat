@@ -295,6 +295,68 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     return true;
 }
 
+
+bool zero_json_number(std::string& source, size_t value_at, size_t limit) {
+    size_t end = source.find_first_of(",}", value_at);
+    if (end == std::string::npos || end > limit || end == value_at) return false;
+    const size_t length = end - value_at;
+    // Keep the original byte count without producing invalid JSON such as 00.000.
+    source.replace(value_at, length, "0" + std::string(length - 1, ' '));
+    return true;
+}
+
+bool zero_vector3_scale(std::string& source, size_t scale, size_t limit) {
+    const size_t open = source.find('{', scale);
+    const size_t close = source.find('}', open);
+    if (open == std::string::npos || close == std::string::npos || close > limit) return false;
+    for (const char* axis : {"x", "y", "z"}) {
+        const std::string marker = std::string(1, '"') + axis + R"(":)";
+        const size_t key = source.find(marker, open);
+        if (key == std::string::npos || key > close ||
+            !zero_json_number(source, key + marker.size(), close)) return false;
+    }
+    return true;
+}
+
+bool zero_named_entity_scale(std::string& source, const std::string& name) {
+    const std::string marker = R"("name":")" + name + R"(")";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const size_t scale = source.find(R"("localScale":{)", entity);
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    if (scale == std::string::npos ||
+        (next_entity != std::string::npos && scale > next_entity)) return false;
+    const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+    return zero_vector3_scale(source, scale, limit);
+}
+
+bool zero_all_named_entity_scales(std::string& source, const std::string& name,
+                                     size_t expected_count) {
+    const std::string marker = R"("name":")" + name + R"(")";
+    std::vector<size_t> entities;
+    size_t search_at = 0;
+    while (true) {
+        const size_t found = source.find(marker, search_at);
+        if (found == std::string::npos) break;
+        entities.push_back(found);
+        search_at = found + marker.size();
+    }
+    if (entities.size() != expected_count) return false;
+    // The positions are processed from right to left; every replacement is the
+    // same length, so the remaining recorded offsets stay valid.
+    for (auto it = entities.rbegin(); it != entities.rend(); ++it) {
+        const size_t entity = *it;
+        const size_t scale = source.find(R"("localScale":{)", entity);
+        const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+        if (scale == std::string::npos ||
+            (next_entity != std::string::npos && scale > next_entity)) return false;
+        const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+        if (!zero_vector3_scale(source, scale, limit)) return false;
+    }
+    return true;
+}
+
 bool patch_particles(std::vector<uint8_t>& raw, bool wind_enabled, bool snow_enabled) {
     std::string source(raw.begin(), raw.end());
     bool changed = false;
