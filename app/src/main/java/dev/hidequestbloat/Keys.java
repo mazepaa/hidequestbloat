@@ -24,6 +24,8 @@ public final class Keys {
     public static final String TRANSPARENT_DESTINATION_CARD = "questalpha_transparent_destination_card";
     /** Enable the VrShell Transition FBCLAY replacement (on by default). */
     public static final String VRSHELL_PATHWAY_ENABLED = "questalpha_vrshell_pathway_enabled";
+    /** Hide only the white sky dome in the exit transition (1 = hide). */
+    public static final String VRSHELL_EXIT_SKY_ENABLED = "questalpha_vrshell_exit_sky_enabled";
     /** Replace the two VrShell pathway fisheye textures (1 = on). */
     public static final String HOME_SKY_EFFECTS_ENABLED = "questalpha_home_sky_effects_enabled";
     /** Hide the wind-ribbon group in the VrShell transition scene (1 = hide). */
