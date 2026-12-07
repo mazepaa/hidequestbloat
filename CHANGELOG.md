@@ -1,3 +1,11 @@
+## 1.4.10-test
+
+- Add detailed Russian and English in-app help beside the language selector.
+- Set requested defaults: selected dock items, 8 pinned apps, black transition floor, upper clouds and side wind disabled; snowflakes preserved.
+- Use a weak reference for the current Library view to avoid retaining a detached dock hierarchy.
+- Добавлена подробная справка на русском и английском рядом с выбором языка.
+- Установлены выбранные настройки по умолчанию: пункты дока 1, 2, 5–9, лимит 8, чёрный цвет перехода, верхние облака и боковой ветер отключены; снежинки сохранены.
+
 ## 1.4.9-test
 
 - Fixed upper-cloud disabling by hiding the 18 actual cloud-effect mesh transforms in the dedicated transition scene block; no shared sky meshes or home environment assets are changed.
