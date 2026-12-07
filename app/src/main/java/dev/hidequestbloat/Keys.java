@@ -22,12 +22,14 @@ public final class Keys {
     public static final String HIDE_NOTIFICATION_BADGE = "questalpha_hide_notification_badge";
     /** Make the pause destination card surface and image overlay transparent (default on). */
     public static final String TRANSPARENT_DESTINATION_CARD = "questalpha_transparent_destination_card";
-    /** Enable the VrShell Transition FBCLAY replacement (on by default). */
-    public static final String VRSHELL_PATHWAY_ENABLED = "questalpha_vrshell_pathway_enabled";
-    /** Replace the two VrShell pathway fisheye textures (1 = on). */
-    public static final String HOME_SKY_EFFECTS_ENABLED = "questalpha_home_sky_effects_enabled";
-    /** Enable the independent upper-sky wisps adjustment (1 = on). */
-    public static final String VRSHELL_SKY_WISPS_ENABLED = "questalpha_vrshell_sky_wisps_enabled";
+    /** Apply the selected custom colour to the transition floor (1 = on). */
+    public static final String VRSHELL_ANIMATION_ENABLED = "questalpha_vrshell_animation_enabled";
+    /** Hide the two snowflake particle groups in the transition (1 = on). */
+    public static final String VRSHELL_SNOWFLAKES_DISABLED = "questalpha_vrshell_snowflakes_disabled";
+    /** Hide the two upper cloud-effect groups in the transition (1 = on). */
+    public static final String VRSHELL_TOP_CLOUDS_DISABLED = "questalpha_vrshell_top_clouds_disabled";
+    /** Hide the side wind streams in the transition (1 = on). */
+    public static final String VRSHELL_WIND_DISABLED = "questalpha_vrshell_wind_disabled";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */

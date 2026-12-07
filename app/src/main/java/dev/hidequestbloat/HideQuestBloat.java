@@ -45,16 +45,20 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                         LogGate.setContext(context);
                         LogGate.log("Application.attach reached for " + lpparam.packageName
                                 + " process=" + lpparam.processName);
-                        boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
-                        boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
-                        boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
-                        LogGate.log("pathway=" + pathwayEnabled + " sky_wisps=" + skyWispsEnabled
-                                + " home_sky_effects=" + homeSkyEffectsEnabled);
-                        if (pathwayEnabled || skyWispsEnabled || homeSkyEffectsEnabled) {
+                        boolean animationEnabled = Prefs.vrShellAnimationEnabled(context);
+                        boolean snowflakesDisabled = Prefs.vrShellSnowflakesDisabled(context);
+                        boolean topCloudsDisabled = Prefs.vrShellTopCloudsDisabled(context);
+                        boolean windDisabled = Prefs.vrShellWindDisabled(context);
+                        LogGate.log("animation=" + animationEnabled
+                                + " snowflakes_disabled=" + snowflakesDisabled
+                                + " top_clouds_disabled=" + topCloudsDisabled
+                                + " wind_disabled=" + windDisabled);
+                        if (animationEnabled || snowflakesDisabled
+                                || topCloudsDisabled || windDisabled) {
                             LogGate.log("calling VrshellPathway.install");
                             VrshellPathway.install(context);
                         } else {
-                            LogGate.log("VrShell asset patch skipped: all scene and transition features disabled");
+                            LogGate.log("VrShell FBCLAY patch skipped: animation and all effects are stock");
                         }
                     } catch (Throwable t) {
                         XposedBridge.log("HideQuestBloat: transition hook startup failed: " + t);

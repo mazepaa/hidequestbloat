@@ -1,3 +1,10 @@
+## 1.4.8-test
+
+- Rebuild transition controls from the clean 1.4.7 baseline: custom animation colour affects only the transition floor; snowflakes, upper clouds and side wind have independent switches.
+- Keep shared sky meshes, home environment textures and the exit dome untouched. All settings groups start collapsed; all new transition/effect switches default to stock.
+- Пересобраны настройки перехода на чистой базе 1.4.7: пользовательский цвет меняет только пол перехода; снежинки, верхние облачные эффекты и боковые потоки ветра отключаются независимо.
+- Общие меши неба, текстуры домашней среды и купол выхода не затрагиваются. Все группы свёрнуты при запуске; новые переключатели по умолчанию сохраняют стоковое поведение.
+
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
