@@ -230,8 +230,8 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
 }
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Apply the selected transition tint and recolour all three known
-    // Pathway_1p meshes. Any purple left visible points to a texture/material path.
+    // Change only the verified transition tint. Do not resize or collapse sky entities:
+    // those transforms can be shared with the home environment on some Quest builds.
     std::string source(raw.begin(), raw.end());
     const std::string original =
             R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
@@ -242,27 +242,6 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
     if (found == std::string::npos ||
         source.find(original, found + 1) != std::string::npos) return false;
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
-
-    // Normalize only pathway_light_sky's near-1 scale (visually identical).
-    // This creates enough room in the original frame for the optional lower-sky
-    // collapse plus a valid 8-byte-or-larger Zstd skippable padding frame.
-    source.assign(raw.begin(), raw.end());
-    const std::string sky_marker = R"("name":"pathway_light_sky")";
-    const size_t sky_entity = source.find(sky_marker);
-    if (sky_entity == std::string::npos ||
-        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos)
-        return false;
-    const std::string original_scale =
-            R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string normalized_scale =
-            R"("localScale":{"x":1.0000000000000000,"y":1.0,"z":1.0000000000000000})";
-    if (original_scale.size() != normalized_scale.size()) return false;
-    const size_t scale_at = source.find(original_scale, sky_entity);
-    const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
-    if (scale_at == std::string::npos ||
-        (next_entity != std::string::npos && scale_at > next_entity)) return false;
-    std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
-
     return true;
 }
 
@@ -349,15 +328,23 @@ bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
 }
 
 bool patch_particles(std::vector<uint8_t>& raw) {
+    // Block 242 contains the wind_group parent. This effect is controlled by the
+    // independent air-streak switch, never by the transition-animation switch.
+    if (raw.size() != 21583) return false;
     const std::string source(raw.begin(), raw.end());
-    const std::string marker = "\"name\":\"wind_group\"";
+    const std::string marker = R"("name":"wind_group")";
     const size_t group = source.find(marker);
-    if (group == std::string::npos) return false;
-    const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    const size_t found = source.find(scale, group);
-    if (found == std::string::npos) return false;
-    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
+    if (group == std::string::npos ||
+        source.find(marker, group + marker.size()) != std::string::npos) return false;
+
+    const std::string scale = R"("localScale":{"x":1.0,"y":1.0,"z":1.0})";
+    const std::string replacement = R"("localScale":{"x":0.0,"y":0.0,"z":0.0})";
     if (replacement.size() != scale.size()) return false;
+    const size_t found = source.find(scale, group);
+    const size_t next_entity = source.find(R"({"id":)", group + marker.size());
+    if (found == std::string::npos ||
+        (next_entity != std::string::npos && found > next_entity) ||
+        source.find(scale, found + scale.size()) != std::string::npos) return false;
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
     return true;
 }
@@ -439,8 +426,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool particles = false;
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
-    bool pathway_light_sky_mesh = false;
     bool sky_wisps_scene = false;
+    bool particles = false;
     bool transition_scene = false;
     bool fisheye_dark_texture = false;
     bool fisheye_light_texture = false;
@@ -461,13 +448,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kParticlesBlock || block == kSkyPaintMeshBlock ||
-                block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
+        // Transition animation is limited to its own scene, tint and floor.
+        // Shared sky meshes are deliberately left byte-for-byte stock.
+        bool pathway_block = block == kEntrySceneBlock ||
+                block == kTransitionSceneBlock ||
+                block == kPathwayLightFloorMeshBlock;
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
                 block == kFisheyeLightTextureBlock;
+        bool air_effect_block = block == kSkyWispsSceneBlock || block == kParticlesBlock;
         bool change = (pathway_enabled && pathway_block) ||
-                (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
+                (sky_wisps_enabled && air_effect_block) ||
                 (home_sky_effects_enabled && fisheye_block);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
@@ -482,9 +472,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // Kept untouched so a recolouring that cannot be re-encoded can fall back to the
             // stock payload instead of rejecting the whole container.
             const std::vector<uint8_t> stock = raw;
-            const bool is_mesh_block = block == kSkyPaintMeshBlock ||
-                    block == kPathwayLightFloorMeshBlock ||
-                    block == kPathwayLightSkyMeshBlock;
+            const bool is_mesh_block = block == kPathwayLightFloorMeshBlock;
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
@@ -512,7 +500,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 pathway_light_floor_mesh = ok;
             } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
-                pathway_light_sky_mesh = ok;
             } else if (block == kFisheyeDarkTextureBlock || block == kFisheyeLightTextureBlock) {
                 ok = patch_fisheye_texture(raw);
                 if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
@@ -719,9 +706,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
-                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
-        (sky_wisps_enabled && !sky_wisps_scene) ||
+        (pathway_enabled && (!entry_scene || !transition_scene ||
+                !pathway_light_floor_mesh)) ||
+        (sky_wisps_enabled && (!sky_wisps_scene || !particles)) ||
         (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
