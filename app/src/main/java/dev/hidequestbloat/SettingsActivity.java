@@ -358,8 +358,8 @@ public class SettingsActivity extends Activity {
 
         destinationCardSwitch = addSwitchRow(dockCard,
                 t("Прозрачная заглушка паузы", "Transparent pause placeholder"),
-                t("Убирает цветной фон и затемняющий слой карточки. Выключи, чтобы вернуть обычный вид.",
-                        "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
+                t("Убирает фон заглушки паузы в приложении. Выключи, чтобы вернуть обычный вид.",
+                        "Removes the pause placeholder background in the app. Turn it off to restore the normal appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
         addPinLimitControl(dockCard);
