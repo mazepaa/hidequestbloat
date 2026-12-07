@@ -46,8 +46,9 @@ If both versions are installed, the sideloaded version is preferred. The Library
 ### Transition animation
 
 - **Customize transition** — enabled by default. Hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
-- **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default.
-- Turn off **Customize transition** to restore the stock transition. Restart VrShell after changing this switch or the colour.
+- **Transition colour** — choose a preset or enter a custom hexadecimal colour. Black `#000000` is the default.
+- **Disable snowflakes**, **Disable upper clouds** and **Disable wind streams** are independent. The upper-cloud and side-wind switches are enabled by default; snowflakes remain visible.
+- Turn off **Customize transition** to restore the stock transition. Restart VrShell after changing these switches or the colour.
 
 ### App settings
 
@@ -234,8 +235,9 @@ Lightning Launcher можно установить обычным APK-файло
 ### Анимация перехода
 
 - **Изменить анимацию перехода** — включено по умолчанию. Скрывает белый купол в переходе Pathway с тремя точками, сохраняя снежинки, точки загрузки и логотип.
-- **Цвет перехода** — можно выбрать графитовый или другой готовый цвет либо указать собственный HEX-код. По умолчанию используется графит `#121214`.
-- Выключи **«Изменить анимацию перехода»**, чтобы вернуть штатный переход. После изменения переключателя или цвета перезапусти VrShell.
+- **Цвет перехода** — можно выбрать готовый цвет или указать собственный HEX-код. По умолчанию используется чёрный `#000000`.
+- **Отключить снежинки**, **Отключить облака сверху** и **Отключить потоки ветра** — независимые настройки. Облака сверху и боковые потоки отключены по умолчанию; снежинки остаются видимыми.
+- Выключи **«Изменить анимацию перехода»**, чтобы вернуть штатный переход. После изменения этих настроек перезапусти VrShell.
 
 ### Настройки приложения
 
