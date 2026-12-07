@@ -47,6 +47,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
+    private CompoundButton transitionSwitch;
     private CompoundButton snowflakesSwitch;
     private CompoundButton topCloudsSwitch;
     private CompoundButton sideWindSwitch;
@@ -385,27 +386,144 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Independent transition scenery controls; background and colour are left stock. */
+    /** Human-readable form of a packed 0xRRGGBB colour. */
+    private String colourLabel(int rgb) {
+        return String.format(java.util.Locale.US, "#%06X", rgb & 0xFFFFFF);
+    }
+
+    /** Full-screen colour dialog; picking a colour applies it right away. */
+    private void showColourDialog(TextView colourValue) {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(12));
+        scroll.addView(content, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView current = note(t("Текущий: ", "Current: ")
+                + colourLabel(Prefs.vrShellPathwayColor(this)));
+        content.addView(current);
+
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint("#RRGGBB");
+        input.setText(colourLabel(Prefs.vrShellPathwayColor(this)).replace("#", ""));
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        content.addView(input, lp(12));
+
+        TextView presetTitle = text(t("Готовые цвета", "Presets"), 14, true);
+        presetTitle.setTextColor(MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
+        content.addView(presetTitle, lp(16));
+
+        final String[] presets = {"121214", "F50010", "1E88E5", "43A047", "8E24AA"};
+        final String[] presetLabels = {
+                t("графит", "graphite"), t("красный", "red"), t("синий", "blue"),
+                t("зелёный", "green"), t("фиолетовый", "violet")};
+
+        final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
+                .setTitle(t("Цвет перехода", "Transition colour"))
+                .setView(scroll)
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setPositiveButton(t("Применить цвет", "Apply colour"), null);
+
+        final androidx.appcompat.app.AlertDialog dialog = builder.create();
+        for (int i = 0; i < presets.length; i++) {
+            final String hex = presets[i];
+            MaterialButton chip = actionButton(presetLabels[i] + "  #" + hex, v -> {
+                int rgb = parseColour(hex);
+                if (rgb >= 0) applyColour(rgb, colourValue, dialog);
+            });
+            content.addView(chip, lp(i == 0 ? 10 : 6));
+        }
+
+        dialog.show();
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    int rgb = parseColour(input.getText().toString());
+                    if (rgb < 0) {
+                        status.setText(t("Неверный цвет. Пример: F50010",
+                                "Invalid colour. Example: F50010"));
+                        return;
+                    }
+                    applyColour(rgb, colourValue, dialog);
+                });
+
+        if (dialog.getWindow() != null) {
+            // Fill the panel rather than wrapping the content.
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+    }
+
+    /** Saves the colour off the UI thread; VrShell applies it on the next shell start. */
+    private void applyColour(int rgb, TextView colourValue, androidx.appcompat.app.AlertDialog dialog) {
+        dialog.dismiss();
+        status.setText(t("Сохраняю цвет…", "Saving colour…"));
+        new Thread(() -> {
+            boolean saved = writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb);
+            boolean enabled = saved && writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 1);
+            runOnUiThread(() -> {
+                if (!saved || !enabled) {
+                    status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
+                    return;
+                }
+                colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
+                if (transitionSwitch != null) {
+                    syncing = true;
+                    transitionSwitch.setChecked(true);
+                    syncing = false;
+                }
+                status.setText(t("Цвет сохранён. Перезапусти VrShell, чтобы применить его.",
+                        "Colour saved. Restart VrShell to apply it."));
+            });
+        }, "hqb-save-transition-colour").start();
+    }
+
+    /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
+    private int parseColour(String raw) {
+        if (raw == null) return -1;
+        String text = raw.trim();
+        if (text.startsWith("#")) text = text.substring(1);
+        if (text.startsWith("0x") || text.startsWith("0X")) text = text.substring(2);
+        if (text.length() != 6) return -1;
+        try {
+            return Integer.parseInt(text, 16) & 0xFFFFFF;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     private void addTransitionControls(LinearLayout root) {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(0, dp(12), 0, dp(10));
+
         final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
 
-        snowflakesSwitch = addSwitchRow(transitionCard,
-                t("Убрать снежинки", "Hide snowflakes"),
-                t("Скрывает частицы-снежинки в анимации перехода.",
-                        "Hides the snowflake particles in the transition."),
-                Keys.VRSHELL_SNOWFLAKES_ENABLED);
+        transitionSwitch = addSwitchRow(section,
+                t("Изменить анимацию перехода", "Customize transition"),
+                t("Меняет цвет пола анимации перехода, не затрагивая домашний фон и выходной купол. Нужен перезапуск VrShell.",
+                        "Changes the transition floor colour without touching the home background or exit dome. Restart VrShell to apply."),
+                Keys.VRSHELL_PATHWAY_ENABLED);
 
-        topCloudsSwitch = addSwitchRow(transitionCard,
-                t("Убрать облака сверху", "Hide upper clouds"),
-                t("Скрывает верхние полупрозрачные полосы, не меняя фон.",
-                        "Hides the upper translucent bands without changing the background."),
-                Keys.VRSHELL_TOP_CLOUDS_ENABLED);
+        section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
+        TextView subtitle = text(t(
+                "Цвет пола перехода. Снежинки, облака и боковой ветер настраиваются отдельно ниже.",
+                "Transition floor colour. Snowflakes, clouds and side wind are controlled separately below."),
+                11, false);
+        subtitle.setTextColor(0xFF888888);
+        section.addView(subtitle);
 
-        sideWindSwitch = addSwitchRow(transitionCard,
-                t("Убрать ветер по бокам", "Hide side wind"),
-                t("Скрывает боковые ветровые полосы.",
-                        "Hides the wind bands at the sides."),
-                Keys.VRSHELL_SIDE_WIND_ENABLED);
+        final TextView colourValue = text(
+                t("Текущий цвет: ", "Current colour: ")
+                        + colourLabel(Prefs.vrShellPathwayColor(this)), 13, false);
+        colourValue.setTextColor(0xFFCCCCCC);
+        section.addView(colourValue, lp(4));
+
+        MaterialButton choose = actionButton(t("Выбрать цвет", "Choose colour"),
+                v -> showColourDialog(colourValue));
+        addWideButton(section, choose, 4);
 
         MaterialButton restartShell = actionButton(
                 t("Перезапустить VrShell", "Restart VrShell"), null);
@@ -428,7 +546,25 @@ public class SettingsActivity extends Activity {
                         });
                     }, "hqb-vrshell-restart").start();
                 }).show());
-        addWideButton(transitionCard, restartShell, 8);
+        addWideButton(section, restartShell, 8);
+
+        addSwitchRow(transitionCard,
+                t("Убрать снежинки", "Hide snowflakes"),
+                t("Скрывает частицы-снежинки в анимации перехода.",
+                        "Hides the snowflake particles in the transition."),
+                Keys.VRSHELL_SNOWFLAKES_ENABLED);
+        addSwitchRow(transitionCard,
+                t("Убрать облака сверху", "Hide upper clouds"),
+                t("Скрывает верхние полупрозрачные полосы, не меняя фон.",
+                        "Hides the upper translucent bands without changing the background."),
+                Keys.VRSHELL_TOP_CLOUDS_ENABLED);
+        addSwitchRow(transitionCard,
+                t("Убрать ветер по бокам", "Hide side wind"),
+                t("Скрывает боковые ветровые полосы.",
+                        "Hides the wind bands at the sides."),
+                Keys.VRSHELL_SIDE_WIND_ENABLED);
+
+        transitionCard.addView(section);
     }
 
         /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
