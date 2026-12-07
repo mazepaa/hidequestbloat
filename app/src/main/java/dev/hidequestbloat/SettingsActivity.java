@@ -52,6 +52,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton snowSwitch;
     private CompoundButton pulseSwitch;
     private CompoundButton transitionSwitch;
+    private CompoundButton exitSkySwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -510,6 +511,12 @@ public class SettingsActivity extends Activity {
                         "Hides the white dome while keeping snowflakes, loading dots and logo. Restart VrShell to apply."),
                 Keys.VRSHELL_PATHWAY_ENABLED);
 
+        exitSkySwitch = addSwitchRow(section,
+                t("Скрыть небо при выходе", "Hide sky on exit"),
+                t("Скрывает только белый купол в сцене выхода с тремя точками. Остальная анимация, снежинки и логотип не меняются. Нужен перезапуск VrShell.",
+                        "Hides only the white dome in the three-dot exit scene. The rest of the animation, snowflakes and logo remain unchanged. Restart VrShell to apply."),
+                Keys.VRSHELL_EXIT_SKY_ENABLED);
+
         homeSkySwitch = addSwitchRow(section,
                 t("Убрать облака домашнего неба", "Remove home-sky clouds"),
                 t("Скрывает оба купола неба и оба fisheye-слоя. Нужен перезапуск VrShell.",
@@ -748,6 +755,9 @@ public class SettingsActivity extends Activity {
         }
         if (transitionSwitch != null) {
             transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1);
+        }
+        if (exitSkySwitch != null) {
+            exitSkySwitch.setChecked(Prefs.read(this, Keys.VRSHELL_EXIT_SKY_ENABLED, 1) == 1);
         }
         syncing = false;
     }
