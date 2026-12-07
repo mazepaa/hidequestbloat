@@ -46,15 +46,17 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                         LogGate.log("Application.attach reached for " + lpparam.packageName
                                 + " process=" + lpparam.processName);
                         boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
+                        boolean exitSkyEnabled = Prefs.vrShellExitSkyEnabled(context);
                         boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
                         boolean windEnabled = Prefs.vrShellWindEnabled(context);
                         boolean snowEnabled = Prefs.vrShellSnowEnabled(context);
                         boolean pulseEnabled = Prefs.vrShellPulseEnabled(context);
                         LogGate.log("pathway=" + pathwayEnabled
+                                + " exit_sky=" + exitSkyEnabled
                                 + " home_sky_effects=" + homeSkyEffectsEnabled
                                 + " wind=" + windEnabled + " snow=" + snowEnabled
                                 + " pulse=" + pulseEnabled);
-                        if (pathwayEnabled || homeSkyEffectsEnabled
+                        if (pathwayEnabled || exitSkyEnabled || homeSkyEffectsEnabled
                                 || windEnabled || snowEnabled || pulseEnabled) {
                             LogGate.log("calling VrshellPathway.install");
                             VrshellPathway.install(context);
