@@ -47,8 +47,9 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
-    private CompoundButton skyWispsSwitch;
-    private CompoundButton homeSkySwitch;
+    private CompoundButton snowflakesSwitch;
+    private CompoundButton topCloudsSwitch;
+    private CompoundButton windSwitch;
     private CompoundButton transitionSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
@@ -78,8 +79,48 @@ public class SettingsActivity extends Activity {
 
     private void updateLanguageButton() {
         if (languageButton != null) {
-            languageButton.setText(ru() ? "Язык: Русский" : "Language: English");
+            languageButton.setText(ru() ? "RUS" : "ENG");
         }
+    }
+
+
+    private void showHelpDialog() {
+        String help = t(
+                "КАК РАБОТАЕТ HIDEQUESTBLOAT\n\n"
+                + "Модуль состоит из приложения настроек и LSPosed-модуля. Настройки хранятся в Settings.System, доступном системным процессам. Запись выполняется через разрешение Android или root-команду su.\n\n"
+                + "ОБЛАСТЬ LSPOSED\n"
+                + "Отметь оба пакета: com.oculus.systemux и com.oculus.vrshell. Первый отвечает за док и карточку паузы, второй — за домашнюю среду и Pathway. После первой активации или изменения Scope перезагрузи шлем.\n\n"
+                + "ДОК И ЗАКРЕПЛЁННЫЕ ПРИЛОЖЕНИЯ\n"
+                + "Скрытие профиля убирает аватар и освобождает его место. Процент батареи добавляет текущее значение с адаптивной шириной. Скрытие значка оставляет только процент и требует включённого отображения процентов. Скрытие уведомлений убирает всю кнопку, а скрытие счётчика — только бейдж. Скрытие passthrough убирает соответствующую кнопку. Скрытие плашки звонка убирает плавающую точку, но не кнопки управления звонком внутри окон. Переназначение «Библиотеки»: короткое нажатие открывает Lightning Launcher, удержание — штатную библиотеку. Прозрачная заглушка паузы убирает только фон карточки и тёмный слой; изображение, заголовок и кнопки остаются. Встроенные Browser, Store, Messenger и Share автоматически исключаются из динамического списка закреплённых. Лимит закреплённых приложений — от 5 до 8: больше иконок могут перекрыть часы.\n\n"
+                + "АНИМАЦИЯ И ЭФФЕКТЫ\n"
+                + "Патч читает FBCLAY-ресурс из APK VrShell или его split APK, меняет только выбранные данные в памяти и передаёт буфер нативному перехватчику. Исходный APK не переписывается. Нативный код ждёт загрузки libshell.so и перехватывает вызовы AAsset для открытия, чтения, получения длины, перемотки и закрытия ресурса. VrShell получает изменённый буфер как исходный ресурс. Перед патчем проверяются заголовок FBCLAY, номера блоков, размеры и маркеры сцены; при несовпадении патч отменяется, а не пытается угадать структуру. Цвет меняет пол Pathway. Переключатели независимы: «Отключить снежинки» удаляет снежинки; «Отключить облака сверху» — верхние облака; «Отключить потоки ветра» — боковые потоки. Если переключатель выключен, эффект сохраняется.\n\n"
+                + "КАК ПРИМЕНЯЮТСЯ ИЗМЕНЕНИЯ\n"
+                + "Изменения дока применяются при перестроении System UX. Изменения анимации и эффектов применяются при старте VrShell: нажми «Перезапустить VrShell». Перезапускается оболочка, не весь шлем.\n\n"
+                + "ДИАГНОСТИКА И ОГРАНИЧЕНИЯ\n"
+                + "Логи выключены по умолчанию; включай их только для диагностики. Файловый лог ограничен по размеру и ротируется. Модуль не меняет системные APK на диске, но зависит от внутренних ресурсов Horizon OS — после обновления Meta совместимость может измениться. При сбое выключи модуль в LSPosed и перезагрузи гарнитуру.",
+                "HOW HIDEQUESTBLOAT WORKS\n\n"
+                + "The module has a settings app and an LSPosed component. Options are stored in Settings.System for the targeted system processes. Writes use Android's permission or root through su.\n\n"
+                + "LSPOSED SCOPE\n"
+                + "Select both com.oculus.systemux and com.oculus.vrshell. System UX handles the dock and pause card; VrShell handles the home environment and Pathway. Reboot after first activation or changing the LSPosed scope.\n\n"
+                + "DOCK AND PINNED APPS\n"
+                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide call banner removes the floating call dot, not in-window call controls. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app slider allows 5–8 icons; more can overlap the clock.\n\n"
+                + "ANIMATION AND EFFECTS\n"
+                + "The patch reads the FBCLAY asset from the VrShell APK or a split APK, edits selected data in memory and passes the buffer to the native interceptor. It never rewrites the installed APK. Native code waits for libshell.so and hooks AAsset open, read, length, seek and close calls so VrShell receives the patched buffer as its original asset. The patch validates the FBCLAY header, block indices, sizes and scene markers; on mismatch it aborts instead of guessing. The animation option changes the Pathway floor colour. Effects are independent: Disable snowflakes removes snowflakes; Disable upper clouds removes upper clouds; Disable wind streams removes side wind. An off switch keeps its effect visible.\n\n"
+                + "APPLYING CHANGES\n"
+                + "Dock changes apply when System UX rebuilds the dock. Animation and environment effects are applied when VrShell starts; use Restart VrShell. This restarts the shell, not the headset.\n\n"
+                + "DIAGNOSTICS AND LIMITATIONS\n"
+                + "Logging is off by default and should only be enabled while troubleshooting. The file log is size-limited and rotated. The module does not modify system APK files, but depends on internal Horizon OS resources that may change after Meta updates. If the interface becomes unstable, disable the module in LSPosed and reboot."
+        );
+        TextView body = text(help, 14, false);
+        body.setPadding(dp(20), dp(12), dp(20), dp(12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(t("Справка HideQuestBloat", "HideQuestBloat help"))
+                .setView(scroll)
+                .setPositiveButton(t("Закрыть", "Close"), null)
+                .show();
     }
 
     private void chooseLanguage() {
@@ -200,7 +241,8 @@ public class SettingsActivity extends Activity {
         column.addView(body, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final boolean[] open = {true};
+        final boolean[] open = {false};
+        body.setVisibility(View.GONE);
         header.setOnClickListener(v -> {
             open[0] = !open[0];
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
@@ -228,25 +270,45 @@ public class SettingsActivity extends Activity {
         }
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.BOTTOM);
-        header.addView(text("HideQuestBloat", 22, true));
+        // Keep the title and both controls on one optical centre line.
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, dp(4), 0, dp(4));
+        header.addView(text("HideQuestBloat", 20, true));
         TextView versionText = text("  " + version, 12, false);
         versionText.setTextColor(0xFF888888);
         header.addView(versionText);
-        header.addView(new View(this), new LinearLayout.LayoutParams(
-                0, 1, 1f));
+        header.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        MaterialButton helpButton = actionButton("?", v -> showHelpDialog());
+        helpButton.setTextSize(18);
+        helpButton.setMinWidth(0);
+        helpButton.setMinimumWidth(0);
+        helpButton.setMinimumHeight(0);
+        // Keep the content and layout square; this Material Components version
+        // does not expose horizontal insets or the touch-target toggle.
+        helpButton.setInsetTop(0);
+        helpButton.setInsetBottom(0);
+        helpButton.setPadding(0, 0, 0, 0);
+        helpButton.setCornerRadius(dp(18));
+        helpButton.setStrokeWidth(dp(1));
+        header.addView(helpButton, new LinearLayout.LayoutParams(dp(36), dp(36)));
         languageButton = actionButton("", v -> chooseLanguage());
         languageButton.setTextSize(12);
         languageButton.setMinWidth(0);
         languageButton.setMinimumWidth(0);
-        languageButton.setPadding(dp(14), dp(4), dp(14), dp(4));
+        languageButton.setMinimumHeight(0);
+        languageButton.setPadding(0, 0, 0, 0);
         languageButton.setInsetTop(0);
         languageButton.setInsetBottom(0);
-        header.addView(languageButton);
+        languageButton.setCornerRadius(dp(18));
+        languageButton.setStrokeWidth(dp(1));
+        LinearLayout.LayoutParams languageLp =
+                new LinearLayout.LayoutParams(dp(52), dp(36));
+        languageLp.setMarginStart(dp(6));
+        header.addView(languageButton, languageLp);
         updateLanguageButton();
         root.addView(header);
 
-        final LinearLayout dockCard = addGroup(root, t("Док-бар", "Dock"));
+        final LinearLayout dockCard = addGroup(root, t("Док", "Dock"));
         profileSwitch = addSwitchRow(dockCard,
                 t("Скрыть кнопку профиля", "Hide profile button"),
                 t("Аватар в док-баре System UX.", "Avatar in the System UX dock bar."),
@@ -296,26 +358,13 @@ public class SettingsActivity extends Activity {
 
         destinationCardSwitch = addSwitchRow(dockCard,
                 t("Прозрачная заглушка паузы", "Transparent pause placeholder"),
-                t("Убирает цветной фон и затемняющий слой карточки. Выключи, чтобы вернуть обычный вид.",
-                        "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
+                t("Убирает фон заглушки паузы в приложении. Выключи, чтобы вернуть обычный вид.",
+                        "Removes the pause placeholder background in the app. Turn it off to restore the normal appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
-        final LinearLayout skyCard = addGroup(root, t("Верхнее небо", "Upper sky"));
-        skyWispsSwitch = addSwitchRow(skyCard,
-                t("Убрать воздушные полосы", "Remove sky wisps"),
-                t("Полностью скрывает две группы полупрозрачных полос. Применяется после перезапуска VrShell.",
-                        "Hides both translucent-wisp groups completely. Applies after restarting VrShell."),
-                Keys.VRSHELL_SKY_WISPS_ENABLED);
-
-        final LinearLayout homeSkyCard = addGroup(root, t("Домашняя среда", "Home environment"));
-        homeSkySwitch = addSwitchRow(homeSkyCard,
-                t("Убрать облачные и ветреные полосы", "Remove cloudy and windy bands"),
-                t("Заменяет два fisheye-слоя анимации перехода VrShell. Остальные элементы сцены сохраняются. Нужен перезапуск VrShell.",
-                        "Replaces the two fisheye layers in the VrShell transition. Other scene elements remain. Restart VrShell to apply."),
-                Keys.HOME_SKY_EFFECTS_ENABLED);
-
-        addTransitionControls(root);
         addPinLimitControl(dockCard);
+        addTransitionControls(root);
+        addEffectsControls(root);
 
         final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"));
         logsSwitch = addSwitchRow(diagCard,
@@ -327,6 +376,8 @@ public class SettingsActivity extends Activity {
         copyLogsButton = actionButton(t("Скопировать логи", "Copy logs"),
                 v -> copyDiagnostics(copyLogsButton));
         addWideButton(diagCard, copyLogsButton, 8);
+
+        addRestartVrShellControl(root);
 
         grantButton = actionButton(t("Разрешить запись настроек", "Allow settings write"),
                 v -> openWriteSettings());
@@ -359,9 +410,10 @@ public class SettingsActivity extends Activity {
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
-                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
-                    + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) + System.lineSeparator()
-                    + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()
+                    + "Animation enabled: " + Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) + System.lineSeparator()
+                    + "Snowflakes disabled: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED, 0) + System.lineSeparator()
+                    + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
+                    + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -474,7 +526,7 @@ public class SettingsActivity extends Activity {
         status.setText(t("Сохраняю цвет…", "Saving colour…"));
         new Thread(() -> {
             boolean saved = writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb);
-            boolean enabled = saved && writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 1);
+            boolean enabled = saved && writeSetting(Keys.VRSHELL_ANIMATION_ENABLED, 1);
             runOnUiThread(() -> {
                 if (!saved || !enabled) {
                     status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
@@ -506,23 +558,39 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    private void addEffectsControls(LinearLayout root) {
+        final LinearLayout effectsCard = addGroup(root, t("Эффекты", "Effects"));
+        snowflakesSwitch = addSwitchRow(effectsCard,
+                t("Отключить снежинки", "Disable snowflakes"),
+                t("Убирает снежинки.", "Removes the snowflakes."),
+                Keys.VRSHELL_SNOWFLAKES_DISABLED);
+        topCloudsSwitch = addSwitchRow(effectsCard,
+                t("Отключить облака сверху", "Disable upper clouds"),
+                t("Убирает верхние облачные эффекты.", "Removes the upper cloud effects."),
+                Keys.VRSHELL_TOP_CLOUDS_DISABLED);
+        windSwitch = addSwitchRow(effectsCard,
+                t("Отключить потоки ветра", "Disable wind streams"),
+                t("Убирает боковые потоки ветра.", "Removes the side wind streams."),
+                Keys.VRSHELL_WIND_DISABLED);
+    }
+
     private void addTransitionControls(LinearLayout root) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(0, dp(12), 0, dp(10));
 
-        final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
+        final LinearLayout transitionCard = addGroup(root, t("Анимация", "Animation"));
 
         transitionSwitch = addSwitchRow(section,
                 t("Изменить анимацию перехода", "Customize transition"),
-                t("Убирает белый купол, сохраняя снежинки, точки загрузки и логотип. Нужен перезапуск VrShell.",
-                        "Hides the white dome while keeping snowflakes, loading dots and logo. Restart VrShell to apply."),
-                Keys.VRSHELL_PATHWAY_ENABLED);
+                t("Выкл — сток. Вкл — кастомный цвет.",
+                        "Off — stock. On — custom colour."),
+                Keys.VRSHELL_ANIMATION_ENABLED);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
-                "Цвет фона перехода. Снежинки, три точки загрузки и логотип сохраняются.",
-                "Transition background colour. Snowflakes, three loading dots and logo are preserved."),
+                "Цвет пола перехода. Остальные эффекты настраиваются отдельно.",
+                "Transition floor colour. Other effects are configured separately."),
                 11, false);
         subtitle.setTextColor(0xFF888888);
         section.addView(subtitle);
@@ -543,16 +611,19 @@ public class SettingsActivity extends Activity {
 
         section.addView(buttons, lp(4));
 
-        // The shell restart belongs next to the colour controls: that is the step the
-        // new colour needs before it becomes visible.
+        transitionCard.addView(section);
+    }
+
+        /** Adds the VrShell restart action below all four settings groups. */
+    private void addRestartVrShellControl(LinearLayout root) {
         MaterialButton restartShell = actionButton(
-                t("Перезапустить VrShell", "Restart VrShell"), null);
+                t("Перезагрузить VrShell", "Restart VrShell"), null);
         restartShell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
-                .setTitle(t("Перезапуск VrShell", "Restart VrShell"))
+                .setTitle(t("Перезагрузка VrShell", "Restart VrShell"))
                 .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки сохраняются.",
                         "The shell will close and start again. The headset is not rebooted and settings stay."))
                 .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setPositiveButton(t("Перезапустить", "Restart"), (dialog, which) -> {
+                .setPositiveButton(t("Перезагрузить", "Restart"), (dialog, which) -> {
                     restartShell.setEnabled(false);
                     status.setText(t("Перезапускаю VrShell…", "Restarting VrShell…"));
                     new Thread(() -> {
@@ -566,12 +637,10 @@ public class SettingsActivity extends Activity {
                         });
                     }, "hqb-vrshell-restart").start();
                 }).show());
-        addWideButton(section, restartShell, 8);
-
-        transitionCard.addView(section);
+        addWideButton(root, restartShell, 12);
     }
 
-        /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
+    /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
         private void addPinLimitControl(LinearLayout root) {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
@@ -673,9 +742,12 @@ public class SettingsActivity extends Activity {
                             status.setText(t("Не сохранено: нет доступа или root.",
                                     "Not saved: no permission or root."));
                         } else {
-                            status.setText((Keys.HOME_SKY_EFFECTS_ENABLED.equals(key)
-                                    || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key)
-                                    || Keys.VRSHELL_PATHWAY_ENABLED.equals(key))
+                            final boolean vrShellSetting =
+                                    Keys.VRSHELL_ANIMATION_ENABLED.equals(key)
+                                    || Keys.VRSHELL_SNOWFLAKES_DISABLED.equals(key)
+                                    || Keys.VRSHELL_TOP_CLOUDS_DISABLED.equals(key)
+                                    || Keys.VRSHELL_WIND_DISABLED.equals(key);
+                            status.setText(vrShellSetting
                                     ? t("Сохранено. Перезапусти VrShell.",
                                         "Saved. Restart VrShell.")
                                     : t("Сохранено. Перезапусти System UX.",
@@ -723,14 +795,17 @@ public class SettingsActivity extends Activity {
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
         }
-        if (skyWispsSwitch != null) {
-            skyWispsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) == 1);
+        if (snowflakesSwitch != null) {
+            snowflakesSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED) == 1);
         }
-        if (homeSkySwitch != null) {
-            homeSkySwitch.setChecked(Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1);
+        if (topCloudsSwitch != null) {
+            topCloudsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) == 1);
+        }
+        if (windSwitch != null) {
+            windSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) == 1);
         }
         if (transitionSwitch != null) {
-            transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1);
+            transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1);
         }
         syncing = false;
     }

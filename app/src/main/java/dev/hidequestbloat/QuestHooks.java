@@ -14,34 +14,21 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
+
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-/**
- * Hides parts of the Horizon OS system UX without touching the per-window "— / ✕" controls.
- *
- * <p>The systemux / vrshell classes and fields are obfuscated and change between firmware
- * builds, so nothing here refers to a class or a field name. The hook catches the activity
- * lifecycle and looks the views up by their string resource id through
- * {@link Resources#getIdentifier}; that only depends on the id names, which survive updates.
- */
+/** Hooks selected Horizon OS dock and pause-card views by resource id. */
 public final class QuestHooks {
 
     private static final String TAG = "HideQuestBloat";
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
 
-    /**
-     * The avatar is a no-id CardView wrapping {@code profile_photo}, plus the round
-     * {@code profile_button} background and the transparent hit target. Hiding only the photo
-     * leaves the gray CardView behind, so the CardView parent is concealed as well.
-     *
-     * <p>GONE (not INVISIBLE) is intentional: the freed slot must collapse so the status pill
-     * (time / Wi-Fi / battery) starts at the left edge of the dock instead of sitting to the
-     * right of an invisible avatar.
-     */
+    /** GONE collapses the avatar slot so the status pill moves left. */
     private static final int PROFILE_VISIBILITY = View.GONE;
     private static final String ID_PROFILE_PHOTO = "profile_photo";
     private static final String[] IDS_PROFILE = {
@@ -95,14 +82,12 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
     private static boolean installed = false;
-    /** The live library button (kept for logging) and the cached id used to find new instances. */
-    private static volatile View libraryView;
+    private static volatile WeakReference<View> libraryView = new WeakReference<>(null);
     private static volatile int libraryId = 0;
     private static volatile String libraryPkg = "";
     private static final View.OnLongClickListener LIBRARY_LONG = new View.OnLongClickListener() {
         @Override public boolean onLongClick(View v) {
-            // Read the stock action from this exact instance: the bar (and the button) is
-            // recreated after the Launcher/Library closes, so a cached listener would go stale.
+            // The button is recreated, so read its current stock listener.
             View.OnClickListener stock = findClickListener(v);
             if (stock != null) {
                 LogGate.log(TAG + ": long press -> stock library");
@@ -699,7 +684,7 @@ public final class QuestHooks {
                     if (v == null || !isLibraryView(v)) return;
                     v.setOnLongClickListener(LIBRARY_LONG);
                     v.setLongClickable(true);
-                    libraryView = v;
+                    libraryView = new WeakReference<>(v);
                     LogGate.log(TAG + ": library armed on attach");
                 }
             });
@@ -1303,8 +1288,8 @@ public final class QuestHooks {
     private static void armLibraryButton(View decor, String pkg) {
         View lib = findById(decor, pkg, ID_LIBRARY);
         if (lib == null) return;
-        if (lib != libraryView) {
-            libraryView = lib;
+        if (lib != libraryView.get()) {
+            libraryView = new WeakReference<>(lib);
             LogGate.log(TAG + ": library armed");
         }
         // The app may reset listeners on rebuild; re-arm the long press on every pass, and

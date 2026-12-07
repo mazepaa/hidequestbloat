@@ -85,25 +85,22 @@ void write_status(const char* stage) {
 
 constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
+// Verified against the supplied Quest 3S VrShell FBCLAY asset.
+constexpr uint32_t kUpperCloudsSceneBlock = 149;
 constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kTransitionSceneBlock = 261;
-constexpr uint32_t kSkyWispsSceneBlock = 149;
-constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
-constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
-constexpr uint32_t kFisheyeDarkTextureBlock = 23;
-constexpr uint32_t kFisheyeLightTextureBlock = 78;
-constexpr size_t kFisheyeTextureHeaderSize = 64;
-constexpr size_t kFisheyeTexturePayloadSize = 77536;
-constexpr size_t kFisheyeTextureBlockCount = 4846;
 constexpr size_t kSkyPaintColorOffset = 17616;
 constexpr size_t kSkyPaintVertexStride = 20;
 constexpr size_t kSkyPaintVertexCount = 1529;
-constexpr size_t kPathwayLightFloorColorOffset = 12240;
-constexpr size_t kPathwayLightFloorVertexCount = 1090;
 constexpr size_t kPathwayLightSkyColorOffset = 17648;
 constexpr size_t kPathwayLightSkyVertexCount = 1558;
+constexpr uint32_t kParticlesBlock = 242;
+constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
+constexpr size_t kMeshVertexStride = 20;
+constexpr size_t kPathwayLightFloorColorOffset = 12240;
+constexpr size_t kPathwayLightFloorVertexCount = 1090;
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -117,32 +114,6 @@ void write_u32(uint8_t* p, uint32_t v) {
     p[1] = static_cast<uint8_t>(v >> 8);
     p[2] = static_cast<uint8_t>(v >> 16);
     p[3] = static_cast<uint8_t>(v >> 24);
-}
-
-bool patch_fisheye_texture(std::vector<uint8_t>& raw) {
-    // VrShell FBCLAY blocks 23 and 78 are the two pathway_fisheye_*_fixed.png
-    // textures. This Quest 3S build stores a 360x640 ASTC 8x8 mip chain in a
-    // 64-byte TXTR header followed by 4,846 16-byte ASTC blocks.
-    if (raw.size() != 77600 || read_u32(raw.data()) != 32 ||
-        std::memcmp(raw.data() + 4, "TXTR", 4) != 0 ||
-        raw[48] != 0x68 || raw[49] != 0x01 ||
-        raw[50] != 0x80 || raw[51] != 0x02 ||
-        raw.size() - kFisheyeTextureHeaderSize != kFisheyeTexturePayloadSize ||
-        (raw.size() - kFisheyeTextureHeaderSize) / 16 != kFisheyeTextureBlockCount) {
-        return false;
-    }
-
-    // ASTC LDR void-extent block: full extent, constant opaque white RGBA16.
-    // Replacing every block (including all mip levels) removes the fisheye
-    // artwork while preserving the original texture dimensions and metadata.
-    static constexpr uint8_t kOpaqueWhiteAstcBlock[16] = {
-            0xfc, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
-    };
-    for (size_t offset = kFisheyeTextureHeaderSize; offset < raw.size(); offset += 16) {
-        std::memcpy(raw.data() + offset, kOpaqueWhiteAstcBlock, sizeof(kOpaqueWhiteAstcBlock));
-    }
-    return true;
 }
 
 bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
@@ -167,60 +138,6 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
     // this build's original Zstd frame length; the original FBCLAY index stays put.
     for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
         const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = g_target_rgb[0];
-        raw[offset + 1] = g_target_rgb[1];
-        raw[offset + 2] = g_target_rgb[2];
-        raw[offset + 3] = 0xff;
-    }
-    return true;
-}
-
-bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
-    // Pathway_1p entity pathway_light_floor resolves to the flat floor mesh:
-    // FBCLAY block 157, 1,090 vertices, 20-byte stride, RGBA8 at byte 12,240.
-    // Validate the supplied Quest 3S layout before changing any vertex colors.
-    if (raw.size() != 34032 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
-        const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-    // The selected transition colour recompresses to this block's
-    // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
-    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
-        const size_t offset = kPathwayLightFloorColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = g_target_rgb[0];
-        raw[offset + 1] = g_target_rgb[1];
-        raw[offset + 2] = g_target_rgb[2];
-        raw[offset + 3] = 0xff;
-    }
-    return true;
-}
-
-bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
-    // The pathway_light_sky.fbx mesh is a separate dome from sky_paint.fbx.
-    // In this Quest 3S build it is MESH block 226: 1,558 vertices, 20-byte
-    // stride, RGBA8 at byte 17,648. Validate every original color before edit.
-    if (raw.size() != 48800 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
-        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
-        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
         raw[offset] = g_target_rgb[0];
         raw[offset + 1] = g_target_rgb[1];
         raw[offset + 2] = g_target_rgb[2];
@@ -316,59 +233,116 @@ bool patch_transition_scene(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
-    // Hide both parent groups by setting their local scale to zero.
-    // Patch only the two verified scale records, preserving every other HSTF byte.
-    if (raw.size() != 27208) return false;
-    const std::string source(raw.begin(), raw.end());
-    const std::string markers[] = {
-            R"("name":"lines_group")",
-            R"q("name":"lines_group(1)")q"
-    };
-    const std::string originals[] = {
-            R"("localScale":{"x":0.3746824264526367,"y":1.006808876991272,"z":0.3746824264526367})",
-            R"("localScale":{"x":0.3746824562549591,"y":1.0068086385726929,"z":0.3746824562549591})"
-    };
-    const std::string replacements[] = {
-            R"("localScale":{"x":0.0000000000000000,"y":0.000000000000000,"z":0.0000000000000000})",
-            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0000000000000000})"
-    };
-    for (size_t i = 0; i < 2; ++i) {
-        const size_t group = source.find(markers[i]);
-        if (group == std::string::npos ||
-            source.find(markers[i], group + markers[i].size()) != std::string::npos ||
-            originals[i].size() != replacements[i].size()) return false;
-        const size_t scale = source.find(originals[i], group);
-        const size_t next_entity = source.find(R"({"id":)", group + markers[i].size());
-        if (scale == std::string::npos ||
-            (next_entity != std::string::npos && scale > next_entity) ||
-            source.find(originals[i], scale + originals[i].size()) != std::string::npos) return false;
-        std::memcpy(raw.data() + scale, replacements[i].data(), replacements[i].size());
+bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
+    // The pathway_light_sky.fbx mesh is a separate dome from sky_paint.fbx.
+    // In this Quest 3S build it is MESH block 226: 1,558 vertices, 20-byte
+    // stride, RGBA8 at byte 17,648. Validate every original color before edit.
+    if (raw.size() != 48800 || raw.size() < 8 ||
+        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
+        return false;
+    }
+    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
+        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
+        if (offset + 4 > raw.size() ||
+            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
+            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
+        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
+        raw[offset] = g_target_rgb[0];
+        raw[offset + 1] = g_target_rgb[1];
+        raw[offset + 2] = g_target_rgb[2];
+        raw[offset + 3] = 0xff;
     }
     return true;
 }
 
-bool patch_particles(std::vector<uint8_t>& raw) {
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = "\"name\":\"wind_group\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos) return false;
-    const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    const size_t found = source.find(scale, group);
-    if (found == std::string::npos) return false;
-    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
-    if (replacement.size() != scale.size()) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
+    // Pathway_1p entity pathway_light_floor resolves to the flat floor mesh:
+    // FBCLAY block 157, 1,090 vertices, 20-byte stride, RGBA8 at byte 12,240.
+    // Validate the supplied Quest 3S layout before changing any vertex colors.
+    if (raw.size() != 34032 || raw.size() < 8 ||
+        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
+        return false;
+    }
+    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
+        const size_t offset = kPathwayLightFloorColorOffset + i * kMeshVertexStride;
+        if (offset + 4 > raw.size() ||
+            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
+            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
+            return false;
+        }
+    }
+    // The selected transition colour recompresses to this block's
+    // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
+    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
+        const size_t offset = kPathwayLightFloorColorOffset + i * kMeshVertexStride;
+        raw[offset] = g_target_rgb[0];
+        raw[offset + 1] = g_target_rgb[1];
+        raw[offset + 2] = g_target_rgb[2];
+        raw[offset + 3] = 0xff;
+    }
     return true;
 }
 
-/**
- * Tries a spread of Zstd parameter sets until the payload fits the original frame slot.
- *
- * <p>A plain compression level leaves many colours a handful of bytes over budget. Window,
- * chain and strategy change the encoded size independently, and a sweep finds settings that
- * compress well below the slot, which then gets padded back to the exact length.
- */
+bool patch_named_group_scale(std::vector<uint8_t>& raw, const char* group_name) {
+    const std::string source(raw.begin(), raw.end());
+    const std::string marker = std::string("\"name\":\"") + group_name + "\"";
+    const size_t group = source.find(marker);
+    if (group == std::string::npos ||
+        source.find(marker, group + marker.size()) != std::string::npos) return false;
+    const size_t next_entity = source.find(R"({"id":)", group + marker.size());
+    const size_t entity_end = next_entity == std::string::npos ? source.size() : next_entity;
+
+    const std::string original = R"("localScale":{"x":1.0,"y":1.0,"z":1.0})";
+    const std::string hidden = R"("localScale":{"x":0.0,"y":0.0,"z":0.0})";
+    const size_t scale = source.find(original, group);
+    if (scale == std::string::npos || scale >= entity_end ||
+        source.find(original, scale + original.size()) < entity_end ||
+        original.size() != hidden.size()) return false;
+
+    // Zeroing the hidden root's position as well improves compression without
+    // changing the rendered result; retain every numeric token's exact byte length.
+    const size_t position = source.find(R"("localPosition":{"x":)", group);
+    if (position == std::string::npos || position >= entity_end) return false;
+    const size_t position_end = source.find('}', position);
+    if (position_end == std::string::npos || position_end >= entity_end) return false;
+    std::string position_json = source.substr(position, position_end - position + 1);
+    for (const char* axis : {"x", "y", "z"}) {
+        const std::string key = std::string("\"") + axis + "\":";
+        const size_t key_at = position_json.find(key);
+        if (key_at == std::string::npos) return false;
+        const size_t value_at = key_at + key.size();
+        const size_t value_end = position_json.find_first_of(",}", value_at);
+        if (value_end == std::string::npos) return false;
+        const std::string number = position_json.substr(value_at, value_end - value_at);
+        if (number.empty()) return false;
+        const std::string zero = number.find('.') != std::string::npos
+                ? (number.size() >= 2 ? "0." + std::string(number.size() - 2, '0') : std::string())
+                : std::string(number.size(), '0');
+        if (zero.size() != number.size()) return false;
+        position_json.replace(value_at, value_end - value_at, zero);
+    }
+    if (position_json.size() != position_end - position + 1) return false;
+
+    std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
+    std::memcpy(raw.data() + position, position_json.data(), position_json.size());
+    return true;
+}
+
+bool patch_particle_effects(std::vector<uint8_t>& raw,
+                           bool snowflakes_disabled, bool wind_disabled) {
+    // Two separate snowflake roots and one side-wind root; leave all meshes/materials intact.
+    if (raw.size() != 21583) return false;
+    if (snowflakes_disabled &&
+        (!patch_named_group_scale(raw, "particles_group1") ||
+         !patch_named_group_scale(raw, "particles_group2"))) return false;
+    if (wind_disabled && !patch_named_group_scale(raw, "wind_group")) return false;
+    return snowflakes_disabled || wind_disabled;
+}
+
 bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t capacity,
                       size_t target, size_t& produced) {
     struct Preset { int level; int window_log; int chain_log; int strategy; };
@@ -418,8 +392,8 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error, bool pathway_enabled, bool sky_wisps_enabled,
-                   bool home_sky_effects_enabled) {
+                   std::string& error, bool animation_enabled, bool snowflakes_disabled,
+                   bool upper_clouds_disabled, bool wind_disabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -436,14 +410,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     size_t cursor = kHeaderSize;
     uint32_t block = 0;
     bool entry_scene = false;
-    bool particles = false;
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
-    bool sky_wisps_scene = false;
+    bool snowflakes_patched = false;
+    bool wind_patched = false;
     bool transition_scene = false;
-    bool fisheye_dark_texture = false;
-    bool fisheye_light_texture = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -461,14 +433,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kParticlesBlock || block == kSkyPaintMeshBlock ||
-                block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
-        bool fisheye_block = block == kFisheyeDarkTextureBlock ||
-                block == kFisheyeLightTextureBlock;
-        bool change = (pathway_enabled && pathway_block) ||
-                (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
-                (home_sky_effects_enabled && fisheye_block);
+        bool animation_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
+                block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
+                block == kPathwayLightSkyMeshBlock;
+        bool change = (animation_enabled && animation_block) ||
+                (upper_clouds_disabled && block == kTransitionSceneBlock) ||
+                ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -488,10 +458,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
-            if (block == kSkyWispsSceneBlock) {
-                ok = patch_sky_wisps_scene(raw);
-                sky_wisps_scene = ok;
-            } else if (block == kEntrySceneBlock) {
+            if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw);
                 if (ok) {
                     entry_scene_fallback = raw; // known-good tint-only scene
@@ -502,8 +469,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
             } else if (block == kParticlesBlock) {
-                ok = patch_particles(raw);
-                particles = ok;
+                ok = patch_particle_effects(raw, snowflakes_disabled, wind_disabled);
+                if (ok) {
+                    snowflakes_patched = snowflakes_disabled;
+                    wind_patched = wind_disabled;
+                }
             } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
                 sky_paint_mesh = ok;
@@ -513,13 +483,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
-            } else if (block == kFisheyeDarkTextureBlock || block == kFisheyeLightTextureBlock) {
-                ok = patch_fisheye_texture(raw);
-                if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
-                else fisheye_light_texture = ok;
-            } else {
-                ok = patch_sky_wisps_scene(raw);
-                sky_wisps_scene = ok;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -535,16 +498,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kSkyWispsSceneBlock) {
-                size_t produced = 0;
-                if (!compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
-                                      frame_size, produced)) {
-                    error = "Sky-wisps HSTF block does not fit its original Zstd frame";
-                    return false;
-                }
-                compressed_size = produced;
-                best_size = produced;
-            } else if (block == kEntrySceneBlock) {
+            if (block == kEntrySceneBlock) {
                 auto fits_original_frame = [&](size_t size) {
                     return !ZSTD_isError(size) &&
                             (size == frame_size ||
@@ -719,10 +673,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
+        (animation_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
-        (sky_wisps_enabled && !sky_wisps_scene) ||
-        (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
+        (upper_clouds_disabled && !transition_scene) ||
+        (snowflakes_disabled && !snowflakes_patched) ||
+        (wind_disabled && !wind_patched)) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
@@ -1173,8 +1128,9 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled,
-        jboolean home_sky_effects_enabled) {
+        JNIEnv* env, jclass, jbyteArray source, jboolean animation_enabled,
+        jboolean snowflakes_disabled, jboolean upper_clouds_disabled,
+        jboolean wind_disabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1185,8 +1141,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::vector<uint8_t> output;
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error,
-                       pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE,
-                       home_sky_effects_enabled == JNI_TRUE)) {
+                       animation_enabled == JNI_TRUE, snowflakes_disabled == JNI_TRUE,
+                       upper_clouds_disabled == JNI_TRUE, wind_disabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
@@ -1237,6 +1193,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativeInstallBuffer(JNIEnv* env, jclass,
         LOGE("replacement buffer too small: %d bytes", length);
         return JNI_FALSE;
     }
+    if (g_replacement != nullptr) return JNI_TRUE;
     // The hooks serve this buffer for the lifetime of the process, so it is copied into a
     // native allocation that Java never frees.
     auto* owned = static_cast<uint8_t*>(std::malloc(static_cast<size_t>(length)));

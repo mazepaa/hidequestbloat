@@ -10,14 +10,7 @@ import java.io.InputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/**
- * Builds and installs the VrShell transition patch entirely in memory.
- *
- * <p>Everything happens inside the VrShell process, which the LSPosed hook already owns:
- * the FBCLAY container is read from the installed APK, patched in native code, and handed
- * back to the native interceptor as a buffer. No file is written, no {@code su} is spawned
- * and no other process root is touched, so a failure here cannot stall or kill the shell.
- */
+/** Reads, patches and intercepts the VrShell FBCLAY asset in memory. */
 final class VrshellPathway {
     private static final String TAG = "HideQuestBloat/Pathway";
     private static final String VR_SHELL = "com.oculus.vrshell";
@@ -26,8 +19,8 @@ final class VrshellPathway {
 
     private VrshellPathway() {}
 
-    private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
-            boolean skyWispsEnabled, boolean homeSkyEffectsEnabled);
+    private static native byte[] nativePatchPackage(byte[] source, boolean animationEnabled,
+            boolean snowflakesDisabled, boolean topCloudsDisabled, boolean windDisabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
@@ -46,11 +39,12 @@ final class VrshellPathway {
 
     /** Applies all requested VrShell FBCLAY changes in-process. */
     static void install(Context context) {
-        final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
-        final boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
-        final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
-        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled) {
-            status("skipped: all scene and transition patches disabled");
+        final boolean animationEnabled = Prefs.vrShellAnimationEnabled(context);
+        final boolean snowflakesDisabled = Prefs.vrShellSnowflakesDisabled(context);
+        final boolean topCloudsDisabled = Prefs.vrShellTopCloudsDisabled(context);
+        final boolean windDisabled = Prefs.vrShellWindDisabled(context);
+        if (!animationEnabled && !snowflakesDisabled && !topCloudsDisabled && !windDisabled) {
+            status("skipped: stock animation and all effects enabled");
             return;
         }
         if (started) {
@@ -58,13 +52,14 @@ final class VrshellPathway {
             return;
         }
         started = true;
-        LogGate.log("install entered; pathway=" + pathwayEnabled
-                + " sky_wisps=" + skyWispsEnabled
-                + " home_sky_effects=" + homeSkyEffectsEnabled);
+        LogGate.log("install entered; animation=" + animationEnabled
+                + " snowflakes_disabled=" + snowflakesDisabled
+                + " top_clouds_disabled=" + topCloudsDisabled
+                + " wind_disabled=" + windDisabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
-            if (pathwayEnabled) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
+            if (animationEnabled) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
 
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
             LogGate.log("VrShell APK sourceDir=" + info.sourceDir
@@ -76,20 +71,22 @@ final class VrshellPathway {
             }
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
-            byte[] patched = nativePatchPackage(original, pathwayEnabled,
-                    skyWispsEnabled, homeSkyEffectsEnabled);
+            byte[] patched = nativePatchPackage(original, animationEnabled,
+                    snowflakesDisabled, topCloudsDisabled, windDisabled);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
 
-            LogGate.log("native FBCLAY patch returned " + patched.length + " bytes"
-                    + "; fisheye_white=" + homeSkyEffectsEnabled);
+            LogGate.log("native FBCLAY patch returned " + patched.length
+                    + "; animation=" + animationEnabled
+                    + " snowflakes_disabled=" + snowflakesDisabled
+                    + " top_clouds_disabled=" + topCloudsDisabled
+                    + " wind_disabled=" + windDisabled);
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
             status("VrShell replacement accepted (" + patched.length
-                    + " bytes); blocks 23/78 white=" + homeSkyEffectsEnabled
-                    + "; GOT hook installation is pending");
+                    + " bytes); only requested transition resources were changed; GOT hook installation is pending");
             if (!nativeStartWatcher()) {
                 throw new IllegalStateException("native asset watcher could not be started");
             }
@@ -99,11 +96,7 @@ final class VrshellPathway {
         }
     }
 
-    /**
-     * Native hook installation is asynchronous: accepting the FBCLAY buffer does not mean
-     * libshell.so has been found or its GOT entries have been replaced. Capture real counters
-     * from the native watcher so the copied diagnostics distinguish each stage.
-     */
+    /** Records when the native asset hooks become ready. */
     private static void startStatusReporter() {
         Thread reporter = new Thread(() -> {
             final int[] delays = {1000, 4000, 10000, 15000, 30000, 60000, 120000, 300000};

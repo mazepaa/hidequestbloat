@@ -1,3 +1,25 @@
+## 1.4.10
+
+- Add detailed Russian and English in-app help beside the language selector.
+- Set requested defaults: selected dock items, 8 pinned apps, black transition floor, upper clouds and side wind disabled; snowflakes preserved.
+- Use a weak reference for the current Library view to avoid retaining a detached dock hierarchy.
+- Добавлена подробная справка на русском и английском рядом с выбором языка.
+- Установлены выбранные настройки по умолчанию: пункты дока 1, 2, 5–9, лимит 8, чёрный цвет перехода, верхние облака и боковой ветер отключены; снежинки сохранены.
+
+## 1.4.9-test
+
+- Fixed upper-cloud disabling by hiding the 18 actual cloud-effect mesh transforms in the dedicated transition scene block; no shared sky meshes or home environment assets are changed.
+- Moved the standalone Restart VrShell button below all four settings groups.
+- Исправлено отключение верхних облачных эффектов: скрываются 18 соответствующих мешей в отдельном блоке сцены перехода; общие меши неба и домашняя среда не затрагиваются.
+- Кнопка перезагрузки VrShell вынесена вниз, за пределы всех четырёх групп.
+
+## 1.4.8-test
+
+- Rebuild transition controls from the clean 1.4.7 baseline: custom animation colour affects only the transition floor; snowflakes, upper clouds and side wind have independent switches.
+- Keep shared sky meshes, home environment textures and the exit dome untouched. All settings groups start collapsed; all new transition/effect switches default to stock.
+- Пересобраны настройки перехода на чистой базе 1.4.7: пользовательский цвет меняет только пол перехода; снежинки, верхние облачные эффекты и боковые потоки ветра отключаются независимо.
+- Общие меши неба, текстуры домашней среды и купол выхода не затрагиваются. Все группы свёрнуты при запуске; новые переключатели по умолчанию сохраняют стоковое поведение.
+
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
