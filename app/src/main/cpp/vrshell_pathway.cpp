@@ -176,13 +176,40 @@ bool patch_named_group_scale(std::vector<uint8_t>& raw, const char* group_name) 
         source.find(marker, group + marker.size()) != std::string::npos) return false;
     const size_t next_entity = source.find(R"({"id":)", group + marker.size());
     const size_t entity_end = next_entity == std::string::npos ? source.size() : next_entity;
+
     const std::string original = R"("localScale":{"x":1.0,"y":1.0,"z":1.0})";
     const std::string hidden = R"("localScale":{"x":0.0,"y":0.0,"z":0.0})";
     const size_t scale = source.find(original, group);
     if (scale == std::string::npos || scale >= entity_end ||
         source.find(original, scale + original.size()) < entity_end ||
         original.size() != hidden.size()) return false;
+
+    // Zeroing the hidden root's position as well improves compression without
+    // changing the rendered result; retain every numeric token's exact byte length.
+    const size_t position = source.find(R"("localPosition":{"x":)", group);
+    if (position == std::string::npos || position >= entity_end) return false;
+    const size_t position_end = source.find('}', position);
+    if (position_end == std::string::npos || position_end >= entity_end) return false;
+    std::string position_json = source.substr(position, position_end - position + 1);
+    for (const char* axis : {"x", "y", "z"}) {
+        const std::string key = std::string("\"") + axis + "\":";
+        const size_t key_at = position_json.find(key);
+        if (key_at == std::string::npos) return false;
+        const size_t value_at = key_at + key.size();
+        const size_t value_end = position_json.find_first_of(",}", value_at);
+        if (value_end == std::string::npos) return false;
+        const std::string number = position_json.substr(value_at, value_end - value_at);
+        if (number.empty()) return false;
+        const std::string zero = number.find('.') != std::string::npos
+                ? (number.size() >= 2 ? "0." + std::string(number.size() - 2, '0') : std::string())
+                : std::string(number.size(), '0');
+        if (zero.size() != number.size()) return false;
+        position_json.replace(value_at, value_end - value_at, zero);
+    }
+    if (position_json.size() != position_end - position + 1) return false;
+
     std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
+    std::memcpy(raw.data() + position, position_json.data(), position_json.size());
     return true;
 }
 
