@@ -248,6 +248,8 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool hide_sky) {
     // Hide the separate pathway_light_sky dome only when home sky effects are enabled.
     // Keep its original dimensions otherwise; both replacements preserve JSON byte lengths.
     source.assign(raw.begin(), raw.end());
+    // When sky hiding is disabled, leave the sky entity byte-for-byte untouched.
+    if (!hide_sky) return true;
     const std::string sky_marker = R"("name":"pathway_light_sky")";
     const size_t sky_entity = source.find(sky_marker);
     if (sky_entity == std::string::npos ||
@@ -255,9 +257,8 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool hide_sky) {
         return false;
     const std::string original_scale =
             R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string normalized_scale = hide_sky
-            ? R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})"
-            : R"("localScale":{"x":1.0000000000000000,"y":1.0,"z":1.0000000000000000})";
+    const std::string normalized_scale =
+            R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
     if (original_scale.size() != normalized_scale.size()) return false;
     const size_t scale_at = source.find(original_scale, sky_entity);
     const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
