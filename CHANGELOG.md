@@ -1,3 +1,12 @@
+## 1.4.9
+
+- Restore the stock exit-transition scene so leaving Pathway keeps its original animation.
+- Hide all seven wind meshes and suppress pulse shader scaling without disrupting their animation transforms.
+- Replace home fisheye textures with transparent ASTC blocks and add native asset-read counters to pathway diagnostics.
+- Восстановлена исходная сцена анимации выхода из Pathway.
+- Скрыты все семь мешей ветра; пульсация подавляется через параметры шейдера без изменения трансформаций анимации.
+- Текстуры fisheye домашнего неба заменены прозрачными ASTC-блоками; в диагностику добавлен подсчёт чтений и переданных байтов ресурса.
+
 ## 1.4.8
 
 - Keep the 1.4.7 stable baseline and make settings groups collapsed by default.
