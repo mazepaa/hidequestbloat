@@ -34,7 +34,7 @@ static std::atomic<bool> g_logging{false};
 namespace {
 
 // RGB written into every recoloured vertex; set from the module setting before patching.
-uint8_t g_target_rgb[3] = {0x00, 0x00, 0x00};
+uint8_t g_target_rgb[3] = {0x12, 0x12, 0x14};
 
 using OpenFn = AAsset* (*)(AAssetManager*, const char*, int);
 using BufferFn = const void* (*)(const AAsset*);
