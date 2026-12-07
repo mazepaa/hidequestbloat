@@ -281,12 +281,11 @@ public class SettingsActivity extends Activity {
         helpButton.setMinWidth(0);
         helpButton.setMinimumWidth(0);
         helpButton.setMinimumHeight(0);
-        helpButton.setInsetLeft(0);
-        helpButton.setInsetRight(0);
+        // Keep the content and layout square; this Material Components version
+        // does not expose horizontal insets or the touch-target toggle.
         helpButton.setInsetTop(0);
         helpButton.setInsetBottom(0);
         helpButton.setPadding(0, 0, 0, 0);
-        helpButton.setEnsureMinTouchTargetSize(false);
         helpButton.setCornerRadius(dp(18));
         helpButton.setStrokeWidth(dp(1));
         header.addView(helpButton, new LinearLayout.LayoutParams(dp(36), dp(36)));
