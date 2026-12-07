@@ -1193,6 +1193,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativeInstallBuffer(JNIEnv* env, jclass,
         LOGE("replacement buffer too small: %d bytes", length);
         return JNI_FALSE;
     }
+    if (g_replacement != nullptr) return JNI_TRUE;
     // The hooks serve this buffer for the lifetime of the process, so it is copied into a
     // native allocation that Java never frees.
     auto* owned = static_cast<uint8_t*>(std::malloc(static_cast<size_t>(length)));
