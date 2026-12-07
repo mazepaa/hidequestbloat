@@ -26,11 +26,13 @@ final class VrshellPathway {
 
     private VrshellPathway() {}
 
-    private static native byte[] nativePatchPackage(byte[] source, boolean snowflakesEnabled,
-            boolean topCloudsEnabled, boolean sideWindEnabled);
+    private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
+            int pathwayColor, boolean snowflakesEnabled, boolean topCloudsEnabled,
+            boolean sideWindEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
+    private static native void nativeSetTargetColor(int rgb);
     private static native String nativeGetStatus();
 
     private static void loadNative() {
@@ -45,14 +47,17 @@ final class VrshellPathway {
 
     /** Applies only the three optional transition effects; stock background blocks stay untouched. */
     static void install(Context context) {
+        final boolean pathwayEnabled =
+                Prefs.read(context, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
+        final int pathwayColor = Prefs.vrShellPathwayColor(context);
         final boolean snowflakesEnabled =
                 Prefs.read(context, Keys.VRSHELL_SNOWFLAKES_ENABLED) == 1;
         final boolean topCloudsEnabled =
                 Prefs.read(context, Keys.VRSHELL_TOP_CLOUDS_ENABLED) == 1;
         final boolean sideWindEnabled =
                 Prefs.read(context, Keys.VRSHELL_SIDE_WIND_ENABLED) == 1;
-        if (!snowflakesEnabled && !topCloudsEnabled && !sideWindEnabled) {
-            status("skipped: all transition effects are stock");
+        if (!pathwayEnabled && !snowflakesEnabled && !topCloudsEnabled && !sideWindEnabled) {
+            status("skipped: transition colour and optional effects are stock");
             return;
         }
         if (started) {
@@ -60,12 +65,14 @@ final class VrshellPathway {
             return;
         }
         started = true;
-        LogGate.log("install entered; snowflakes=" + snowflakesEnabled
-                + " top_clouds=" + topCloudsEnabled
+        LogGate.log("install entered; pathway_colour=" + pathwayEnabled
+                + " rgb=#" + String.format(java.util.Locale.US, "%06X", pathwayColor)
+                + " snowflakes=" + snowflakesEnabled + " top_clouds=" + topCloudsEnabled
                 + " side_wind=" + sideWindEnabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
+            nativeSetTargetColor(pathwayColor);
 
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
             LogGate.log("VrShell APK sourceDir=" + info.sourceDir
@@ -77,8 +84,8 @@ final class VrshellPathway {
             }
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
-            byte[] patched = nativePatchPackage(original, snowflakesEnabled,
-                    topCloudsEnabled, sideWindEnabled);
+            byte[] patched = nativePatchPackage(original, pathwayEnabled, pathwayColor,
+                    snowflakesEnabled, topCloudsEnabled, sideWindEnabled);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
@@ -89,7 +96,7 @@ final class VrshellPathway {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
             status("VrShell replacement accepted (" + patched.length
-                    + " bytes); selected transition effects changed; background untouched");
+                    + " bytes); transition floor colour and selected effects applied; home background and exit dome untouched");
             if (!nativeStartWatcher()) {
                 throw new IllegalStateException("native asset watcher could not be started");
             }
