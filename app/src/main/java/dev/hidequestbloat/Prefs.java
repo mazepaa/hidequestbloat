@@ -87,14 +87,14 @@ final class Prefs {
         return c != null && read(c, Keys.VRSHELL_SKY_WISPS_ENABLED, 0) == 1;
     }
 
-    /** Transition colour as 0xRRGGBB; defaults to graphite. */
+    /** Transition colour as 0xRRGGBB; defaults to black. */
     static int vrShellPathwayColor(Context c) {
         if (c == null) return DEFAULT_PATHWAY_COLOR;
         final int value = read(c, Keys.VRSHELL_PATHWAY_COLOR, DEFAULT_PATHWAY_COLOR);
         return value >= 0 && value <= 0xFFFFFF ? value : DEFAULT_PATHWAY_COLOR;
     }
 
-    static final int DEFAULT_PATHWAY_COLOR = 0x121214;
+    static final int DEFAULT_PATHWAY_COLOR = 0x000000;
 
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
