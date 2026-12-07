@@ -59,7 +59,9 @@ If both versions are installed, the sideloaded version is preferred. The Library
 
 ## Screenshots
 
-![HideQuestBloat settings in English](docs/screenshots/settings-en.jpg)
+![HideQuestBloat settings in English — 1](docs/screenshots/1en.jpg)
+
+![HideQuestBloat settings in English — 2](docs/screenshots/2en.jpg)
 
 ## Compatibility
 
@@ -252,7 +254,9 @@ Lightning Launcher можно установить обычным APK-файло
 
 ## Скриншоты
 
-![Настройки HideQuestBloat на русском](docs/screenshots/settings-ru.jpg)
+![Настройки HideQuestBloat на русском — 1](docs/screenshots/1ru.jpg)
+
+![Настройки HideQuestBloat на русском — 2](docs/screenshots/2ru.jpg)
 
 ## Совместимость
 
