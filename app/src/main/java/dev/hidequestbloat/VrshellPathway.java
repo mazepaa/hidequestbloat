@@ -46,7 +46,8 @@ final class VrshellPathway {
 
     /** Applies all requested VrShell FBCLAY changes in-process. */
     static void install(Context context) {
-        final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
+        // Do not rewrite the primary sky or floor meshes in this build.
+        final boolean pathwayEnabled = false;
         // Never patch either primary sky dome. Keep only secondary scene effects configurable.
         final boolean exitSkyEnabled = false;
         final boolean homeSkyEffectsEnabled = false;
