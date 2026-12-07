@@ -660,6 +660,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
                 return false;
             }
+            if (block == kEntrySceneBlock || block == kPulseSceneBlock ||
+                block == kSkyWispsSceneBlock || block == kParticlesBlock) {
+                LOGI("FBCLAY scene patch applied: block=%u raw=%u", block, raw_size);
+            }
 
             const size_t bound = ZSTD_compressBound(raw.size());
             std::vector<uint8_t> compressed(bound);
