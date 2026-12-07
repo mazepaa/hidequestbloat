@@ -8,7 +8,7 @@
 
 **HideQuestBloat** is an LSPosed module for customizing the system dock and selected interface elements on Meta Quest running Horizon OS. It works inside the headset's system processes and applies changes directly to the existing interface — no replacement launcher or modified system APK is required.
 
-The module organizes its controls into four sections: Dock, Animation, Effects and Diagnostics. Transition and sky effects are optional and remain stock when switched off.
+The settings screen has four collapsed sections: Dock, Animation, Effects and Diagnostics. Transition and sky effects are optional and remain stock when switched off.
 
 > **Requirements:** a rooted headset, Zygisk, and an active LSPosed framework. This app does not root the headset or install the framework for you.
 
@@ -46,7 +46,7 @@ If both versions are installed, the sideloaded version is preferred. The Library
 ### Transition animation
 
 - **Customize transition** — off by default. When enabled, hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
-- **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default.
+- **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default. Saving a colour does not enable the animation by itself.
 - Turn off **Customize transition** to restore the stock transition. Restart VrShell after changing this switch or the colour.
 
 ### Effects
@@ -206,7 +206,7 @@ HideQuestBloat modifies the Horizon OS system interface through root access and 
 
 **HideQuestBloat** — LSPosed-модуль для настройки системной док-панели и отдельных элементов интерфейса Meta Quest на Horizon OS. Он работает внутри системных процессов гарнитуры и изменяет существующий интерфейс — без установки стороннего лаунчера вместо системного и без модификации системных APK.
 
-Модуль позволяет настроить док-панель, отображение заряда, закреплённые приложения и кнопку «Библиотека», а также заменить яркий переход Horizon OS на тёмную анимацию, сохранив снежинки, точки загрузки и логотип.
+Экран настроек разделён на четыре свёрнутых раздела: «Док», «Анимация», «Эффекты» и «Диагностика». Анимация перехода и эффекты неба необязательны: при выключении сохраняется штатное поведение.
 
 > **Что потребуется:** root-доступ, Zygisk и работающий фреймворк LSPosed. Само приложение не получает root и не устанавливает фреймворк за тебя.
 
@@ -244,7 +244,7 @@ Lightning Launcher можно установить обычным APK-файло
 ### Анимация перехода
 
 - **Изменить анимацию перехода** — выключено по умолчанию. При включении скрывает белый купол в переходе Pathway с тремя точками, сохраняя снежинки, точки загрузки и логотип.
-- **Цвет перехода** — можно выбрать графитовый или другой готовый цвет либо указать собственный HEX-код. По умолчанию используется графит `#121214`.
+- **Цвет перехода** — можно выбрать графитовый или другой готовый цвет либо указать собственный HEX-код. По умолчанию используется графит `#121214`. Сохранение цвета само по себе не включает анимацию.
 - Выключи **«Изменить анимацию перехода»**, чтобы вернуть штатный переход. После изменения переключателя или цвета перезапусти VrShell.
 
 ### Эффекты
