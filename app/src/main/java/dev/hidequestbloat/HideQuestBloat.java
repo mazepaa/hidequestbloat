@@ -45,16 +45,22 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                         LogGate.setContext(context);
                         LogGate.log("Application.attach reached for " + lpparam.packageName
                                 + " process=" + lpparam.processName);
-                        boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
-                        boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
-                        boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
-                        LogGate.log("pathway=" + pathwayEnabled + " sky_wisps=" + skyWispsEnabled
-                                + " home_sky_effects=" + homeSkyEffectsEnabled);
-                        if (pathwayEnabled || skyWispsEnabled || homeSkyEffectsEnabled) {
+                        boolean pathwayEnabled =
+                                Prefs.read(context, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
+                        boolean snowflakesEnabled =
+                                Prefs.read(context, Keys.VRSHELL_SNOWFLAKES_ENABLED) == 1;
+                        boolean topCloudsEnabled =
+                                Prefs.read(context, Keys.VRSHELL_TOP_CLOUDS_ENABLED) == 1;
+                        boolean sideWindEnabled =
+                                Prefs.read(context, Keys.VRSHELL_SIDE_WIND_ENABLED) == 1;
+                        LogGate.log("pathway_colour=" + pathwayEnabled + " snowflakes="
+                                + snowflakesEnabled + " top_clouds=" + topCloudsEnabled
+                                + " side_wind=" + sideWindEnabled);
+                        if (pathwayEnabled || snowflakesEnabled || topCloudsEnabled || sideWindEnabled) {
                             LogGate.log("calling VrshellPathway.install");
                             VrshellPathway.install(context);
                         } else {
-                            LogGate.log("VrShell asset patch skipped: all scene and transition features disabled");
+                            LogGate.log("VrShell asset patch skipped: all transition effects are stock");
                         }
                     } catch (Throwable t) {
                         XposedBridge.log("HideQuestBloat: transition hook startup failed: " + t);

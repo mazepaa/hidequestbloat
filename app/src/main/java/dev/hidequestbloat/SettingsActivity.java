@@ -47,9 +47,10 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
-    private CompoundButton skyWispsSwitch;
-    private CompoundButton homeSkySwitch;
     private CompoundButton transitionSwitch;
+    private CompoundButton snowflakesSwitch;
+    private CompoundButton topCloudsSwitch;
+    private CompoundButton sideWindSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -200,7 +201,8 @@ public class SettingsActivity extends Activity {
         column.addView(body, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final boolean[] open = {true};
+        final boolean[] open = {false};
+        body.setVisibility(View.GONE);
         header.setOnClickListener(v -> {
             open[0] = !open[0];
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
@@ -300,20 +302,6 @@ public class SettingsActivity extends Activity {
                         "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
-        final LinearLayout skyCard = addGroup(root, t("Верхнее небо", "Upper sky"));
-        skyWispsSwitch = addSwitchRow(skyCard,
-                t("Убрать воздушные полосы", "Remove sky wisps"),
-                t("Полностью скрывает две группы полупрозрачных полос. Применяется после перезапуска VrShell.",
-                        "Hides both translucent-wisp groups completely. Applies after restarting VrShell."),
-                Keys.VRSHELL_SKY_WISPS_ENABLED);
-
-        final LinearLayout homeSkyCard = addGroup(root, t("Домашняя среда", "Home environment"));
-        homeSkySwitch = addSwitchRow(homeSkyCard,
-                t("Убрать облачные и ветреные полосы", "Remove cloudy and windy bands"),
-                t("Заменяет два fisheye-слоя анимации перехода VrShell. Остальные элементы сцены сохраняются. Нужен перезапуск VrShell.",
-                        "Replaces the two fisheye layers in the VrShell transition. Other scene elements remain. Restart VrShell to apply."),
-                Keys.HOME_SKY_EFFECTS_ENABLED);
-
         addTransitionControls(root);
         addPinLimitControl(dockCard);
 
@@ -359,9 +347,9 @@ public class SettingsActivity extends Activity {
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
-                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
-                    + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) + System.lineSeparator()
-                    + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()
+                    + "Snowflakes hidden: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_ENABLED) + System.lineSeparator()
+                    + "Top clouds hidden: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_ENABLED) + System.lineSeparator()
+                    + "Side wind hidden: " + Prefs.read(this, Keys.VRSHELL_SIDE_WIND_ENABLED) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -515,14 +503,14 @@ public class SettingsActivity extends Activity {
 
         transitionSwitch = addSwitchRow(section,
                 t("Изменить анимацию перехода", "Customize transition"),
-                t("Убирает белый купол, сохраняя снежинки, точки загрузки и логотип. Нужен перезапуск VrShell.",
-                        "Hides the white dome while keeping snowflakes, loading dots and logo. Restart VrShell to apply."),
+                t("Меняет цвет пола анимации перехода, не затрагивая домашний фон и выходной купол. Нужен перезапуск VrShell.",
+                        "Changes the transition floor colour without touching the home background or exit dome. Restart VrShell to apply."),
                 Keys.VRSHELL_PATHWAY_ENABLED);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
-                "Цвет фона перехода. Снежинки, три точки загрузки и логотип сохраняются.",
-                "Transition background colour. Snowflakes, three loading dots and logo are preserved."),
+                "Цвет пола перехода. Снежинки, облака и боковой ветер настраиваются отдельно ниже.",
+                "Transition floor colour. Snowflakes, clouds and side wind are controlled separately below."),
                 11, false);
         subtitle.setTextColor(0xFF888888);
         section.addView(subtitle);
@@ -533,18 +521,10 @@ public class SettingsActivity extends Activity {
         colourValue.setTextColor(0xFFCCCCCC);
         section.addView(colourValue, lp(4));
 
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-
         MaterialButton choose = actionButton(t("Выбрать цвет", "Choose colour"),
                 v -> showColourDialog(colourValue));
-        buttons.addView(choose, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        addWideButton(section, choose, 4);
 
-        section.addView(buttons, lp(4));
-
-        // The shell restart belongs next to the colour controls: that is the step the
-        // new colour needs before it becomes visible.
         MaterialButton restartShell = actionButton(
                 t("Перезапустить VrShell", "Restart VrShell"), null);
         restartShell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
@@ -567,6 +547,22 @@ public class SettingsActivity extends Activity {
                     }, "hqb-vrshell-restart").start();
                 }).show());
         addWideButton(section, restartShell, 8);
+
+        addSwitchRow(section,
+                t("Убрать снежинки", "Hide snowflakes"),
+                t("Скрывает частицы-снежинки в анимации перехода.",
+                        "Hides the snowflake particles in the transition."),
+                Keys.VRSHELL_SNOWFLAKES_ENABLED);
+        addSwitchRow(section,
+                t("Убрать облака сверху", "Hide upper clouds"),
+                t("Скрывает верхние полупрозрачные полосы, не меняя фон.",
+                        "Hides the upper translucent bands without changing the background."),
+                Keys.VRSHELL_TOP_CLOUDS_ENABLED);
+        addSwitchRow(section,
+                t("Убрать ветер по бокам", "Hide side wind"),
+                t("Скрывает боковые ветровые полосы.",
+                        "Hides the wind bands at the sides."),
+                Keys.VRSHELL_SIDE_WIND_ENABLED);
 
         transitionCard.addView(section);
     }
@@ -673,9 +669,10 @@ public class SettingsActivity extends Activity {
                             status.setText(t("Не сохранено: нет доступа или root.",
                                     "Not saved: no permission or root."));
                         } else {
-                            status.setText((Keys.HOME_SKY_EFFECTS_ENABLED.equals(key)
-                                    || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key)
-                                    || Keys.VRSHELL_PATHWAY_ENABLED.equals(key))
+                            status.setText((Keys.VRSHELL_PATHWAY_ENABLED.equals(key)
+                                    || Keys.VRSHELL_SNOWFLAKES_ENABLED.equals(key)
+                                    || Keys.VRSHELL_TOP_CLOUDS_ENABLED.equals(key)
+                                    || Keys.VRSHELL_SIDE_WIND_ENABLED.equals(key))
                                     ? t("Сохранено. Перезапусти VrShell.",
                                         "Saved. Restart VrShell.")
                                     : t("Сохранено. Перезапусти System UX.",
@@ -723,14 +720,17 @@ public class SettingsActivity extends Activity {
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
         }
-        if (skyWispsSwitch != null) {
-            skyWispsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) == 1);
-        }
-        if (homeSkySwitch != null) {
-            homeSkySwitch.setChecked(Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1);
-        }
         if (transitionSwitch != null) {
             transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1);
+        }
+        if (snowflakesSwitch != null) {
+            snowflakesSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_ENABLED) == 1);
+        }
+        if (topCloudsSwitch != null) {
+            topCloudsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_ENABLED) == 1);
+        }
+        if (sideWindSwitch != null) {
+            sideWindSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SIDE_WIND_ENABLED) == 1);
         }
         syncing = false;
     }

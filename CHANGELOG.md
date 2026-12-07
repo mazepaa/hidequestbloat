@@ -1,3 +1,25 @@
+## 1.4.8
+
+- Rebuilt from v1.4.7 while preserving the transition colour picker and its saved colour.
+- Transition colour applies only to the transition entry tint and floor mesh; shared sky meshes, home background, exit dome and fisheye textures remain untouched.
+- Added independent transition toggles for snowflakes, upper clouds and side wind.
+- All settings groups are collapsed by default.
+- Pulse implementation remains unchanged.
+- Сохранён выбор цвета перехода из v1.4.7.
+- Цвет применяется только к переходному оттенку и полу; общие меши неба, домашний фон, выходной купол и fisheye-текстуры не затрагиваются.
+- Добавлены отдельные переключатели снежинок, верхних облаков и бокового ветра.
+- Все группы настроек свёрнуты по умолчанию.
+- Пульс не изменялся.
+
+## 1.4.8
+
+- Rebuild from v1.4.7 with every settings group collapsed by default.
+- Replace the old transition/background controls with independent snowflake, upper-cloud and side-wind toggles. The background and transition colour are left unchanged.
+- Rebuilt only FBCLAY blocks 149 and 242 for the selected effects; transition/background blocks are passed through untouched.
+- Пересборка от v1.4.7: все группы настроек свёрнуты при открытии.
+- Вместо старых настроек перехода добавлены отдельные переключатели снежинок, верхних облаков и бокового ветра. Фон и его цвет не изменяются.
+- Для выбранных эффектов изменяются только блоки FBCLAY 149 и 242; блоки фона и переходного купола остаются исходными.
+
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
