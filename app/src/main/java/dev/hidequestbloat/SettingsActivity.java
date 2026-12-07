@@ -50,6 +50,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton snowflakesSwitch;
     private CompoundButton topCloudsSwitch;
     private CompoundButton windSwitch;
+    private CompoundButton pulseSwitch;
     private CompoundButton transitionSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
@@ -512,7 +513,7 @@ public class SettingsActivity extends Activity {
                 t("Отключить потоки ветра", "Disable wind streams"),
                 t("Убирает боковые потоки ветра.", "Removes the side wind streams."),
                 Keys.VRSHELL_WIND_DISABLED);
-        addSwitchRow(effectsCard,
+        pulseSwitch = addSwitchRow(effectsCard,
                 t("Отключить Pulse при запуске игры", "Disable launch Pulse"),
                 t("Убирает только импульс перед меню игры.",
                         "Removes only the pulse before the game menu."),
@@ -749,6 +750,9 @@ public class SettingsActivity extends Activity {
         }
         if (windSwitch != null) {
             windSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_DISABLED) == 1);
+        }
+        if (pulseSwitch != null) {
+            pulseSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PULSE_DISABLED) == 1);
         }
         if (transitionSwitch != null) {
             transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED) == 1);
