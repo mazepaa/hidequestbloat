@@ -1,3 +1,57 @@
+## 1.4.14
+
+- Stop rewriting the primary transition scene: sky, clouds, floor and exit dome remain stock.
+- Remove primary-scene and colour controls; keep only independent secondary-environment switches for wind bands, snowflakes and pulse effects.
+- Основная сцена перехода больше не переписывается: небо, облака, пол и купол выхода остаются штатными.
+- Удалены настройки основной сцены и цвета; оставлены только независимые переключатели второстепенных эффектов: ветровые полосы, снежинки и пульсация.
+
+## 1.4.13
+
+- Restore the verified exit-transition sky dome patch from v1.4.7 behind a dedicated on/off switch.
+- When the switch is off, FBCLAY block 261 is passed through unchanged; when on, only the white dome is hidden.
+- Восстановлено проверенное скрытие купола в анимации выхода из v1.4.7 с отдельным переключателем.
+- При выключенном переключателе блок FBCLAY 261 передаётся без изменений; при включённом скрывается только белый купол.
+
+## 1.4.12
+
+- Remove the ineffective Sky wisps toggle and its unused scene patching.
+- Keep the exit-transition scene (FBCLAY block 261) completely stock.
+- Clarify that the cloud option hides both home-sky domes and both fisheye layers.
+- Удалён неработающий переключатель Sky wisps и его обработка сцены.
+- Сцена анимации выхода (блок FBCLAY 261) полностью оставлена оригинальной.
+- Уточнено, что настройка облаков скрывает оба купола домашнего неба и оба fisheye-слоя.
+
+## 1.4.11
+
+- Fix pulse scene JSON corruption: zeroed transforms now remain valid JSON even when original scale values have multiple integer digits.
+- Add diagnostic traces for actual scene-block patching and VrShell asset read/seek offsets, to identify which sky layer is still rendered.
+- Исправлено повреждение JSON в сцене пульсации: обнуление масштаба теперь сохраняет корректный JSON даже для значений с несколькими цифрами до точки.
+- Добавлена диагностика фактической обработки сцен и смещений чтения ресурсов VrShell, чтобы точно определить источник оставшихся облаков.
+
+## 1.4.10
+
+- Hide both home-sky dome layers together; the previous single-layer collapse could miss its original compressed-size slot and leave clouds visible.
+- Hide both inner and outer pulse meshes directly, in addition to suppressing their shader scale parameters.
+- Скрываются оба слоя купола домашнего неба: прежнее сворачивание только одного слоя иногда не помещалось в исходный размер сжатого блока, поэтому облака оставались видны.
+- Геометрия внутренней и внешней пульсации дополнительно скрывается напрямую, помимо отключения параметров масштаба шейдера.
+
+## 1.4.9
+
+- Restore the stock exit-transition scene so leaving Pathway keeps its original animation.
+- Hide all seven wind meshes and suppress pulse shader scaling without disrupting their animation transforms.
+- Replace home fisheye textures with transparent ASTC blocks and add native asset-read counters to pathway diagnostics.
+- Восстановлена исходная сцена анимации выхода из Pathway.
+- Скрыты все семь мешей ветра; пульсация подавляется через параметры шейдера без изменения трансформаций анимации.
+- Текстуры fisheye домашнего неба заменены прозрачными ASTC-блоками; в диагностику добавлен подсчёт чтений и переданных байтов ресурса.
+
+## 1.4.8
+
+- Keep the 1.4.7 stable baseline and make settings groups collapsed by default.
+- Move upper-sky wisps control into Transition.
+- Add independent cloud-layer, wind-band, snowflake and pulse-effect controls.
+- Set first-install defaults from the selected configuration; transition colour defaults to black (#000000).
+- Keep the Restart VrShell action available.
+
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
