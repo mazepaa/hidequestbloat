@@ -287,38 +287,6 @@ bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_upper_clouds_scene(std::vector<uint8_t>& raw) {
-    // Hide both parent groups by setting their local scale to zero.
-    // Patch only the two verified scale records, preserving every other HSTF byte.
-    if (raw.size() != 27208) return false;
-    const std::string source(raw.begin(), raw.end());
-    const std::string markers[] = {
-            R"("name":"lines_group")",
-            R"q("name":"lines_group(1)")q"
-    };
-    const std::string originals[] = {
-            R"("localScale":{"x":0.3746824264526367,"y":1.006808876991272,"z":0.3746824264526367})",
-            R"("localScale":{"x":0.3746824562549591,"y":1.0068086385726929,"z":0.3746824562549591})"
-    };
-    const std::string replacements[] = {
-            R"("localScale":{"x":0.0000000000000000,"y":0.000000000000000,"z":0.0000000000000000})",
-            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0000000000000000})"
-    };
-    for (size_t i = 0; i < 2; ++i) {
-        const size_t group = source.find(markers[i]);
-        if (group == std::string::npos ||
-            source.find(markers[i], group + markers[i].size()) != std::string::npos ||
-            originals[i].size() != replacements[i].size()) return false;
-        const size_t scale = source.find(originals[i], group);
-        const size_t next_entity = source.find(R"({"id":)", group + markers[i].size());
-        if (scale == std::string::npos ||
-            (next_entity != std::string::npos && scale > next_entity) ||
-            source.find(originals[i], scale + originals[i].size()) != std::string::npos) return false;
-        std::memcpy(raw.data() + scale, replacements[i].data(), replacements[i].size());
-    }
-    return true;
-}
-
 bool patch_named_group_scale(std::vector<uint8_t>& raw, const char* group_name) {
     const std::string source(raw.begin(), raw.end());
     const std::string marker = std::string("\"name\":\"") + group_name + "\"";
@@ -445,7 +413,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
-    bool upper_clouds_scene = false;
     bool snowflakes_patched = false;
     bool wind_patched = false;
     bool transition_scene = false;
@@ -470,7 +437,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
                 block == kPathwayLightSkyMeshBlock;
         bool change = (animation_enabled && animation_block) ||
-                (upper_clouds_disabled && block == kUpperCloudsSceneBlock) ||
+                (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
@@ -491,10 +458,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
-            if (block == kUpperCloudsSceneBlock) {
-                ok = patch_upper_clouds_scene(raw);
-                upper_clouds_scene = ok;
-            } else if (block == kEntrySceneBlock) {
+            if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw);
                 if (ok) {
                     entry_scene_fallback = raw; // known-good tint-only scene
@@ -534,16 +498,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kUpperCloudsSceneBlock) {
-                size_t produced = 0;
-                if (!compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
-                                      frame_size, produced)) {
-                    error = "Sky-wisps HSTF block does not fit its original Zstd frame";
-                    return false;
-                }
-                compressed_size = produced;
-                best_size = produced;
-            } else if (block == kEntrySceneBlock) {
+            if (block == kEntrySceneBlock) {
                 auto fits_original_frame = [&](size_t size) {
                     return !ZSTD_isError(size) &&
                             (size == frame_size ||
@@ -720,7 +675,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     if (block != kBlockCount || cursor != old_index ||
         (animation_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
-        (upper_clouds_disabled && !upper_clouds_scene) ||
+        (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched)) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
