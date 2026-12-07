@@ -272,10 +272,10 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool pathway_enabled, bool hid
     return true;
 }
 
-bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
-    // Optional diagnostic experiment. Failure must never cancel the proven tint,
-    // mesh-color and wind patches: the caller falls back to the tint-only scene
-    // if this variant cannot be encoded into the original Zstd frame length.
+bool collapse_entry_sky(std::vector<uint8_t>& raw) {
+    // This is the second required home-cloud layer. Do not silently fall back
+    // to a partially hidden sky: the caller rejects the package if it cannot
+    // collapse this entity and preserve the original FBCLAY frame size.
     const std::string source(raw.begin(), raw.end());
     const std::string sky_marker = R"("name":"sky_paint")";
     const size_t sky_entity = source.find(sky_marker);
@@ -535,6 +535,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     size_t cursor = kHeaderSize;
     uint32_t block = 0;
     bool entry_scene = false;
+    bool home_sky_layers_hidden = false;
     bool transition_scene = false;
     bool particles = false;
     bool pulse_scene = false;
@@ -589,14 +590,13 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     block == kPathwayLightFloorMeshBlock ||
                     block == kPathwayLightSkyMeshBlock;
             bool ok = false;
-            std::vector<uint8_t> entry_scene_fallback;
-            bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw, pathway_enabled, home_sky_effects_enabled);
-                if (ok) {
-                    entry_scene_fallback = raw; // known-good scene with the selected sky setting
-                    optional_sky_collapse = home_sky_effects_enabled &&
-                            try_collapse_entry_sky(raw);
+                if (ok && home_sky_effects_enabled) {
+                    // Both home sky domes are mandatory for this toggle. Never
+                    // accept a partial result that leaves sky_paint visible.
+                    ok = collapse_entry_sky(raw);
+                    home_sky_layers_hidden = ok;
                 }
                 entry_scene = ok;
             } else if (block == kTransitionSceneBlock) {
@@ -660,23 +660,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             raw.data(), raw.size(), level);
                     if (fits_original_frame(produced)) break;
                 }
-                if (block == kEntrySceneBlock) {
-                    LOGI("entry scene sky collapse requested=%d encoded=%d frame=%zu compressed=%zu",
-                            optional_sky_collapse ? 1 : 0,
-                            fits_original_frame(produced) ? 1 : 0, frame_size, produced);
-                }
-                if (optional_sky_collapse && !fits_original_frame(produced)) {
-                    // The optional lower-layer experiment did not fit. Restore the
-                    // proven tint-only scene and keep all other FBCLAY modifications.
-                    LOGI("entry scene sky collapse fell back to the non-collapsed scene");
-                    raw.swap(entry_scene_fallback);
-                    for (const int level : kCandidateLevels) {
-                        produced = ZSTD_compress(compressed.data(), bound,
-                                raw.data(), raw.size(), level);
-                        if (fits_original_frame(produced)) break;
-                    }
-                    optional_sky_collapse = false;
-                }
                 if (!fits_original_frame(produced)) {
                     if (block == kPathwayLightSkyMeshBlock) {
                         // This colour does not fit the sky mesh slot either. Serve the stock
@@ -698,7 +681,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                         // A shortfall below the 8-byte skippable header cannot be padded, so
                         // the block is rejected with exact numbers instead of being misreported.
                         error = "FBCLAY block " + std::to_string(block) +
-                                " color patch did not fit original Zstd frame (expected " +
+                                " scene patch did not fit original Zstd frame (expected " +
                                 std::to_string(frame_size) + ", got " +
                                 std::to_string(produced) + ", short by " +
                                 std::to_string(produced < frame_size ? frame_size - produced : 0) +
@@ -828,7 +811,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         (transition_sky_enabled && !transition_scene) ||
         ((wind_enabled || snow_enabled) && !particles) ||
         (pulse_enabled && !pulse_scene) ||
-        (home_sky_effects_enabled && (!entry_scene || !fisheye_dark_texture || !fisheye_light_texture))) {
+        (home_sky_effects_enabled && (!entry_scene || !home_sky_layers_hidden ||
+                !fisheye_dark_texture || !fisheye_light_texture))) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
