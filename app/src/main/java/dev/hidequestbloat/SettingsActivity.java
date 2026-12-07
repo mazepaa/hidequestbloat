@@ -350,6 +350,8 @@ public class SettingsActivity extends Activity {
         note.setTextColor(0xFF888888);
         diagCard.addView(note, lp(10));
 
+        addRestartVrShellButton(root);
+
         return scroll;
     }
 
@@ -530,6 +532,11 @@ public class SettingsActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         section.addView(buttons, lp(4));
 
+
+    }
+
+    /** Shared shell restart for both Animation and Effects settings. */
+    private void addRestartVrShellButton(LinearLayout root) {
         MaterialButton restartShell = actionButton(
                 t("Перезапустить VrShell", "Restart VrShell"), null);
         restartShell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
@@ -551,7 +558,7 @@ public class SettingsActivity extends Activity {
                         });
                     }, "hqb-vrshell-restart").start();
                 }).show());
-        addWideButton(section, restartShell, 8);
+        addWideButton(root, restartShell, 12);
     }
 
     /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
