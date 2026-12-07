@@ -342,9 +342,12 @@ bool patch_particles(std::vector<uint8_t>& raw) {
     if (replacement.size() != scale.size()) return false;
     const size_t found = source.find(scale, group);
     const size_t next_entity = source.find(R"({"id":)", group + marker.size());
+    const size_t duplicate = found == std::string::npos
+            ? std::string::npos : source.find(scale, found + scale.size());
     if (found == std::string::npos ||
         (next_entity != std::string::npos && found > next_entity) ||
-        source.find(scale, found + scale.size()) != std::string::npos) return false;
+        (duplicate != std::string::npos &&
+                (next_entity == std::string::npos || duplicate < next_entity))) return false;
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
     return true;
 }
