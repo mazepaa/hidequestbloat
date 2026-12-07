@@ -531,8 +531,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
 
         bool entry_scene_block = block == kEntrySceneBlock &&
                 (pathway_enabled || home_sky_effects_enabled);
-        bool pathway_mesh_block = block == kSkyPaintMeshBlock ||
-                block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
+        bool pathway_mesh_block = block == kPathwayLightFloorMeshBlock;
         bool particles_block = block == kParticlesBlock && (wind_enabled || snow_enabled);
         bool pulse_block = block == kPulseSceneBlock && pulse_enabled;
         bool change = entry_scene_block || (pathway_enabled && pathway_mesh_block) ||
@@ -767,8 +766,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !sky_paint_mesh ||
-                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
+        (pathway_enabled && (!entry_scene || !pathway_light_floor_mesh)) ||
         (transition_sky_enabled && !transition_scene) ||
         ((wind_enabled || snow_enabled) && !particles) ||
         (pulse_enabled && !pulse_scene) ||
