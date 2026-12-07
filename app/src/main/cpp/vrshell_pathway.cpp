@@ -246,7 +246,7 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool hide_sky) {
         source.find(original, found + 1) != std::string::npos) return false;
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
 
-    // Hide the separate pathway_light_sky dome only when home sky effects are disabled.
+    // Hide the separate pathway_light_sky dome only when home sky effects are enabled.
     // Keep its original dimensions otherwise; both replacements preserve JSON byte lengths.
     source.assign(raw.begin(), raw.end());
     const std::string sky_marker = R"("name":"pathway_light_sky")";
