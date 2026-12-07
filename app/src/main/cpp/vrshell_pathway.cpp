@@ -543,7 +543,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
+        bool pathway_block = block == kEntrySceneBlock ||
                 block == kSkyPaintMeshBlock ||
                 block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
@@ -807,7 +807,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
+        (pathway_enabled && (!entry_scene || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
         ((wind_enabled || snow_enabled) && !particles) ||
         (pulse_enabled && !pulse_scene) ||
