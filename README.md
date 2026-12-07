@@ -116,8 +116,6 @@ The app displays a status message after attempting to save a setting or restart 
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
 | Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
 | Transition colour | Sets the transition floor colour | `#000000` |
-| Disable upper clouds | Removes upper cloud effects | On |
-| Disable wind streams | Removes side wind streams | On |
 | Disable snowflakes | Removes transition snowflakes | Off |
 | Disable upper clouds | Removes upper cloud effects | On |
 | Disable wind streams | Removes side wind streams | On |
