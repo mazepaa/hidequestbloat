@@ -76,7 +76,7 @@ final class Prefs {
     }
 
     static boolean vrShellAnimationEnabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_ANIMATION_ENABLED, 0) == 1;
+        return c != null && read(c, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1;
     }
 
     static boolean vrShellSnowflakesDisabled(Context c) {
@@ -84,11 +84,11 @@ final class Prefs {
     }
 
     static boolean vrShellTopCloudsDisabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 0) == 1;
+        return c != null && read(c, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) == 1;
     }
 
     static boolean vrShellWindDisabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_WIND_DISABLED, 0) == 1;
+        return c != null && read(c, Keys.VRSHELL_WIND_DISABLED, 1) == 1;
     }
 
     /** Transition colour as 0xRRGGBB; defaults to graphite. */
@@ -98,7 +98,7 @@ final class Prefs {
         return value >= 0 && value <= 0xFFFFFF ? value : DEFAULT_PATHWAY_COLOR;
     }
 
-    static final int DEFAULT_PATHWAY_COLOR = 0x121214;
+    static final int DEFAULT_PATHWAY_COLOR = 0x000000;
 
     private static void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
@@ -106,8 +106,7 @@ final class Prefs {
         if (last != 0 && now - last < TTL_MS) return;
         if (c == null) return;
         readAt = now;
-        // Defaults chosen for a clean dock: profile, call banner, unread badge and
-        // passthrough are off; the battery percentage is shown.
+        // User-selected defaults: hide the selected dock items.
         hideProfile = read(c, Keys.HIDE_PROFILE, 1) == 1;
         hideCallBar = read(c, Keys.HIDE_CALLBAR, 1) == 1;
         // Default is on: the remap is the point of this build.
