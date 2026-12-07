@@ -1,3 +1,14 @@
+## 1.4.9
+
+- Add an independent switch to hide the home-scene cloud layers during VrShell loading.
+- Add a switch for the inner and outer loading pulse rings.
+- Preserve the existing transition customisation switch and colour picker from v1.4.7; cloud hiding does not alter the selected transition colour.
+- Keep wind-band and snowflake controls, and leave the exit sky dome untouched. Remove the obsolete sky-wisps switch.
+- Добавлен отдельный переключатель скрытия облачных слоёв домашней сцены при загрузке VrShell.
+- Добавлен переключатель внутреннего и внешнего пульсирующих колец загрузки.
+- Сохранены настройка изменения перехода и выбор его цвета из v1.4.7; отключение облаков не меняет цвет перехода.
+- Сохранены настройки ветровых полос и снежинок; купол при выходе не затрагивается. Убран устаревший переключатель Sky wisps.
+
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.

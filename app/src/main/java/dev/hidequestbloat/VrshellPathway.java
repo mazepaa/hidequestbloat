@@ -27,7 +27,7 @@ final class VrshellPathway {
     private VrshellPathway() {}
 
     private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
-            boolean skyWispsEnabled, boolean homeSkyEffectsEnabled);
+            boolean exitSkyEnabled, boolean homeSkyEffectsEnabled, boolean windEnabled, boolean snowEnabled, boolean pulseEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
@@ -46,10 +46,16 @@ final class VrshellPathway {
 
     /** Applies all requested VrShell FBCLAY changes in-process. */
     static void install(Context context) {
+        // Preserve the v1.4.7 transition colour controls. The exit sky dome remains stock.
         final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
-        final boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
+        final boolean exitSkyEnabled = false;
+        // This is the independent home-loading cloud toggle, not an exit-sky/floor control.
         final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
-        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled) {
+        final boolean windEnabled = Prefs.vrShellWindEnabled(context);
+        final boolean snowEnabled = Prefs.vrShellSnowEnabled(context);
+        final boolean pulseEnabled = Prefs.vrShellPulseEnabled(context);
+        if (!pathwayEnabled && !exitSkyEnabled && !homeSkyEffectsEnabled
+                && !windEnabled && !snowEnabled && !pulseEnabled) {
             status("skipped: all scene and transition patches disabled");
             return;
         }
@@ -59,8 +65,10 @@ final class VrshellPathway {
         }
         started = true;
         LogGate.log("install entered; pathway=" + pathwayEnabled
-                + " sky_wisps=" + skyWispsEnabled
-                + " home_sky_effects=" + homeSkyEffectsEnabled);
+                + " exit_sky=" + exitSkyEnabled
+                + " home_sky_effects=" + homeSkyEffectsEnabled
+                + " wind=" + windEnabled + " snow=" + snowEnabled
+                + " pulse=" + pulseEnabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
@@ -77,18 +85,21 @@ final class VrshellPathway {
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
             byte[] patched = nativePatchPackage(original, pathwayEnabled,
-                    skyWispsEnabled, homeSkyEffectsEnabled);
+                    exitSkyEnabled, homeSkyEffectsEnabled, windEnabled, snowEnabled, pulseEnabled);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
 
-            LogGate.log("native FBCLAY patch returned " + patched.length + " bytes"
-                    + "; fisheye_white=" + homeSkyEffectsEnabled);
+            LogGate.log("native FBCLAY patch returned " + patched.length
+                    + "; exit_sky_hidden=" + exitSkyEnabled
+                    + "; home_clouds_hidden=" + homeSkyEffectsEnabled
+                    + " wind_hidden=" + windEnabled + " snow_hidden=" + snowEnabled
+                    + " pulse_hidden=" + pulseEnabled);
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
             status("VrShell replacement accepted (" + patched.length
-                    + " bytes); blocks 23/78 white=" + homeSkyEffectsEnabled
+                    + " bytes); home_clouds_hidden=" + homeSkyEffectsEnabled
                     + "; GOT hook installation is pending");
             if (!nativeStartWatcher()) {
                 throw new IllegalStateException("native asset watcher could not be started");

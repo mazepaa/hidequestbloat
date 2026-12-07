@@ -83,11 +83,19 @@ final class Prefs {
         return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
     }
 
-    static boolean vrShellSkyWispsEnabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_SKY_WISPS_ENABLED, 0) == 1;
+    static boolean vrShellWindEnabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_WIND_ENABLED, 1) == 1;
     }
 
-    /** Transition colour as 0xRRGGBB; defaults to graphite. */
+    static boolean vrShellSnowEnabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_SNOW_ENABLED, 0) == 1;
+    }
+
+    static boolean vrShellPulseEnabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_PULSE_ENABLED, 1) == 1;
+    }
+
+    /** Transition colour as 0xRRGGBB; keep the v1.4.7 graphite default. */
     static int vrShellPathwayColor(Context c) {
         if (c == null) return DEFAULT_PATHWAY_COLOR;
         final int value = read(c, Keys.VRSHELL_PATHWAY_COLOR, DEFAULT_PATHWAY_COLOR);
