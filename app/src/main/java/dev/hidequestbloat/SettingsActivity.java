@@ -694,6 +694,9 @@ public class SettingsActivity extends Activity {
                         } else {
                             status.setText((Keys.HOME_SKY_EFFECTS_ENABLED.equals(key)
                                     || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key)
+                                    || Keys.VRSHELL_WIND_ENABLED.equals(key)
+                                    || Keys.VRSHELL_SNOW_ENABLED.equals(key)
+                                    || Keys.VRSHELL_PULSE_ENABLED.equals(key)
                                     || Keys.VRSHELL_PATHWAY_ENABLED.equals(key))
                                     ? t("Сохранено. Перезапусти VrShell.",
                                         "Saved. Restart VrShell.")
@@ -743,8 +746,11 @@ public class SettingsActivity extends Activity {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
         }
         if (skyWispsSwitch != null) {
-            skyWispsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) == 1);
+            skyWispsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED, 1) == 1);
         }
+        if (windSwitch != null) windSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_ENABLED, 1) == 1);
+        if (snowSwitch != null) snowSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SNOW_ENABLED, 0) == 1);
+        if (pulseSwitch != null) pulseSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PULSE_ENABLED, 1) == 1);
         if (homeSkySwitch != null) {
             homeSkySwitch.setChecked(Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) == 1);
         }
