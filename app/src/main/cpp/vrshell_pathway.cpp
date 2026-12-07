@@ -350,11 +350,11 @@ bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
 }
 
 bool zero_named_entity_scale(std::string& source, const std::string& name) {
-    const std::string marker = "\\"name\\":\\"" + name + "\\"";
+    const std::string marker = R"("name":")" + name + R"(")";
     const size_t entity = source.find(marker);
     if (entity == std::string::npos ||
         source.find(marker, entity + marker.size()) != std::string::npos) return false;
-    const size_t scale = source.find("\\"localScale\\":{", entity);
+    const size_t scale = source.find(R"("localScale":{)", entity);
     const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
     if (scale == std::string::npos ||
         (next_entity != std::string::npos && scale > next_entity)) return false;
@@ -363,9 +363,9 @@ bool zero_named_entity_scale(std::string& source, const std::string& name) {
     if (open == std::string::npos || close == std::string::npos ||
         (next_entity != std::string::npos && close > next_entity)) return false;
     std::string values = source.substr(open + 1, close - open - 1);
-    if (values.find("\\"x\\":") == std::string::npos ||
-        values.find("\\"y\\":") == std::string::npos ||
-        values.find("\\"z\\":") == std::string::npos) return false;
+    if (values.find(R"("x":)") == std::string::npos ||
+        values.find(R"("y":)") == std::string::npos ||
+        values.find(R"("z":)") == std::string::npos) return false;
     for (char& ch : values) {
         if (ch >= '1' && ch <= '9') ch = '0';
     }
