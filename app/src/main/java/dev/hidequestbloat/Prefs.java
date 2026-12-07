@@ -83,10 +83,6 @@ final class Prefs {
         return c != null && read(c, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1;
     }
 
-    static boolean vrShellSkyWispsEnabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_SKY_WISPS_ENABLED, 1) == 1;
-    }
-
     static boolean vrShellWindEnabled(Context c) {
         return c != null && read(c, Keys.VRSHELL_WIND_ENABLED, 1) == 1;
     }

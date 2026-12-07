@@ -47,7 +47,6 @@ public class SettingsActivity extends Activity {
     private CompoundButton passthroughSwitch;
     private CompoundButton logsSwitch;
     private CompoundButton destinationCardSwitch;
-    private CompoundButton skyWispsSwitch;
     private CompoundButton homeSkySwitch;
     private CompoundButton windSwitch;
     private CompoundButton snowSwitch;
@@ -350,7 +349,6 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
                     + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
-                    + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED, 1) + System.lineSeparator()
                     + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()
                     + "Wind enabled: " + Prefs.read(this, Keys.VRSHELL_WIND_ENABLED, 1) + System.lineSeparator()
                     + "Snow enabled: " + Prefs.read(this, Keys.VRSHELL_SNOW_ENABLED) + System.lineSeparator()
@@ -512,16 +510,10 @@ public class SettingsActivity extends Activity {
                         "Hides the white dome while keeping snowflakes, loading dots and logo. Restart VrShell to apply."),
                 Keys.VRSHELL_PATHWAY_ENABLED);
 
-        skyWispsSwitch = addSwitchRow(section,
-                t("Убрать верхние облака и полосы", "Remove upper-sky wisps"),
-                t("Скрывает две группы полупрозрачных полос в верхнем небе. Нужен перезапуск VrShell.",
-                        "Hides both translucent-wisp groups in the upper sky. Restart VrShell to apply."),
-                Keys.VRSHELL_SKY_WISPS_ENABLED);
-
         homeSkySwitch = addSwitchRow(section,
-                t("Убрать облачные слои перехода", "Remove transition cloud layers"),
-                t("Убирает два fisheye-слоя облаков в анимации перехода.",
-                        "Removes the two fisheye cloud layers from the transition animation."),
+                t("Убрать облака домашнего неба", "Remove home-sky clouds"),
+                t("Скрывает оба купола неба и оба fisheye-слоя. Нужен перезапуск VrShell.",
+                        "Hides both sky domes and both fisheye layers. Restart VrShell to apply."),
                 Keys.HOME_SKY_EFFECTS_ENABLED);
 
         windSwitch = addSwitchRow(section,
@@ -697,7 +689,6 @@ public class SettingsActivity extends Activity {
                                     "Not saved: no permission or root."));
                         } else {
                             status.setText((Keys.HOME_SKY_EFFECTS_ENABLED.equals(key)
-                                    || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key)
                                     || Keys.VRSHELL_WIND_ENABLED.equals(key)
                                     || Keys.VRSHELL_SNOW_ENABLED.equals(key)
                                     || Keys.VRSHELL_PULSE_ENABLED.equals(key)
@@ -748,9 +739,6 @@ public class SettingsActivity extends Activity {
         }
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
-        }
-        if (skyWispsSwitch != null) {
-            skyWispsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED, 1) == 1);
         }
         if (windSwitch != null) windSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_ENABLED, 1) == 1);
         if (snowSwitch != null) snowSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SNOW_ENABLED, 0) == 1);

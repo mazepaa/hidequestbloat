@@ -1,3 +1,12 @@
+## 1.4.12
+
+- Remove the ineffective Sky wisps toggle and its unused scene patching.
+- Keep the exit-transition scene (FBCLAY block 261) completely stock.
+- Clarify that the cloud option hides both home-sky domes and both fisheye layers.
+- Удалён неработающий переключатель Sky wisps и его обработка сцены.
+- Сцена анимации выхода (блок FBCLAY 261) полностью оставлена оригинальной.
+- Уточнено, что настройка облаков скрывает оба купола домашнего неба и оба fisheye-слоя.
+
 ## 1.4.11
 
 - Fix pulse scene JSON corruption: zeroed transforms now remain valid JSON even when original scale values have multiple integer digits.

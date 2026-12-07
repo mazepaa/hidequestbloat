@@ -88,8 +88,6 @@ void write_status(const char* stage) {
 constexpr size_t kHeaderSize = 24;
 constexpr uint32_t kBlockCount = 274;
 constexpr uint32_t kEntrySceneBlock = 13;
-constexpr uint32_t kTransitionSceneBlock = 261;
-constexpr uint32_t kSkyWispsSceneBlock = 149;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kPulseSceneBlock = 255;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
@@ -297,121 +295,6 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_transition_scene(std::vector<uint8_t>& raw) {
-    // Pathway_3p contains Three_Dots and splashlogo. Hide only its white dome.
-    if (raw.size() != 24377) return false;
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = R"("name":"sky_paint_dark")";
-    const size_t entity = source.find(marker);
-    if (entity == std::string::npos ||
-        source.find(marker, entity + marker.size()) != std::string::npos) return false;
-    const std::string original =
-            R"("localScale":{"x":1.0,"y":0.9999999403953552,"z":1.0})";
-    const std::string hidden =
-            R"("localScale":{"x":0.0,"y":0.0000000000000000,"z":0.0})";
-    if (original.size() != hidden.size()) return false;
-    const size_t scale = source.find(original, entity);
-    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-    if (scale == std::string::npos ||
-        (next_entity != std::string::npos && scale > next_entity) ||
-        source.find(original, scale + original.size()) != std::string::npos) return false;
-    std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
-    return true;
-}
-
-bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
-    // Hide both parent groups by setting their local scale to zero.
-    // Patch only the two verified scale records, preserving every other HSTF byte.
-    if (raw.size() != 27208) return false;
-    const std::string source(raw.begin(), raw.end());
-    const std::string markers[] = {
-            R"("name":"lines_group")",
-            R"q("name":"lines_group(1)")q"
-    };
-    const std::string originals[] = {
-            R"("localScale":{"x":0.3746824264526367,"y":1.006808876991272,"z":0.3746824264526367})",
-            R"("localScale":{"x":0.3746824562549591,"y":1.0068086385726929,"z":0.3746824562549591})"
-    };
-    const std::string replacements[] = {
-            R"("localScale":{"x":0.0000000000000000,"y":0.000000000000000,"z":0.0000000000000000})",
-            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0000000000000000})"
-    };
-    for (size_t i = 0; i < 2; ++i) {
-        const size_t group = source.find(markers[i]);
-        if (group == std::string::npos ||
-            source.find(markers[i], group + markers[i].size()) != std::string::npos ||
-            originals[i].size() != replacements[i].size()) return false;
-        const size_t scale = source.find(originals[i], group);
-        const size_t next_entity = source.find(R"({"id":)", group + markers[i].size());
-        if (scale == std::string::npos ||
-            (next_entity != std::string::npos && scale > next_entity) ||
-            source.find(originals[i], scale + originals[i].size()) != std::string::npos) return false;
-        std::memcpy(raw.data() + scale, replacements[i].data(), replacements[i].size());
-    }
-    return true;
-}
-
-bool zero_json_number(std::string& source, size_t value_at, size_t limit) {
-    size_t end = source.find_first_of(",}", value_at);
-    if (end == std::string::npos || end > limit || end == value_at) return false;
-    const size_t length = end - value_at;
-    // Keep the original byte count without producing invalid JSON such as 00.000.
-    source.replace(value_at, length, "0" + std::string(length - 1, ' '));
-    return true;
-}
-
-bool zero_vector3_scale(std::string& source, size_t scale, size_t limit) {
-    const size_t open = source.find('{', scale);
-    const size_t close = source.find('}', open);
-    if (open == std::string::npos || close == std::string::npos || close > limit) return false;
-    for (const char* axis : {"x", "y", "z"}) {
-        const std::string marker = std::string(1, '"') + axis + R"(":)";
-        const size_t key = source.find(marker, open);
-        if (key == std::string::npos || key > close ||
-            !zero_json_number(source, key + marker.size(), close)) return false;
-    }
-    return true;
-}
-
-bool zero_named_entity_scale(std::string& source, const std::string& name) {
-    const std::string marker = R"("name":")" + name + R"(")";
-    const size_t entity = source.find(marker);
-    if (entity == std::string::npos ||
-        source.find(marker, entity + marker.size()) != std::string::npos) return false;
-    const size_t scale = source.find(R"("localScale":{)", entity);
-    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-    if (scale == std::string::npos ||
-        (next_entity != std::string::npos && scale > next_entity)) return false;
-    const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
-    return zero_vector3_scale(source, scale, limit);
-}
-
-bool zero_all_named_entity_scales(std::string& source, const std::string& name,
-                                     size_t expected_count) {
-    const std::string marker = R"("name":")" + name + R"(")";
-    std::vector<size_t> entities;
-    size_t search_at = 0;
-    while (true) {
-        const size_t found = source.find(marker, search_at);
-        if (found == std::string::npos) break;
-        entities.push_back(found);
-        search_at = found + marker.size();
-    }
-    if (entities.size() != expected_count) return false;
-    // The positions are processed from right to left; every replacement is the
-    // same length, so the remaining recorded offsets stay valid.
-    for (auto it = entities.rbegin(); it != entities.rend(); ++it) {
-        const size_t entity = *it;
-        const size_t scale = source.find(R"("localScale":{)", entity);
-        const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-        if (scale == std::string::npos ||
-            (next_entity != std::string::npos && scale > next_entity)) return false;
-        const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
-        if (!zero_vector3_scale(source, scale, limit)) return false;
-    }
-    return true;
-}
-
 bool patch_particles(std::vector<uint8_t>& raw, bool wind_enabled, bool snow_enabled) {
     std::string source(raw.begin(), raw.end());
     bool changed = false;
@@ -544,7 +427,7 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error, bool pathway_enabled, bool sky_wisps_enabled,
+                   std::string& error, bool pathway_enabled,
                    bool home_sky_effects_enabled, bool wind_enabled, bool snow_enabled,
                    bool pulse_enabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
@@ -568,8 +451,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
-    bool sky_wisps_scene = false;
-    bool transition_scene = false;
     bool fisheye_dark_texture = false;
     bool fisheye_light_texture = false;
 
@@ -597,7 +478,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         bool particles_block = block == kParticlesBlock && (wind_enabled || snow_enabled);
         bool pulse_block = block == kPulseSceneBlock && pulse_enabled;
         bool change = (pathway_enabled && pathway_block) ||
-                (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
                 (home_sky_effects_enabled && fisheye_block) ||
                 particles_block || pulse_block;
         if (!change) {
@@ -619,10 +499,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
-            if (block == kSkyWispsSceneBlock) {
-                ok = patch_sky_wisps_scene(raw);
-                sky_wisps_scene = ok;
-            } else if (block == kEntrySceneBlock) {
+            if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw, home_sky_effects_enabled);
                 if (ok) {
                     entry_scene_fallback = raw; // known-good scene with the selected sky setting
@@ -630,9 +507,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             try_collapse_entry_sky(raw);
                 }
                 entry_scene = ok;
-            } else if (block == kTransitionSceneBlock) {
-                ok = patch_transition_scene(raw);
-                transition_scene = ok;
             } else if (block == kParticlesBlock) {
                 ok = patch_particles(raw, wind_enabled, snow_enabled);
                 particles = ok;
@@ -653,15 +527,15 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
                 else fisheye_light_texture = ok;
             } else {
-                ok = patch_sky_wisps_scene(raw);
-                sky_wisps_scene = ok;
+                error = "Unexpected FBCLAY patch dispatch block " + std::to_string(block);
+                return false;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
                 return false;
             }
             if (block == kEntrySceneBlock || block == kPulseSceneBlock ||
-                block == kSkyWispsSceneBlock || block == kParticlesBlock) {
+                block == kParticlesBlock) {
                 LOGI("FBCLAY scene patch applied: block=%u raw=%u", block, raw_size);
             }
 
@@ -674,16 +548,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // rather than something to paper over.
             size_t compressed_size = 0;
             size_t best_size = 0;
-            if (block == kSkyWispsSceneBlock) {
-                size_t produced = 0;
-                if (!compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
-                                      frame_size, produced)) {
-                    error = "Sky-wisps HSTF block does not fit its original Zstd frame";
-                    return false;
-                }
-                compressed_size = produced;
-                best_size = produced;
-            } else if (block == kEntrySceneBlock) {
+            if (block == kEntrySceneBlock) {
                 auto fits_original_frame = [&](size_t size) {
                     return !ZSTD_isError(size) &&
                             (size == frame_size ||
@@ -867,7 +732,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
         ((wind_enabled || snow_enabled) && !particles) ||
         (pulse_enabled && !pulse_scene) ||
-        (sky_wisps_enabled && !sky_wisps_scene) ||
         (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
@@ -1333,7 +1197,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled,
+        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled,
         jboolean home_sky_effects_enabled, jboolean wind_enabled, jboolean snow_enabled,
         jboolean pulse_enabled) {
     if (!source) return nullptr;
@@ -1346,8 +1210,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::vector<uint8_t> output;
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error,
-                       pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE,
-                       home_sky_effects_enabled == JNI_TRUE, wind_enabled == JNI_TRUE,
+                       pathway_enabled == JNI_TRUE, home_sky_effects_enabled == JNI_TRUE,
+                       wind_enabled == JNI_TRUE,
                        snow_enabled == JNI_TRUE, pulse_enabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
