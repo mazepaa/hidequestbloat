@@ -351,6 +351,31 @@ bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
     return true;
 }
 
+bool zero_json_number(std::string& source, size_t value_at, size_t limit) {
+    while (value_at < limit && (source[value_at] == ' ' ||
+            source[value_at] == '\\t' || source[value_at] == '\\n' ||
+            source[value_at] == '\\r')) ++value_at;
+    size_t end = source.find_first_of(",}", value_at);
+    if (end == std::string::npos || end > limit || end == value_at) return false;
+    const size_t length = end - value_at;
+    // Keep the original byte count without producing invalid JSON such as 00.000.
+    source.replace(value_at, length, "0" + std::string(length - 1, ' '));
+    return true;
+}
+
+bool zero_vector3_scale(std::string& source, size_t scale, size_t limit) {
+    const size_t open = source.find('{', scale);
+    const size_t close = source.find('}', open);
+    if (open == std::string::npos || close == std::string::npos || close > limit) return false;
+    for (const char* axis : {"x", "y", "z"}) {
+        const std::string marker = std::string("\\"") + axis + "\\":";
+        const size_t key = source.find(marker, open);
+        if (key == std::string::npos || key > close ||
+            !zero_json_number(source, key + marker.size(), close)) return false;
+    }
+    return true;
+}
+
 bool zero_named_entity_scale(std::string& source, const std::string& name) {
     const std::string marker = R"("name":")" + name + R"(")";
     const size_t entity = source.find(marker);
@@ -360,19 +385,8 @@ bool zero_named_entity_scale(std::string& source, const std::string& name) {
     const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
     if (scale == std::string::npos ||
         (next_entity != std::string::npos && scale > next_entity)) return false;
-    const size_t open = source.find('{', scale);
-    const size_t close = source.find('}', open);
-    if (open == std::string::npos || close == std::string::npos ||
-        (next_entity != std::string::npos && close > next_entity)) return false;
-    std::string values = source.substr(open + 1, close - open - 1);
-    if (values.find(R"("x":)") == std::string::npos ||
-        values.find(R"("y":)") == std::string::npos ||
-        values.find(R"("z":)") == std::string::npos) return false;
-    for (char& ch : values) {
-        if (ch >= '1' && ch <= '9') ch = '0';
-    }
-    source.replace(open + 1, close - open - 1, values);
-    return true;
+    const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+    return zero_vector3_scale(source, scale, limit);
 }
 
 bool zero_all_named_entity_scales(std::string& source, const std::string& name,
@@ -395,17 +409,8 @@ bool zero_all_named_entity_scales(std::string& source, const std::string& name,
         const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
         if (scale == std::string::npos ||
             (next_entity != std::string::npos && scale > next_entity)) return false;
-        const size_t open = source.find('{', scale);
-        const size_t close = source.find('}', open);
-        if (open == std::string::npos || close == std::string::npos ||            (next_entity != std::string::npos && close > next_entity)) return false;
-        std::string values = source.substr(open + 1, close - open - 1);
-        if (values.find(R"("x":)") == std::string::npos ||
-            values.find(R"("y":)") == std::string::npos ||
-            values.find(R"("z":)") == std::string::npos) return false;
-        for (char& ch : values) {
-            if (ch >= '1' && ch <= '9') ch = '0';
-        }
-        source.replace(open + 1, close - open - 1, values);
+        const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+        if (!zero_vector3_scale(source, scale, limit)) return false;
     }
     return true;
 }
@@ -467,12 +472,8 @@ bool zero_pulse_shader_scale(std::string& source, const std::string& entity_name
         if (value == std::string::npos ||
             (next_entity != std::string::npos && value > next_entity)) return false;
         const size_t number = value + 4;
-        const size_t end = source.find_first_of(",}", number);
-        if (end == std::string::npos ||
-            (next_entity != std::string::npos && end > next_entity)) return false;
-        for (size_t i = number; i < end; ++i) {
-            if (source[i] >= '1' && source[i] <= '9') source[i] = '0';
-        }
+        const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+        if (!zero_json_number(source, number, limit)) return false;
     }
     return true;
 }
@@ -698,9 +699,15 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             raw.data(), raw.size(), level);
                     if (fits_original_frame(produced)) break;
                 }
+                if (block == kEntrySceneBlock) {
+                    LOGI("entry scene sky collapse requested=%d encoded=%d frame=%zu compressed=%zu",
+                            optional_sky_collapse ? 1 : 0,
+                            fits_original_frame(produced) ? 1 : 0, frame_size, produced);
+                }
                 if (optional_sky_collapse && !fits_original_frame(produced)) {
                     // The optional lower-layer experiment did not fit. Restore the
                     // proven tint-only scene and keep all other FBCLAY modifications.
+                    LOGI("entry scene sky collapse fell back to the non-collapsed scene");
                     raw.swap(entry_scene_fallback);
                     for (const int level : kCandidateLevels) {
                         produced = ZSTD_compress(compressed.data(), bound,
@@ -945,11 +952,16 @@ int hook_read(AAsset* asset, void* buffer, size_t count) {
     const size_t size = it->second.scene ? g_scene_replacement_size : g_replacement_size;
     const off64_t left = static_cast<off64_t>(size) - it->second.position;
     if (left <= 0) return 0;
+    const off64_t read_offset = it->second.position;
     const size_t n = count < static_cast<size_t>(left) ? count : static_cast<size_t>(left);
     std::memcpy(buffer, data + it->second.position, n);
     it->second.position += static_cast<off64_t>(n);
     const uint64_t read_number = g_asset_read_calls.fetch_add(1) + 1;
     const uint64_t total_bytes = g_asset_bytes_served.fetch_add(n) + n;
+    LOGI("asset read #%llu scene=%d offset=%lld requested=%zu served=%zu total=%llu",
+            static_cast<unsigned long long>(read_number), it->second.scene ? 1 : 0,
+            static_cast<long long>(read_offset), count, n,
+            static_cast<unsigned long long>(total_bytes));
     if (read_number == 1 || (read_number & (read_number - 1)) == 0) {
         LOGI("serving replacement asset read #%llu: %zu bytes (total=%llu)",
                 static_cast<unsigned long long>(read_number), n,
@@ -976,9 +988,13 @@ off64_t hook_seek_common(AAsset* asset, off64_t offset, int whence, SeekFn origi
     if (whence == SEEK_CUR) base = it->second.position;
     else if (whence == SEEK_END) base = static_cast<off64_t>(size);
     else if (whence != SEEK_SET) return -1;
+    const off64_t old_position = it->second.position;
     const off64_t next = base + offset;
     if (next < 0 || next > static_cast<off64_t>(size)) return -1;
     it->second.position = next;
+    LOGI("asset seek scene=%d whence=%d offset=%lld old=%lld new=%lld",
+            it->second.scene ? 1 : 0, whence, static_cast<long long>(offset),
+            static_cast<long long>(old_position), static_cast<long long>(next));
     return next;
 }
 
