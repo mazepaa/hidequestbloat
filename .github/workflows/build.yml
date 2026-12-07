@@ -15,7 +15,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, test, 'feature/**']
+    branches: [main, test, 'feature/**', 'test-launch-pulse-after-splash']
     tags: ['v*']
 
 permissions:
@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BUILD_TYPE: ${{ inputs.build_type || ((startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]'))) && 'release' || ((startsWith(github.ref, 'refs/heads/feature/') || github.ref == 'refs/heads/test' || startsWith(github.head_ref, 'feature/')) && 'release' || 'debug')) }}
+  BUILD_TYPE: ${{ inputs.build_type || ((startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]'))) && 'release' || ((startsWith(github.ref, 'refs/heads/feature/') || github.ref == 'refs/heads/test' || github.ref == 'refs/heads/test-launch-pulse-after-splash' || startsWith(github.head_ref, 'feature/')) && 'release' || 'debug')) }}
 
 jobs:
   build:
