@@ -1,3 +1,10 @@
+## 1.4.8
+
+- Preserve the stock home sky, clouds, floor and exit-transition dome; remove controls that modify the primary environment.
+- Keep independent controls only for secondary effects: wind ribbons, snowflakes and pulse rings. Existing System UX features remain based on v1.4.7.
+- Сохранены штатные небо, облака, пол и купол перехода; убраны настройки, изменяющие основную среду.
+- Оставлены только отдельные переключатели второстепенных эффектов: ветровые ленты, снежинки и пульсация. Остальные функции System UX сохранены на базе v1.4.7.
+
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
