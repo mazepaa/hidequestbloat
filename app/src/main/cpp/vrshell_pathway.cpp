@@ -310,8 +310,10 @@ bool patch_transition_scene(std::vector<uint8_t>& raw) {
     const size_t scale = source.find(original, entity);
     const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
     if (scale == std::string::npos ||
-        (next_entity != std::string::npos && scale > next_entity) ||
-        source.find(original, scale + original.size()) != std::string::npos) return false;
+        (next_entity != std::string::npos && scale > next_entity)) return false;
+    const size_t duplicate = source.find(original, scale + original.size());
+    if (duplicate != std::string::npos &&
+        (next_entity == std::string::npos || duplicate < next_entity)) return false;
     std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
     return true;
 }
