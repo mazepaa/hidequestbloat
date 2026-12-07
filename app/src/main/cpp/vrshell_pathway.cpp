@@ -231,25 +231,28 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_entry_scene(std::vector<uint8_t>& raw, bool hide_sky) {
-    // Apply the selected transition tint and recolour all three known
-    // Pathway_1p meshes. Any purple left visible points to a texture/material path.
+bool patch_entry_scene(std::vector<uint8_t>& raw, bool pathway_enabled, bool hide_sky) {
     std::string source(raw.begin(), raw.end());
-    const std::string original =
-            R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
-    const std::string replacement =
-            R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
-    if (original.size() != replacement.size()) return false;
-    const size_t found = source.find(original);
-    if (found == std::string::npos ||
-        source.find(original, found + 1) != std::string::npos) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
 
-    // Hide the separate pathway_light_sky dome only when home sky effects are enabled.
-    // Keep its original dimensions otherwise; both replacements preserve JSON byte lengths.
-    source.assign(raw.begin(), raw.end());
-    // When sky hiding is disabled, leave the sky entity byte-for-byte untouched.
-    if (!hide_sky) return true;
+    // Transition tint belongs only to the existing pathway-colour feature.
+    // The independent home-cloud toggle must not alter transition colours.
+    if (pathway_enabled) {
+        const std::string original =
+                R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
+        const std::string replacement =
+                R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
+        if (original.size() != replacement.size()) return false;
+        const size_t found = source.find(original);
+        if (found == std::string::npos ||
+            source.find(original, found + 1) != std::string::npos) return false;
+        std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+        source.assign(raw.begin(), raw.end());
+    }
+
+    // The loading-cloud toggle hides the two home sky domes independently
+    // of transition customisation. Leave all sky records untouched when off.
+    if (!hide_sky) return pathway_enabled;
+
     const std::string sky_marker = R"("name":"pathway_light_sky")";
     const size_t sky_entity = source.find(sky_marker);
     if (sky_entity == std::string::npos ||
@@ -257,14 +260,14 @@ bool patch_entry_scene(std::vector<uint8_t>& raw, bool hide_sky) {
         return false;
     const std::string original_scale =
             R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string normalized_scale =
+    const std::string hidden_scale =
             R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})";
-    if (original_scale.size() != normalized_scale.size()) return false;
+    if (original_scale.size() != hidden_scale.size()) return false;
     const size_t scale_at = source.find(original_scale, sky_entity);
     const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
     if (scale_at == std::string::npos ||
         (next_entity != std::string::npos && scale_at > next_entity)) return false;
-    std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
+    std::memcpy(raw.data() + scale_at, hidden_scale.data(), hidden_scale.size());
 
     return true;
 }
@@ -557,14 +560,15 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool pathway_block = block == kEntrySceneBlock ||
-                block == kSkyPaintMeshBlock ||
+        bool entry_scene_block = block == kEntrySceneBlock &&
+                (pathway_enabled || home_sky_effects_enabled);
+        bool pathway_mesh_block = block == kSkyPaintMeshBlock ||
                 block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
                 block == kFisheyeLightTextureBlock;
         bool particles_block = block == kParticlesBlock && (wind_enabled || snow_enabled);
         bool pulse_block = block == kPulseSceneBlock && pulse_enabled;
-        bool change = (pathway_enabled && pathway_block) ||
+        bool change = entry_scene_block || (pathway_enabled && pathway_mesh_block) ||
                 (transition_sky_enabled && block == kTransitionSceneBlock) ||
                 (home_sky_effects_enabled && fisheye_block) ||
                 particles_block || pulse_block;
@@ -588,7 +592,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw, home_sky_effects_enabled);
+                ok = patch_entry_scene(raw, pathway_enabled, home_sky_effects_enabled);
                 if (ok) {
                     entry_scene_fallback = raw; // known-good scene with the selected sky setting
                     optional_sky_collapse = home_sky_effects_enabled &&
@@ -824,7 +828,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         (transition_sky_enabled && !transition_scene) ||
         ((wind_enabled || snow_enabled) && !particles) ||
         (pulse_enabled && !pulse_scene) ||
-        (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
+        (home_sky_effects_enabled && (!entry_scene || !fisheye_dark_texture || !fisheye_light_texture))) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
