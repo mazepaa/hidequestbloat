@@ -49,6 +49,9 @@ public class SettingsActivity extends Activity {
     private CompoundButton destinationCardSwitch;
     private CompoundButton skyWispsSwitch;
     private CompoundButton homeSkySwitch;
+    private CompoundButton windSwitch;
+    private CompoundButton snowSwitch;
+    private CompoundButton pulseSwitch;
     private CompoundButton transitionSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
@@ -200,7 +203,7 @@ public class SettingsActivity extends Activity {
         column.addView(body, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final boolean[] open = {true};
+        final boolean[] open = {false};
         header.setOnClickListener(v -> {
             open[0] = !open[0];
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
@@ -300,20 +303,6 @@ public class SettingsActivity extends Activity {
                         "Removes the pause card's coloured surface and dark image overlay. Turn off to restore the original appearance."),
                 Keys.TRANSPARENT_DESTINATION_CARD);
 
-        final LinearLayout skyCard = addGroup(root, t("Верхнее небо", "Upper sky"));
-        skyWispsSwitch = addSwitchRow(skyCard,
-                t("Убрать воздушные полосы", "Remove sky wisps"),
-                t("Полностью скрывает две группы полупрозрачных полос. Применяется после перезапуска VrShell.",
-                        "Hides both translucent-wisp groups completely. Applies after restarting VrShell."),
-                Keys.VRSHELL_SKY_WISPS_ENABLED);
-
-        final LinearLayout homeSkyCard = addGroup(root, t("Домашняя среда", "Home environment"));
-        homeSkySwitch = addSwitchRow(homeSkyCard,
-                t("Убрать облачные и ветреные полосы", "Remove cloudy and windy bands"),
-                t("Заменяет два fisheye-слоя анимации перехода VrShell. Остальные элементы сцены сохраняются. Нужен перезапуск VrShell.",
-                        "Replaces the two fisheye layers in the VrShell transition. Other scene elements remain. Restart VrShell to apply."),
-                Keys.HOME_SKY_EFFECTS_ENABLED);
-
         addTransitionControls(root);
         addPinLimitControl(dockCard);
 
@@ -360,8 +349,8 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
                     + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
-                    + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED) + System.lineSeparator()
-                    + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()
+                    + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED, 1) + System.lineSeparator()
+                    + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()\n                    + "Wind enabled: " + Prefs.read(this, Keys.VRSHELL_WIND_ENABLED, 1) + System.lineSeparator()\n                    + "Snow enabled: " + Prefs.read(this, Keys.VRSHELL_SNOW_ENABLED) + System.lineSeparator()\n                    + "Pulse enabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_ENABLED, 1) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -518,6 +507,36 @@ public class SettingsActivity extends Activity {
                 t("Убирает белый купол, сохраняя снежинки, точки загрузки и логотип. Нужен перезапуск VrShell.",
                         "Hides the white dome while keeping snowflakes, loading dots and logo. Restart VrShell to apply."),
                 Keys.VRSHELL_PATHWAY_ENABLED);
+
+        skyWispsSwitch = addSwitchRow(section,
+                t("Убрать верхние облака и полосы", "Remove upper-sky wisps"),
+                t("Скрывает две группы полупрозрачных полос в верхнем небе. Нужен перезапуск VrShell.",
+                        "Hides both translucent-wisp groups in the upper sky. Restart VrShell to apply."),
+                Keys.VRSHELL_SKY_WISPS_ENABLED);
+
+        homeSkySwitch = addSwitchRow(section,
+                t("Убрать облачные слои перехода", "Remove transition cloud layers"),
+                t("Убирает два fisheye-слоя облаков в анимации перехода.",
+                        "Removes the two fisheye cloud layers from the transition animation."),
+                Keys.HOME_SKY_EFFECTS_ENABLED);
+
+        windSwitch = addSwitchRow(section,
+                t("Убрать ветровые полосы", "Remove wind bands"),
+                t("Скрывает отдельную группу ветровых лент в сцене перехода.",
+                        "Hides the separate wind-ribbon group in the transition scene."),
+                Keys.VRSHELL_WIND_ENABLED);
+
+        snowSwitch = addSwitchRow(section,
+                t("Убрать снежинки", "Remove snowflakes"),
+                t("Скрывает частицы-снежинки в обеих группах сцены.",
+                        "Hides snowflake particles in both scene groups."),
+                Keys.VRSHELL_SNOW_ENABLED);
+
+        pulseSwitch = addSwitchRow(section,
+                t("Убрать пульсацию", "Remove pulse effect"),
+                t("Скрывает внутреннее и внешнее пульсирующие кольца.",
+                        "Hides the inner and outer pulsing rings."),
+                Keys.VRSHELL_PULSE_ENABLED);
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
