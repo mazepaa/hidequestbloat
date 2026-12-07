@@ -34,7 +34,7 @@ static std::atomic<bool> g_logging{false};
 namespace {
 
 // RGB written into every recoloured vertex; set from the module setting before patching.
-uint8_t g_target_rgb[3] = {0x12, 0x12, 0x14};
+uint8_t g_target_rgb[3] = {0x00, 0x00, 0x00};
 
 using OpenFn = AAsset* (*)(AAssetManager*, const char*, int);
 using BufferFn = const void* (*)(const AAsset*);
@@ -89,6 +89,7 @@ constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kTransitionSceneBlock = 261;
 constexpr uint32_t kSkyWispsSceneBlock = 149;
 constexpr uint32_t kParticlesBlock = 242;
+constexpr uint32_t kPulseSceneBlock = 255;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
@@ -348,17 +349,49 @@ bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_particles(std::vector<uint8_t>& raw) {
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = "\"name\":\"wind_group\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos) return false;
-    const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    const size_t found = source.find(scale, group);
-    if (found == std::string::npos) return false;
-    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
-    if (replacement.size() != scale.size()) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+bool zero_named_entity_scale(std::string& source, const std::string& name) {
+    const std::string marker = "\\"name\\":\\"" + name + "\\"";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const size_t scale = source.find("\\"localScale\\":{", entity);
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    if (scale == std::string::npos ||
+        (next_entity != std::string::npos && scale > next_entity)) return false;
+    const size_t open = source.find('{', scale);
+    const size_t close = source.find('}', open);
+    if (open == std::string::npos || close == std::string::npos ||
+        (next_entity != std::string::npos && close > next_entity)) return false;
+    std::string values = source.substr(open + 1, close - open - 1);
+    if (values.find("\\"x\\":") == std::string::npos ||
+        values.find("\\"y\\":") == std::string::npos ||
+        values.find("\\"z\\":") == std::string::npos) return false;
+    for (char& ch : values) {
+        if (ch >= '1' && ch <= '9') ch = '0';
+    }
+    source.replace(open + 1, close - open - 1, values);
+    return true;
+}
+
+bool patch_particles(std::vector<uint8_t>& raw, bool wind_enabled, bool snow_enabled) {
+    std::string source(raw.begin(), raw.end());
+    bool changed = false;
+    if (wind_enabled) changed = zero_named_entity_scale(source, "wind_group") || changed;
+    if (snow_enabled) {
+        changed = zero_named_entity_scale(source, "particles_group1") && changed;
+        changed = zero_named_entity_scale(source, "particles_group2") && changed;
+    }
+    if (!changed) return false;
+    std::memcpy(raw.data(), source.data(), source.size());
+    return true;
+}
+
+bool patch_pulse_scene(std::vector<uint8_t>& raw) {
+    if (raw.size() != 7800) return false;
+    std::string source(raw.begin(), raw.end());
+    if (!zero_named_entity_scale(source, "inner_pulse") ||
+        !zero_named_entity_scale(source, "outer_pulse")) return false;
+    std::memcpy(raw.data(), source.data(), source.size());
     return true;
 }
 
@@ -419,7 +452,8 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, bool pathway_enabled, bool sky_wisps_enabled,
-                   bool home_sky_effects_enabled) {
+                   bool home_sky_effects_enabled, bool wind_enabled, bool snow_enabled,
+                   bool pulse_enabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -437,6 +471,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     uint32_t block = 0;
     bool entry_scene = false;
     bool particles = false;
+    bool pulse_scene = false;
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
@@ -462,13 +497,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kParticlesBlock || block == kSkyPaintMeshBlock ||
+                block == kSkyPaintMeshBlock ||
                 block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
         bool fisheye_block = block == kFisheyeDarkTextureBlock ||
                 block == kFisheyeLightTextureBlock;
+        bool particles_block = block == kParticlesBlock && (wind_enabled || snow_enabled);
+        bool pulse_block = block == kPulseSceneBlock && pulse_enabled;
         bool change = (pathway_enabled && pathway_block) ||
                 (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
-                (home_sky_effects_enabled && fisheye_block);
+                (home_sky_effects_enabled && fisheye_block) ||
+                particles_block || pulse_block;
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -502,8 +540,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
             } else if (block == kParticlesBlock) {
-                ok = patch_particles(raw);
+                ok = patch_particles(raw, wind_enabled, snow_enabled);
                 particles = ok;
+            } else if (block == kPulseSceneBlock) {
+                ok = patch_pulse_scene(raw);
+                pulse_scene = ok;
             } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
                 sky_paint_mesh = ok;
@@ -719,8 +760,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
+        (pathway_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
+        ((wind_enabled || snow_enabled) && !particles) ||
+        (pulse_enabled && !pulse_scene) ||
         (sky_wisps_enabled && !sky_wisps_scene) ||
         (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
@@ -1174,7 +1217,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
         JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled,
-        jboolean home_sky_effects_enabled) {
+        jboolean home_sky_effects_enabled, jboolean wind_enabled, jboolean snow_enabled,
+        jboolean pulse_enabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1186,7 +1230,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error,
                        pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE,
-                       home_sky_effects_enabled == JNI_TRUE)) {
+                       home_sky_effects_enabled == JNI_TRUE, wind_enabled == JNI_TRUE,
+                       snow_enabled == JNI_TRUE, pulse_enabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
