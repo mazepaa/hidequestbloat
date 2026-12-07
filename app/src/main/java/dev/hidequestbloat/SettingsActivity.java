@@ -347,7 +347,6 @@ public class SettingsActivity extends Activity {
         status.setText(t("Собираю логи…", "Collecting logs…"));
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
-                    + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
                     + "Wind enabled: " + Prefs.read(this, Keys.VRSHELL_WIND_ENABLED, 1) + System.lineSeparator()
                     + "Snow enabled: " + Prefs.read(this, Keys.VRSHELL_SNOW_ENABLED) + System.lineSeparator()
                     + "Pulse enabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_ENABLED, 1) + System.lineSeparator()
@@ -500,13 +499,8 @@ public class SettingsActivity extends Activity {
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(0, dp(12), 0, dp(10));
 
-        final LinearLayout transitionCard = addGroup(root, t("Переход", "Transition"));
-
-        transitionSwitch = addSwitchRow(section,
-                t("Изменить анимацию перехода", "Customize transition"),
-                t("Меняет цвет оформления сцены перехода. Основное небо и снежинки сохраняются. Нужен перезапуск VrShell.",
-                        "Changes the transition scene colours. The main sky and snowflakes are preserved. Restart VrShell to apply."),
-                Keys.VRSHELL_PATHWAY_ENABLED);
+        final LinearLayout transitionCard = addGroup(root,
+                t("Эффекты окружения", "Environment effects"));
 
         windSwitch = addSwitchRow(section,
                 t("Убрать ветровые полосы", "Remove wind bands"),
@@ -526,32 +520,7 @@ public class SettingsActivity extends Activity {
                         "Hides the inner and outer pulsing rings."),
                 Keys.VRSHELL_PULSE_ENABLED);
 
-        section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
-        TextView subtitle = text(t(
-                "Цвет фона перехода. Снежинки, три точки загрузки и логотип сохраняются.",
-                "Transition background colour. Snowflakes, three loading dots and logo are preserved."),
-                11, false);
-        subtitle.setTextColor(0xFF888888);
-        section.addView(subtitle);
-
-        final TextView colourValue = text(
-                t("Текущий цвет: ", "Current colour: ")
-                        + colourLabel(Prefs.vrShellPathwayColor(this)), 13, false);
-        colourValue.setTextColor(0xFFCCCCCC);
-        section.addView(colourValue, lp(4));
-
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-
-        MaterialButton choose = actionButton(t("Выбрать цвет", "Choose colour"),
-                v -> showColourDialog(colourValue));
-        buttons.addView(choose, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        section.addView(buttons, lp(4));
-
-        // The shell restart belongs next to the colour controls: that is the step the
-        // new colour needs before it becomes visible.
+        // Restart the shell to apply the selected secondary environment effects.
         MaterialButton restartShell = actionButton(
                 t("Перезапустить VrShell", "Restart VrShell"), null);
         restartShell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
