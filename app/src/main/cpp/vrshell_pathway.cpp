@@ -348,17 +348,33 @@ bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_particles(std::vector<uint8_t>& raw) {
+bool collapse_named_entity_scale(std::vector<uint8_t>& raw, const std::string& source,
+                                  const std::string& entity_name) {
+    const std::string marker = "\"name\":\"" + entity_name + "\"";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const std::string original = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
+    const std::string hidden = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
+    if (original.size() != hidden.size()) return false;
+    const size_t scale = source.find(original, entity);
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    if (scale == std::string::npos ||
+        (next_entity != std::string::npos && scale > next_entity) ||
+        source.find(original, scale + original.size()) != std::string::npos) return false;
+    std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
+    return true;
+}
+
+bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
+                     bool side_wind_enabled) {
+    if (!snowflakes_enabled && !side_wind_enabled) return false;
     const std::string source(raw.begin(), raw.end());
-    const std::string marker = "\"name\":\"wind_group\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos) return false;
-    const std::string scale = "\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    const size_t found = source.find(scale, group);
-    if (found == std::string::npos) return false;
-    const std::string replacement = "\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
-    if (replacement.size() != scale.size()) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
+    if (snowflakes_enabled &&
+        (!collapse_named_entity_scale(raw, source, "particles_group1") ||
+         !collapse_named_entity_scale(raw, source, "particles_group2"))) return false;
+    if (side_wind_enabled &&
+        !collapse_named_entity_scale(raw, source, "wind_group")) return false;
     return true;
 }
 
@@ -418,8 +434,8 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 }
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
-                   std::string& error, bool pathway_enabled, bool sky_wisps_enabled,
-                   bool home_sky_effects_enabled) {
+                   std::string& error, bool snowflakes_enabled, bool top_clouds_enabled,
+                   bool side_wind_enabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -435,15 +451,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     output.assign(input, input + kHeaderSize);
     size_t cursor = kHeaderSize;
     uint32_t block = 0;
-    bool entry_scene = false;
     bool particles = false;
-    bool sky_paint_mesh = false;
-    bool pathway_light_floor_mesh = false;
-    bool pathway_light_sky_mesh = false;
     bool sky_wisps_scene = false;
-    bool transition_scene = false;
-    bool fisheye_dark_texture = false;
-    bool fisheye_light_texture = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -461,14 +470,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool pathway_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kParticlesBlock || block == kSkyPaintMeshBlock ||
-                block == kPathwayLightFloorMeshBlock || block == kPathwayLightSkyMeshBlock;
-        bool fisheye_block = block == kFisheyeDarkTextureBlock ||
-                block == kFisheyeLightTextureBlock;
-        bool change = (pathway_enabled && pathway_block) ||
-                (sky_wisps_enabled && block == kSkyWispsSceneBlock) ||
-                (home_sky_effects_enabled && fisheye_block);
+        bool change = (top_clouds_enabled && block == kSkyWispsSceneBlock) ||
+                ((snowflakes_enabled || side_wind_enabled) && block == kParticlesBlock);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -482,44 +485,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // Kept untouched so a recolouring that cannot be re-encoded can fall back to the
             // stock payload instead of rejecting the whole container.
             const std::vector<uint8_t> stock = raw;
-            const bool is_mesh_block = block == kSkyPaintMeshBlock ||
-                    block == kPathwayLightFloorMeshBlock ||
-                    block == kPathwayLightSkyMeshBlock;
+            const bool is_mesh_block = false;
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kSkyWispsSceneBlock) {
                 ok = patch_sky_wisps_scene(raw);
                 sky_wisps_scene = ok;
-            } else if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
-                if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
-                }
-                entry_scene = ok;
-            } else if (block == kTransitionSceneBlock) {
-                ok = patch_transition_scene(raw);
-                transition_scene = ok;
             } else if (block == kParticlesBlock) {
-                ok = patch_particles(raw);
+                ok = patch_particles(raw, snowflakes_enabled, side_wind_enabled);
                 particles = ok;
-            } else if (block == kSkyPaintMeshBlock) {
-                ok = patch_sky_paint_mesh(raw);
-                sky_paint_mesh = ok;
-            } else if (block == kPathwayLightFloorMeshBlock) {
-                ok = patch_pathway_light_floor_mesh(raw);
-                pathway_light_floor_mesh = ok;
-            } else if (block == kPathwayLightSkyMeshBlock) {
-                ok = patch_pathway_light_sky_mesh(raw);
-                pathway_light_sky_mesh = ok;
-            } else if (block == kFisheyeDarkTextureBlock || block == kFisheyeLightTextureBlock) {
-                ok = patch_fisheye_texture(raw);
-                if (block == kFisheyeDarkTextureBlock) fisheye_dark_texture = ok;
-                else fisheye_light_texture = ok;
-            } else {
-                ok = patch_sky_wisps_scene(raw);
-                sky_wisps_scene = ok;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -719,10 +694,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     }
 
     if (block != kBlockCount || cursor != old_index ||
-        (pathway_enabled && (!entry_scene || !transition_scene || !particles || !sky_paint_mesh ||
-                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
-        (sky_wisps_enabled && !sky_wisps_scene) ||
-        (home_sky_effects_enabled && (!fisheye_dark_texture || !fisheye_light_texture))) {
+        ((snowflakes_enabled || side_wind_enabled) && !particles) ||
+        (top_clouds_enabled && !sky_wisps_scene)) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
@@ -1173,8 +1146,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
-        JNIEnv* env, jclass, jbyteArray source, jboolean pathway_enabled, jboolean sky_wisps_enabled,
-        jboolean home_sky_effects_enabled) {
+        JNIEnv* env, jclass, jbyteArray source, jboolean snowflakes_enabled, jboolean top_clouds_enabled,
+        jboolean side_wind_enabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1185,8 +1158,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::vector<uint8_t> output;
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error,
-                       pathway_enabled == JNI_TRUE, sky_wisps_enabled == JNI_TRUE,
-                       home_sky_effects_enabled == JNI_TRUE)) {
+                       snowflakes_enabled == JNI_TRUE, top_clouds_enabled == JNI_TRUE,
+                       side_wind_enabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
