@@ -1,3 +1,16 @@
+## 1.4.8
+
+- Reorganize settings into four collapsed sections: Dock, Animation, Effects and Diagnostics.
+- Make the custom transition opt-in; disabling it restores the stock transition. Saving a transition colour no longer enables the animation.
+- Separate upper air streaks and wind particles from transition animation; the switch now patches both verified effect groups independently.
+- Make cloud and opposing-band texture replacement opt-in and independent from the transition switch.
+- Leave shared sky meshes and sky transforms untouched to protect the home environment.
+- Перестроены настройки в четыре свёрнутых раздела: «Док», «Анимация», «Эффекты» и «Диагностика».
+- Пользовательская анимация перехода теперь выключена по умолчанию; выключение возвращает штатный переход. Сохранение цвета больше не включает анимацию автоматически.
+- Воздушные полосы и частицы ветра отделены от анимации и управляются независимо.
+- Удаление облаков и встречных полос выключено по умолчанию и не зависит от анимации перехода.
+- Общие меши и трансформации неба не изменяются, чтобы не затрагивать домашнюю среду.
+
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
