@@ -46,11 +46,11 @@ final class VrshellPathway {
 
     /** Applies all requested VrShell FBCLAY changes in-process. */
     static void install(Context context) {
-        // Do not rewrite the primary sky or floor meshes in this build.
-        final boolean pathwayEnabled = false;
-        // Never patch either primary sky dome. Keep only secondary scene effects configurable.
+        // Preserve the v1.4.7 transition colour controls. The exit sky dome remains stock.
+        final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
         final boolean exitSkyEnabled = false;
-        final boolean homeSkyEffectsEnabled = false;
+        // This is the independent home-loading cloud toggle, not an exit-sky/floor control.
+        final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
         final boolean windEnabled = Prefs.vrShellWindEnabled(context);
         final boolean snowEnabled = Prefs.vrShellSnowEnabled(context);
         final boolean pulseEnabled = Prefs.vrShellPulseEnabled(context);
