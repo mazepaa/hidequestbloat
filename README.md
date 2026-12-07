@@ -54,11 +54,14 @@ If both versions are installed, the sideloaded version is preferred. The Library
 
 - **Russian / English interface** — switch the language from the button in the settings header. The selection is saved between launches.
 - **Restart VrShell** — restarts the shell so that transition and sky changes can take effect without rebooting the headset.
+- **In-app help** — the `?` button in the settings header opens a Russian or English guide to the available options and their behaviour.
 - **Diagnostic logging** — optional troubleshooting logs. Logging is off by default; enable it only when investigating a problem. Turning it off stops new diagnostic entries.
 
 ## Screenshots
 
-![HideQuestBloat settings in English](docs/screenshots/settings-en.jpg)
+![HideQuestBloat settings in English — 1](docs/screenshots/1en.jpg)
+
+![HideQuestBloat settings in English — 2](docs/screenshots/2en.jpg)
 
 ## Compatibility
 
@@ -114,6 +117,7 @@ The app displays a status message after attempting to save a setting or restart 
 | Pinned-app limit | Sets the maximum to 5–8 pinned apps | 8 |
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
 | Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
+| Transition colour | Sets the transition floor colour | `#000000` |
 | Disable snowflakes | Removes transition snowflakes | Off |
 | Disable upper clouds | Removes upper cloud effects | On |
 | Disable wind streams | Removes side wind streams | On |
@@ -233,6 +237,7 @@ Lightning Launcher можно установить обычным APK-файло
 ### Заглушка карточки паузы
 
 - **Прозрачная заглушка паузы** — включена по умолчанию. Делает фон карточки назначения прозрачным и скрывает отдельный тёмный слой поверх изображения. Выключи настройку, чтобы вернуть исходный вид Horizon OS. Изображение, заголовок и кнопки действий сохраняются. После изменения заново открой карточку паузы.
+
 ### Анимация перехода
 
 - **Изменить анимацию перехода** — включено по умолчанию. Скрывает белый купол в переходе Pathway с тремя точками, сохраняя снежинки, точки загрузки и логотип.
@@ -244,11 +249,14 @@ Lightning Launcher можно установить обычным APK-файло
 
 - **Русский / английский язык** — переключается кнопкой в шапке настроек. Выбор сохраняется между запусками.
 - **Перезапуск VrShell** — перезапускает оболочку, чтобы применить изменения перехода и неба без перезагрузки гарнитуры.
+- **Справка в приложении** — кнопка `?` в верхней панели открывает руководство на русском или английском языке с описанием настроек.
 - **Диагностические логи** — дополнительные записи для поиска проблем. По умолчанию выключены; включай их только при диагностике. После отключения новые диагностические записи прекращаются.
 
 ## Скриншоты
 
-![Настройки HideQuestBloat на русском](docs/screenshots/settings-ru.jpg)
+![Настройки HideQuestBloat на русском — 1](docs/screenshots/1ru.jpg)
+
+![Настройки HideQuestBloat на русском — 2](docs/screenshots/2ru.jpg)
 
 ## Совместимость
 
