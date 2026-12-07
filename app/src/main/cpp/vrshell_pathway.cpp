@@ -365,7 +365,7 @@ bool zero_vector3_scale(std::string& source, size_t scale, size_t limit) {
     const size_t close = source.find('}', open);
     if (open == std::string::npos || close == std::string::npos || close > limit) return false;
     for (const char* axis : {"x", "y", "z"}) {
-        const std::string marker = std::string(R"(")") + axis + R"(":)";
+        const std::string marker = std::string(1, '"') + axis + R"(":)";
         const size_t key = source.find(marker, open);
         if (key == std::string::npos || key > close ||
             !zero_json_number(source, key + marker.size(), close)) return false;
