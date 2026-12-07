@@ -1,3 +1,11 @@
+## 1.4.8
+
+- Keep the 1.4.7 stable baseline and make settings groups collapsed by default.
+- Move upper-sky wisps control into Transition.
+- Add independent cloud-layer, wind-band, snowflake and pulse-effect controls.
+- Set first-install defaults from the selected configuration; transition colour defaults to black (#000000).
+- Keep the Restart VrShell action available.
+
 ## 1.4.7
 
 - Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
