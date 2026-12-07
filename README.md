@@ -45,8 +45,10 @@ If both versions are installed, the sideloaded version is preferred. The Library
 - **Transparent pause placeholder** — enabled by default. It clears the pause destination card surface and hides its separate dark image overlay. Turn it off to restore the original Horizon OS appearance. The destination image, title, and action controls are kept. Reopen the pause card after changing the setting.
 ### Transition animation
 
-- **Customize transition** — enabled by default. Hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
+- **Customize transition** — enabled by default. Applies the selected colour to the Pathway transition while preserving the existing loading effects.
 - **Transition colour** — choose graphite or another preset, or enter a custom hexadecimal colour. Graphite `#121214` is the default.
+- **Hide clouds during loading** — independently hides the home-scene sky/cloud layers when VrShell loads. It does not change the transition colour.
+- **Hide loading pulse rings** — hides the inner and outer pulse meshes. Wind-band and snowflake switches remain available.
 - Turn off **Customize transition** to restore the stock transition. Restart VrShell after changing this switch or the colour.
 
 ### App settings
@@ -112,9 +114,11 @@ The app displays a status message after attempting to save a setting or restart 
 | Library button | Tap: Lightning Launcher; long press: stock Library | On |
 | Pinned-app limit | Sets the maximum to 5–8 pinned apps | 8 |
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
-| Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
-| Home sky effects | Replaces the two pathway fisheye layers | On |
-| Upper sky wisps | Hides the two upper-sky wisp groups | Off |
+| Customize transition | Applies the selected transition colour | On |
+| Hide clouds during loading | Hides home-scene cloud layers independently | On |
+| Hide loading pulse rings | Hides inner and outer pulse rings | On |
+| Home clouds | Hides home-scene cloud layers during VrShell loading | On |
+| Loading pulse rings | Hides the inner and outer pulse rings | On |
 | Diagnostic logging | Enables additional troubleshooting messages | Off |
 
 ### How settings are applied
@@ -233,8 +237,10 @@ Lightning Launcher можно установить обычным APK-файло
 - **Прозрачная заглушка паузы** — включена по умолчанию. Делает фон карточки назначения прозрачным и скрывает отдельный тёмный слой поверх изображения. Выключи настройку, чтобы вернуть исходный вид Horizon OS. Изображение, заголовок и кнопки действий сохраняются. После изменения заново открой карточку паузы.
 ### Анимация перехода
 
-- **Изменить анимацию перехода** — включено по умолчанию. Скрывает белый купол в переходе Pathway с тремя точками, сохраняя снежинки, точки загрузки и логотип.
+- **Изменить анимацию перехода** — включено по умолчанию. Применяет выбранный цвет к переходу Pathway, не затрагивая существующие эффекты загрузки.
 - **Цвет перехода** — можно выбрать графитовый или другой готовый цвет либо указать собственный HEX-код. По умолчанию используется графит `#121214`.
+- **Убрать облака при загрузке** — независимо скрывает облачные слои домашней сцены при запуске VrShell и не меняет цвет перехода.
+- **Убрать пульсацию при загрузке** — скрывает внутреннее и внешнее пульсирующие кольца. Настройки ветровых полос и снежинок также сохранены.
 - Выключи **«Изменить анимацию перехода»**, чтобы вернуть штатный переход. После изменения переключателя или цвета перезапусти VrShell.
 
 ### Настройки приложения
@@ -300,9 +306,9 @@ HideQuestBloat состоит из приложения с настройкам�
 | Кнопка «Библиотека» | Нажатие — Lightning Launcher; удержание — штатная библиотека | Вкл. |
 | Лимит закреплённых приложений | Максимум от 5 до 8 приложений в доке | 8 |
 | Прозрачная заглушка паузы | Убирает фон и затемнение карточки паузы | Вкл. |
-| Изменить анимацию перехода | Скрывает белый купол, сохраняя снежинки, точки и логотип | Вкл. |
-| Эффекты домашнего неба | Заменяет два слоя fisheye перехода | Вкл. |
-| Воздушные полосы верхнего неба | Скрывает две группы полос | Выкл. |
+| Изменить анимацию перехода | Применяет выбранный цвет перехода | Вкл. |
+| Убрать облака при загрузке | Скрывает облачные слои домашней сцены | Вкл. |
+| Убрать пульсацию при загрузке | Скрывает внутренние и внешние кольца | Вкл. |
 | Диагностические логи | Включает дополнительные сообщения для поиска проблем | Выкл. |
 
 ### Как применяются настройки
