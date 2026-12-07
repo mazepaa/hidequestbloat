@@ -22,6 +22,10 @@ public final class Keys {
     public static final String HIDE_NOTIFICATION_BADGE = "questalpha_hide_notification_badge";
     /** Make the pause destination card surface and image overlay transparent (default on). */
     public static final String TRANSPARENT_DESTINATION_CARD = "questalpha_transparent_destination_card";
+    /** Enable transition floor colour customization. */
+    public static final String VRSHELL_PATHWAY_ENABLED = "questalpha_vrshell_pathway_enabled";
+    /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
+    public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Hide transition snowflake particles (1 = hide). */
     public static final String VRSHELL_SNOWFLAKES_ENABLED = "questalpha_vrshell_snowflakes_enabled";
     /** Hide the upper translucent cloud bands without touching the background (1 = hide). */
