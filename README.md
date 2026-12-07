@@ -8,7 +8,7 @@
 
 **HideQuestBloat** is an LSPosed module for customizing the system dock and selected interface elements on Meta Quest running Horizon OS. It works inside the headset's system processes and applies changes directly to the existing interface — no replacement launcher or modified system APK is required.
 
-The module lets you customize the dock, battery display, pinned apps and Library action, and replace the bright Horizon OS transition with a dark animation while preserving its snowflakes, loading dots and logo.
+The module lets you customize the dock, battery display, pinned apps and Library action, and independently hide secondary transition effects such as wind ribbons, snowflakes and pulse rings. The main sky, clouds and floor remain stock.
 
 > **Requirements:** a rooted headset, Zygisk, and an active LSPosed framework. This app does not root the headset or install the framework for you.
 
@@ -197,7 +197,7 @@ HideQuestBloat modifies the Horizon OS system interface through root access and 
 
 **HideQuestBloat** — LSPosed-модуль для настройки системной док-панели и отдельных элементов интерфейса Meta Quest на Horizon OS. Он работает внутри системных процессов гарнитуры и изменяет существующий интерфейс — без установки стороннего лаунчера вместо системного и без модификации системных APK.
 
-Модуль позволяет настроить док-панель, отображение заряда, закреплённые приложения и кнопку «Библиотека», а также заменить яркий переход Horizon OS на тёмную анимацию, сохранив снежинки, точки загрузки и логотип.
+Модуль позволяет настроить док-панель, отображение заряда, закреплённые приложения и кнопку «Библиотека», а также отдельно скрывать второстепенные эффекты перехода: ветровые ленты, снежинки и пульсирующие кольца. Основное небо, облака и пол остаются штатными.
 
 > **Что потребуется:** root-доступ, Zygisk и работающий фреймворк LSPosed. Само приложение не получает root и не устанавливает фреймворк за тебя.
 
