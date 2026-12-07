@@ -10,14 +10,7 @@ import java.io.InputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/**
- * Builds and installs the VrShell transition patch entirely in memory.
- *
- * <p>Everything happens inside the VrShell process, which the LSPosed hook already owns:
- * the FBCLAY container is read from the installed APK, patched in native code, and handed
- * back to the native interceptor as a buffer. No file is written, no {@code su} is spawned
- * and no other process root is touched, so a failure here cannot stall or kill the shell.
- */
+/** Reads, patches and intercepts the VrShell FBCLAY asset in memory. */
 final class VrshellPathway {
     private static final String TAG = "HideQuestBloat/Pathway";
     private static final String VR_SHELL = "com.oculus.vrshell";
@@ -103,11 +96,7 @@ final class VrshellPathway {
         }
     }
 
-    /**
-     * Native hook installation is asynchronous: accepting the FBCLAY buffer does not mean
-     * libshell.so has been found or its GOT entries have been replaced. Capture real counters
-     * from the native watcher so the copied diagnostics distinguish each stage.
-     */
+    /** Records when the native asset hooks become ready. */
     private static void startStatusReporter() {
         Thread reporter = new Thread(() -> {
             final int[] delays = {1000, 4000, 10000, 15000, 30000, 60000, 120000, 300000};
