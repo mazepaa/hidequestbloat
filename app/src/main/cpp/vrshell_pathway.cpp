@@ -352,9 +352,6 @@ bool patch_sky_wisps_scene(std::vector<uint8_t>& raw) {
 }
 
 bool zero_json_number(std::string& source, size_t value_at, size_t limit) {
-    while (value_at < limit && (source[value_at] == ' ' ||
-            source[value_at] == '\\t' || source[value_at] == '\\n' ||
-            source[value_at] == '\\r')) ++value_at;
     size_t end = source.find_first_of(",}", value_at);
     if (end == std::string::npos || end > limit || end == value_at) return false;
     const size_t length = end - value_at;
@@ -368,7 +365,7 @@ bool zero_vector3_scale(std::string& source, size_t scale, size_t limit) {
     const size_t close = source.find('}', open);
     if (open == std::string::npos || close == std::string::npos || close > limit) return false;
     for (const char* axis : {"x", "y", "z"}) {
-        const std::string marker = std::string("\\"") + axis + "\\":";
+        const std::string marker = std::string(R"(")") + axis + R"(":)";
         const size_t key = source.find(marker, open);
         if (key == std::string::npos || key > close ||
             !zero_json_number(source, key + marker.size(), close)) return false;
