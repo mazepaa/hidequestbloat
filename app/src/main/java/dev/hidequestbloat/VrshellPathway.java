@@ -27,8 +27,7 @@ final class VrshellPathway {
     private VrshellPathway() {}
 
     private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
-            int pathwayColor, boolean snowflakesEnabled, boolean topCloudsEnabled,
-            boolean sideWindEnabled);
+            boolean snowflakesEnabled, boolean topCloudsEnabled, boolean sideWindEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
@@ -84,8 +83,8 @@ final class VrshellPathway {
             }
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
-            byte[] patched = nativePatchPackage(original, pathwayEnabled, pathwayColor,
-                    snowflakesEnabled, topCloudsEnabled, sideWindEnabled);
+            byte[] patched = nativePatchPackage(original, pathwayEnabled, snowflakesEnabled,
+                    topCloudsEnabled, sideWindEnabled);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
