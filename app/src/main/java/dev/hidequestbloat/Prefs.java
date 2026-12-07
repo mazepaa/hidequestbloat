@@ -91,6 +91,10 @@ final class Prefs {
         return c != null && read(c, Keys.VRSHELL_WIND_DISABLED, 0) == 1;
     }
 
+    static boolean vrShellPulseDisabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_PULSE_DISABLED, 0) == 1;
+    }
+
     /** Transition colour as 0xRRGGBB; defaults to graphite. */
     static int vrShellPathwayColor(Context c) {
         if (c == null) return DEFAULT_PATHWAY_COLOR;
