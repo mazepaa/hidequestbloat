@@ -47,8 +47,9 @@ final class VrshellPathway {
     /** Applies all requested VrShell FBCLAY changes in-process. */
     static void install(Context context) {
         final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
-        final boolean exitSkyEnabled = Prefs.vrShellExitSkyEnabled(context);
-        final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
+        // Never patch either primary sky dome. Keep only secondary scene effects configurable.
+        final boolean exitSkyEnabled = false;
+        final boolean homeSkyEffectsEnabled = false;
         final boolean windEnabled = Prefs.vrShellWindEnabled(context);
         final boolean snowEnabled = Prefs.vrShellSnowEnabled(context);
         final boolean pulseEnabled = Prefs.vrShellPulseEnabled(context);
