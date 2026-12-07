@@ -79,7 +79,7 @@ public class SettingsActivity extends Activity {
 
     private void updateLanguageButton() {
         if (languageButton != null) {
-            languageButton.setText(ru() ? "RU" : "EN");
+            languageButton.setText(ru() ? "RUS" : "ENG");
         }
     }
 
@@ -270,7 +270,9 @@ public class SettingsActivity extends Activity {
         }
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.BOTTOM);
+        // Keep the title and both controls on one optical centre line.
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, dp(4), 0, dp(4));
         header.addView(text("HideQuestBloat", 20, true));
         TextView versionText = text("  " + version, 12, false);
         versionText.setTextColor(0xFF888888);
@@ -299,7 +301,10 @@ public class SettingsActivity extends Activity {
         languageButton.setInsetBottom(0);
         languageButton.setCornerRadius(dp(18));
         languageButton.setStrokeWidth(dp(1));
-        header.addView(languageButton, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        LinearLayout.LayoutParams languageLp =
+                new LinearLayout.LayoutParams(dp(52), dp(36));
+        languageLp.setMarginStart(dp(6));
+        header.addView(languageButton, languageLp);
         updateLanguageButton();
         root.addView(header);
 
