@@ -232,7 +232,7 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
     return true;
 }
 
-bool patch_entry_scene(std::vector<uint8_t>& raw) {
+bool patch_entry_scene(std::vector<uint8_t>& raw, bool hide_sky) {
     // Apply the selected transition tint and recolour all three known
     // Pathway_1p meshes. Any purple left visible points to a texture/material path.
     std::string source(raw.begin(), raw.end());
@@ -246,9 +246,8 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
         source.find(original, found + 1) != std::string::npos) return false;
     std::memcpy(raw.data() + found, replacement.data(), replacement.size());
 
-    // Normalize only pathway_light_sky's near-1 scale (visually identical).
-    // This creates enough room in the original frame for the optional lower-sky
-    // collapse plus a valid 8-byte-or-larger Zstd skippable padding frame.
+    // Hide the separate pathway_light_sky dome only when home sky effects are disabled.
+    // Keep its original dimensions otherwise; both replacements preserve JSON byte lengths.
     source.assign(raw.begin(), raw.end());
     const std::string sky_marker = R"("name":"pathway_light_sky")";
     const size_t sky_entity = source.find(sky_marker);
@@ -257,8 +256,9 @@ bool patch_entry_scene(std::vector<uint8_t>& raw) {
         return false;
     const std::string original_scale =
             R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string normalized_scale =
-            R"("localScale":{"x":1.0000000000000000,"y":1.0,"z":1.0000000000000000})";
+    const std::string normalized_scale = hide_sky
+            ? R"("localScale":{"x":0.0000000000000000,"y":0.0,"z":0.0000000000000000})"
+            : R"("localScale":{"x":1.0000000000000000,"y":1.0,"z":1.0000000000000000})";
     if (original_scale.size() != normalized_scale.size()) return false;
     const size_t scale_at = source.find(original_scale, sky_entity);
     const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
@@ -397,8 +397,7 @@ bool zero_all_named_entity_scales(std::string& source, const std::string& name,
             (next_entity != std::string::npos && scale > next_entity)) return false;
         const size_t open = source.find('{', scale);
         const size_t close = source.find('}', open);
-        if (open == std::string::npos || close == std::string::npos ||
-            (next_entity != std::string::npos && close > next_entity)) return false;
+        if (open == std::string::npos || close == std::string::npos ||            (next_entity != std::string::npos && close > next_entity)) return false;
         std::string values = source.substr(open + 1, close - open - 1);
         if (values.find(R"("x":)") == std::string::npos ||
             values.find(R"("y":)") == std::string::npos ||
@@ -481,7 +480,11 @@ bool zero_pulse_shader_scale(std::string& source, const std::string& entity_name
 bool patch_pulse_scene(std::vector<uint8_t>& raw) {
     if (raw.size() != 7800) return false;
     std::string source(raw.begin(), raw.end());
-    if (!zero_pulse_shader_scale(source, "inner_pulse") ||
+    // The shader scale parameters alone do not fully suppress this effect on Quest 3S.
+    // Collapse the two static mesh transforms as well; their pulse animation is shader-driven.
+    if (!zero_named_entity_scale(source, "inner_pulse") ||
+        !zero_named_entity_scale(source, "outer_pulse") ||
+        !zero_pulse_shader_scale(source, "inner_pulse") ||
         !zero_pulse_shader_scale(source, "outer_pulse")) return false;
     std::memcpy(raw.data(), source.data(), source.size());
     return true;
@@ -622,10 +625,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_sky_wisps_scene(raw);
                 sky_wisps_scene = ok;
             } else if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
+                ok = patch_entry_scene(raw, home_sky_effects_enabled);
                 if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
+                    entry_scene_fallback = raw; // known-good scene with the selected sky setting
+                    optional_sky_collapse = home_sky_effects_enabled &&
+                            try_collapse_entry_sky(raw);
                 }
                 entry_scene = ok;
             } else if (block == kTransitionSceneBlock) {
@@ -797,8 +801,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 best_size = 0;
                 size_t retry_size = 0;
                 if (compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
-                                     frame_size, retry_size)) {
-                    compressed_size = retry_size;
+                                     frame_size, retry_size)) {                    compressed_size = retry_size;
                 }
                 if (compressed_size == 0) {
                     error = "Stock FBCLAY block " + std::to_string(block) +
@@ -1197,8 +1200,7 @@ bool load_replacement() {
         if (fd >= 0) { opened_path = candidate; break; }
         last_errno = errno;
     }
-    if (fd < 0) {
-        const int failures = ++g_open_failures;
+    if (fd < 0) {        const int failures = ++g_open_failures;
         // The watcher retries while VrShell loads; don't flood logcat every 100 ms.
         if (failures == 1 || failures % 50 == 0) {
             LOGE("cannot open replacement after %d attempts; path='%s' last_errno=%d (%s)",
