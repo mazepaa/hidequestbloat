@@ -587,10 +587,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     uint32_t block = 0;
     bool entry_scene = false;
     bool particles = false;
-    // When clouds are enabled, preserve the entry sky-paint mesh so its cloud detail remains visible.
+    // Track both sky-mesh recolours separately from the optional fisheye texture removal.
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
-    // Preserve both entry/exit sky meshes when the cloud layers are enabled.
+    // Entry and exit share these sky meshes; tint them without removing cloud textures.
     bool pathway_light_sky_mesh = false;
     bool transition_scene = false;
     bool fisheye_dark_texture = false;
