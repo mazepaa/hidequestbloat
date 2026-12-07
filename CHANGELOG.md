@@ -1,3 +1,10 @@
+## 1.4.9-test
+
+- Fixed upper-cloud disabling by hiding the 18 actual cloud-effect mesh transforms in the dedicated transition scene block; no shared sky meshes or home environment assets are changed.
+- Moved the standalone Restart VrShell button below all four settings groups.
+- Исправлено отключение верхних облачных эффектов: скрываются 18 соответствующих мешей в отдельном блоке сцены перехода; общие меши неба и домашняя среда не затрагиваются.
+- Кнопка перезагрузки VrShell вынесена вниз, за пределы всех четырёх групп.
+
 ## 1.4.8-test
 
 - Rebuild transition controls from the clean 1.4.7 baseline: custom animation colour affects only the transition floor; snowflakes, upper clouds and side wind have independent switches.
