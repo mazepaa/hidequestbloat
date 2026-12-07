@@ -482,7 +482,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 ok = patch_entry_scene(raw);
                 if (ok) {
                     entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
+                    // Never collapse or resize sky entities: keep the environment stock.
+                    optional_sky_collapse = false;
                 }
                 entry_scene = ok;
             } else if (block == kTransitionSceneBlock) {
