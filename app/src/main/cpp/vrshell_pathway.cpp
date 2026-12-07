@@ -413,7 +413,15 @@ bool patch_particles(std::vector<uint8_t>& raw, bool wind_enabled, bool snow_ena
     std::string source(raw.begin(), raw.end());
     bool changed = false;
     if (wind_enabled) {
-        if (!zero_named_entity_scale(source, "wind_group")) return false;
+        // Do not rely only on the group transform: libshell can animate/rebuild
+        // the parent independently. Collapse every rendered wind mesh directly.
+        static const char* kWindMeshes[] = {
+                "wind_1_geo1", "wind_2_geo1", "wind_3_geo1", "wind_4_geo1",
+                "wind_5_geo1", "wind_6_geo1", "wind_7_geo1"
+        };
+        for (const char* name : kWindMeshes) {
+            if (!zero_named_entity_scale(source, name)) return false;
+        }
         changed = true;
     }
     if (snow_enabled) {
@@ -433,11 +441,46 @@ bool patch_particles(std::vector<uint8_t>& raw, bool wind_enabled, bool snow_ena
     return true;
 }
 
+bool zero_pulse_shader_scale(std::string& source, const std::string& entity_name) {
+    const std::string marker = R"("name":")" + entity_name + R"(")";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    const size_t overrides = source.find(
+            R"("class":"horizon::platform_api::MaterialPropertyOverridesPlatformComponent")",
+            entity);
+    if (overrides == std::string::npos ||
+        (next_entity != std::string::npos && overrides > next_entity)) return false;
+
+    // The pulse is driven by shader parameters, not by a continuously animated
+    // entity transform. Keep the transform and radial animation intact, but set
+    // the shader's scale range to zero so it produces no visible pulse.
+    for (const char* parameter : {"matParams.minScale", "matParams.maxScale"}) {
+        const std::string parameter_marker =
+                R"("parameterName":")" + std::string(parameter) + R"(")";
+        const size_t parameter_at = source.find(parameter_marker, overrides);
+        if (parameter_at == std::string::npos ||
+            (next_entity != std::string::npos && parameter_at > next_entity)) return false;
+        const size_t value = source.find(R"("x":)", parameter_at);
+        if (value == std::string::npos ||
+            (next_entity != std::string::npos && value > next_entity)) return false;
+        const size_t number = value + 4;
+        const size_t end = source.find_first_of(",}", number);
+        if (end == std::string::npos ||
+            (next_entity != std::string::npos && end > next_entity)) return false;
+        for (size_t i = number; i < end; ++i) {
+            if (source[i] >= '1' && source[i] <= '9') source[i] = '0';
+        }
+    }
+    return true;
+}
+
 bool patch_pulse_scene(std::vector<uint8_t>& raw) {
     if (raw.size() != 7800) return false;
     std::string source(raw.begin(), raw.end());
-    if (!zero_named_entity_scale(source, "inner_pulse") ||
-        !zero_named_entity_scale(source, "outer_pulse")) return false;
+    if (!zero_pulse_shader_scale(source, "inner_pulse") ||
+        !zero_pulse_shader_scale(source, "outer_pulse")) return false;
     std::memcpy(raw.data(), source.data(), source.size());
     return true;
 }
