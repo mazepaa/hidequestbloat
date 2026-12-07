@@ -669,7 +669,8 @@ public class SettingsActivity extends Activity {
                             status.setText(t("Не сохранено: нет доступа или root.",
                                     "Not saved: no permission or root."));
                         } else {
-                            status.setText((Keys.VRSHELL_SNOWFLAKES_ENABLED.equals(key)
+                            status.setText((Keys.VRSHELL_PATHWAY_ENABLED.equals(key)
+                                    || Keys.VRSHELL_SNOWFLAKES_ENABLED.equals(key)
                                     || Keys.VRSHELL_TOP_CLOUDS_ENABLED.equals(key)
                                     || Keys.VRSHELL_SIDE_WIND_ENABLED.equals(key))
                                     ? t("Сохранено. Перезапусти VrShell.",
@@ -718,6 +719,9 @@ public class SettingsActivity extends Activity {
         }
         if (destinationCardSwitch != null) {
             destinationCardSwitch.setChecked(Prefs.read(this, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1);
+        }
+        if (transitionSwitch != null) {
+            transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) == 1);
         }
         if (snowflakesSwitch != null) {
             snowflakesSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_ENABLED) == 1);
