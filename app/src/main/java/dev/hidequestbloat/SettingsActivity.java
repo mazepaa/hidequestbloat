@@ -83,6 +83,46 @@ public class SettingsActivity extends Activity {
         }
     }
 
+
+    private void showHelpDialog() {
+        String help = t(
+                "КАК РАБОТАЕТ HIDEQUESTBLOAT\\n\\n"
+                + "Модуль состоит из Android-приложения настроек и LSPosed-модуля. Само приложение сохраняет параметры в Settings.System, чтобы их могли читать системные процессы Horizon OS. Для записи используется разрешение Android или root через su.\\n\\n"
+                + "ОБЛАСТЬ LSPOSED\\n"
+                + "Включи модуль для двух пакетов: com.oculus.systemux и com.oculus.vrshell. System UX отвечает за док и карточку паузы. VrShell отвечает за домашнюю среду и переходы при запуске игр. После первой активации или изменения области действия перезагрузи шлем.\\n\\n"
+                + "ДОК И ЗАКРЕПЛЁННЫЕ ПРИЛОЖЕНИЯ\\n"
+                + "Настройки дока скрывают выбранные элементы System UX. Процент батареи добавляется рядом со значком; скрытие значка оставляет только процент. Переназначение «Библиотеки» открывает Lightning Launcher коротким нажатием, а штатную библиотеку — удержанием. Лимит закреплённых приложений ограничен 5–8, чтобы иконки не перекрывали часы.\\n\\n"
+                + "АНИМАЦИЯ И ЭФФЕКТЫ\\n"
+                + "Параметр анимации меняет цвет пола перехода Pathway. Цвет задаётся HEX-кодом. Эффекты независимы: «Отключить снежинки» убирает снежинки; «Отключить облака сверху» убирает верхние облачные группы; «Отключить потоки ветра» убирает боковые потоки. Выключенный переключатель сохраняет соответствующий эффект.\\n\\n"
+                + "КАК ПРИМЕНЯЮТСЯ ИЗМЕНЕНИЯ\\n"
+                + "Изменения дока применяются при перестроении System UX. Изменения анимации и эффектов применяются при старте VrShell: нажми «Перезапустить VrShell». Перезапускается оболочка, не весь шлем.\\n\\n"
+                + "ДИАГНОСТИКА И ОГРАНИЧЕНИЯ\\n"
+                + "Логи выключены по умолчанию и включаются только для поиска ошибок. Они ограничены по размеру и не нужны для обычной работы. Модуль использует внутренние ресурсы Horizon OS, поэтому после обновлений Meta отдельные функции могут потребовать адаптации. Если интерфейс ведёт себя нестабильно, выключи модуль в LSPosed и перезагрузи гарнитуру.",
+                "HOW HIDEQUESTBLOAT WORKS\\n\\n"
+                + "The module has an Android settings app and an LSPosed component. Settings are stored in Settings.System so the targeted Horizon OS processes can read them. Android's write-settings permission is used when available; otherwise the app tries root through su.\\n\\n"
+                + "LSPOSED SCOPE\\n"
+                + "Enable the module for both com.oculus.systemux and com.oculus.vrshell. System UX handles the dock and pause card. VrShell handles the home environment and game transitions. Reboot after first activation or changing the module scope.\\n\\n"
+                + "DOCK AND PINNED APPS\\n"
+                + "Dock switches hide selected System UX elements. Battery percentage adds a numeric value beside the icon; hiding the icon leaves the percentage. A short press on Library opens Lightning Launcher; a long press opens the stock Library. The pinned-app limit is 5–8 to prevent icons overlapping the clock.\\n\\n"
+                + "ANIMATION AND EFFECTS\\n"
+                + "The animation option changes the Pathway transition floor colour. Enter a HEX colour. Effects are independent: Disable snowflakes removes snowflakes; Disable upper clouds removes the upper cloud groups; Disable wind streams removes the side wind streams. An off switch keeps its effect visible.\\n\\n"
+                + "APPLYING CHANGES\\n"
+                + "Dock changes apply when System UX rebuilds the dock. Animation and environment effects are applied when VrShell starts; use Restart VrShell. This restarts the shell, not the headset.\\n\\n"
+                + "DIAGNOSTICS AND LIMITATIONS\\n"
+                + "Logging is off by default and should only be enabled while troubleshooting. Logs are size-limited. The module hooks internal Horizon OS resources, so Meta updates may require compatibility changes. If the interface becomes unstable, disable the module in LSPosed and reboot the headset."
+        );
+        TextView body = text(help, 14, false);
+        body.setPadding(dp(20), dp(12), dp(20), dp(12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(t("Справка HideQuestBloat", "HideQuestBloat help"))
+                .setView(scroll)
+                .setPositiveButton(t("Закрыть", "Close"), null)
+                .show();
+    }
+
     private void chooseLanguage() {
         final String[] labels = {"Русский", "English"};
         final String[] values = {"ru", "en"};
@@ -235,8 +275,18 @@ public class SettingsActivity extends Activity {
         TextView versionText = text("  " + version, 12, false);
         versionText.setTextColor(0xFF888888);
         header.addView(versionText);
-        header.addView(new View(this), new LinearLayout.LayoutParams(
-                0, 1, 1f));
+        header.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        MaterialButton helpButton = actionButton("?", v -> showHelpDialog());
+        helpButton.setTextSize(18);
+        helpButton.setMinWidth(dp(36));
+        helpButton.setMinimumWidth(dp(36));
+        helpButton.setMinimumHeight(dp(36));
+        helpButton.setInsetTop(0);
+        helpButton.setInsetBottom(0);
+        helpButton.setPadding(0, 0, 0, 0);
+        helpButton.setCornerRadius(dp(18));
+        helpButton.setStrokeWidth(dp(1));
+        header.addView(helpButton);
         languageButton = actionButton("", v -> chooseLanguage());
         languageButton.setTextSize(12);
         languageButton.setMinWidth(0);
@@ -739,13 +789,13 @@ public class SettingsActivity extends Activity {
             snowflakesSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED) == 1);
         }
         if (topCloudsSwitch != null) {
-            topCloudsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED) == 1);
+            topCloudsSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) == 1);
         }
         if (windSwitch != null) {
-            windSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_DISABLED) == 1);
+            windSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) == 1);
         }
         if (transitionSwitch != null) {
-            transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED) == 1);
+            transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1);
         }
         syncing = false;
     }
