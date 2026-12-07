@@ -1,4 +1,4 @@
-## 1.4.10-test
+## 1.4.10
 
 - Add detailed Russian and English in-app help beside the language selector.
 - Set requested defaults: selected dock items, 8 pinned apps, black transition floor, upper clouds and side wind disabled; snowflakes preserved.
