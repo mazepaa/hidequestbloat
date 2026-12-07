@@ -204,6 +204,7 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final boolean[] open = {false};
+        body.setVisibility(View.GONE);
         header.setOnClickListener(v -> {
             open[0] = !open[0];
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
