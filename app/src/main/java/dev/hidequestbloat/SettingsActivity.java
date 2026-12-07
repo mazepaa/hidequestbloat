@@ -548,17 +548,17 @@ public class SettingsActivity extends Activity {
                 }).show());
         addWideButton(section, restartShell, 8);
 
-        addSwitchRow(transitionCard,
+        addSwitchRow(section,
                 t("Убрать снежинки", "Hide snowflakes"),
                 t("Скрывает частицы-снежинки в анимации перехода.",
                         "Hides the snowflake particles in the transition."),
                 Keys.VRSHELL_SNOWFLAKES_ENABLED);
-        addSwitchRow(transitionCard,
+        addSwitchRow(section,
                 t("Убрать облака сверху", "Hide upper clouds"),
                 t("Скрывает верхние полупрозрачные полосы, не меняя фон.",
                         "Hides the upper translucent bands without changing the background."),
                 Keys.VRSHELL_TOP_CLOUDS_ENABLED);
-        addSwitchRow(transitionCard,
+        addSwitchRow(section,
                 t("Убрать ветер по бокам", "Hide side wind"),
                 t("Скрывает боковые ветровые полосы.",
                         "Hides the wind bands at the sides."),
