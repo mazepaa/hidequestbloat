@@ -374,6 +374,9 @@ bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
     if (!snowflakes_enabled && !side_wind_enabled) return false;
     if (snowflakes_enabled) {
         std::string updated(raw.begin(), raw.end());
+        if (!collapse_named_entity_scale(raw, updated, "particles_group1") ||
+            !collapse_named_entity_scale(raw, updated, "particles_group2")) return false;
+        updated.assign(raw.begin(), raw.end());
         const std::string visible = "\"isVisibleSelf\":true";
         const std::string hidden = "\"isVisibleSelf\":false";
         // This Quest 3S transition block contains four visible snowflake meshes.
