@@ -117,8 +117,6 @@ The app displays a status message after attempting to save a setting or restart 
 | Customize transition | Applies the selected transition colour | On |
 | Hide clouds during loading | Hides home-scene cloud layers independently | On |
 | Hide loading pulse rings | Hides inner and outer pulse rings | On |
-| Home clouds | Hides home-scene cloud layers during VrShell loading | On |
-| Loading pulse rings | Hides the inner and outer pulse rings | On |
 | Diagnostic logging | Enables additional troubleshooting messages | Off |
 
 ### How settings are applied
