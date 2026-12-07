@@ -527,8 +527,8 @@ public class SettingsActivity extends Activity {
 
         section.addView(text(t("Цвет анимации перехода", "Transition animation colour"), 15, true));
         TextView subtitle = text(t(
-                "Цвет фона перехода. Снежинки, три точки загрузки и логотип сохраняются.",
-                "Transition background colour. Snowflakes, three loading dots and logo are preserved."),
+                "Цвет пола перехода. Остальные эффекты настраиваются отдельно.",
+                "Transition floor colour. Other effects are configured separately."),
                 11, false);
         subtitle.setTextColor(0xFF888888);
         section.addView(subtitle);
