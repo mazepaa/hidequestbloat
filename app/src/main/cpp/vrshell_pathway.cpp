@@ -373,6 +373,42 @@ bool zero_named_entity_scale(std::string& source, const std::string& name) {
     return true;
 }
 
+bool zero_all_named_entity_scales(std::string& source, const std::string& name,
+                                     size_t expected_count) {
+    const std::string marker = R"("name":")" + name + R"(")";
+    std::vector<size_t> entities;
+    size_t search_at = 0;
+    while (true) {
+        const size_t found = source.find(marker, search_at);
+        if (found == std::string::npos) break;
+        entities.push_back(found);
+        search_at = found + marker.size();
+    }
+    if (entities.size() != expected_count) return false;
+    // The positions are processed from right to left; every replacement is the
+    // same length, so the remaining recorded offsets stay valid.
+    for (auto it = entities.rbegin(); it != entities.rend(); ++it) {
+        const size_t entity = *it;
+        const size_t scale = source.find(R"("localScale":{)", entity);
+        const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+        if (scale == std::string::npos ||
+            (next_entity != std::string::npos && scale > next_entity)) return false;
+        const size_t open = source.find('{', scale);
+        const size_t close = source.find('}', open);
+        if (open == std::string::npos || close == std::string::npos ||
+            (next_entity != std::string::npos && close > next_entity)) return false;
+        std::string values = source.substr(open + 1, close - open - 1);
+        if (values.find(R"("x":)") == std::string::npos ||
+            values.find(R"("y":)") == std::string::npos ||
+            values.find(R"("z":)") == std::string::npos) return false;
+        for (char& ch : values) {
+            if (ch >= '1' && ch <= '9') ch = '0';
+        }
+        source.replace(open + 1, close - open - 1, values);
+    }
+    return true;
+}
+
 bool patch_particles(std::vector<uint8_t>& raw, bool wind_enabled, bool snow_enabled) {
     std::string source(raw.begin(), raw.end());
     bool changed = false;
@@ -381,10 +417,15 @@ bool patch_particles(std::vector<uint8_t>& raw, bool wind_enabled, bool snow_ena
         changed = true;
     }
     if (snow_enabled) {
-        // Both particle groups contain snowflakes; require both matches so a firmware
-        // layout change cannot silently leave half of the effect visible.
-        if (!zero_named_entity_scale(source, "particles_group1") ||
-            !zero_named_entity_scale(source, "particles_group2")) return false;
+        // The Quest 3S scene stores 16 snowflake sphere entities in the two
+        // particle groups. Hide each mesh transform: collapsing both parent
+        // groups does not fit the original compressed block on this firmware.
+        if (!zero_all_named_entity_scales(source, "sphere", 4) ||
+            !zero_all_named_entity_scales(source, "sphere(1)", 4) ||
+            !zero_all_named_entity_scales(source, "sphere(2)", 2) ||
+            !zero_all_named_entity_scales(source, "sphere(3)", 2) ||
+            !zero_all_named_entity_scales(source, "sphere(4)", 2) ||
+            !zero_all_named_entity_scales(source, "sphere(5)", 2)) return false;
         changed = true;
     }
     if (!changed) return false;
