@@ -376,10 +376,16 @@ bool zero_named_entity_scale(std::string& source, const std::string& name) {
 bool patch_particles(std::vector<uint8_t>& raw, bool wind_enabled, bool snow_enabled) {
     std::string source(raw.begin(), raw.end());
     bool changed = false;
-    if (wind_enabled) changed = zero_named_entity_scale(source, "wind_group") || changed;
+    if (wind_enabled) {
+        if (!zero_named_entity_scale(source, "wind_group")) return false;
+        changed = true;
+    }
     if (snow_enabled) {
-        changed = zero_named_entity_scale(source, "particles_group1") || changed;
-        changed = zero_named_entity_scale(source, "particles_group2") || changed;
+        // Both particle groups contain snowflakes; require both matches so a firmware
+        // layout change cannot silently leave half of the effect visible.
+        if (!zero_named_entity_scale(source, "particles_group1") ||
+            !zero_named_entity_scale(source, "particles_group2")) return false;
+        changed = true;
     }
     if (!changed) return false;
     std::memcpy(raw.data(), source.data(), source.size());
