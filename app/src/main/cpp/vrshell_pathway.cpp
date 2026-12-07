@@ -136,33 +136,64 @@ bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
 }
 
 bool patch_upper_clouds_scene(std::vector<uint8_t>& raw) {
-    // Hide both parent groups by setting their local scale to zero.
-    // Patch only the two verified scale records, preserving every other HSTF byte.
+    // The two lines_group roots are not reliably propagated by VrShell's scene
+    // transform hierarchy on-device. Hide their 18 actual long_cube1 mesh children
+    // instead. This touches only the upper-cloud scene block (149), never shared sky meshes.
     if (raw.size() != 27208) return false;
     const std::string source(raw.begin(), raw.end());
-    const std::string markers[] = {
-            R"("name":"lines_group")",
-            R"q("name":"lines_group(1)")q"
-    };
-    const std::string originals[] = {
-            R"("localScale":{"x":0.3746824264526367,"y":1.006808876991272,"z":0.3746824264526367})",
-            R"("localScale":{"x":0.3746824562549591,"y":1.0068086385726929,"z":0.3746824562549591})"
-    };
-    const std::string replacements[] = {
-            R"("localScale":{"x":0.0000000000000000,"y":0.000000000000000,"z":0.0000000000000000})",
-            R"("localScale":{"x":0.0000000000000000,"y":0.0000000000000000,"z":0.0000000000000000})"
-    };
-    for (size_t i = 0; i < 2; ++i) {
-        const size_t group = source.find(markers[i]);
-        if (group == std::string::npos ||
-            source.find(markers[i], group + markers[i].size()) != std::string::npos ||
-            originals[i].size() != replacements[i].size()) return false;
-        const size_t scale = source.find(originals[i], group);
-        const size_t next_entity = source.find(R"({"id":)", group + markers[i].size());
-        if (scale == std::string::npos ||
-            (next_entity != std::string::npos && scale > next_entity) ||
-            source.find(originals[i], scale + originals[i].size()) != std::string::npos) return false;
-        std::memcpy(raw.data() + scale, replacements[i].data(), replacements[i].size());
+    const std::string name_prefix = R"("name":"long_cube1)";
+    size_t cursor = 0;
+    size_t patched = 0;
+    size_t per_mesh_index[9] = {};
+
+    while ((cursor = source.find(name_prefix, cursor)) != std::string::npos) {
+        const size_t name_end = cursor + name_prefix.size();
+        if (name_end >= source.size() ||
+            (source[name_end] != '"' && source[name_end] != '(')) {
+            cursor = name_end;
+            continue;
+        }
+        size_t mesh_index = 0;
+        if (source[name_end] == '(') {
+            const size_t close = source.find(')', name_end + 1);
+            if (close == std::string::npos || close != name_end + 2 ||
+                source[name_end + 1] < '1' || source[name_end + 1] > '8') return false;
+            mesh_index = static_cast<size_t>(source[name_end + 1] - '0');
+        }
+        const size_t entity_end = source.find(R"(},{"id":)", name_end);
+        if (entity_end == std::string::npos) return false;
+        const size_t scale_key = source.find(R"("localScale":{)", name_end);
+        if (scale_key == std::string::npos || scale_key >= entity_end) return false;
+        const size_t scale_end = source.find('}', scale_key);
+        if (scale_end == std::string::npos || scale_end >= entity_end) return false;
+
+        std::string scale_json = source.substr(scale_key, scale_end - scale_key + 1);
+        for (const char* axis : {"x", "y", "z"}) {
+            const std::string key = std::string("\"") + axis + "\":";
+            const size_t key_at = scale_json.find(key);
+            if (key_at == std::string::npos) return false;
+            const size_t value_at = key_at + key.size();
+            const size_t value_end = scale_json.find_first_of(",}", value_at);
+            if (value_end == std::string::npos) return false;
+            std::string number = scale_json.substr(value_at, value_end - value_at);
+            if (number.empty()) return false;
+            for (char& ch : number) {
+                if (ch >= '0' && ch <= '9') ch = '0';
+                else if (ch != '.' && ch != '-') return false;
+            }
+            scale_json.replace(value_at, value_end - value_at, number);
+        }
+        if (scale_json.size() != scale_end - scale_key + 1) return false;
+        std::memcpy(raw.data() + scale_key, scale_json.data(), scale_json.size());
+        ++per_mesh_index[mesh_index];
+        ++patched;
+        cursor = entity_end + 1;
+    }
+
+    // The supplied Quest 3S scene has exactly two groups of nine meshes.
+    if (patched != 18) return false;
+    for (size_t count : per_mesh_index) {
+        if (count != 2) return false;
     }
     return true;
 }

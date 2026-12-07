@@ -317,6 +317,8 @@ public class SettingsActivity extends Activity {
                 v -> copyDiagnostics(copyLogsButton));
         addWideButton(diagCard, copyLogsButton, 8);
 
+        addRestartVrShellControl(root);
+
         grantButton = actionButton(t("Разрешить запись настроек", "Allow settings write"),
                 v -> openWriteSettings());
         addWideButton(diagCard, grantButton, 8);
@@ -549,16 +551,19 @@ public class SettingsActivity extends Activity {
 
         section.addView(buttons, lp(4));
 
-        // The shell restart belongs next to the colour controls: that is the step the
-        // new colour needs before it becomes visible.
+        transitionCard.addView(section);
+    }
+
+        /** Adds the VrShell restart action below all four settings groups. */
+    private void addRestartVrShellControl(LinearLayout root) {
         MaterialButton restartShell = actionButton(
-                t("Перезапустить VrShell", "Restart VrShell"), null);
+                t("Перезагрузить VrShell", "Restart VrShell"), null);
         restartShell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
-                .setTitle(t("Перезапуск VrShell", "Restart VrShell"))
+                .setTitle(t("Перезагрузка VrShell", "Restart VrShell"))
                 .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки сохраняются.",
                         "The shell will close and start again. The headset is not rebooted and settings stay."))
                 .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setPositiveButton(t("Перезапустить", "Restart"), (dialog, which) -> {
+                .setPositiveButton(t("Перезагрузить", "Restart"), (dialog, which) -> {
                     restartShell.setEnabled(false);
                     status.setText(t("Перезапускаю VrShell…", "Restarting VrShell…"));
                     new Thread(() -> {
@@ -572,12 +577,10 @@ public class SettingsActivity extends Activity {
                         });
                     }, "hqb-vrshell-restart").start();
                 }).show());
-        addWideButton(section, restartShell, 8);
-
-        transitionCard.addView(section);
+        addWideButton(root, restartShell, 12);
     }
 
-        /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
+    /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
         private void addPinLimitControl(LinearLayout root) {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
