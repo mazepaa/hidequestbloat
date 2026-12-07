@@ -211,6 +211,45 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     return true;
 }
 
+bool remove_pulse_entity(std::vector<uint8_t>& raw) {
+    // Remove only the Pathway_1p prefab instance named "pulse".
+    std::string source(raw.begin(), raw.end());
+    const std::string marker = R"("name":"pulse")";
+    const size_t name_at = source.find(marker);
+    if (name_at == std::string::npos ||
+        source.find(marker, name_at + marker.size()) != std::string::npos) return false;
+    const size_t object_start = source.rfind(R"({"id":)", name_at);
+    if (object_start == std::string::npos) return false;
+    bool in_string = false, escaped = false;
+    int depth = 0;
+    size_t object_end = std::string::npos;
+    for (size_t i = object_start; i < source.size(); ++i) {
+        const char ch = source[i];
+        if (in_string) {
+            if (escaped) escaped = false;
+            else if (ch == '\\') escaped = true;
+            else if (ch == '"') in_string = false;
+            continue;
+        }
+        if (ch == '"') in_string = true;
+        else if (ch == '{') ++depth;
+        else if (ch == '}' && --depth == 0) { object_end = i + 1; break; }
+    }
+    if (object_end == std::string::npos || name_at < object_start || name_at >= object_end)
+        return false;
+    size_t erase_start = object_start, erase_end = object_end;
+    while (erase_end < source.size() && (source[erase_end] == ' ' || source[erase_end] == '\n')) ++erase_end;
+    if (erase_end < source.size() && source[erase_end] == ',') ++erase_end;
+    else {
+        while (erase_start > 0 && (source[erase_start - 1] == ' ' || source[erase_start - 1] == '\n')) --erase_start;
+        if (erase_start == 0 || source[erase_start - 1] != ',') return false;
+        --erase_start;
+    }
+    source.erase(erase_start, erase_end - erase_start);
+    raw.assign(source.begin(), source.end());
+    return true;
+}
+
 bool patch_transition_scene(std::vector<uint8_t>& raw) {
     // Pathway_3p contains Three_Dots and splashlogo. Hide only its white dome.
     if (raw.size() != 24377) return false;
@@ -393,7 +432,7 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, bool animation_enabled, bool snowflakes_disabled,
-                   bool upper_clouds_disabled, bool wind_disabled) {
+                   bool upper_clouds_disabled, bool wind_disabled, bool pulse_disabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -416,13 +455,14 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool snowflakes_patched = false;
     bool wind_patched = false;
     bool transition_scene = false;
+    bool pulse_patched = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
             error = "Invalid FBCLAY block marker";
             return false;
         }
-        const uint32_t raw_size = read_u32(input + cursor + 1);
+        uint32_t raw_size = read_u32(input + cursor + 1);
         const size_t frame_start = cursor + 5;
         const size_t frame_size = ZSTD_findFrameCompressedSize(
                 input + frame_start, old_index - frame_start);
@@ -437,6 +477,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
                 block == kPathwayLightSkyMeshBlock;
         bool change = (animation_enabled && animation_block) ||
+                (pulse_disabled && block == kEntrySceneBlock) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
         if (!change) {
@@ -459,12 +500,19 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
-                if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
+                ok = true;
+                if (animation_enabled) {
+                    ok = patch_entry_scene(raw);
+                    if (ok) {
+                        entry_scene_fallback = raw; // known-good tint-only scene
+                        optional_sky_collapse = try_collapse_entry_sky(raw);
+                    }
+                    entry_scene = ok;
                 }
-                entry_scene = ok;
+                if (ok && pulse_disabled) {
+                    ok = remove_pulse_entity(raw);
+                    pulse_patched = ok;
+                }
             } else if (block == kTransitionSceneBlock) {
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
@@ -647,6 +695,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             const size_t out_at = output.size();
             output.resize(out_at + 5);
             output[out_at] = 0x90;
+            raw_size = static_cast<uint32_t>(raw.size());
             write_u32(output.data() + out_at + 1, raw_size);
             output.insert(output.end(), compressed.begin(), compressed.begin() + compressed_size);
 
@@ -677,7 +726,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
-        (wind_disabled && !wind_patched)) {
+        (wind_disabled && !wind_patched) ||
+        (pulse_disabled && !pulse_patched)) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
@@ -1130,7 +1180,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
         JNIEnv* env, jclass, jbyteArray source, jboolean animation_enabled,
         jboolean snowflakes_disabled, jboolean upper_clouds_disabled,
-        jboolean wind_disabled) {
+        jboolean wind_disabled, jboolean pulse_disabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1142,7 +1192,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error,
                        animation_enabled == JNI_TRUE, snowflakes_disabled == JNI_TRUE,
-                       upper_clouds_disabled == JNI_TRUE, wind_disabled == JNI_TRUE)) {
+                       upper_clouds_disabled == JNI_TRUE, wind_disabled == JNI_TRUE,
+                       pulse_disabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.
