@@ -84,7 +84,19 @@ final class Prefs {
     }
 
     static boolean vrShellSkyWispsEnabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_SKY_WISPS_ENABLED, 0) == 1;
+        return c != null && read(c, Keys.VRSHELL_SKY_WISPS_ENABLED, 1) == 1;
+    }
+
+    static boolean vrShellWindEnabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_WIND_ENABLED, 1) == 1;
+    }
+
+    static boolean vrShellSnowEnabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_SNOW_ENABLED, 0) == 1;
+    }
+
+    static boolean vrShellPulseEnabled(Context c) {
+        return c != null && read(c, Keys.VRSHELL_PULSE_ENABLED, 1) == 1;
     }
 
     /** Transition colour as 0xRRGGBB; defaults to black. */
