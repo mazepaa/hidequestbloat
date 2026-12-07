@@ -26,12 +26,11 @@ final class VrshellPathway {
 
     private VrshellPathway() {}
 
-    private static native byte[] nativePatchPackage(byte[] source, boolean pathwayEnabled,
-            boolean skyWispsEnabled, boolean homeSkyEffectsEnabled);
+    private static native byte[] nativePatchPackage(byte[] source, boolean snowflakesEnabled,
+            boolean topCloudsEnabled, boolean sideWindEnabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
-    private static native void nativeSetTargetColor(int rgb);
     private static native String nativeGetStatus();
 
     private static void loadNative() {
@@ -44,13 +43,16 @@ final class VrshellPathway {
         LogGate.log(TAG + ": " + value);
     }
 
-    /** Applies all requested VrShell FBCLAY changes in-process. */
+    /** Applies only the three optional transition effects; stock background blocks stay untouched. */
     static void install(Context context) {
-        final boolean pathwayEnabled = Prefs.vrShellPathwayEnabled(context);
-        final boolean skyWispsEnabled = Prefs.vrShellSkyWispsEnabled(context);
-        final boolean homeSkyEffectsEnabled = Prefs.homeSkyEffectsEnabled(context);
-        if (!pathwayEnabled && !skyWispsEnabled && !homeSkyEffectsEnabled) {
-            status("skipped: all scene and transition patches disabled");
+        final boolean snowflakesEnabled =
+                Prefs.read(context, Keys.VRSHELL_SNOWFLAKES_ENABLED) == 1;
+        final boolean topCloudsEnabled =
+                Prefs.read(context, Keys.VRSHELL_TOP_CLOUDS_ENABLED) == 1;
+        final boolean sideWindEnabled =
+                Prefs.read(context, Keys.VRSHELL_SIDE_WIND_ENABLED) == 1;
+        if (!snowflakesEnabled && !topCloudsEnabled && !sideWindEnabled) {
+            status("skipped: all transition effects are stock");
             return;
         }
         if (started) {
@@ -58,13 +60,12 @@ final class VrshellPathway {
             return;
         }
         started = true;
-        LogGate.log("install entered; pathway=" + pathwayEnabled
-                + " sky_wisps=" + skyWispsEnabled
-                + " home_sky_effects=" + homeSkyEffectsEnabled);
+        LogGate.log("install entered; snowflakes=" + snowflakesEnabled
+                + " top_clouds=" + topCloudsEnabled
+                + " side_wind=" + sideWindEnabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
-            if (pathwayEnabled) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
 
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
             LogGate.log("VrShell APK sourceDir=" + info.sourceDir
@@ -76,20 +77,19 @@ final class VrshellPathway {
             }
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
-            byte[] patched = nativePatchPackage(original, pathwayEnabled,
-                    skyWispsEnabled, homeSkyEffectsEnabled);
+            byte[] patched = nativePatchPackage(original, snowflakesEnabled,
+                    topCloudsEnabled, sideWindEnabled);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
 
-            LogGate.log("native FBCLAY patch returned " + patched.length + " bytes"
-                    + "; fisheye_white=" + homeSkyEffectsEnabled);
+            LogGate.log("native FBCLAY patch returned " + patched.length
+                    + " bytes; background blocks left stock");
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
             status("VrShell replacement accepted (" + patched.length
-                    + " bytes); blocks 23/78 white=" + homeSkyEffectsEnabled
-                    + "; GOT hook installation is pending");
+                    + " bytes); selected transition effects changed; background untouched");
             if (!nativeStartWatcher()) {
                 throw new IllegalStateException("native asset watcher could not be started");
             }
