@@ -1,3 +1,10 @@
+## 1.4.10
+
+- Hide both home-sky dome layers together; the previous single-layer collapse could miss its original compressed-size slot and leave clouds visible.
+- Collapse the inner and outer pulse meshes directly in addition to suppressing their shader scale parameters.
+- Скрываются оба слоя купола домашнего неба: прежнее сворачивание только одного слоя иногда не помещалось в исходный размер сжатого блока, поэтому облака оставались видны.
+- Геометрия внутренней и внешней пульсации дополнительно скрывается напрямую, помимо отключения параметров масштаба шейдера.
+
 ## 1.4.9
 
 - Restore the stock exit-transition scene so leaving Pathway keeps its original animation.
