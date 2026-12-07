@@ -92,14 +92,16 @@ final class VrshellPathway {
 
             LogGate.log("native FBCLAY patch returned " + patched.length
                     + "; exit_sky_hidden=" + exitSkyEnabled
-                    + "; fisheye_white=" + homeSkyEffectsEnabled
-                    + " wind=" + windEnabled + " snow=" + snowEnabled
-                    + " pulse=" + pulseEnabled);
+                    + "; home_clouds_hidden=" + homeSkyEffectsEnabled
+                    + "; fisheye_alpha_zero=" + homeSkyEffectsEnabled
+                    + " wind_hidden=" + windEnabled + " snow_hidden=" + snowEnabled
+                    + " pulse_hidden=" + pulseEnabled);
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
             status("VrShell replacement accepted (" + patched.length
-                    + " bytes); blocks 23/78 white=" + homeSkyEffectsEnabled
+                    + " bytes); home_clouds_hidden=" + homeSkyEffectsEnabled
+                    + "; fisheye_alpha_zero=" + homeSkyEffectsEnabled
                     + "; GOT hook installation is pending");
             if (!nativeStartWatcher()) {
                 throw new IllegalStateException("native asset watcher could not be started");
