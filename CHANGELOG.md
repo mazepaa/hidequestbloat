@@ -1,3 +1,10 @@
+## 1.4.11
+
+- Fix pulse scene JSON corruption: zeroed transforms now remain valid JSON even when original scale values have multiple integer digits.
+- Add diagnostic traces for actual scene-block patching and VrShell asset read/seek offsets, to identify which sky layer is still rendered.
+- Исправлено повреждение JSON в сцене пульсации: обнуление масштаба теперь сохраняет корректный JSON даже для значений с несколькими цифрами до точки.
+- Добавлена диагностика фактической обработки сцен и смещений чтения ресурсов VrShell, чтобы точно определить источник оставшихся облаков.
+
 ## 1.4.10
 
 - Hide both home-sky dome layers together; the previous single-layer collapse could miss its original compressed-size slot and leave clouds visible.
