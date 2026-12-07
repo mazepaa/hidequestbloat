@@ -351,7 +351,10 @@ public class SettingsActivity extends Activity {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
                     + "Pathway enabled: " + Prefs.read(this, Keys.VRSHELL_PATHWAY_ENABLED, 1) + System.lineSeparator()
                     + "Sky wisps enabled: " + Prefs.read(this, Keys.VRSHELL_SKY_WISPS_ENABLED, 1) + System.lineSeparator()
-                    + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()\n                    + "Wind enabled: " + Prefs.read(this, Keys.VRSHELL_WIND_ENABLED, 1) + System.lineSeparator()\n                    + "Snow enabled: " + Prefs.read(this, Keys.VRSHELL_SNOW_ENABLED) + System.lineSeparator()\n                    + "Pulse enabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_ENABLED, 1) + System.lineSeparator()
+                    + "Home sky effects enabled: " + Prefs.read(this, Keys.HOME_SKY_EFFECTS_ENABLED, 1) + System.lineSeparator()
+                    + "Wind enabled: " + Prefs.read(this, Keys.VRSHELL_WIND_ENABLED, 1) + System.lineSeparator()
+                    + "Snow enabled: " + Prefs.read(this, Keys.VRSHELL_SNOW_ENABLED) + System.lineSeparator()
+                    + "Pulse enabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_ENABLED, 1) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
