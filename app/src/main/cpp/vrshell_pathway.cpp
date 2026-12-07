@@ -371,12 +371,45 @@ bool collapse_named_entity_scale(std::vector<uint8_t>& raw, const std::string& s
 bool patch_particles(std::vector<uint8_t>& raw, bool snowflakes_enabled,
                      bool side_wind_enabled) {
     if (!snowflakes_enabled && !side_wind_enabled) return false;
-    const std::string source(raw.begin(), raw.end());
-    if (snowflakes_enabled &&
-        (!collapse_named_entity_scale(raw, source, "particles_group1") ||
-         !collapse_named_entity_scale(raw, source, "particles_group2"))) return false;
-    if (side_wind_enabled &&
-        !collapse_named_entity_scale(raw, source, "wind_group")) return false;
+    if (snowflakes_enabled) {
+        const std::string source(raw.begin(), raw.end());
+        const std::string visible = "\"isVisibleSelf\":true";
+        const std::string hidden = "\"isVisibleSelf\":false";
+        // This Quest 3S transition block contains four visible snowflake meshes.
+        if (source.find(visible) == std::string::npos ||
+            source.find(visible, source.find(visible) + visible.size()) == std::string::npos ||
+            source.find(visible, source.find(visible, source.find(visible) + visible.size()) + visible.size()) == std::string::npos ||
+            source.find(visible, source.find(visible, source.find(visible, source.find(visible) + visible.size()) + visible.size()) + visible.size()) != std::string::npos) {
+            return false;
+        }
+        size_t at = 0;
+        while ((at = source.find(visible, at)) != std::string::npos) {
+            std::memcpy(raw.data() + at, hidden.data(), hidden.size());
+            at += visible.size();
+        }
+
+        // These editor-only labels are shortened to keep the edited JSON inside
+        // FBCLAY block 242's fixed-size Zstandard slot. Entity IDs are unchanged.
+        const std::string long_root = "\"name\":\"Particles_Group\"";
+        const std::string short_root = "\"name\":\"P\"";
+        const std::string long_particles = "\"name\":\"particles_root\"";
+        const std::string short_particles = "\"name\":\"r\"";
+        const std::string updated(raw.begin(), raw.end());
+        const size_t root_at = updated.find(long_root);
+        const size_t particles_at = updated.find(long_particles);
+        if (root_at == std::string::npos ||
+            updated.find(long_root, root_at + long_root.size()) != std::string::npos ||
+            particles_at == std::string::npos ||
+            updated.find(long_particles, particles_at + long_particles.size()) != std::string::npos) {
+            return false;
+        }
+        std::memcpy(raw.data() + root_at, short_root.data(), short_root.size());
+        std::memcpy(raw.data() + particles_at, short_particles.data(), short_particles.size());
+    }
+    if (side_wind_enabled) {
+        const std::string source(raw.begin(), raw.end());
+        if (!collapse_named_entity_scale(raw, source, "wind_group")) return false;
+    }
     return true;
 }
 
