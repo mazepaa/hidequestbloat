@@ -378,8 +378,8 @@ bool patch_particles(std::vector<uint8_t>& raw, bool wind_enabled, bool snow_ena
     bool changed = false;
     if (wind_enabled) changed = zero_named_entity_scale(source, "wind_group") || changed;
     if (snow_enabled) {
-        changed = zero_named_entity_scale(source, "particles_group1") && changed;
-        changed = zero_named_entity_scale(source, "particles_group2") && changed;
+        changed = zero_named_entity_scale(source, "particles_group1") || changed;
+        changed = zero_named_entity_scale(source, "particles_group2") || changed;
     }
     if (!changed) return false;
     std::memcpy(raw.data(), source.data(), source.size());
@@ -908,20 +908,15 @@ bool resolve_originals() {
     g_seek = reinterpret_cast<SeekFn>(resolve_android("AAsset_seek64"));
     g_seek_legacy = reinterpret_cast<SeekFn>(resolve_android("AAsset_seek"));
     g_close = reinterpret_cast<CloseFn>(resolve_android("AAsset_close"));
+    // getBuffer/getLength64 are optional imports: this Quest 3S libshell build
+    // uses read/remaining/seek and does not import either convenience accessor.
     std::string missing;
-    const char* names[] = {"AAssetManager_open", "AAsset_getBuffer", "AAsset_getLength64",
-            "AAsset_read", "AAsset_getRemainingLength64", "AAsset_seek64",
-            "AAsset_seek", "AAsset_close"};
-    void* values[] = {reinterpret_cast<void*>(g_open), reinterpret_cast<void*>(g_get_buffer),
-            reinterpret_cast<void*>(g_get_length), reinterpret_cast<void*>(g_read),
-            reinterpret_cast<void*>(g_remaining), reinterpret_cast<void*>(g_seek),
-            reinterpret_cast<void*>(g_seek_legacy), reinterpret_cast<void*>(g_close)};
-    for (size_t i = 0; i < 8; ++i) {
-        if (!values[i]) {
-            if (!missing.empty()) missing += ",";
-            missing += names[i];
-        }
-    }
+    if (!g_open) missing += "AAssetManager_open,";
+    if (!g_read) missing += "AAsset_read,";
+    if (!g_remaining) missing += "AAsset_getRemainingLength64,";
+    if (!g_close) missing += "AAsset_close,";
+    if (!g_seek && !g_seek_legacy) missing += "AAsset_seek64|AAsset_seek,";
+    if (!missing.empty() && missing.back() == ',') missing.pop_back();
     {
         std::lock_guard<std::mutex> lock(g_error_mutex);
         g_resolve_error = missing;
@@ -1037,20 +1032,21 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
     }
     g_imports_seen.store(matched);
     g_slots_patched.store(patched);
-    // The supplied Quest 3S VrShell libshell.so imports eight hooked AAsset functions:
-    // open, getBuffer, getLength64, close, read, getRemainingLength64, seek and seek64.
-    // Require every import actually present in this build before declaring the hook ready.
-    constexpr int kExpectedImports = 8;
-    if (matched == kExpectedImports && patched == kExpectedImports) {
-        LOGI("libshell pathway asset hooks installed (%d/%d GOT entries)", patched, matched);
+    // Only imports present in this libshell build are patched. Require the core
+    // streaming functions and at least one seek variant; buffer/length accessors
+    // are optional and are absent from the supplied Quest 3S binary.
+    const bool required_ready = g_open && g_read && g_remaining && g_close &&
+            (g_seek || g_seek_legacy);
+    if (matched > 0 && patched == matched && required_ready) {
+        LOGI("libshell pathway asset hooks installed (%d/%d available GOT entries)", patched, matched);
         g_patched.store(true);
         g_worker_state.store(3);
         write_status("hooks_installed");
     } else {
         const int report = ++g_incomplete_reports;
         if (report == 1 || report % 50 == 0) {
-            LOGE("incomplete libshell hook patch: matched=%d patched=%d expected=8; retrying",
-                    matched, patched);
+            LOGE("incomplete libshell hook patch: matched=%d patched=%d required_ready=%d; retrying",
+                    matched, patched, required_ready ? 1 : 0);
         }
         write_status(matched == 0 ? "libshell_found_no_matching_imports"
                                   : "libshell_hooks_incomplete");
