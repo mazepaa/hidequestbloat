@@ -321,8 +321,8 @@ public class SettingsActivity extends Activity {
         final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"));
         logsSwitch = addSwitchRow(diagCard,
                 t("Диагностические логи", "Diagnostic logging"),
-                t("По умолчанию выключены. Включай только для поиска проблем; выключение останавливает новые записи.",
-                        "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
+                t("По умолчанию выключены. Для полного включения или отключения логов VrShell перезапусти оболочку; размер файла ограничен.",
+                        "Off by default. Restart VrShell to fully apply logging changes; the log file is size-limited."),
                 Keys.DIAGNOSTIC_LOGS);
 
         copyLogsButton = actionButton(t("Скопировать логи", "Copy logs"),
@@ -475,20 +475,14 @@ public class SettingsActivity extends Activity {
         status.setText(t("Сохраняю цвет…", "Saving colour…"));
         new Thread(() -> {
             boolean saved = writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb);
-            boolean enabled = saved && writeSetting(Keys.VRSHELL_PATHWAY_ENABLED, 1);
             runOnUiThread(() -> {
-                if (!saved || !enabled) {
+                if (!saved) {
                     status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
                     return;
                 }
                 colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
-                if (transitionSwitch != null) {
-                    syncing = true;
-                    transitionSwitch.setChecked(true);
-                    syncing = false;
-                }
-                status.setText(t("Цвет сохранён. Перезапусти VrShell, чтобы применить его.",
-                        "Colour saved. Restart VrShell to apply it."));
+                status.setText(t("Цвет сохранён. Он применится, когда анимация включена. Перезапусти VrShell после включения.",
+                        "Colour saved. It applies when transition customization is enabled. Restart VrShell after enabling it."));
             });
         }, "hqb-save-transition-colour").start();
     }
@@ -664,7 +658,8 @@ public class SettingsActivity extends Activity {
                         } else {
                             status.setText((Keys.HOME_SKY_EFFECTS_ENABLED.equals(key)
                                     || Keys.VRSHELL_SKY_WISPS_ENABLED.equals(key)
-                                    || Keys.VRSHELL_PATHWAY_ENABLED.equals(key))
+                                    || Keys.VRSHELL_PATHWAY_ENABLED.equals(key)
+                                    || Keys.DIAGNOSTIC_LOGS.equals(key))
                                     ? t("Сохранено. Перезапусти VrShell.",
                                         "Saved. Restart VrShell.")
                                     : t("Сохранено. Перезапусти System UX.",
