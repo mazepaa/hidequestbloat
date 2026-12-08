@@ -328,7 +328,7 @@ public final class QuestHooks {
 
     /** Safety net for later list updates and RecyclerView holder recycling. */
     private static void hideLightningDockBinding(Object adapter, Object[] args, int positionArg) {
-        if (args == null || args.length <= positionArg || !(args[0] instanceof View)) return;
+        if (args == null || args.length <= positionArg || args[0] == null) return;
         int position;
         if (!(args[positionArg] instanceof Integer)) return;
         position = (Integer) args[positionArg];
