@@ -767,7 +767,10 @@ public final class QuestHooks {
                     if (!isLibraryTarget(touched)) return;
                     View root = findLibraryRoot(touched);
                     if (root == null) return;
-                    ClickAction action = findClickAction(root);
+                    // Prefer the actual touch target's listener. If it has none, fall back
+                    // to the button subtree (some Horizon builds attach the click to the root).
+                    ClickAction action = findClickAction(touched);
+                    if (action == null) action = findClickAction(root);
                     if (action != null) {
                         LogGate.log(TAG + ": library long press -> stock click on "
                                 + action.view.getClass().getName() + " id=" + action.view.getId());
