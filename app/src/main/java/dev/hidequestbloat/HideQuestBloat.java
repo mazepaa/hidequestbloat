@@ -22,7 +22,7 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
 
         if ("com.oculus.systemux".equals(lpparam.packageName)) {
             XposedBridge.log("HideQuestBloat: SYSTEMUX_LOAD_PACKAGE entered; process="
-                    + lpparam.processName + " uid=" + lpparam.appInfo.uid);
+                    + lpparam.processName);
         }
 
         // Keep all existing stable System UX / VrShell hooks independent from the
