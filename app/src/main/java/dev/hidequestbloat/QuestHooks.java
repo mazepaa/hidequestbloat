@@ -147,6 +147,7 @@ public final class QuestHooks {
         if (PKG_SYSTEMUX.equals(pkg)) {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
+            installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
         if (PKG_VRSHELL.equals(pkg)) {
@@ -250,6 +251,63 @@ public final class QuestHooks {
         } catch (Throwable t) {
             LogGate.log(TAG + ": dynamic pin filter failed: " + t);
         }
+    }
+
+
+    /**
+     * SystemUX keeps explicitly hidden navigator items in
+     * shared_prefs/navigator_hidden_preferences.xml under the "hidden" string-set key.
+     * Add Lightning Launcher there so it is excluded even while it is running; pin filtering
+     * alone only affects the saved pins list.
+     */
+    private static void installNavigatorHiddenFilter(ClassLoader cl) {
+        try {
+            Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
+            XposedBridge.hookAllMethods(sp, "getStringSet", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.args == null || param.args.length < 1
+                                || !"hidden".equals(param.args[0])) return;
+                        if (!isNavigatorHiddenPreferences(param.thisObject)) return;
+                        Object result = param.getResult();
+                        java.util.Set<String> hidden = new java.util.HashSet<>();
+                        if (result instanceof java.util.Set) {
+                            for (Object value : (java.util.Set<?>) result) {
+                                if (value instanceof String) hidden.add((String) value);
+                            }
+                        }
+                        boolean changed = hidden.add(LIGHTNING_SIDELOAD_PKG);
+                        changed |= hidden.add(LIGHTNING_METASTORE_PKG);
+                        if (changed) {
+                            param.setResult(hidden);
+                            LogGate.log(TAG + ": Lightning added to navigator hidden items");
+                        }
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": navigator hidden filter failed: " + t);
+                    }
+                }
+            });
+            LogGate.log(TAG + ": navigator hidden filter installed");
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": navigator hidden filter install failed: " + t);
+        }
+    }
+
+    private static boolean isNavigatorHiddenPreferences(Object prefs) {
+        for (Class<?> c = prefs == null ? null : prefs.getClass();
+             c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field field : c.getDeclaredFields()) {
+                try {
+                    if (!java.io.File.class.isAssignableFrom(field.getType())) continue;
+                    field.setAccessible(true);
+                    Object value = field.get(prefs);
+                    if (value instanceof java.io.File
+                            && ((java.io.File) value).getName()
+                                    .contains("navigator_hidden_preferences")) return true;
+                } catch (Throwable ignored) { }
+            }
+        }
+        return false;
     }
 
     private static String filterPinnedJson(String json) {
