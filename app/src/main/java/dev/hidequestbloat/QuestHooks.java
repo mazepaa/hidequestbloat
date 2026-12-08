@@ -313,7 +313,7 @@ public final class QuestHooks {
     private static volatile boolean pinListLogged;
     private static final java.util.Set<String> HIDDEN_PINS = new java.util.HashSet<>(
             java.util.Arrays.asList("com.oculus.browser", "com.oculus.store",
-                    "messenger_system_app", "share_system_app",
+                    "com.oculus.socialplatform", "messenger_system_app",
                     LIGHTNING_SIDELOAD_PKG, LIGHTNING_METASTORE_PKG));
     private static volatile boolean pinStoreHooked;
     private static volatile boolean pinLimitLogged;
