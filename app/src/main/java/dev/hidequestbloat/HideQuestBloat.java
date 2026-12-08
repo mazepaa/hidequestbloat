@@ -20,11 +20,19 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
 
         if (!QuestHooks.isTarget(lpparam.packageName)) return;
 
+        if ("com.oculus.systemux".equals(lpparam.packageName)) {
+            XposedBridge.log("HideQuestBloat: SYSTEMUX_LOAD_PACKAGE entered; process="
+                    + lpparam.processName + " uid=" + lpparam.appInfo.uid);
+        }
+
         // Keep all existing stable System UX / VrShell hooks independent from the
         // optional native FBCLAY replacement. A failure in the transition hook must
         // never disable the rest of the module.
         try {
             QuestHooks.install(lpparam);
+            if ("com.oculus.systemux".equals(lpparam.packageName)) {
+                XposedBridge.log("HideQuestBloat: SYSTEMUX_QUEST_HOOKS_INSTALL returned");
+            }
         } catch (Throwable t) {
             XposedBridge.log("HideQuestBloat: QuestHooks.install failed for "
                     + lpparam.packageName + ": " + t);
