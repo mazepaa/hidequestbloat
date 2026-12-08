@@ -1,3 +1,13 @@
+## 1.4.11
+
+- Hide both Lightning Launcher package variants directly in SystemUX's navigator hidden-item storage.
+- Make the stock Library long-press work when the touch lands on a clickable child view; invoke the original click listener on its actual view.
+- Expand diagnostics to report whether SystemUX loaded the module and whether the navigator storage hook ran.
+
+- Оба варианта Lightning Launcher скрываются непосредственно в хранилище скрытых элементов навигатора SystemUX.
+- Исправлено удержание на «Библиотеке», когда касание попадает на дочерний элемент кнопки; исходный обработчик вызывается на правильном View.
+- Диагностика теперь показывает загрузку модуля в SystemUX и срабатывание перехвата списка скрытых приложений.
+
 ## 1.4.10
 
 - Added an in-app help panel in English and Russian, accessible from the settings header.
