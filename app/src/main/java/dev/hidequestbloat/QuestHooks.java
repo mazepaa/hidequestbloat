@@ -134,6 +134,7 @@ public final class QuestHooks {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
             installNavigatorHiddenFilter(lpparam.classLoader);
+            installDynamicAppsDockFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
         if (PKG_VRSHELL.equals(pkg)) {
@@ -239,6 +240,127 @@ public final class QuestHooks {
         }
     }
 
+
+    /**
+     * Filters Lightning Launcher from the actual dynamic apps adapter used by the
+     * Horizon dock. This is separate from the Library: it removes the app's dock
+     * model before RecyclerView binds it, and also guards recycled/payload binds.
+     *
+     * SystemUX build inspected: X.0gS is DynamicAppsContentAdapter; A0C is its
+     * backing item list; each app item is X.0h2 and its App model is field A02.
+     */
+    private static final int TAG_DOCK_FILTER_HIDDEN = 0x7ffa020c;
+
+    private static void installDynamicAppsDockFilter(ClassLoader cl) {
+        try {
+            final Class<?> adapter = Class.forName("X.0gS", false, cl);
+
+            XposedBridge.hookAllConstructors(adapter, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    filterDynamicAppsAdapter(param.thisObject);
+                }
+            });
+
+            XposedBridge.hookAllMethods(adapter, "A0F", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    hideLightningDockBinding(param.thisObject, param.args, 1);
+                }
+            });
+            XposedBridge.hookAllMethods(adapter, "A0G", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    hideLightningDockBinding(param.thisObject, param.args, 2);
+                }
+            });
+
+            String message = TAG + ": DynamicAppsContentAdapter dock filter installed";
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            String message = TAG + ": dynamic apps dock filter install failed: " + t;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        }
+    }
+
+    /** Removes Lightning items from the adapter's real data list before it is attached. */
+    private static void filterDynamicAppsAdapter(Object adapter) {
+        try {
+            Object value = XposedHelpers.getObjectField(adapter, "A0C");
+            if (!(value instanceof java.util.List)) {
+                XposedBridge.log(TAG + ": dock adapter A0C is not a List");
+                return;
+            }
+            java.util.List<?> items = (java.util.List<?>) value;
+            int removed = 0;
+            java.util.Iterator<?> iterator = items.iterator();
+            while (iterator.hasNext()) {
+                if (isLightningDockItem(iterator.next())) {
+                    iterator.remove();
+                    removed++;
+                }
+            }
+            if (removed > 0) {
+                String message = TAG + ": removed " + removed
+                        + " Lightning item(s) from dynamic dock list";
+                LogGate.log(message);
+                XposedBridge.log(message);
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": filtering dynamic dock list failed: " + t);
+        }
+    }
+
+    /** A0C entries are BarItem wrappers; A02 points to the App model's packageName. */
+    private static boolean isLightningDockItem(Object item) {
+        if (item == null) return false;
+        try {
+            Object app = XposedHelpers.getObjectField(item, "A02");
+            if (app == null) return false;
+            Object packageName = XposedHelpers.getObjectField(app, "packageName");
+            if (!(packageName instanceof String)) return false;
+            String pkg = (String) packageName;
+            return LIGHTNING_SIDELOAD_PKG.equals(pkg)
+                    || LIGHTNING_METASTORE_PKG.equals(pkg);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Safety net for later list updates and RecyclerView holder recycling. */
+    private static void hideLightningDockBinding(Object adapter, Object[] args, int positionArg) {
+        if (args == null || args.length <= positionArg || !(args[0] instanceof View)) return;
+        int position;
+        if (!(args[positionArg] instanceof Integer)) return;
+        position = (Integer) args[positionArg];
+
+        View itemView = null;
+        try {
+            Object holder = args[0];
+            Object candidate = XposedHelpers.getObjectField(holder, "A0I");
+            if (candidate instanceof View) itemView = (View) candidate;
+        } catch (Throwable ignored) { }
+        if (itemView == null) return;
+
+        boolean hide = false;
+        try {
+            Object value = XposedHelpers.getObjectField(adapter, "A0C");
+            if (value instanceof java.util.List) {
+                java.util.List<?> items = (java.util.List<?>) value;
+                if (position >= 0 && position < items.size()) {
+                    hide = isLightningDockItem(items.get(position));
+                }
+            }
+        } catch (Throwable ignored) { }
+
+        if (hide) {
+            itemView.setTag(TAG_DOCK_FILTER_HIDDEN, Boolean.TRUE);
+            itemView.setVisibility(View.GONE);
+            XposedBridge.log(TAG + ": suppressed Lightning dock tile at position " + position);
+        } else if (Boolean.TRUE.equals(itemView.getTag(TAG_DOCK_FILTER_HIDDEN))) {
+            itemView.setTag(TAG_DOCK_FILTER_HIDDEN, null);
+            itemView.setVisibility(View.VISIBLE);
+        }
+    }
 
     /**
      * SystemUX keeps explicitly hidden navigator items in
