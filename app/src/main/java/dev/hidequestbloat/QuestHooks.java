@@ -256,7 +256,7 @@ public final class QuestHooks {
 
     /**
      * SystemUX keeps explicitly hidden navigator items in
-     * shared_prefs/navigator_hidden_preferences.xml under the "hidden" string-set key.
+     * shared_prefs/navigator_hidden_preferences.xml under the "hide_items_4navigator" string-set key.
      * Add Lightning Launcher there so it is excluded even while it is running; pin filtering
      * alone only affects the saved pins list.
      */
@@ -267,7 +267,7 @@ public final class QuestHooks {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     try {
                         if (param.args == null || param.args.length < 1
-                                || !"hidden".equals(param.args[0])) return;
+                                || !"hide_items_4navigator".equals(param.args[0])) return;
                         if (!isNavigatorHiddenPreferences(param.thisObject)) return;
                         Object result = param.getResult();
                         java.util.Set<String> hidden = new java.util.HashSet<>();
