@@ -85,6 +85,12 @@ public final class QuestHooks {
     private static volatile WeakReference<View> libraryView = new WeakReference<>(null);
     private static volatile int libraryId = 0;
     private static volatile String libraryPkg = "";
+    // One physical hold can reach performLongClick on both the icon child and its parent.
+    // Debounce at the Library root so one hold can invoke the stock action only once.
+    private static final Object LIBRARY_LONG_CLICK_LOCK = new Object();
+    private static long lastLibraryLongClickAt;
+    private static View lastLibraryLongClickRoot;
+    private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 1400L;
     private QuestHooks() {}
 
     static boolean isTarget(String pkg) {
@@ -767,6 +773,19 @@ public final class QuestHooks {
                     if (!isLibraryTarget(touched)) return;
                     View root = findLibraryRoot(touched);
                     if (root == null) return;
+                    // Android may dispatch the same held gesture through several nested views.
+                    // Only the first callback for this Library root is allowed to run the action.
+                    long now = android.os.SystemClock.uptimeMillis();
+                    synchronized (LIBRARY_LONG_CLICK_LOCK) {
+                        if (lastLibraryLongClickRoot == root
+                                && now - lastLibraryLongClickAt < LIBRARY_LONG_CLICK_DEBOUNCE_MS) {
+                            LogGate.log(TAG + ": duplicate library long press suppressed");
+                            param.setResult(Boolean.TRUE);
+                            return;
+                        }
+                        lastLibraryLongClickRoot = root;
+                        lastLibraryLongClickAt = now;
+                    }
                     // Prefer the actual touch target's listener. If it has none, fall back
                     // to the button subtree (some Horizon builds attach the click to the root).
                     ClickAction action = findClickAction(touched);
