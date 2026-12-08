@@ -260,6 +260,16 @@ public final class QuestHooks {
                 }
             });
 
+            // Re-filter whenever RecyclerView asks for its item count or item type.
+            // This also catches a backing list repopulated after the adapter is constructed.
+            XC_MethodHook refreshFilter = new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    filterDynamicAppsAdapter(param.thisObject);
+                }
+            };
+            XposedBridge.hookAllMethods(adapter, "A06", refreshFilter);
+            XposedBridge.hookAllMethods(adapter, "A07", refreshFilter);
+
             XposedBridge.hookAllMethods(adapter, "A0F", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     hideLightningDockBinding(param.thisObject, param.args, 1);
