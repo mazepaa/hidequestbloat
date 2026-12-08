@@ -1,3 +1,11 @@
+## 1.4.12
+
+- Remove both Lightning Launcher variants from SystemUX's actual DynamicAppsContentAdapter dock data, with a binding guard for later updates and recycled tiles. The Library and app installation remain untouched.
+- Stop injecting Lightning into the navigator hidden-app preferences; dock filtering is handled at the dock adapter instead.
+
+- Оба варианта Lightning Launcher удаляются непосредственно из списка DynamicAppsContentAdapter в доке SystemUX; дополнительная проверка блокирует повторное появление при обновлениях и переиспользовании плиток. Библиотека и установка приложения не затрагиваются.
+- Больше не изменяется список скрытых приложений навигатора: фильтрация выполняется непосредственно на уровне дока.
+
 ## 1.4.11
 
 - Hide both Lightning Launcher package variants directly in SystemUX's navigator hidden-item storage.
