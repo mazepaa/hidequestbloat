@@ -268,7 +268,6 @@ public final class QuestHooks {
                     try {
                         if (param.args == null || param.args.length < 1
                                 || !"hide_items_4navigator".equals(param.args[0])) return;
-                        if (!isNavigatorHiddenPreferences(param.thisObject)) return;
                         Object result = param.getResult();
                         java.util.Set<String> hidden = new java.util.HashSet<>();
                         if (result instanceof java.util.Set) {
@@ -278,10 +277,13 @@ public final class QuestHooks {
                         }
                         boolean changed = hidden.add(LIGHTNING_SIDELOAD_PKG);
                         changed |= hidden.add(LIGHTNING_METASTORE_PKG);
-                        if (changed) {
-                            param.setResult(hidden);
-                            LogGate.log(TAG + ": Lightning added to navigator hidden items");
-                        }
+                        if (changed) param.setResult(hidden);
+                        LogGate.log(TAG + ": navigator hidden prefs hit; prefs="
+                                + (param.thisObject == null ? "null" : param.thisObject.getClass().getName())
+                                + " result=" + (result == null ? "null" : result.getClass().getName())
+                                + " oldCount=" + (result instanceof java.util.Set
+                                        ? ((java.util.Set<?>) result).size() : 0)
+                                + " injected=" + changed + " newCount=" + hidden.size());
                     } catch (Throwable t) {
                         LogGate.log(TAG + ": navigator hidden filter failed: " + t);
                     }
@@ -293,22 +295,6 @@ public final class QuestHooks {
         }
     }
 
-    private static boolean isNavigatorHiddenPreferences(Object prefs) {
-        for (Class<?> c = prefs == null ? null : prefs.getClass();
-             c != null && c != Object.class; c = c.getSuperclass()) {
-            for (java.lang.reflect.Field field : c.getDeclaredFields()) {
-                try {
-                    if (!java.io.File.class.isAssignableFrom(field.getType())) continue;
-                    field.setAccessible(true);
-                    Object value = field.get(prefs);
-                    if (value instanceof java.io.File
-                            && ((java.io.File) value).getName()
-                                    .contains("navigator_hidden_preferences")) return true;
-                } catch (Throwable ignored) { }
-            }
-        }
-        return false;
-    }
 
     private static String filterPinnedJson(String json) {
         try {
