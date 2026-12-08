@@ -85,20 +85,6 @@ public final class QuestHooks {
     private static volatile WeakReference<View> libraryView = new WeakReference<>(null);
     private static volatile int libraryId = 0;
     private static volatile String libraryPkg = "";
-    private static final View.OnLongClickListener LIBRARY_LONG = new View.OnLongClickListener() {
-        @Override public boolean onLongClick(View v) {
-            // The button is recreated, so read its current stock listener.
-            View.OnClickListener stock = findClickListener(v);
-            if (stock != null) {
-                LogGate.log(TAG + ": long press -> stock library");
-                stock.onClick(v);
-            } else {
-                LogGate.log(TAG + ": long press: no stock listener");
-            }
-            return true;
-        }
-    };
-
     private QuestHooks() {}
 
     static boolean isTarget(String pkg) {
@@ -723,17 +709,40 @@ public final class QuestHooks {
                     param.setResult(Boolean.TRUE);
                 }
             });
+            XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
+                    if (!isLibraryTarget(touched)) return;
+                    View root = findLibraryRoot(touched);
+                    if (root == null) return;
+                    ClickAction action = findClickAction(root);
+                    if (action != null) {
+                        LogGate.log(TAG + ": library long press -> stock click on "
+                                + action.view.getClass().getName() + " id=" + action.view.getId());
+                        action.listener.onClick(action.view);
+                    } else {
+                        LogGate.log(TAG + ": library long press: stock click listener not found");
+                    }
+                    param.setResult(Boolean.TRUE);
+                }
+            });
             XposedBridge.hookAllMethods(View.class, "onAttachedToWindow", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     View v = param.thisObject instanceof View ? (View) param.thisObject : null;
-                    if (v == null || !isLibraryView(v)) return;
-                    v.setOnLongClickListener(LIBRARY_LONG);
-                    v.setLongClickable(true);
-                    libraryView = new WeakReference<>(v);
-                    LogGate.log(TAG + ": library armed on attach");
+                    if (v == null || !isLibraryTarget(v)) return;
+                    // The dock button's icon/label children can receive the touch instead of
+                    // the parent. Make clickable descendants eligible for Android's long-press
+                    // timeout; performLongClick above handles the action for any such child.
+                    if (isLibraryView(v) || v.isClickable() || v.isLongClickable()) {
+                        v.setLongClickable(true);
+                    }
+                    if (isLibraryView(v)) {
+                        libraryView = new WeakReference<>(v);
+                        LogGate.log(TAG + ": library root armed on attach");
+                    }
                 }
             });
-            LogGate.log(TAG + ": library clicks hooked");
+            LogGate.log(TAG + ": library click and long-click hooks installed");
         } catch (Throwable t) {
             LogGate.log(TAG + ": library click hook failed: " + t);
         }
@@ -1335,31 +1344,52 @@ public final class QuestHooks {
         if (lib == null) return;
         if (lib != libraryView.get()) {
             libraryView = new WeakReference<>(lib);
-            LogGate.log(TAG + ": library armed");
+            LogGate.log(TAG + ": library armed; id=" + lib.getId()
+                    + " class=" + lib.getClass().getName());
         }
-        // The app may reset listeners on rebuild; re-arm the long press on every pass, and
-        // onAttachedToWindow arms freshly created bars even without a new layout pass here.
-        lib.setOnLongClickListener(LIBRARY_LONG);
+        // Keep the root eligible for a long press. Child views are armed by their own
+        // onAttachedToWindow callback so whichever child receives the touch can trigger it.
         lib.setLongClickable(true);
     }
 
-    /** Walks the subtree because the stock action can sit on a child of the button. */
-    private static View.OnClickListener findClickListener(View v) {
+    private static final class ClickAction {
+        final View view;
+        final View.OnClickListener listener;
+
+        ClickAction(View view, View.OnClickListener listener) {
+            this.view = view;
+            this.listener = listener;
+        }
+    }
+
+    private static View findLibraryRoot(View v) {
+        int id = libraryIdFor(v == null ? null : v.getContext());
+        View current = v;
+        for (int i = 0; i < 12 && current != null; i++) {
+            if (id != 0 && current.getId() == id) return current;
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return null;
+    }
+
+    /** Returns both the original listener and the exact child it was attached to. */
+    private static ClickAction findClickAction(View v) {
         try {
             Object info = XposedHelpers.getObjectField(v, "mListenerInfo");
             if (info != null) {
                 Object listener = XposedHelpers.getObjectField(info, "mOnClickListener");
                 if (listener instanceof View.OnClickListener) {
-                    return (View.OnClickListener) listener;
+                    return new ClickAction(v, (View.OnClickListener) listener);
                 }
             }
         } catch (Throwable t) {
-            LogGate.log(TAG + ": listener read failed: " + t);
+            LogGate.log(TAG + ": listener read failed on " + v.getClass().getName() + ": " + t);
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                View.OnClickListener found = findClickListener(g.getChildAt(i));
+                ClickAction found = findClickAction(g.getChildAt(i));
                 if (found != null) return found;
             }
         }
