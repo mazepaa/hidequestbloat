@@ -1,3 +1,8 @@
+## 1.4.14
+
+- Debounce duplicate Library long-press callbacks so nested dock views cannot invoke the stock Library action multiple times during one hold.
+- Подавляются повторные срабатывания удержания «Библиотеки»: вложенные элементы дока больше не должны запускать штатное действие несколько раз за одно удержание.
+
 ## 1.4.13
 
 - Restore the previously working SystemUX hooks for Library interaction; remove the unverified DynamicAppsContentAdapter dock filter that could interfere with the Library.
