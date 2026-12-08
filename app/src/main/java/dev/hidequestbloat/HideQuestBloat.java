@@ -30,6 +30,31 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                     + lpparam.packageName + ": " + t);
         }
 
+        if ("com.oculus.systemux".equals(lpparam.packageName)) {
+            try {
+                XposedBridge.hookAllMethods(Application.class, "attach", new XC_MethodHook() {
+                    private boolean initialized;
+
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (initialized) return;
+                        initialized = true;
+                        try {
+                            Context context = (Context) param.args[0];
+                            LogGate.setContext(context);
+                            LogGate.log("SystemUX Application.attach reached; process="
+                                    + lpparam.processName);
+                        } catch (Throwable t) {
+                            XposedBridge.log("HideQuestBloat: SystemUX logger startup failed: " + t);
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                XposedBridge.log("HideQuestBloat: could not attach SystemUX logger: " + t);
+            }
+            return;
+        }
+
         if (!"com.oculus.vrshell".equals(lpparam.packageName)) return;
 
         try {
