@@ -133,7 +133,6 @@ public final class QuestHooks {
         if (PKG_SYSTEMUX.equals(pkg)) {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
-            installNavigatorHiddenFilter(lpparam.classLoader);
             installDynamicAppsDockFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
