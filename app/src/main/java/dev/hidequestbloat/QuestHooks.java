@@ -247,9 +247,60 @@ public final class QuestHooks {
      * alone only affects the saved pins list.
      */
     private static void installNavigatorHiddenFilter(ClassLoader cl) {
+        // Horizon OS build from the supplied SystemUX.apk uses the obfuscated
+        // NavigatorItemHidingDataStorageManager class X.1IS:
+        // A00() reads hide_items_4navigator and returns an ArrayList<String>;
+        // A01(List) persists it. Hook the read boundary, not an incidental prefs call.
+        try {
+            Class<?> storage = Class.forName("X.1IS", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(storage, "A00", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Object result = param.getResult();
+                        if (!(result instanceof java.util.List)) {
+                            XposedBridge.log(TAG + ": navigator storage A00 returned "
+                                    + (result == null ? "null" : result.getClass().getName()));
+                            return;
+                        }
+                        java.util.ArrayList<Object> hidden =
+                                new java.util.ArrayList<>((java.util.List<?>) result);
+                        boolean changed = false;
+                        if (!hidden.contains(LIGHTNING_SIDELOAD_PKG)) {
+                            hidden.add(LIGHTNING_SIDELOAD_PKG);
+                            changed = true;
+                        }
+                        if (!hidden.contains(LIGHTNING_METASTORE_PKG)) {
+                            hidden.add(LIGHTNING_METASTORE_PKG);
+                            changed = true;
+                        }
+                        if (changed) param.setResult(hidden);
+                        String message = TAG + ": NavigatorItemHidingDataStorageManager.A00"
+                                + " count=" + hidden.size() + " lightningAdded=" + changed;
+                        LogGate.log(message);
+                        XposedBridge.log(message);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + ": navigator storage A00 hook failed: " + t);
+                    }
+                }
+            });
+            if (hooks != null && !hooks.isEmpty()) {
+                String message = TAG + ": direct navigator storage hook installed on "
+                        + storage.getName() + " methods=" + hooks.size();
+                LogGate.log(message);
+                XposedBridge.log(message);
+                return;
+            }
+            XposedBridge.log(TAG + ": direct navigator storage method A00 not found; using prefs fallback");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": direct navigator storage hook unavailable: " + t);
+        }
+
+        // Compatibility fallback for a Horizon build where the manager class was renamed.
         try {
             Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
-            XposedBridge.hookAllMethods(sp, "getStringSet", new XC_MethodHook() {
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(sp, "getStringSet", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     try {
                         if (param.args == null || param.args.length < 1
@@ -264,20 +315,21 @@ public final class QuestHooks {
                         boolean changed = hidden.add(LIGHTNING_SIDELOAD_PKG);
                         changed |= hidden.add(LIGHTNING_METASTORE_PKG);
                         if (changed) param.setResult(hidden);
-                        LogGate.log(TAG + ": navigator hidden prefs hit; prefs="
-                                + (param.thisObject == null ? "null" : param.thisObject.getClass().getName())
-                                + " result=" + (result == null ? "null" : result.getClass().getName())
-                                + " oldCount=" + (result instanceof java.util.Set
-                                        ? ((java.util.Set<?>) result).size() : 0)
-                                + " injected=" + changed + " newCount=" + hidden.size());
+                        String message = TAG + ": navigator prefs fallback hit; injected="
+                                + changed + " count=" + hidden.size();
+                        LogGate.log(message);
+                        XposedBridge.log(message);
                     } catch (Throwable t) {
-                        LogGate.log(TAG + ": navigator hidden filter failed: " + t);
+                        XposedBridge.log(TAG + ": navigator prefs fallback failed: " + t);
                     }
                 }
             });
-            LogGate.log(TAG + ": navigator hidden filter installed");
+            LogGate.log(TAG + ": navigator prefs fallback hooks="
+                    + (hooks == null ? 0 : hooks.size()));
+            XposedBridge.log(TAG + ": navigator prefs fallback installed");
         } catch (Throwable t) {
             LogGate.log(TAG + ": navigator hidden filter install failed: " + t);
+            XposedBridge.log(TAG + ": navigator hidden filter install failed: " + t);
         }
     }
 
