@@ -1,3 +1,10 @@
+## 1.4.13
+
+- Restore the previously working SystemUX hooks for Library interaction; remove the unverified DynamicAppsContentAdapter dock filter that could interfere with the Library.
+- Keep the earlier navigator hidden-item filtering path while Lightning Launcher dock hiding is investigated separately.
+- Восстановлено прежнее поведение хуков SystemUX для работы библиотеки; удалён непроверенный фильтр DynamicAppsContentAdapter, который мог мешать открытию библиотеки.
+- Сохранён предыдущий механизм скрытия элементов навигатора; скрытие Lightning Launcher в доке продолжим исследовать отдельно.
+
 ## 1.4.12
 
 - Remove both Lightning Launcher variants from SystemUX's actual DynamicAppsContentAdapter dock data, with a binding guard for later updates and recycled tiles. The Library and app installation remain untouched.
