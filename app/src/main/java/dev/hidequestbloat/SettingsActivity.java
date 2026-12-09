@@ -50,6 +50,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton snowflakesSwitch;
     private CompoundButton topCloudsSwitch;
     private CompoundButton windSwitch;
+    private CompoundButton pulseSwitch;
     private CompoundButton transitionSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
@@ -414,6 +415,7 @@ public class SettingsActivity extends Activity {
                     + "Snowflakes disabled: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED, 0) + System.lineSeparator()
                     + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
                     + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
+                    + "Pulse disabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_DISABLED, 0) + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -572,6 +574,11 @@ public class SettingsActivity extends Activity {
                 t("Отключить потоки ветра", "Disable wind streams"),
                 t("Убирает боковые потоки ветра.", "Removes the side wind streams."),
                 Keys.VRSHELL_WIND_DISABLED);
+        pulseSwitch = addSwitchRow(effectsCard,
+                t("Отключить пульс", "Disable pulse"),
+                t("Убирает пульсирующее свечение вокруг логотипа.",
+                        "Removes the pulsing glow around the logo."),
+                Keys.VRSHELL_PULSE_DISABLED);
     }
 
     private void addTransitionControls(LinearLayout root) {
@@ -746,7 +753,8 @@ public class SettingsActivity extends Activity {
                                     Keys.VRSHELL_ANIMATION_ENABLED.equals(key)
                                     || Keys.VRSHELL_SNOWFLAKES_DISABLED.equals(key)
                                     || Keys.VRSHELL_TOP_CLOUDS_DISABLED.equals(key)
-                                    || Keys.VRSHELL_WIND_DISABLED.equals(key);
+                                    || Keys.VRSHELL_WIND_DISABLED.equals(key)
+                                    || Keys.VRSHELL_PULSE_DISABLED.equals(key);
                             status.setText(vrShellSetting
                                     ? t("Сохранено. Перезапусти VrShell.",
                                         "Saved. Restart VrShell.")
@@ -803,6 +811,9 @@ public class SettingsActivity extends Activity {
         }
         if (windSwitch != null) {
             windSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) == 1);
+        }
+        if (pulseSwitch != null) {
+            pulseSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PULSE_DISABLED) == 1);
         }
         if (transitionSwitch != null) {
             transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1);

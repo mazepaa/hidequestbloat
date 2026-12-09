@@ -30,6 +30,8 @@ public final class Keys {
     public static final String VRSHELL_TOP_CLOUDS_DISABLED = "questalpha_vrshell_top_clouds_disabled";
     /** Hide the side wind streams in the transition (1 = on). */
     public static final String VRSHELL_WIND_DISABLED = "questalpha_vrshell_wind_disabled";
+    /** Hide the pulse mesh behind the logo in the transition (1 = on). */
+    public static final String VRSHELL_PULSE_DISABLED = "questalpha_vrshell_pulse_disabled";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */

@@ -1,3 +1,10 @@
+## 1.4.21
+
+- Add a **Disable pulse** switch: the pulse mesh behind the logo is removed from the entry scene by dropping its MeshPlatformComponent. The rest of the scene, including the sky, is untouched.
+- The pulse edit runs before the entry-scene frame is compressed and is rejected when it cannot be applied, so the switch never silently does nothing. It also works with **Customize transition** turned off.
+- Добавлен переключатель **«Отключить пульс»**: меш пульса за логотипом удаляется из сцены входа через удаление его MeshPlatformComponent. Остальная сцена, включая небо, не затрагивается.
+- Правка пульса применяется до сжатия кадра сцены входа и отклоняется, если её не удаётся применить, поэтому переключатель не может молча ничего не делать. Работает и при выключенной настройке **«Изменить анимацию перехода»**.
+
 ## 1.4.20
 
 - Identify dock entries through SystemUX's X.0h3.A03() package identifier and filter the DynamicAppsViewModel result before the adapter builds recent-app tiles.

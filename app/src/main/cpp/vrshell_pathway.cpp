@@ -211,6 +211,64 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     return true;
 }
 
+/**
+ * Removes the pulse mesh from the entry scene.
+ *
+ * <p>The pulse entity has only a transform and a MeshPlatformComponent and no localScale,
+ * so it cannot be collapsed the way the particles are. Dropping the mesh component stops the
+ * renderer from drawing it and keeps the entity in the scene graph.
+ *
+ * <p>The edit shortens the JSON payload. The result is compressed below and the shared
+ * padding step fills any shortfall with a skippable frame, so raw_size must be written from
+ * raw.size() afterwards.
+ */
+bool remove_pulse_entity(std::vector<uint8_t>& raw) {
+    std::string source(raw.begin(), raw.end());
+    const std::string marker = R"("name":"pulse")";
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+
+    const std::string mesh_class =
+            R"("class":"horizon::platform_api::MeshPlatformComponent")";
+    const size_t start = source.find(mesh_class, entity);
+    if (start == std::string::npos || start > limit) return false;
+
+    // Walk back to the "{" that opens the component object holding this class field.
+    size_t open = start;
+    while (open > entity && source[open] != '{') --open;
+    if (source[open] != '{') return false;
+
+    int depth = 0;
+    size_t close = open;
+    bool in_string = false;
+    for (; close < source.size(); ++close) {
+        const char c = source[close];
+        if (c == '"' && (close == 0 || source[close - 1] != '\\')) in_string = !in_string;
+        if (in_string) continue;
+        if (c == '{') ++depth;
+        else if (c == '}' && --depth == 0) break;
+    }
+    if (close >= source.size() || close > limit) return false;
+
+    // Drop the object plus one separating comma so the array stays valid JSON.
+    size_t begin = open;
+    size_t end = close + 1;
+    if (end < source.size() && source[end] == ',') {
+        ++end;                                    // element followed by another
+    } else {
+        while (begin > entity && (source[begin - 1] == ' ' || source[begin - 1] == ',')) --begin;
+        if (begin == 0 || source[begin - 1] != ',') return false;  // no separator: not an array
+        --begin;                                  // drop the comma before the last element
+    }
+    source.erase(begin, end - begin);
+    raw.assign(source.begin(), source.end());
+    return true;
+}
+
 bool patch_transition_scene(std::vector<uint8_t>& raw) {
     // Pathway_3p contains Three_Dots and splashlogo. Hide only its white dome.
     if (raw.size() != 24377) return false;
@@ -393,7 +451,7 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, bool animation_enabled, bool snowflakes_disabled,
-                   bool upper_clouds_disabled, bool wind_disabled) {
+                   bool upper_clouds_disabled, bool wind_disabled, bool pulse_disabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -416,6 +474,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool snowflakes_patched = false;
     bool wind_patched = false;
     bool transition_scene = false;
+    bool pulse_patched = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -437,6 +496,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
                 block == kPathwayLightSkyMeshBlock;
         bool change = (animation_enabled && animation_block) ||
+                (pulse_disabled && block == kEntrySceneBlock) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
         if (!change) {
@@ -459,12 +519,18 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
+                // Rewritten when animation is enabled, or for the pulse edit alone.
+                ok = !animation_enabled || patch_entry_scene(raw);
                 if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
+                    // The pulse edit is the only entry-scene change that shortens the
+                    // payload; it runs before any variant is compressed below.
+                    if (pulse_disabled) pulse_patched = remove_pulse_entity(raw);
+                    if (animation_enabled) {
+                        entry_scene = true;
+                        entry_scene_fallback = raw; // known-good tint-plus-pulse scene
+                        optional_sky_collapse = try_collapse_entry_sky(raw);
+                    }
                 }
-                entry_scene = ok;
             } else if (block == kTransitionSceneBlock) {
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
@@ -518,6 +584,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 if (optional_sky_collapse && !fits_original_frame(produced)) {
                     // The optional lower-layer experiment did not fit. Restore the
                     // proven tint-only scene and keep all other FBCLAY modifications.
+                    // The fallback already carries the pulse edit, so the revert never
+                    // brings the pulse back.
                     raw.swap(entry_scene_fallback);
                     for (const int level : kCandidateLevels) {
                         produced = ZSTD_compress(compressed.data(), bound,
@@ -647,7 +715,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             const size_t out_at = output.size();
             output.resize(out_at + 5);
             output[out_at] = 0x90;
-            write_u32(output.data() + out_at + 1, raw_size);
+            // Rewritten blocks can change the decoded length (the pulse edit shortens the
+            // entry scene), so the block always declares the size it actually carries.
+            write_u32(output.data() + out_at + 1, static_cast<uint32_t>(raw.size()));
             output.insert(output.end(), compressed.begin(), compressed.begin() + compressed_size);
 
             // Pad back to the original frame length with a skippable frame, which zstd
@@ -677,7 +747,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
-        (wind_disabled && !wind_patched)) {
+        (wind_disabled && !wind_patched) ||
+        (pulse_disabled && !pulse_patched)) {
         error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
         return false;
     }
@@ -1130,7 +1201,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
         JNIEnv* env, jclass, jbyteArray source, jboolean animation_enabled,
         jboolean snowflakes_disabled, jboolean upper_clouds_disabled,
-        jboolean wind_disabled) {
+        jboolean wind_disabled, jboolean pulse_disabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1142,7 +1213,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error,
                        animation_enabled == JNI_TRUE, snowflakes_disabled == JNI_TRUE,
-                       upper_clouds_disabled == JNI_TRUE, wind_disabled == JNI_TRUE)) {
+                       upper_clouds_disabled == JNI_TRUE, wind_disabled == JNI_TRUE,
+                       pulse_disabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.

@@ -20,7 +20,8 @@ final class VrshellPathway {
     private VrshellPathway() {}
 
     private static native byte[] nativePatchPackage(byte[] source, boolean animationEnabled,
-            boolean snowflakesDisabled, boolean topCloudsDisabled, boolean windDisabled);
+            boolean snowflakesDisabled, boolean topCloudsDisabled, boolean windDisabled,
+            boolean pulseDisabled);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
@@ -43,7 +44,9 @@ final class VrshellPathway {
         final boolean snowflakesDisabled = Prefs.vrShellSnowflakesDisabled(context);
         final boolean topCloudsDisabled = Prefs.vrShellTopCloudsDisabled(context);
         final boolean windDisabled = Prefs.vrShellWindDisabled(context);
-        if (!animationEnabled && !snowflakesDisabled && !topCloudsDisabled && !windDisabled) {
+        final boolean pulseDisabled = Prefs.vrShellPulseDisabled(context);
+        if (!animationEnabled && !snowflakesDisabled && !topCloudsDisabled && !windDisabled
+                && !pulseDisabled) {
             status("skipped: stock animation and all effects enabled");
             return;
         }
@@ -55,7 +58,8 @@ final class VrshellPathway {
         LogGate.log("install entered; animation=" + animationEnabled
                 + " snowflakes_disabled=" + snowflakesDisabled
                 + " top_clouds_disabled=" + topCloudsDisabled
-                + " wind_disabled=" + windDisabled);
+                + " wind_disabled=" + windDisabled
+                + " pulse_disabled=" + pulseDisabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
@@ -72,7 +76,7 @@ final class VrshellPathway {
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
             byte[] patched = nativePatchPackage(original, animationEnabled,
-                    snowflakesDisabled, topCloudsDisabled, windDisabled);
+                    snowflakesDisabled, topCloudsDisabled, windDisabled, pulseDisabled);
             if (patched == null || patched.length != original.length) {
                 throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
             }
@@ -81,7 +85,8 @@ final class VrshellPathway {
                     + "; animation=" + animationEnabled
                     + " snowflakes_disabled=" + snowflakesDisabled
                     + " top_clouds_disabled=" + topCloudsDisabled
-                    + " wind_disabled=" + windDisabled);
+                    + " wind_disabled=" + windDisabled
+                    + " pulse_disabled=" + pulseDisabled);
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
