@@ -385,6 +385,9 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
  * MeshPlatformComponent — no localScale — so collapsing it the way particles are hidden is
  * not possible. Dropping the mesh component stops the renderer from drawing it while the
  * entity itself stays in the scene graph.
+ *
+ * <p>This is a deliberate size reduction: the block's Zstd frame is rewritten a little
+ * smaller and the shared padding step fills the shortfall with a skippable frame.
  */
 bool hide_pulse_entity(std::vector<uint8_t>& raw) {
     std::string source(raw.begin(), raw.end());
@@ -457,6 +460,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool sky_paint_mesh = false;
     bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
+    bool pulse = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -501,6 +505,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             if (block == kEntrySceneBlock) {
                 ok = patch_entry_scene(raw, clouds_on);
                 if (ok) {
+                    // The pulse edit is the only entry-scene change that shortens the
+                    // payload; that headroom is what lets a recoloured scene still fit.
+                    if ((effects & 8) == 0) {
+                        pulse = hide_pulse_entity(raw);
+                        LOGI("pulse removed: %d", pulse ? 1 : 0);
+                    }
                     entry_scene_fallback = raw;
                     if (!clouds_on) {
                         collapse_sky_paint = try_collapse_entry_sky(raw);
@@ -508,10 +518,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                             error = "Could not collapse the sky_paint layer";
                             ok = false;
                         }
-                    }
-                    if (ok && (effects & 8) == 0) {
-                        // Removing the mesh component frees bytes, so it is attempted last.
-                        LOGI("pulse hidden: %d", hide_pulse_entity(raw) ? 1 : 0);
                     }
                 }
                 entry_scene = ok;
@@ -571,7 +577,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 if (collapse_sky_paint && !fits_original_frame(produced)) {
                     // If the optional floor-layer edit does not fit, keep the selected
                     // upper-dome state and fall back to the scene without that floor edit.
+                    // The pulse edit is re-applied so the revert never resurrects it.
                     raw.swap(entry_scene_fallback);
+                    if ((effects & 8) == 0) {
+                        pulse = hide_pulse_entity(raw);
+                        LOGI("pulse removed after sky_paint revert: %d", pulse ? 1 : 0);
+                    }
                     for (const int level : kCandidateLevels) {
                         produced = ZSTD_compress(compressed.data(), bound,
                                 raw.data(), raw.size(), level);
@@ -729,6 +740,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         !entry_scene || !particles || !sky_paint_mesh || !pathway_light_floor_mesh ||
         !pathway_light_sky_mesh) {
         error = "FBCLAY block table did not match the expected VrShell build";
+        return false;
+    }
+    if ((effects & 8) == 0 && !pulse) {
+        error = "Could not remove the pulse mesh from the entry scene";
         return false;
     }
 

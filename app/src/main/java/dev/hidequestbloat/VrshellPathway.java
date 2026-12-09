@@ -70,11 +70,10 @@ final class VrshellPathway {
             if (Prefs.read(context, Keys.VRSHELL_CLOUDS, 1) == 1) effects |= FLAG_CLOUDS;
             if (Prefs.read(context, Keys.VRSHELL_PULSE, 1) == 1) effects |= FLAG_PULSE;
             LogGate.log("transition effects mask=" + effects
-                    + " (group1=" + ((effects & 1) != 0)
-                    + ", group2=" + ((effects & 2) != 0)
-                    + ", wind=" + ((effects & 4) != 0)
-                    + ", sky_paint=" + ((effects & 8) != 0)
-                    + ", upper_sky_dome=" + ((effects & 16) != 0) + ")");
+                    + " (snowflakes=" + ((effects & FLAG_SNOWFLAKES) != 0)
+                    + ", wind=" + ((effects & FLAG_WIND) != 0)
+                    + ", clouds=" + ((effects & FLAG_CLOUDS) != 0)
+                    + ", pulse=" + ((effects & FLAG_PULSE) != 0) + ")");
 
             LogGate.log("native logging enabled="
                     + (Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1));
