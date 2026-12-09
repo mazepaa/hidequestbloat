@@ -3,122 +3,112 @@ package dev.hidequestbloat;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 
-/**
- * Recognises Lightning Launcher in Horizon OS dynamic dock items.
- *
- * SystemUX represents dynamic app entries as X.0h2 / X.0h5 subclasses of X.0h3.
- * Their A03() accessor is the item/package identifier. Model-field scanning remains
- * as a fallback for other Horizon builds and library model variants.
- */
+/** Identifies Lightning Launcher in Horizon OS dynamic dock item models. */
 final class DockItemMatcher {
-    private static final String LIGHTNING_PREFIX = "com.threethan.launcher";
-    private static final String[] MODEL_CLASSES = {
-            "com.oculus.library.model.App",
-            "com.oculus.panelapp.anytimeui.bar.apps.models.BarItemData",
-            "com.oculus.panelapp.anytimeui.bar.apps.models.AppPanelData",
-    };
-    private static int dumped;
+    private static final String LIGHTNING = "com.threethan.launcher";
+    private static final int MAX_SCAN_DEPTH = 3;
 
     private DockItemMatcher() {}
 
-    /** Returns the Lightning package marker when the item belongs to Lightning, otherwise null. */
+    /** Returns the canonical Lightning package marker, or null for any other item. */
     static String lightningPackage(Object item) {
         if (item == null) return null;
-        try {
-            String identifier = itemIdentifier(item);
-            if (isLightning(identifier)) return LIGHTNING_PREFIX;
 
-            if (scan(item, 0)) return LIGHTNING_PREFIX;
-
-            if (dumped < 12) {
-                dumped++;
-                LogGate.log("HideQuestBloat: dock item " + describe(item, identifier));
+        // A03() is used by multiple navigator item implementations. Do not require
+        // a particular obfuscated base class: inspect the whole concrete hierarchy.
+        for (Class<?> cls = item.getClass();
+             cls != null && cls != Object.class;
+             cls = cls.getSuperclass()) {
+            try {
+                Method method = cls.getMethod("A03");
+                method.setAccessible(true);
+                Object result = method.invoke(item);
+                if (result instanceof String && isLightning((String) result)) {
+                    return LIGHTNING;
+                }
+            } catch (Throwable ignored) {
+                // Continue through the hierarchy; this is intentionally best-effort.
             }
-        } catch (Throwable t) {
-            LogGate.log("HideQuestBloat: dock item matcher failed: " + t);
         }
+
+        // Some SystemUX wrappers hold the app model several fields below the item.
+        Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+        if (containsLightning(item, 0, visited)) return LIGHTNING;
+
+        // Explicit packageName and A02.packageName fallbacks used by known model variants.
+        String packageName = readStringField(item, "packageName");
+        if (isLightning(packageName)) return LIGHTNING;
+
+        Object app = readObjectField(item, "A02");
+        packageName = readStringField(app, "packageName");
+        if (isLightning(packageName)) return LIGHTNING;
+
         return null;
     }
 
     private static boolean isLightning(String value) {
-        return value != null && value.startsWith(LIGHTNING_PREFIX);
+        return value != null && value.startsWith(LIGHTNING);
     }
 
-    /**
-     * X.0h3 defines A03() as the item identifier. X.0h2 and X.0h5 override it
-     * for Library and sideloaded navigator entries respectively.
-     */
-    private static String itemIdentifier(Object item) {
-        if (item == null) return null;
-        boolean navigatorItem = false;
-        for (Class<?> c = item.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            if ("X.0h3".equals(c.getName())) {
-                navigatorItem = true;
-                break;
-            }
-        }
-        if (!navigatorItem) return null;
+    private static boolean containsLightning(Object owner, int depth, Set<Object> visited) {
+        if (owner == null || depth > MAX_SCAN_DEPTH || !visited.add(owner)) return false;
 
-        try {
-            Method method = item.getClass().getMethod("A03");
-            method.setAccessible(true);
-            Object value = method.invoke(item);
-            return value instanceof String ? (String) value : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
+        for (Class<?> cls = owner.getClass();
+             cls != null && cls != Object.class;
+             cls = cls.getSuperclass()) {
+            String name = cls.getName();
+            if (name.startsWith("android.") || name.startsWith("java.")
+                    || name.startsWith("javax.") || name.startsWith("kotlin.")) break;
 
-    private static boolean isModel(Class<?> type) {
-        String name = type.getName();
-        for (String model : MODEL_CLASSES) if (model.equals(name)) return true;
-        return false;
-    }
-
-    private static boolean scan(Object owner, int depth) {
-        if (owner == null || depth > 3) return false;
-        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            String className = c.getName();
-            if (className.startsWith("android.") || className.startsWith("java.")) break;
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+            for (Field field : cls.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
                 try {
-                    f.setAccessible(true);
-                    Object value = f.get(owner);
+                    field.setAccessible(true);
+                    Object value = field.get(owner);
                     if (value instanceof String) {
                         if (isLightning((String) value)) return true;
-                    } else if (value != null && isModel(value.getClass())) {
-                        if (scan(value, depth + 1)) return true;
+                    } else if (shouldInspect(value)) {
+                        if (containsLightning(value, depth + 1, visited)) return true;
                     }
-                } catch (Throwable ignored) { }
+                } catch (Throwable ignored) {
+                    // Hidden/API-restricted fields are skipped; other fields are still checked.
+                }
             }
         }
         return false;
     }
 
-    /** One-line summary of unmatched item fields, with the SystemUX identifier included. */
-    private static String describe(Object owner, String identifier) {
-        StringBuilder sb = new StringBuilder(owner.getClass().getName())
-                .append("{A03=").append(identifier).append(' ');
-        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            String className = c.getName();
-            if (className.startsWith("android.") || className.startsWith("java.")) break;
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
-                try {
-                    f.setAccessible(true);
-                    Object value = f.get(owner);
-                    if (value instanceof String) {
-                        String s = (String) value;
-                        sb.append(f.getName()).append('=')
-                                .append(s.length() > 60 ? s.substring(0, 60) : s).append(' ');
-                    } else if (value != null && isModel(value.getClass())) {
-                        sb.append(f.getName()).append('=').append(value.getClass().getSimpleName()).append(' ');
-                    }
-                } catch (Throwable ignored) { }
+    private static boolean shouldInspect(Object value) {
+        if (value == null) return false;
+        Class<?> type = value.getClass();
+        if (type.isArray() || value instanceof Iterable || value instanceof java.util.Map) return false;
+        String name = type.getName();
+        return name.startsWith("X.") || name.startsWith("com.oculus.")
+                || name.startsWith("com.meta.");
+    }
+
+    private static Object readObjectField(Object owner, String fieldName) {
+        if (owner == null) return null;
+        for (Class<?> cls = owner.getClass(); cls != null && cls != Object.class;
+             cls = cls.getSuperclass()) {
+            try {
+                Field field = cls.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                return field.get(owner);
+            } catch (NoSuchFieldException ignored) {
+            } catch (Throwable ignored) {
+                return null;
             }
         }
-        return sb.append('}').toString();
+        return null;
+    }
+
+    private static String readStringField(Object owner, String fieldName) {
+        Object value = readObjectField(owner, fieldName);
+        return value instanceof String ? (String) value : null;
     }
 }
