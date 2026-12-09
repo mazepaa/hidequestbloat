@@ -1,3 +1,10 @@
+## 1.4.16
+
+- Hide both Lightning Launcher variants from the SystemUX dynamic dock list by filtering the adapter's backing items once after construction, before RecyclerView binds them.
+- Keep the Library adapter item and click handling untouched; avoid mutating the list from item-count, item-access, or bind callbacks.
+- Варианты Lightning Launcher удаляются из списка динамического дока SystemUX один раз после создания адаптера, до привязки элементов RecyclerView.
+- Элемент «Библиотека» и его обработчики не затрагиваются; список больше не меняется во время подсчёта, получения или привязки элементов.
+
 ## 1.4.15
 
 - Reduce the duplicate Library long-press suppression window from 1.4 seconds to 1 second.
