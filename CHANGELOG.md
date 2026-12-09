@@ -1,7 +1,7 @@
-## 1.4.14
+## 1.4.15
 
-- Debounce duplicate Library long-press callbacks so nested dock views cannot invoke the stock Library action multiple times during one hold.
-- Подавляются повторные срабатывания удержания «Библиотеки»: вложенные элементы дока больше не должны запускать штатное действие несколько раз за одно удержание.
+- Reduce the duplicate Library long-press suppression window from 1.4 seconds to 1 second.
+- Сокращено окно подавления повторного удержания «Библиотеки» с 1,4 до 1 секунды.
 
 ## 1.4.13
 
