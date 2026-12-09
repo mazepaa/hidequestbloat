@@ -1,3 +1,12 @@
+## 1.4.20
+
+- Re-check the dynamic dock source before every SystemUX update callback, not only when the source object is constructed.
+- Do not cache negative Lightning matches: SystemUX may populate the app model asynchronously after creating the dock wrapper.
+- Keep the Library button remap, long-press behavior, and transition patch unchanged.
+- Источник динамического дока повторно фильтруется перед каждым обновлением SystemUX, а не только при создании объекта источника.
+- Отрицательные совпадения Lightning больше не кэшируются: SystemUX может заполнить модель приложения асинхронно уже после создания элемента дока.
+- Переназначение кнопки «Библиотека», долгое нажатие и патч перехода не изменялись.
+
 ## 1.4.19
 
 - Detect Lightning Launcher in dock wrappers that reference BarItemData or AppPanelData, not only the library App model; log a small bounded sample of unmatched dock item fields for diagnosis.
