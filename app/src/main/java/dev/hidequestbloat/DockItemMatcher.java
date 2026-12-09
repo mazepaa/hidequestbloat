@@ -2,9 +2,6 @@ package dev.hidequestbloat;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * Recognises Lightning Launcher in Horizon OS dock items.
@@ -12,7 +9,8 @@ import java.util.WeakHashMap;
  * A dock item (X.0h2) carries the library App only for library apps. Sideloaded 2D apps
  * can be described by BarItemData / AppPanelData instead, so App.packageName alone misses
  * them. This scans the item and those three model classes (nothing else, so the walk stays
- * bounded) for the Lightning package and caches the verdict per item.
+ * bounded) for the Lightning package. Negative verdicts are deliberately not cached because
+ * SystemUX can populate AppPanelData after creating its wrapper object.
  */
 final class DockItemMatcher {
     private static final String LIGHTNING_PREFIX = "com.threethan.launcher";
@@ -21,8 +19,6 @@ final class DockItemMatcher {
             "com.oculus.panelapp.anytimeui.bar.apps.models.BarItemData",
             "com.oculus.panelapp.anytimeui.bar.apps.models.AppPanelData",
     };
-    private static final Map<Object, Boolean> VERDICTS =
-            Collections.synchronizedMap(new WeakHashMap<Object, Boolean>());
     private static int dumped;
 
     private DockItemMatcher() {}
@@ -31,16 +27,16 @@ final class DockItemMatcher {
     static String lightningPackage(Object item) {
         if (item == null) return null;
         try {
-            Boolean verdict = VERDICTS.get(item);
-            if (verdict == null) {
-                verdict = scan(item, 0);
-                VERDICTS.put(item, verdict);
-                if (!verdict && dumped < 12) {
+            // Do not memoize a miss: BarItemData/AppPanelData can be populated asynchronously
+            // after the wrapper is first created. Re-scan on the next adapter/source update.
+            if (scan(item, 0)) return LIGHTNING_PREFIX;
+            synchronized (DockItemMatcher.class) {
+                if (dumped < 12) {
                     dumped++;
                     LogGate.log("HideQuestBloat: dock item " + describe(item, 0));
                 }
             }
-            return verdict ? LIGHTNING_PREFIX : null;
+            return null;
         } catch (Throwable t) {
             return null;
         }
