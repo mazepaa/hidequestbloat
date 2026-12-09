@@ -20,14 +20,47 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
 
         if (!QuestHooks.isTarget(lpparam.packageName)) return;
 
+        if ("com.oculus.systemux".equals(lpparam.packageName)) {
+            XposedBridge.log("HideQuestBloat: SYSTEMUX_LOAD_PACKAGE entered; process="
+                    + lpparam.processName);
+        }
+
         // Keep all existing stable System UX / VrShell hooks independent from the
         // optional native FBCLAY replacement. A failure in the transition hook must
         // never disable the rest of the module.
         try {
             QuestHooks.install(lpparam);
+            if ("com.oculus.systemux".equals(lpparam.packageName)) {
+                XposedBridge.log("HideQuestBloat: SYSTEMUX_QUEST_HOOKS_INSTALL returned");
+            }
         } catch (Throwable t) {
             XposedBridge.log("HideQuestBloat: QuestHooks.install failed for "
                     + lpparam.packageName + ": " + t);
+        }
+
+        if ("com.oculus.systemux".equals(lpparam.packageName)) {
+            try {
+                XposedBridge.hookAllMethods(Application.class, "attach", new XC_MethodHook() {
+                    private boolean initialized;
+
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (initialized) return;
+                        initialized = true;
+                        try {
+                            Context context = (Context) param.args[0];
+                            LogGate.setContext(context);
+                            LogGate.log("SystemUX Application.attach reached; process="
+                                    + lpparam.processName);
+                        } catch (Throwable t) {
+                            XposedBridge.log("HideQuestBloat: SystemUX logger startup failed: " + t);
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                XposedBridge.log("HideQuestBloat: could not attach SystemUX logger: " + t);
+            }
+            return;
         }
 
         if (!"com.oculus.vrshell".equals(lpparam.packageName)) return;
@@ -49,12 +82,17 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                         boolean snowflakesDisabled = Prefs.vrShellSnowflakesDisabled(context);
                         boolean topCloudsDisabled = Prefs.vrShellTopCloudsDisabled(context);
                         boolean windDisabled = Prefs.vrShellWindDisabled(context);
+                        boolean pulseDisabled = Prefs.vrShellPulseDisabled(context);
+                        int pulseTint = Prefs.vrShellPulseTint(context);
                         LogGate.log("animation=" + animationEnabled
                                 + " snowflakes_disabled=" + snowflakesDisabled
                                 + " top_clouds_disabled=" + topCloudsDisabled
-                                + " wind_disabled=" + windDisabled);
+                                + " wind_disabled=" + windDisabled
+                                + " pulse_disabled=" + pulseDisabled
+                                + " pulse_tint=" + pulseTint);
                         if (animationEnabled || snowflakesDisabled
-                                || topCloudsDisabled || windDisabled) {
+                                || topCloudsDisabled || windDisabled || pulseDisabled
+                                || pulseTint != 0) {
                             LogGate.log("calling VrshellPathway.install");
                             VrshellPathway.install(context);
                         } else {

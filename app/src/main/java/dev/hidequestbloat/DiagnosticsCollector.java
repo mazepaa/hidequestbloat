@@ -36,9 +36,9 @@ final class DiagnosticsCollector {
             + "logcat -b crash -d -v brief 2>/dev/null | grep -E 'FATAL EXCEPTION|Fatal signal|Abort message|backtrace:|#[0-4][0-9] |am_crash|HideQuestBloat|Process:' | tail -n 18\n"
             + "echo '=== LSPOSED ==='\n"
             + "files=$(ls -t \"$LOGDIR\"/modules* 2>/dev/null | head -n 1)\n"
-            + "if [ -n \"$files\" ]; then grep HideQuestBloat \"$files\" | tail -n 12; else echo 'no LSPosed module log'; fi\n"
+            + "if [ -n \"$files\" ]; then grep -Ei 'HideQuestBloat|SYSTEMUX|com\\.oculus\\.systemux' \"$files\" | tail -n 28; else echo 'no LSPosed module log'; fi\n"
             + "echo '=== LOGCAT HQB ==='\n"
-            + "logcat -b all -d -v brief 2>/dev/null | grep -E 'HideQuestBloat|HideQuestBloat/Pathway' | tail -n 12\n"
+            + "logcat -b all -d -v brief 2>/dev/null | grep -Ei 'HideQuestBloat|HideQuestBloat/Pathway|SYSTEMUX_LOAD_PACKAGE|com\\.oculus\\.systemux' | tail -n 24\n"
             + "exit\n";
 
     private DiagnosticsCollector() {}

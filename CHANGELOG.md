@@ -1,3 +1,120 @@
+## 1.4.27
+
+- **Disable pulse** is enabled by default, so the logo glow is removed immediately on a fresh install without changing the transition colour, snowflakes, clouds, wind, or dock settings.
+- **«Отключить пульс»** теперь включено по умолчанию: свечение за логотипом убирается сразу после установки; цвет перехода, снежинки, облака, ветер и настройки дока не затрагиваются.
+
+## 1.4.26
+
+- **Disable pulse** now works. The pulse prefab lives in block 255 (`inner_pulse` and `outer_pulse`), while the entry scene only holds an instance whose deltas override it; the previous edit changed the instance and nothing visible. The prefab's two meshes are now collapsed, which removes the glow without touching anything else.
+- Add a **pulse colour**: the white-lilac pulse / gaming zone can be tinted with any HEX value, or reset to the system colour. The tinted block is allowed to grow past its stock frame and the container index is rebuilt accordingly.
+- Add **Show launcher in dock**: off by default, Lightning no longer reappears in the dock after it is opened from the Library button; turn it on to keep the tile.
+- **«Отключить пульс»** теперь работает. Префаб пульса хранится в блоке 255 (`inner_pulse` и `outer_pulse`), а сцена входа содержит лишь его экземпляр с переопределениями; прежняя правка меняла экземпляр и визуально ничего не давала. Теперь схлопываются оба меша префаба — свечение исчезает, остальное не затрагивается.
+- Добавлен **цвет пульса**: бело-сиреневое свечение и игровую зону можно перекрасить любым HEX-цветом или вернуть системный.
+- Добавлена настройка **«Показывать лаунчер в доке»**: по умолчанию выключена, Lightning больше не появляется в доке после запуска из «Библиотеки»; включи, если иконка нужна.
+
+## 1.4.25
+
+- Fix **Disable pulse**: the pulse entity exposes two mesh components wrapped as `{"dataType":…,"data":{"class":…}}`, and its id is a UUID rather than a `{"id":…}` header. The previous parser removed the inner object instead of the wrapper, produced invalid JSON and rejected the whole patch — which also dropped the transition colour.
+- The pulse edit now removes only its own mesh components, leaves every other scene entity untouched, and was validated against the entry scene extracted from the installed VrShell APK.
+- Исправлен **«Отключить пульс»**: у сущности пульса два меш-компонента, обёрнутых в `{"dataType":…,"data":{"class":…}}`, а её идентификатор — UUID, а не заголовок `{"id":…}`. Прежний разбор удалял внутренний объект вместо обёртки, давал некорректный JSON и отклонял весь патч — из-за этого пропадал и цвет перехода.
+- Теперь правка удаляет только собственные меш-компоненты пульса и не трогает остальные сущности сцены; проверено на сцене входа, извлечённой из установленного APK VrShell.
+
+## 1.4.24
+
+- The FBCLAY rejection message now reports the block count and the state of every tracked block edit, so a failing block can be identified from the headset log.
+- Сообщение об отказе FBCLAY теперь содержит количество блоков и состояние каждой отслеживаемой правки, поэтому проблемный блок можно определить по логу очков.
+
+## 1.4.23
+
+- The **Restart VrShell** button is now **Apply settings** and restarts both VrShell and System UX, so transition and dock changes apply in one step.
+- The patch rejection message now includes the native reason, and the copied diagnostics list the last patch status, so a rejected FBCLAY container is diagnosable without a debugger.
+- Кнопка **«Перезагрузить VrShell»** теперь называется **«Применить настройки»** и перезапускает и VrShell, и System UX — изменения перехода и дока применяются за один шаг.
+- В сообщение об отказе патча добавлена причина от нативного кода, а скопированная диагностика показывает последний статус патча, поэтому отклонённый FBCLAY-контейнер можно разобрать без отладчика.
+
+## 1.4.22
+
+- Keep Lightning Launcher out of the dock's recently-used list (`AUI_PREFERENCES:aui_bar_apps_history`). Opening Lightning with the Library button used to put it at the head of that list, so it reappeared in the dock even though the library-model filters removed it.
+- Only Lightning is dropped from that list; browser, store, messenger and share entries are left to the existing filters.
+- Lightning Launcher больше не появляется в списке недавних приложений дока (`AUI_PREFERENCES:aui_bar_apps_history`). Запуск Lightning кнопкой «Библиотека» ставил его в начало этого списка, из-за чего он снова появлялся в доке, хотя фильтры модели библиотеки его убирали.
+- Из этого списка удаляется только Lightning; записи browser, store, messenger и share оставлены существующим фильтрам.
+
+## 1.4.21
+
+- Add a **Disable pulse** switch: the pulse mesh behind the logo is removed from the entry scene by dropping its MeshPlatformComponent. The rest of the scene, including the sky, is untouched.
+- The pulse edit runs before the entry-scene frame is compressed and is rejected when it cannot be applied, so the switch never silently does nothing. It also works with **Customize transition** turned off.
+- Добавлен переключатель **«Отключить пульс»**: меш пульса за логотипом удаляется из сцены входа через удаление его MeshPlatformComponent. Остальная сцена, включая небо, не затрагивается.
+- Правка пульса применяется до сжатия кадра сцены входа и отклоняется, если её не удаётся применить, поэтому переключатель не может молча ничего не делать. Работает и при выключенной настройке **«Изменить анимацию перехода»**.
+
+## 1.4.20
+
+- Identify dock entries through SystemUX's X.0h3.A03() package identifier and filter the DynamicAppsViewModel result before the adapter builds recent-app tiles.
+- Элементы дока определяются по идентификатору пакета X.0h3.A03() в SystemUX; список DynamicAppsViewModel фильтруется до создания плиток недавних приложений.
+
+- Re-check the dynamic dock source before every SystemUX update callback, not only when the source object is constructed.
+- Do not cache negative Lightning matches: SystemUX may populate the app model asynchronously after creating the dock wrapper.
+- Keep the Library button remap, long-press behavior, and transition patch unchanged.
+- Источник динамического дока повторно фильтруется перед каждым обновлением SystemUX, а не только при создании объекта источника.
+- Отрицательные совпадения Lightning больше не кэшируются: SystemUX может заполнить модель приложения асинхронно уже после создания элемента дока.
+- Переназначение кнопки «Библиотека», долгое нажатие и патч перехода не изменялись.
+
+## 1.4.19
+
+- Detect Lightning Launcher in dock wrappers that reference BarItemData or AppPanelData, not only the library App model; log a small bounded sample of unmatched dock item fields for diagnosis.
+- Keep the existing Library click handling and transition patch unchanged.
+- Lightning Launcher теперь определяется и в элементах дока на основе BarItemData и AppPanelData, а не только модели App; для диагностики записывается ограниченная выборка полей неизвестных элементов.
+- Обработчики «Библиотеки» и патч перехода не изменялись.
+
+## 1.4.18
+
+- Re-filter Lightning immediately before SystemUX reads the dynamic dock adapter item count, covering lists populated or replaced after adapter construction.
+- The Library interaction hooks and transition patch are unchanged.
+- Lightning повторно фильтруется непосредственно перед чтением количества элементов динамического дока SystemUX — в том числе после асинхронного заполнения или замены списка.
+- Обработчики «Библиотеки» и патч перехода не изменялись.
+
+## 1.4.17
+
+- Filter Lightning from the dynamic-apps update source before the SystemUX adapter processes it; keep the post-construction adapter filter as a fallback.
+- Both filters replace the list before RecyclerView updates run, rather than mutating it during item-count, item-access, or bind callbacks.
+- Lightning удаляется из исходного списка динамических приложений до его обработки адаптером SystemUX; фильтр после создания адаптера оставлен как резервный.
+- Списки заменяются до обновления RecyclerView, а не во время подсчёта, получения или привязки элементов.
+
+## 1.4.16
+
+- Hide both Lightning Launcher variants from the SystemUX dynamic dock list by filtering the adapter's backing items once after construction, before RecyclerView binds them.
+- Keep the Library adapter item and click handling untouched; avoid mutating the list from item-count, item-access, or bind callbacks.
+- Варианты Lightning Launcher удаляются из списка динамического дока SystemUX один раз после создания адаптера, до привязки элементов RecyclerView.
+- Элемент «Библиотека» и его обработчики не затрагиваются; список больше не меняется во время подсчёта, получения или привязки элементов.
+
+## 1.4.15
+
+- Reduce the duplicate Library long-press suppression window from 1.4 seconds to 1 second.
+- Сокращено окно подавления повторного удержания «Библиотеки» с 1,4 до 1 секунды.
+
+## 1.4.13
+
+- Restore the previously working SystemUX hooks for Library interaction; remove the unverified DynamicAppsContentAdapter dock filter that could interfere with the Library.
+- Keep the earlier navigator hidden-item filtering path while Lightning Launcher dock hiding is investigated separately.
+- Восстановлено прежнее поведение хуков SystemUX для работы библиотеки; удалён непроверенный фильтр DynamicAppsContentAdapter, который мог мешать открытию библиотеки.
+- Сохранён предыдущий механизм скрытия элементов навигатора; скрытие Lightning Launcher в доке продолжим исследовать отдельно.
+
+## 1.4.12
+
+- Remove both Lightning Launcher variants from SystemUX's actual DynamicAppsContentAdapter dock data, with a binding guard for later updates and recycled tiles. The Library and app installation remain untouched.
+- Stop injecting Lightning into the navigator hidden-app preferences; dock filtering is handled at the dock adapter instead.
+
+- Оба варианта Lightning Launcher удаляются непосредственно из списка DynamicAppsContentAdapter в доке SystemUX; дополнительная проверка блокирует повторное появление при обновлениях и переиспользовании плиток. Библиотека и установка приложения не затрагиваются.
+- Больше не изменяется список скрытых приложений навигатора: фильтрация выполняется непосредственно на уровне дока.
+
+## 1.4.11
+
+- Hide both Lightning Launcher package variants directly in SystemUX's navigator hidden-item storage.
+- Make the stock Library long-press work when the touch lands on a clickable child view; invoke the original click listener on its actual view.
+- Expand diagnostics to report whether SystemUX loaded the module and whether the navigator storage hook ran.
+
+- Оба варианта Lightning Launcher скрываются непосредственно в хранилище скрытых элементов навигатора SystemUX.
+- Исправлено удержание на «Библиотеке», когда касание попадает на дочерний элемент кнопки; исходный обработчик вызывается на правильном View.
+- Диагностика теперь показывает загрузку модуля в SystemUX и срабатывание перехвата списка скрытых приложений.
+
 ## 1.4.10
 
 - Added an in-app help panel in English and Russian, accessible from the settings header.
