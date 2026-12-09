@@ -139,6 +139,7 @@ public final class QuestHooks {
         if (PKG_SYSTEMUX.equals(pkg)) {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
+            installDynamicAppsAdapterFilter(lpparam.classLoader);
             installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
@@ -339,6 +340,84 @@ public final class QuestHooks {
         }
     }
 
+
+    /**
+     * Filter Lightning from the adapter's backing item list once, immediately after construction.
+     * The supplied SystemUX build's DynamicAppsContentAdapter is X.0gS:
+     * A06() and A07(int) read A0C, whose entries are X.0h2 wrappers; A02 is the
+     * com.oculus.library.model.App and its packageName identifies the installed app.
+     *
+     * Doing this after construction avoids changing the list while RecyclerView is binding
+     * or calculating item positions (the previous method-hook approach was unsafe).
+     */
+    private static void installDynamicAppsAdapterFilter(ClassLoader cl) {
+        try {
+            final Class<?> adapter = Class.forName("X.0gS", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllConstructors(adapter, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    filterDynamicAppsAdapterItems(param.thisObject);
+                }
+            });
+            String message = TAG + ": DynamicAppsContentAdapter constructor hooks="
+                    + (hooks == null ? 0 : hooks.size());
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            String message = TAG + ": DynamicAppsContentAdapter hook unavailable: " + t;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        }
+    }
+
+    private static void filterDynamicAppsAdapterItems(Object adapter) {
+        if (adapter == null) return;
+        try {
+            Object value = XposedHelpers.getObjectField(adapter, "A0C");
+            if (!(value instanceof java.util.List)) {
+                XposedBridge.log(TAG + ": DynamicAppsContentAdapter A0C is not a List");
+                return;
+            }
+            java.util.List<?> source = (java.util.List<?>) value;
+            java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+            int removed = 0;
+            for (Object item : source) {
+                String packageName = dynamicAdapterItemPackage(item);
+                if (LIGHTNING_SIDELOAD_PKG.equals(packageName)
+                        || LIGHTNING_METASTORE_PKG.equals(packageName)) {
+                    removed++;
+                } else {
+                    filtered.add(item);
+                }
+            }
+            if (removed > 0) {
+                XposedHelpers.setObjectField(adapter, "A0C", filtered);
+            }
+            String message = TAG + ": DynamicAppsContentAdapter items="
+                    + source.size() + " lightningRemoved=" + removed;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": DynamicAppsContentAdapter item filter failed: " + t);
+            LogGate.log(TAG + ": DynamicAppsContentAdapter item filter failed: " + t);
+        }
+    }
+
+    private static String dynamicAdapterItemPackage(Object item) {
+        if (item == null) return null;
+        try {
+            Object direct = XposedHelpers.getObjectField(item, "packageName");
+            if (direct instanceof String) return (String) direct;
+        } catch (Throwable ignored) { }
+        try {
+            Object app = XposedHelpers.getObjectField(item, "A02");
+            if (app != null) {
+                Object packageName = XposedHelpers.getObjectField(app, "packageName");
+                if (packageName instanceof String) return (String) packageName;
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
 
     private static String filterPinnedJson(String json) {
         try {
