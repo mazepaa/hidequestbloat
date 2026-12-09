@@ -1,3 +1,12 @@
+## 1.4.27
+
+- Move **Allow settings write** directly under **Apply settings**, so the permission that makes saved switches persist sits next to the button that applies them.
+- Add **Show launcher in dock** (off by default): Lightning Launcher stays out of the dock's recently-used list after it is opened from the Library button. Turn it on to keep the tile.
+- The VrShell patch is the same as in 1.4.25.
+- Кнопка **«Разрешить запись настроек»** перенесена прямо под **«Применить настройки»**: разрешение, от которого зависит сохранение переключателей, теперь рядом с кнопкой, которая их применяет.
+- Добавлена настройка **«Показывать лаунчер в доке»** (по умолчанию выключена): Lightning не попадает в список недавних дока после запуска из «Библиотеки». Включи, если иконка нужна.
+- Патч VrShell в этой сборке такой же, как в 1.4.25.
+
 ## 1.4.25
 
 - Fix **Disable pulse**: the pulse entity exposes two mesh components wrapped as `{"dataType":…,"data":{"class":…}}`, and its id is a UUID rather than a `{"id":…}` header. The previous parser removed the inner object instead of the wrapper, produced invalid JSON and rejected the whole patch — which also dropped the transition colour.

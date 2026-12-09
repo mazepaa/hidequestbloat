@@ -32,6 +32,8 @@ public final class Keys {
     public static final String VRSHELL_WIND_DISABLED = "questalpha_vrshell_wind_disabled";
     /** Hide the pulse mesh behind the logo in the transition (1 = on). */
     public static final String VRSHELL_PULSE_DISABLED = "questalpha_vrshell_pulse_disabled";
+    /** Keep Lightning Launcher in the dock's recently-used list (1 = show it). */
+    public static final String SHOW_LAUNCHER_IN_DOCK = "questalpha_show_launcher_in_dock";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */

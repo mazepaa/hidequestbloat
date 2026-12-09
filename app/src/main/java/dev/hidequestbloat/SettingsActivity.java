@@ -40,6 +40,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton profileSwitch;
     private CompoundButton callBarSwitch;
     private CompoundButton librarySwitch;
+    private CompoundButton launcherDockSwitch;
     private CompoundButton batterySwitch;
     private CompoundButton batteryIconSwitch;
     private CompoundButton notificationsSwitch;
@@ -357,6 +358,14 @@ public class SettingsActivity extends Activity {
                         "Tap opens Lightning Launcher, long press opens the Library."),
                 Keys.LIBRARY_REMAP);
 
+        // Default off: Lightning is opened from the Library button, so its own dock tile is
+        // redundant. Enable to keep that tile in the dock's recently-used list.
+        launcherDockSwitch = addSwitchRow(dockCard,
+                t("Показывать лаунчер в доке", "Show launcher in dock"),
+                t("Выкл — Lightning не появляется в доке после запуска из «Библиотеки».",
+                        "Off keeps Lightning out of the dock after launching it from the Library."),
+                Keys.SHOW_LAUNCHER_IN_DOCK);
+
         destinationCardSwitch = addSwitchRow(dockCard,
                 t("Прозрачная заглушка паузы", "Transparent pause placeholder"),
                 t("Убирает фон заглушки паузы в приложении. Выключи, чтобы вернуть обычный вид.",
@@ -379,16 +388,6 @@ public class SettingsActivity extends Activity {
         addWideButton(diagCard, copyLogsButton, 8);
 
         addRestartVrShellControl(root);
-
-        grantButton = actionButton(t("Разрешить запись настроек", "Allow settings write"),
-                v -> openWriteSettings());
-        addWideButton(diagCard, grantButton, 8);
-
-        grantNote = text(t("Разрешение на запись системных настроек (иначе через su).",
-                        "System settings write permission (otherwise su)."),
-                12, false);
-        grantNote.setTextColor(0xFF888888);
-        root.addView(grantNote, lp(4));
 
         status = text("", 13, false);
         status.setPadding(0, dp(8), 0, 0);
@@ -416,6 +415,7 @@ public class SettingsActivity extends Activity {
                     + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
                     + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
                     + "Pulse disabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_DISABLED, 0) + System.lineSeparator()
+                    + "Launcher in dock: " + Prefs.read(this, Keys.SHOW_LAUNCHER_IN_DOCK, 0) + System.lineSeparator()
                     + "Patcher status: " + VrshellPathway.statusForDiagnostics() + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
@@ -684,6 +684,18 @@ public class SettingsActivity extends Activity {
                     }, "hqb-apply").start();
                 }).show());
         addWideButton(root, apply, 12);
+
+        // Sits directly under Apply: granting the write permission is what makes the saved
+        // switches actually persist, so it belongs next to the button that applies them.
+        grantButton = actionButton(t("Разрешить запись настроек", "Allow settings write"),
+                v -> openWriteSettings());
+        addWideButton(root, grantButton, 8);
+
+        grantNote = text(t("Разрешение на запись системных настроек (иначе через su).",
+                        "System settings write permission (otherwise su)."),
+                12, false);
+        grantNote.setTextColor(0xFF888888);
+        root.addView(grantNote, lp(4));
     }
 
     /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
@@ -835,6 +847,9 @@ public class SettingsActivity extends Activity {
         }
         if (librarySwitch != null) {
             librarySwitch.setChecked(Prefs.read(this, Keys.LIBRARY_REMAP, 1) == 1);
+        }
+        if (launcherDockSwitch != null) {
+            launcherDockSwitch.setChecked(Prefs.read(this, Keys.SHOW_LAUNCHER_IN_DOCK) == 1);
         }
         if (logsSwitch != null) {
             logsSwitch.setChecked(Prefs.read(this, Keys.DIAGNOSTIC_LOGS) == 1);

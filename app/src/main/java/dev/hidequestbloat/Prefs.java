@@ -95,6 +95,11 @@ final class Prefs {
         return c != null && read(c, Keys.VRSHELL_PULSE_DISABLED, 0) == 1;
     }
 
+    /** Whether Lightning Launcher stays visible in the dock (off by default). */
+    static boolean showLauncherInDock(Context c) {
+        return c != null && read(c, Keys.SHOW_LAUNCHER_IN_DOCK, 0) == 1;
+    }
+
     /** Transition colour as 0xRRGGBB; defaults to graphite. */
     static int vrShellPathwayColor(Context c) {
         if (c == null) return DEFAULT_PATHWAY_COLOR;
