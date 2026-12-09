@@ -90,7 +90,7 @@ public final class QuestHooks {
     private static final Object LIBRARY_LONG_CLICK_LOCK = new Object();
     private static long lastLibraryLongClickAt;
     private static View lastLibraryLongClickRoot;
-    private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 1400L;
+    private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 1000L;
     private QuestHooks() {}
 
     static boolean isTarget(String pkg) {
