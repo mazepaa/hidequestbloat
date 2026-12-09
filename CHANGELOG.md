@@ -1,3 +1,10 @@
+## 1.4.28.2
+
+- Removed the **Disable pulse** switch and all of its code. It never reliably removed the white sweep in the transition, so it is gone rather than left in place doing nothing.
+- The dock **Show launcher in dock** switch is unchanged and still hides Lightning after it is opened from the Library button.
+- Убрана настройка **«Отключить пульс»** и весь её код. Она так и не убирала белую волну в переходе, поэтому удалена, а не оставлена «молча неработающей».
+- Настройка **«Показывать лаунчер в доке»** не изменилась и по-прежнему скрывает Lightning после запуска из «Библиотеки».
+
 ## 1.4.28.1
 
 - Release build of the 1.4.28 code: the last configuration where hiding Lightning in the dock works and entering/leaving apps is unaffected.

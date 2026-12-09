@@ -98,12 +98,6 @@ constexpr size_t kPathwayLightSkyColorOffset = 17648;
 constexpr size_t kPathwayLightSkyVertexCount = 1558;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
-/**
- * The pulse prefab: a "pulse" root with "inner_pulse" and "outer_pulse" mesh children.
- * The entry scene (block 13) only holds an instance whose deltas override those children,
- * so the meshes that are actually drawn are defined here.
- */
-constexpr uint32_t kPulsePrefabBlock = 255;
 constexpr size_t kMeshVertexStride = 20;
 constexpr size_t kPathwayLightFloorColorOffset = 12240;
 constexpr size_t kPathwayLightFloorVertexCount = 1090;
@@ -214,58 +208,6 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
     if (duplicate_in_entity != std::string::npos &&
         (next_entity == std::string::npos || duplicate_in_entity < next_entity)) return false;
     std::memcpy(raw.data() + scale_at, collapsed_scale.data(), collapsed_scale.size());
-    return true;
-}
-
-/**
- * Hides the pulse prefab by collapsing its two mesh children.
- *
- * <p>The drawn pulse zone is the prefab in block 255: "inner_pulse" and "outer_pulse" each
- * carry a transform, a mesh and a material. The entry scene only holds an instance whose
- * deltas override those children, so editing the instance changes nothing visible.
- *
- * <p>Every replacement has exactly the same length as the value it replaces, so the decoded
- * payload keeps its size and the block still fits its original Zstd frame unchanged. That
- * matters here: growing a frame shifted the container and broke entering/leaving an app.
- */
-bool patch_pulse_prefab(std::vector<uint8_t>& raw) {
-    if (raw.size() != 7800) return false;   // pulse prefab of the tested VrShell build
-    std::string source(raw.begin(), raw.end());
-    int collapsed = 0;
-    for (const char* name : {"inner_pulse", "outer_pulse"}) {
-        const std::string marker = std::string(R"("name":")") + name + '"';
-        const size_t entity = source.find(marker);
-        if (entity == std::string::npos ||
-            source.find(marker, entity + marker.size()) != std::string::npos) return false;
-        const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-        const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
-
-        const size_t scale = source.find(R"("localScale":{)", entity);
-        if (scale == std::string::npos || scale > limit) return false;
-        const size_t close = source.find('}', scale);
-        if (close == std::string::npos || close > limit) return false;
-
-        std::string block = source.substr(scale, close - scale + 1);
-        for (const char* axis : {R"("x":)", R"("y":)", R"("z":)"}) {
-            const std::string key(axis);
-            const size_t key_at = block.find(key);
-            if (key_at == std::string::npos) return false;
-            const size_t value_at = key_at + key.size();
-            size_t value_end = value_at;
-            while (value_end < block.size() && block[value_end] != ',' && block[value_end] != '}') {
-                ++value_end;
-            }
-            // Same width as the original literal: the payload must not change length.
-            const std::string zeros(value_end - value_at, '0');
-            if (zeros.size() < 3) return false;
-            block.replace(value_at, value_end - value_at,
-                    "0." + std::string(zeros.size() - 2, '0'));
-        }
-        source.replace(scale, close - scale + 1, block);
-        ++collapsed;
-    }
-    if (collapsed != 2 || source.size() != raw.size()) return false;
-    raw.assign(source.begin(), source.end());
     return true;
 }
 
@@ -451,7 +393,7 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, bool animation_enabled, bool snowflakes_disabled,
-                   bool upper_clouds_disabled, bool wind_disabled, bool pulse_disabled) {
+                   bool upper_clouds_disabled, bool wind_disabled) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -474,7 +416,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool snowflakes_patched = false;
     bool wind_patched = false;
     bool transition_scene = false;
-    bool pulse_patched = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -496,7 +437,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
                 block == kPathwayLightSkyMeshBlock;
         bool change = (animation_enabled && animation_block) ||
-                (pulse_disabled && block == kPulsePrefabBlock) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
         if (!change) {
@@ -519,7 +459,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                // Rewritten only when animation is enabled; the pulse lives in its own prefab.
+                // Rewritten only when the transition is customised.
                 ok = !animation_enabled || patch_entry_scene(raw);
                 if (ok) {
                     entry_scene = entry_scene || animation_enabled;
@@ -528,9 +468,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                         optional_sky_collapse = try_collapse_entry_sky(raw);
                     }
                 }
-            } else if (block == kPulsePrefabBlock) {
-                ok = patch_pulse_prefab(raw);
-                pulse_patched = ok;
             } else if (block == kTransitionSceneBlock) {
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
@@ -582,10 +519,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     if (fits_original_frame(produced)) break;
                 }
                 if (optional_sky_collapse && !fits_original_frame(produced)) {
-                    // The optional lower-layer experiment did not fit. Restore the
-                    // proven tint-only scene and keep all other FBCLAY modifications.
-                    // The fallback already carries the pulse edit, so the revert never
-                    // brings the pulse back.
+                    // The optional lower-layer edit did not fit. Restore the proven
+                    // tint-only scene and keep all other FBCLAY modifications.
                     raw.swap(entry_scene_fallback);
                     for (const int level : kCandidateLevels) {
                         produced = ZSTD_compress(compressed.data(), bound,
@@ -715,8 +650,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             const size_t out_at = output.size();
             output.resize(out_at + 5);
             output[out_at] = 0x90;
-            // Rewritten blocks can change the decoded length (the pulse edit shortens the
-            // entry scene), so the block always declares the size it actually carries.
+            // Rewritten blocks can change the decoded length, so the block always declares
+            // the size it actually carries rather than the original one.
             write_u32(output.data() + out_at + 1, static_cast<uint32_t>(raw.size()));
             output.insert(output.end(), compressed.begin(), compressed.begin() + compressed_size);
 
@@ -747,8 +682,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
-        (wind_disabled && !wind_patched) ||
-        (pulse_disabled && !pulse_patched)) {
+        (wind_disabled && !wind_patched)) {
         // Name the failing condition: the generic message made a rejection undiagnosable.
         error = "FBCLAY block table did not match the expected VrShell build ("
                 "blocks=" + std::to_string(block) +
@@ -759,8 +693,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 " floor_mesh=" + std::to_string(pathway_light_floor_mesh ? 1 : 0) +
                 " sky_mesh=" + std::to_string(pathway_light_sky_mesh ? 1 : 0) +
                 " snowflakes=" + std::to_string(snowflakes_patched ? 1 : 0) +
-                " wind=" + std::to_string(wind_patched ? 1 : 0) +
-                " pulse=" + std::to_string(pulse_patched ? 1 : 0) + ")";
+                " wind=" + std::to_string(wind_patched ? 1 : 0) + ")";
         return false;
     }
 
@@ -1212,7 +1145,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
         JNIEnv* env, jclass, jbyteArray source, jboolean animation_enabled,
         jboolean snowflakes_disabled, jboolean upper_clouds_disabled,
-        jboolean wind_disabled, jboolean pulse_disabled) {
+        jboolean wind_disabled) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1224,8 +1157,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     std::string error;
     if (!patch_package(input.data(), input.size(), output, error,
                        animation_enabled == JNI_TRUE, snowflakes_disabled == JNI_TRUE,
-                       upper_clouds_disabled == JNI_TRUE, wind_disabled == JNI_TRUE,
-                       pulse_disabled == JNI_TRUE)) {
+                       upper_clouds_disabled == JNI_TRUE, wind_disabled == JNI_TRUE)) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.

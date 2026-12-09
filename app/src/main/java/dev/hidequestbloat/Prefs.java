@@ -91,10 +91,6 @@ final class Prefs {
         return c != null && read(c, Keys.VRSHELL_WIND_DISABLED, 1) == 1;
     }
 
-    static boolean vrShellPulseDisabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_PULSE_DISABLED, 0) == 1;
-    }
-
     /** Whether Lightning Launcher stays visible in the dock (off by default). */
     static boolean showLauncherInDock(Context c) {
         return c != null && read(c, Keys.SHOW_LAUNCHER_IN_DOCK, 0) == 1;

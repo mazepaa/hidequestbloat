@@ -48,7 +48,6 @@ If both versions are installed, the sideloaded version is preferred. The Library
 - **Customize transition** — enabled by default. Hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
 - **Transition colour** — choose a preset or enter a custom hexadecimal colour. Black `#000000` is the default.
 - **Disable snowflakes**, **Disable upper clouds** and **Disable wind streams** are independent. The upper-cloud and side-wind switches are enabled by default; snowflakes remain visible.
-- **Disable pulse** is present but currently does not remove the white sweep in the transition; treat it as non-functional.
 - Turn off **Customize transition** to restore the stock transition. Press **Apply settings** after changing these switches or the colour.
 
 ### Pinned apps and Library
@@ -128,7 +127,6 @@ The app displays a status message after attempting to save a setting or restart 
 | Disable snowflakes | Removes transition snowflakes | Off |
 | Disable upper clouds | Removes upper cloud effects | On |
 | Disable wind streams | Removes side wind streams | On |
-| Disable pulse | Present but does not work yet | Off |
 | Diagnostic logging | Enables additional troubleshooting messages | Off |
 
 ### How settings are applied
@@ -324,7 +322,6 @@ HideQuestBloat состоит из приложения с настройкам�
 | Отключить снежинки | Убирает снежинки перехода | Выкл. |
 | Отключить облака сверху | Убирает верхние облачные эффекты | Вкл. |
 | Отключить потоки ветра | Убирает боковые потоки ветра | Вкл. |
-| Отключить пульс | Есть, но пока не работает | Выкл. |
 | Диагностические логи | Включает дополнительные сообщения для поиска проблем | Выкл. |
 
 ### Как применяются настройки
