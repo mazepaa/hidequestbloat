@@ -749,7 +749,18 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched) ||
         (pulse_disabled && !pulse_patched)) {
-        error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
+        // Name the failing condition: the generic message made a rejection undiagnosable.
+        error = "FBCLAY block table did not match the expected VrShell build ("
+                "blocks=" + std::to_string(block) +
+                " cursor_ok=" + std::to_string(cursor == old_index ? 1 : 0) +
+                " entry_scene=" + std::to_string(entry_scene ? 1 : 0) +
+                " transition_scene=" + std::to_string(transition_scene ? 1 : 0) +
+                " sky_paint_mesh=" + std::to_string(sky_paint_mesh ? 1 : 0) +
+                " floor_mesh=" + std::to_string(pathway_light_floor_mesh ? 1 : 0) +
+                " sky_mesh=" + std::to_string(pathway_light_sky_mesh ? 1 : 0) +
+                " snowflakes=" + std::to_string(snowflakes_patched ? 1 : 0) +
+                " wind=" + std::to_string(wind_patched ? 1 : 0) +
+                " pulse=" + std::to_string(pulse_patched ? 1 : 0) + ")";
         return false;
     }
 
