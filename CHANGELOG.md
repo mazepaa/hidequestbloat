@@ -1,3 +1,10 @@
+## 1.4.29
+
+- Fix **Disable pulse** again, this time on the right parameter. `inner_pulse` and `outer_pulse` share one mesh and one material, so they are not different sizes and collapsing `localScale` changed nothing. The ring brightness and grain come from the material override, so `matParams.radialRampStrength` and `matParams.noiseStrength` are zeroed on both.
+- Every replacement keeps the exact literal width, so the block stays at 7800 bytes and its original Zstd frame. Nothing in the container changes size.
+- Исправлен **«Отключить пульс»** — теперь по правильному параметру. `inner_pulse` и `outer_pulse` используют один меш и один материал, поэтому это не разные размеры и схлопывание `localScale` ничего не меняло. Яркость и зерно кольца задаются в переопределении материала, поэтому `matParams.radialRampStrength` и `matParams.noiseStrength` обнуляются у обоих.
+- Каждая замена сохраняет точную ширину литерала, поэтому блок остаётся 7800 байт и в исходном кадре Zstd. В контейнере ничего не меняет размер.
+
 ## 1.4.28
 
 - **Disable pulse** now hides the pulse and the gaming zone. They are the `inner_pulse` / `outer_pulse` meshes of the pulse prefab (block 255), and both are collapsed to zero scale. The entry scene only holds an instance of that prefab, which is why the earlier edit never changed anything visible.

@@ -218,53 +218,49 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
 }
 
 /**
- * Hides the pulse prefab by collapsing its two mesh children.
+ * Hides the pulse glow by neutralising its material parameters.
  *
- * <p>The drawn pulse zone is the prefab in block 255: "inner_pulse" and "outer_pulse" each
- * carry a transform, a mesh and a material. The entry scene only holds an instance whose
- * deltas override those children, so editing the instance changes nothing visible.
+ * <p>The glow is the block-255 prefab: "inner_pulse" and "outer_pulse" share one mesh and one
+ * material, so they are not different sizes — the visible ring size and brightness come from
+ * matParams on each material override. Collapsing localScale therefore changed nothing.
  *
- * <p>Every replacement has exactly the same length as the value it replaces, so the decoded
- * payload keeps its size and the block still fits its original Zstd frame unchanged. That
- * matters here: growing a frame shifted the container and broke entering/leaving an app.
+ * <p>Zeroing radialRampStrength (ring brightness) and noiseStrength removes the glow while the
+ * mesh, transform and every other parameter stay valid. Each replacement keeps the exact width
+ * of the literal it replaces, so the block keeps its 7800-byte payload and its original Zstd
+ * frame; growing a frame is what broke entering and leaving apps earlier.
  */
 bool patch_pulse_prefab(std::vector<uint8_t>& raw) {
     if (raw.size() != 7800) return false;   // pulse prefab of the tested VrShell build
     std::string source(raw.begin(), raw.end());
-    int collapsed = 0;
-    for (const char* name : {"inner_pulse", "outer_pulse"}) {
-        const std::string marker = std::string(R"("name":")") + name + '"';
-        const size_t entity = source.find(marker);
-        if (entity == std::string::npos ||
-            source.find(marker, entity + marker.size()) != std::string::npos) return false;
-        const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-        const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+    int changed = 0;
+    for (const char* entity_name : {"inner_pulse", "outer_pulse"}) {
+        for (const char* parameter : {R"("parameterName":"matParams.radialRampStrength")",
+                                      R"("parameterName":"matParams.noiseStrength")"}) {
+            const std::string entity_marker = std::string(R"("name":")") + entity_name + '"';
+            const size_t entity = source.find(entity_marker);
+            if (entity == std::string::npos) return false;
+            const size_t next_entity = source.find(R"({"id":)", entity + entity_marker.size());
+            const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
 
-        const size_t scale = source.find(R"("localScale":{)", entity);
-        if (scale == std::string::npos || scale > limit) return false;
-        const size_t close = source.find('}', scale);
-        if (close == std::string::npos || close > limit) return false;
+            const std::string key(parameter);
+            const size_t at = source.find(key, entity);
+            if (at == std::string::npos || at > limit) return false;
 
-        std::string block = source.substr(scale, close - scale + 1);
-        for (const char* axis : {R"("x":)", R"("y":)", R"("z":)"}) {
-            const std::string key(axis);
-            const size_t key_at = block.find(key);
-            if (key_at == std::string::npos) return false;
-            const size_t value_at = key_at + key.size();
-            size_t value_end = value_at;
-            while (value_end < block.size() && block[value_end] != ',' && block[value_end] != '}') {
-                ++value_end;
-            }
-            // Same width as the original literal: the payload must not change length.
-            const std::string zeros(value_end - value_at, '0');
-            if (zeros.size() < 3) return false;
-            block.replace(value_at, value_end - value_at,
-                    "0." + std::string(zeros.size() - 2, '0'));
+            const size_t value_at = source.find(R"("x":)", at);
+            if (value_at == std::string::npos || value_at > limit) return false;
+            const size_t start = value_at + 4;
+            size_t end = start;
+            while (end < source.size() && source[end] != ',' && source[end] != '}') ++end;
+            if (end > limit) return false;
+
+            const size_t width = end - start;
+            // A JSON float keeps at least "0.x": anything shorter is not a value we expect.
+            if (width < 3 || source.find('.', start) >= end) return false;
+            source.replace(start, width, "0." + std::string(width - 2, '0'));
+            ++changed;
         }
-        source.replace(scale, close - scale + 1, block);
-        ++collapsed;
     }
-    if (collapsed != 2 || source.size() != raw.size()) return false;
+    if (changed != 4 || source.size() != raw.size()) return false;
     raw.assign(source.begin(), source.end());
     return true;
 }
