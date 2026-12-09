@@ -141,6 +141,7 @@ public final class QuestHooks {
             installDynamicPinFilter(lpparam.classLoader);
             installDynamicAppsAdapterFilter(lpparam.classLoader);
             installDynamicAppsDataSourceFilter(lpparam.classLoader);
+            installDynamicAppsViewModelFilter(lpparam.classLoader);
             installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
@@ -419,6 +420,54 @@ public final class QuestHooks {
             XposedBridge.log(message);
         } catch (Throwable t) {
             String message = TAG + ": DynamicAppsContentAdapter data-source hook unavailable: " + t;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        }
+    }
+
+    /**
+     * DynamicAppsViewModel.A0V() builds the live recent/dynamic dock list.
+     * Filter its returned copy before DynamicAppsContentAdapter receives the entries.
+     * In this SystemUX build each navigator item is an X.0h3 whose A03() returns its package id.
+     */
+    private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
+        try {
+            final Class<?> viewModel = Class.forName("X.0nw", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(viewModel, "A0V", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Object result = param.getResult();
+                        if (!(result instanceof java.util.List)) return;
+                        java.util.List<?> source = (java.util.List<?>) result;
+                        java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+                        int removed = 0;
+                        for (Object item : source) {
+                            String packageName = dynamicAdapterItemPackage(item);
+                            if (LIGHTNING_SIDELOAD_PKG.equals(packageName)
+                                    || LIGHTNING_METASTORE_PKG.equals(packageName)) {
+                                removed++;
+                            } else {
+                                filtered.add(item);
+                            }
+                        }
+                        if (removed > 0) param.setResult(filtered);
+                        String message = TAG + ": DynamicAppsViewModel.A0V items="
+                                + source.size() + " lightningRemoved=" + removed;
+                        LogGate.log(message);
+                        XposedBridge.log(message);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + ": DynamicAppsViewModel.A0V filter failed: " + t);
+                        LogGate.log(TAG + ": DynamicAppsViewModel.A0V filter failed: " + t);
+                    }
+                }
+            });
+            String message = TAG + ": DynamicAppsViewModel hooks A0V="
+                    + (hooks == null ? 0 : hooks.size());
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            String message = TAG + ": DynamicAppsViewModel filter unavailable: " + t;
             LogGate.log(message);
             XposedBridge.log(message);
         }
