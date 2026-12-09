@@ -473,6 +473,12 @@ public final class QuestHooks {
 
     private static String dynamicAdapterItemPackage(Object item) {
         if (item == null) return null;
+
+        // Lightning can be represented by BarItemData / AppPanelData instead of App.
+        // Keep the existing direct App/packageName checks as a fallback for other entries.
+        String lightning = DockItemMatcher.lightningPackage(item);
+        if (lightning != null) return lightning;
+
         try {
             Object direct = XposedHelpers.getObjectField(item, "packageName");
             if (direct instanceof String) return (String) direct;
