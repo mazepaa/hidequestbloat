@@ -1,3 +1,10 @@
+## 1.4.18
+
+- Re-filter Lightning immediately before SystemUX reads the dynamic dock adapter item count, covering lists populated or replaced after adapter construction.
+- The Library interaction hooks and transition patch are unchanged.
+- Lightning повторно фильтруется непосредственно перед чтением количества элементов динамического дока SystemUX — в том числе после асинхронного заполнения или замены списка.
+- Обработчики «Библиотеки» и патч перехода не изменялись.
+
 ## 1.4.17
 
 - Filter Lightning from the dynamic-apps update source before the SystemUX adapter processes it; keep the post-construction adapter filter as a fallback.
