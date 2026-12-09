@@ -1,3 +1,12 @@
+## 1.4.28
+
+- **Disable pulse** now hides the pulse and the gaming zone. They are the `inner_pulse` / `outer_pulse` meshes of the pulse prefab (block 255), and both are collapsed to zero scale. The entry scene only holds an instance of that prefab, which is why the earlier edit never changed anything visible.
+- Every replacement is exactly as long as the value it replaces, so the block keeps its original size and frame. No container growth, which is what broke entering and leaving apps in 1.4.26.
+- The pulse colour setting is not part of this build.
+- **«Отключить пульс»** теперь скрывает пульс и игровую зону. Это меши `inner_pulse` / `outer_pulse` префаба пульса (блок 255), оба схлопываются до нулевого масштаба. Сцена входа содержит лишь экземпляр этого префаба — поэтому прежняя правка ничего видимого не меняла.
+- Каждая замена по длине ровно равна заменяемому значению, поэтому блок сохраняет исходный размер и кадр. Роста контейнера нет — именно он ломал вход и выход из приложений в 1.4.26.
+- Настройка цвета пульса в эту сборку не входит.
+
 ## 1.4.27
 
 - Move **Allow settings write** directly under **Apply settings**, so the permission that makes saved switches persist sits next to the button that applies them.

@@ -98,6 +98,12 @@ constexpr size_t kPathwayLightSkyColorOffset = 17648;
 constexpr size_t kPathwayLightSkyVertexCount = 1558;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
+/**
+ * The pulse prefab: a "pulse" root with "inner_pulse" and "outer_pulse" mesh children.
+ * The entry scene (block 13) only holds an instance whose deltas override those children,
+ * so the meshes that are actually drawn are defined here.
+ */
+constexpr uint32_t kPulsePrefabBlock = 255;
 constexpr size_t kMeshVertexStride = 20;
 constexpr size_t kPathwayLightFloorColorOffset = 12240;
 constexpr size_t kPathwayLightFloorVertexCount = 1090;
@@ -212,98 +218,55 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
 }
 
 /**
- * Removes the pulse mesh from the entry scene.
+ * Hides the pulse prefab by collapsing its two mesh children.
  *
- * <p>The pulse entity carries MeshPlatformComponents and no localScale, so it cannot be
- * collapsed the way the particles are. Dropping the mesh components stops the renderer from
- * drawing it and keeps the entity itself in the scene graph.
+ * <p>The drawn pulse zone is the prefab in block 255: "inner_pulse" and "outer_pulse" each
+ * carry a transform, a mesh and a material. The entry scene only holds an instance whose
+ * deltas override those children, so editing the instance changes nothing visible.
  *
- * <p>All matching component objects are removed: the shipped scene stores two of them in the
- * entity's delta. Components are separated by "," in the compact scene, but the exact layout
- * between objects is not assumed beyond that — a missing separator after the object means it
- * was the last element, so the comma before it is dropped instead.
- *
- * <p>The edit shortens the JSON payload. The result is compressed below and the shared
- * padding step fills any shortfall with a skippable frame, so the block must declare its own
- * decoded size afterwards.
+ * <p>Every replacement has exactly the same length as the value it replaces, so the decoded
+ * payload keeps its size and the block still fits its original Zstd frame unchanged. That
+ * matters here: growing a frame shifted the container and broke entering/leaving an app.
  */
-bool remove_pulse_entity(std::vector<uint8_t>& raw) {
-    const std::string marker = R"("name":"pulse")";
-    const std::string mesh_class =
-            R"("class":"horizon::platform_api::MeshPlatformComponent")";
-
-    int removed = 0;
-    // One pass per component: the shipped scene stores two mesh components in the pulse
-    // entity's delta. Every search is anchored at the entity, so components of the other
-    // entities (pathway_light_floor, pathway_light_sky, sky_paint) are never touched.
-    for (int pass = 0; pass < 8; ++pass) {
-        std::string source(raw.begin(), raw.end());
+bool patch_pulse_prefab(std::vector<uint8_t>& raw) {
+    if (raw.size() != 7800) return false;   // pulse prefab of the tested VrShell build
+    std::string source(raw.begin(), raw.end());
+    int collapsed = 0;
+    for (const char* name : {"inner_pulse", "outer_pulse"}) {
+        const std::string marker = std::string(R"("name":")") + name + '"';
         const size_t entity = source.find(marker);
         if (entity == std::string::npos ||
-            source.find(marker, entity + marker.size()) != std::string::npos) {
-            break;
-        }
+            source.find(marker, entity + marker.size()) != std::string::npos) return false;
         const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
         const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
 
-        const size_t start = source.find(mesh_class, entity);
-        if (start == std::string::npos || start > limit) break;
+        const size_t scale = source.find(R"("localScale":{)", entity);
+        if (scale == std::string::npos || scale > limit) return false;
+        const size_t close = source.find('}', scale);
+        if (close == std::string::npos || close > limit) return false;
 
-        // Walk back to the "{" that opens the component object holding this class field.
-        // The scene wraps every component as {"dataType":...,"data":{"class":...}}, so the
-        // inner object that directly opens the class field is not the component itself:
-        // climb out through the enclosing "data" object to the wrapper.
-        size_t open = start;
-        while (open > entity && source[open] != '{') --open;
-        if (source[open] != '{') break;
-        for (int level = 0; level < 2; ++level) {
-            size_t outer = open;
-            if (outer == 0) break;
-            --outer;
-            while (outer > entity && source[outer] != '{') --outer;
-            // Only climb while the enclosing object is still inside this entity and the
-            // inner object sits in a "data" field of it.
-            if (source[outer] != '{' || outer <= entity) break;
-            const std::string between = source.substr(outer, open - outer);
-            if (between.find(R"("dataType":)") == std::string::npos &&
-                between.find(R"("components":)") == std::string::npos) {
-                break;
+        std::string block = source.substr(scale, close - scale + 1);
+        for (const char* axis : {R"("x":)", R"("y":)", R"("z":)"}) {
+            const std::string key(axis);
+            const size_t key_at = block.find(key);
+            if (key_at == std::string::npos) return false;
+            const size_t value_at = key_at + key.size();
+            size_t value_end = value_at;
+            while (value_end < block.size() && block[value_end] != ',' && block[value_end] != '}') {
+                ++value_end;
             }
-            open = outer;
+            // Same width as the original literal: the payload must not change length.
+            const std::string zeros(value_end - value_at, '0');
+            if (zeros.size() < 3) return false;
+            block.replace(value_at, value_end - value_at,
+                    "0." + std::string(zeros.size() - 2, '0'));
         }
-
-        int depth = 0;
-        size_t close = open;
-        bool in_string = false;
-        for (; close < source.size(); ++close) {
-            const char c = source[close];
-            if (c == '"' && (close == 0 || source[close - 1] != '\\')) in_string = !in_string;
-            if (in_string) continue;
-            if (c == '{') ++depth;
-            else if (c == '}' && --depth == 0) break;
-        }
-        if (close >= source.size() || close > limit) break;
-
-        // Erase the object together with exactly one separator, so the array stays valid:
-        // a following "," is consumed (there is another element), otherwise the preceding
-        // "," is consumed (this was the last element).
-        size_t begin = open;
-        size_t end = close + 1;
-        if (end < source.size() && source[end] == ',') {
-            ++end;
-        } else {
-            while (begin > entity && (source[begin - 1] == ' ' || source[begin - 1] == '\t')) {
-                --begin;
-            }
-            if (begin > entity && source[begin - 1] == ',') {
-                --begin;
-            }
-        }
-        source.erase(begin, end - begin);
-        raw.assign(source.begin(), source.end());
-        ++removed;
+        source.replace(scale, close - scale + 1, block);
+        ++collapsed;
     }
-    return removed > 0;
+    if (collapsed != 2 || source.size() != raw.size()) return false;
+    raw.assign(source.begin(), source.end());
+    return true;
 }
 
 bool patch_transition_scene(std::vector<uint8_t>& raw) {
@@ -533,7 +496,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
                 block == kPathwayLightSkyMeshBlock;
         bool change = (animation_enabled && animation_block) ||
-                (pulse_disabled && block == kEntrySceneBlock) ||
+                (pulse_disabled && block == kPulsePrefabBlock) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
         if (!change) {
@@ -556,18 +519,18 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                // Rewritten when animation is enabled, or for the pulse edit alone.
+                // Rewritten only when animation is enabled; the pulse lives in its own prefab.
                 ok = !animation_enabled || patch_entry_scene(raw);
                 if (ok) {
-                    // The pulse edit is the only entry-scene change that shortens the
-                    // payload; it runs before any variant is compressed below.
-                    if (pulse_disabled) pulse_patched = remove_pulse_entity(raw);
+                    entry_scene = entry_scene || animation_enabled;
                     if (animation_enabled) {
-                        entry_scene = true;
-                        entry_scene_fallback = raw; // known-good tint-plus-pulse scene
+                        entry_scene_fallback = raw; // known-good tint-only scene
                         optional_sky_collapse = try_collapse_entry_sky(raw);
                     }
                 }
+            } else if (block == kPulsePrefabBlock) {
+                ok = patch_pulse_prefab(raw);
+                pulse_patched = ok;
             } else if (block == kTransitionSceneBlock) {
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
