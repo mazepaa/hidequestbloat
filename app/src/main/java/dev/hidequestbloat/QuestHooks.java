@@ -444,8 +444,7 @@ public final class QuestHooks {
                         int removed = 0;
                         for (Object item : source) {
                             String packageName = dynamicAdapterItemPackage(item);
-                            if (LIGHTNING_SIDELOAD_PKG.equals(packageName)
-                                    || LIGHTNING_METASTORE_PKG.equals(packageName)) {
+                            if (HIDDEN_PINS.contains(packageName)) {
                                 removed++;
                             } else {
                                 filtered.add(item);
@@ -483,8 +482,7 @@ public final class QuestHooks {
             int removed = 0;
             for (Object item : source) {
                 String packageName = dynamicAdapterItemPackage(item);
-                if (LIGHTNING_SIDELOAD_PKG.equals(packageName)
-                        || LIGHTNING_METASTORE_PKG.equals(packageName)) {
+                if (HIDDEN_PINS.contains(packageName)) {
                     removed++;
                 } else {
                     filtered.add(item);
@@ -516,8 +514,7 @@ public final class QuestHooks {
             int removed = 0;
             for (Object item : source) {
                 String packageName = dynamicAdapterItemPackage(item);
-                if (LIGHTNING_SIDELOAD_PKG.equals(packageName)
-                        || LIGHTNING_METASTORE_PKG.equals(packageName)) {
+                if (HIDDEN_PINS.contains(packageName)) {
                     removed++;
                 } else {
                     filtered.add(item);
