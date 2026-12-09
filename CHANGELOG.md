@@ -1,3 +1,10 @@
+## 1.4.25
+
+- Fix **Disable pulse**: the pulse entity exposes two mesh components wrapped as `{"dataType":…,"data":{"class":…}}`, and its id is a UUID rather than a `{"id":…}` header. The previous parser removed the inner object instead of the wrapper, produced invalid JSON and rejected the whole patch — which also dropped the transition colour.
+- The pulse edit now removes only its own mesh components, leaves every other scene entity untouched, and was validated against the entry scene extracted from the installed VrShell APK.
+- Исправлен **«Отключить пульс»**: у сущности пульса два меш-компонента, обёрнутых в `{"dataType":…,"data":{"class":…}}`, а её идентификатор — UUID, а не заголовок `{"id":…}`. Прежний разбор удалял внутренний объект вместо обёртки, давал некорректный JSON и отклонял весь патч — из-за этого пропадал и цвет перехода.
+- Теперь правка удаляет только собственные меш-компоненты пульса и не трогает остальные сущности сцены; проверено на сцене входа, извлечённой из установленного APK VrShell.
+
 ## 1.4.24
 
 - The FBCLAY rejection message now reports the block count and the state of every tracked block edit, so a failing block can be identified from the headset log.

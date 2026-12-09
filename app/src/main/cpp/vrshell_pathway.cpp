@@ -214,59 +214,96 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
 /**
  * Removes the pulse mesh from the entry scene.
  *
- * <p>The pulse entity has only a transform and a MeshPlatformComponent and no localScale,
- * so it cannot be collapsed the way the particles are. Dropping the mesh component stops the
- * renderer from drawing it and keeps the entity in the scene graph.
+ * <p>The pulse entity carries MeshPlatformComponents and no localScale, so it cannot be
+ * collapsed the way the particles are. Dropping the mesh components stops the renderer from
+ * drawing it and keeps the entity itself in the scene graph.
+ *
+ * <p>All matching component objects are removed: the shipped scene stores two of them in the
+ * entity's delta. Components are separated by "," in the compact scene, but the exact layout
+ * between objects is not assumed beyond that — a missing separator after the object means it
+ * was the last element, so the comma before it is dropped instead.
  *
  * <p>The edit shortens the JSON payload. The result is compressed below and the shared
- * padding step fills any shortfall with a skippable frame, so raw_size must be written from
- * raw.size() afterwards.
+ * padding step fills any shortfall with a skippable frame, so the block must declare its own
+ * decoded size afterwards.
  */
 bool remove_pulse_entity(std::vector<uint8_t>& raw) {
-    std::string source(raw.begin(), raw.end());
     const std::string marker = R"("name":"pulse")";
-    const size_t entity = source.find(marker);
-    if (entity == std::string::npos ||
-        source.find(marker, entity + marker.size()) != std::string::npos) return false;
-
-    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-    const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
-
     const std::string mesh_class =
             R"("class":"horizon::platform_api::MeshPlatformComponent")";
-    const size_t start = source.find(mesh_class, entity);
-    if (start == std::string::npos || start > limit) return false;
 
-    // Walk back to the "{" that opens the component object holding this class field.
-    size_t open = start;
-    while (open > entity && source[open] != '{') --open;
-    if (source[open] != '{') return false;
+    int removed = 0;
+    // One pass per component: the shipped scene stores two mesh components in the pulse
+    // entity's delta. Every search is anchored at the entity, so components of the other
+    // entities (pathway_light_floor, pathway_light_sky, sky_paint) are never touched.
+    for (int pass = 0; pass < 8; ++pass) {
+        std::string source(raw.begin(), raw.end());
+        const size_t entity = source.find(marker);
+        if (entity == std::string::npos ||
+            source.find(marker, entity + marker.size()) != std::string::npos) {
+            break;
+        }
+        const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+        const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
 
-    int depth = 0;
-    size_t close = open;
-    bool in_string = false;
-    for (; close < source.size(); ++close) {
-        const char c = source[close];
-        if (c == '"' && (close == 0 || source[close - 1] != '\\')) in_string = !in_string;
-        if (in_string) continue;
-        if (c == '{') ++depth;
-        else if (c == '}' && --depth == 0) break;
+        const size_t start = source.find(mesh_class, entity);
+        if (start == std::string::npos || start > limit) break;
+
+        // Walk back to the "{" that opens the component object holding this class field.
+        // The scene wraps every component as {"dataType":...,"data":{"class":...}}, so the
+        // inner object that directly opens the class field is not the component itself:
+        // climb out through the enclosing "data" object to the wrapper.
+        size_t open = start;
+        while (open > entity && source[open] != '{') --open;
+        if (source[open] != '{') break;
+        for (int level = 0; level < 2; ++level) {
+            size_t outer = open;
+            if (outer == 0) break;
+            --outer;
+            while (outer > entity && source[outer] != '{') --outer;
+            // Only climb while the enclosing object is still inside this entity and the
+            // inner object sits in a "data" field of it.
+            if (source[outer] != '{' || outer <= entity) break;
+            const std::string between = source.substr(outer, open - outer);
+            if (between.find(R"("dataType":)") == std::string::npos &&
+                between.find(R"("components":)") == std::string::npos) {
+                break;
+            }
+            open = outer;
+        }
+
+        int depth = 0;
+        size_t close = open;
+        bool in_string = false;
+        for (; close < source.size(); ++close) {
+            const char c = source[close];
+            if (c == '"' && (close == 0 || source[close - 1] != '\\')) in_string = !in_string;
+            if (in_string) continue;
+            if (c == '{') ++depth;
+            else if (c == '}' && --depth == 0) break;
+        }
+        if (close >= source.size() || close > limit) break;
+
+        // Erase the object together with exactly one separator, so the array stays valid:
+        // a following "," is consumed (there is another element), otherwise the preceding
+        // "," is consumed (this was the last element).
+        size_t begin = open;
+        size_t end = close + 1;
+        if (end < source.size() && source[end] == ',') {
+            ++end;
+        } else {
+            while (begin > entity && (source[begin - 1] == ' ' || source[begin - 1] == '\t')) {
+                --begin;
+            }
+            if (begin > entity && source[begin - 1] == ',') {
+                --begin;
+            }
+        }
+        source.erase(begin, end - begin);
+        raw.assign(source.begin(), source.end());
+        ++removed;
     }
-    if (close >= source.size() || close > limit) return false;
-
-    // Drop the object plus one separating comma so the array stays valid JSON.
-    size_t begin = open;
-    size_t end = close + 1;
-    if (end < source.size() && source[end] == ',') {
-        ++end;                                    // element followed by another
-    } else {
-        while (begin > entity && (source[begin - 1] == ' ' || source[begin - 1] == ',')) --begin;
-        if (begin == 0 || source[begin - 1] != ',') return false;  // no separator: not an array
-        --begin;                                  // drop the comma before the last element
-    }
-    source.erase(begin, end - begin);
-    raw.assign(source.begin(), source.end());
-    return true;
+    return removed > 0;
 }
 
 bool patch_transition_scene(std::vector<uint8_t>& raw) {
