@@ -424,7 +424,7 @@ public class SettingsActivity extends Activity {
                     + "Snowflakes disabled: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED, 0) + System.lineSeparator()
                     + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
                     + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
-                    + "Pulse disabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_DISABLED, 0) + System.lineSeparator()
+                    + "Pulse disabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_DISABLED, 1) + System.lineSeparator()
                     + "Pulse tint: " + Prefs.read(this, Keys.VRSHELL_PULSE_TINT, 0) + System.lineSeparator()
                     + "Launcher in dock: " + Prefs.read(this, Keys.SHOW_LAUNCHER_IN_DOCK, 0) + System.lineSeparator()
                     + "Patcher status: " + VrshellPathway.statusForDiagnostics() + System.lineSeparator()

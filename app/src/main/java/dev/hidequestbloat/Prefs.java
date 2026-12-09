@@ -92,7 +92,7 @@ final class Prefs {
     }
 
     static boolean vrShellPulseDisabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_PULSE_DISABLED, 0) == 1;
+        return c != null && read(c, Keys.VRSHELL_PULSE_DISABLED, 1) == 1;
     }
 
     /** Pulse tint as 0xRRGGBB, or 0 for the stock colour. */

@@ -1,3 +1,8 @@
+## 1.4.27
+
+- **Disable pulse** is enabled by default, so the logo glow is removed immediately on a fresh install without changing the transition colour, snowflakes, clouds, wind, or dock settings.
+- **«Отключить пульс»** теперь включено по умолчанию: свечение за логотипом убирается сразу после установки; цвет перехода, снежинки, облака, ветер и настройки дока не затрагиваются.
+
 ## 1.4.26
 
 - **Disable pulse** now works. The pulse prefab lives in block 255 (`inner_pulse` and `outer_pulse`), while the entry scene only holds an instance whose deltas override it; the previous edit changed the instance and nothing visible. The prefab's two meshes are now collapsed, which removes the glow without touching anything else.
