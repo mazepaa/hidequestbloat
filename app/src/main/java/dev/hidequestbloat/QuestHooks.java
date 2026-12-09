@@ -354,14 +354,25 @@ public final class QuestHooks {
     private static void installDynamicAppsAdapterFilter(ClassLoader cl) {
         try {
             final Class<?> adapter = Class.forName("X.0gS", false, cl);
-            java.util.Set<XC_MethodHook.Unhook> hooks =
+            java.util.Set<XC_MethodHook.Unhook> constructorHooks =
                     XposedBridge.hookAllConstructors(adapter, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     filterDynamicAppsAdapterItems(param.thisObject);
                 }
             });
-            String message = TAG + ": DynamicAppsContentAdapter constructor hooks="
-                    + (hooks == null ? 0 : hooks.size());
+
+            // The adapter's A0C list is often populated or replaced asynchronously AFTER
+            // construction. A06() is RecyclerView.Adapter.getItemCount(); filter immediately
+            // before the count is read so the next layout never sees Lightning as an item.
+            java.util.Set<XC_MethodHook.Unhook> countHooks =
+                    XposedBridge.hookAllMethods(adapter, "A06", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    filterDynamicAppsAdapterItems(param.thisObject);
+                }
+            });
+            String message = TAG + ": DynamicAppsContentAdapter hooks constructors="
+                    + (constructorHooks == null ? 0 : constructorHooks.size())
+                    + " itemCount=" + (countHooks == null ? 0 : countHooks.size());
             LogGate.log(message);
             XposedBridge.log(message);
         } catch (Throwable t) {
