@@ -51,6 +51,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton topCloudsSwitch;
     private CompoundButton windSwitch;
     private CompoundButton pulseSwitch;
+    private CompoundButton launcherDockSwitch;
     private CompoundButton transitionSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
@@ -357,6 +358,14 @@ public class SettingsActivity extends Activity {
                         "Tap opens Lightning Launcher, long press opens the Library."),
                 Keys.LIBRARY_REMAP);
 
+        // Default off: Lightning is launched from the Library button, so its own dock tile is
+        // redundant. Turn this on to keep the tile in the dock's recently-used list.
+        launcherDockSwitch = addSwitchRow(dockCard,
+                t("Показывать лаунчер в доке", "Show launcher in dock"),
+                t("Выкл — Lightning не появляется в доке после запуска из «Библиотеки».",
+                        "Off keeps Lightning out of the dock after launching it from the Library."),
+                Keys.SHOW_LAUNCHER_IN_DOCK);
+
         destinationCardSwitch = addSwitchRow(dockCard,
                 t("Прозрачная заглушка паузы", "Transparent pause placeholder"),
                 t("Убирает фон заглушки паузы в приложении. Выключи, чтобы вернуть обычный вид.",
@@ -416,6 +425,8 @@ public class SettingsActivity extends Activity {
                     + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
                     + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
                     + "Pulse disabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_DISABLED, 0) + System.lineSeparator()
+                    + "Pulse tint: " + Prefs.read(this, Keys.VRSHELL_PULSE_TINT, 0) + System.lineSeparator()
+                    + "Launcher in dock: " + Prefs.read(this, Keys.SHOW_LAUNCHER_IN_DOCK, 0) + System.lineSeparator()
                     + "Patcher status: " + VrshellPathway.statusForDiagnostics() + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
@@ -604,6 +615,73 @@ public class SettingsActivity extends Activity {
                 t("Убирает пульсирующее свечение вокруг логотипа.",
                         "Removes the pulsing glow around the logo."),
                 Keys.VRSHELL_PULSE_DISABLED);
+
+        final TextView pulseColour = text(
+                t("Цвет пульса: ", "Pulse colour: ") + pulseColourLabel(Prefs.vrShellPulseTint(this)),
+                13, false);
+        pulseColour.setTextColor(0xFFCCCCCC);
+        effectsCard.addView(pulseColour, lp(10));
+        MaterialButton pickPulse = actionButton(t("Выбрать цвет пульса", "Choose pulse colour"), null);
+        pickPulse.setOnClickListener(v -> showPulseColourDialog(pulseColour));
+        effectsCard.addView(pickPulse, lp(6));
+    }
+
+    /** Label for the stored pulse tint; 0 means the stock white-lilac colour is kept. */
+    private String pulseColourLabel(int rgb) {
+        return rgb == 0
+                ? t("как в системе (бело-сиреневый)", "system default (white-lilac)")
+                : colourLabel(rgb);
+    }
+
+    /** Small HEX dialog for the pulse tint; applying triggers the VrShell restart prompt. */
+    private void showPulseColourDialog(final TextView label) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint("#RRGGBB");
+        input.setText(Prefs.vrShellPulseTint(this) == 0
+                ? "" : colourLabel(Prefs.vrShellPulseTint(this)).replace("#", ""));
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        int pad = dp(20);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, dp(8), pad, dp(4));
+        box.addView(note(t("HEX-цвет пульса и игровой зоны. Оставь поле пустым, чтобы вернуть цвет системы.",
+                "HEX colour of the pulse and gaming zone. Leave empty to return to the system colour.")));
+        box.addView(input, lp(8));
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(t("Цвет пульса", "Pulse colour"))
+                .setView(box)
+                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setNeutralButton(t("Сбросить", "Reset"), (dialog, which) -> savePulseTint(0, label))
+                .setPositiveButton(t("Применить", "Apply"), (dialog, which) -> {
+                    String raw = input.getText().toString().trim();
+                    if (raw.isEmpty()) {
+                        savePulseTint(0, label);
+                        return;
+                    }
+                    int rgb = parseColour(raw);
+                    if (rgb < 0) {
+                        status.setText(t("Неверный HEX-код.", "Invalid HEX code."));
+                        return;
+                    }
+                    savePulseTint(rgb, label);
+                })
+                .show();
+    }
+
+    private void savePulseTint(final int rgb, final TextView label) {
+        new Thread(() -> {
+            final boolean ok = writeSetting(Keys.VRSHELL_PULSE_TINT, rgb);
+            runOnUiThread(() -> {
+                label.setText(t("Цвет пульса: ", "Pulse colour: ") + pulseColourLabel(rgb));
+                status.setText(ok
+                        ? t("Сохранено. Нажми «Применить настройки».",
+                            "Saved. Press Apply settings.")
+                        : t("Не сохранено: нет доступа или root.",
+                            "Not saved: no permission or root."));
+            });
+        }, "hqb-pulse-tint").start();
     }
 
     private void addTransitionControls(LinearLayout root) {
@@ -793,7 +871,8 @@ public class SettingsActivity extends Activity {
                                     || Keys.VRSHELL_SNOWFLAKES_DISABLED.equals(key)
                                     || Keys.VRSHELL_TOP_CLOUDS_DISABLED.equals(key)
                                     || Keys.VRSHELL_WIND_DISABLED.equals(key)
-                                    || Keys.VRSHELL_PULSE_DISABLED.equals(key);
+                                    || Keys.VRSHELL_PULSE_DISABLED.equals(key)
+                                    || Keys.VRSHELL_PULSE_TINT.equals(key);
                             status.setText(vrShellSetting
                                     ? t("Сохранено. Нажми «Применить настройки».",
                                         "Saved. Press Apply settings.")
@@ -853,6 +932,9 @@ public class SettingsActivity extends Activity {
         }
         if (pulseSwitch != null) {
             pulseSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_PULSE_DISABLED) == 1);
+        }
+        if (launcherDockSwitch != null) {
+            launcherDockSwitch.setChecked(Prefs.read(this, Keys.SHOW_LAUNCHER_IN_DOCK) == 1);
         }
         if (transitionSwitch != null) {
             transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1);

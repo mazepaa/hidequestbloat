@@ -98,6 +98,12 @@ constexpr size_t kPathwayLightSkyColorOffset = 17648;
 constexpr size_t kPathwayLightSkyVertexCount = 1558;
 constexpr uint32_t kParticlesBlock = 242;
 constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
+/**
+ * The pulse prefab: a "pulse" root with "inner_pulse" and "outer_pulse" mesh children.
+ * The entry scene (block 13) only holds an instance whose deltas override those children,
+ * so the visible meshes and their materials live here.
+ */
+constexpr uint32_t kPulsePrefabBlock = 255;
 constexpr size_t kMeshVertexStride = 20;
 constexpr size_t kPathwayLightFloorColorOffset = 12240;
 constexpr size_t kPathwayLightFloorVertexCount = 1090;
@@ -212,98 +218,86 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
 }
 
 /**
- * Removes the pulse mesh from the entry scene.
+ * Locates the byte range of one entity's localScale values inside a scene block.
  *
- * <p>The pulse entity carries MeshPlatformComponents and no localScale, so it cannot be
- * collapsed the way the particles are. Dropping the mesh components stops the renderer from
- * drawing it and keeps the entity itself in the scene graph.
- *
- * <p>All matching component objects are removed: the shipped scene stores two of them in the
- * entity's delta. Components are separated by "," in the compact scene, but the exact layout
- * between objects is not assumed beyond that — a missing separator after the object means it
- * was the last element, so the comma before it is dropped instead.
- *
- * <p>The edit shortens the JSON payload. The result is compressed below and the shared
- * padding step fills any shortfall with a skippable frame, so the block must declare its own
- * decoded size afterwards.
+ * <p>Scenes here are compact JSON with an entity per object; the search is anchored at the
+ * entity name and bounded by the next entity, so neighbouring entities are never touched.
  */
-bool remove_pulse_entity(std::vector<uint8_t>& raw) {
-    const std::string marker = R"("name":"pulse")";
-    const std::string mesh_class =
-            R"("class":"horizon::platform_api::MeshPlatformComponent")";
+bool find_local_scale(const std::string& source, const char* name, size_t& at, size_t& end) {
+    const std::string marker = std::string(R"("name":")") + name + '"';
+    const size_t entity = source.find(marker);
+    if (entity == std::string::npos ||
+        source.find(marker, entity + marker.size()) != std::string::npos) return false;
+    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+    const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+    const size_t scale = source.find(R"("localScale":{)", entity);
+    if (scale == std::string::npos || scale > limit) return false;
+    const size_t close = source.find('}', scale);
+    if (close == std::string::npos || close > limit) return false;
+    at = scale;
+    end = close + 1;
+    return true;
+}
 
-    int removed = 0;
-    // One pass per component: the shipped scene stores two mesh components in the pulse
-    // entity's delta. Every search is anchored at the entity, so components of the other
-    // entities (pathway_light_floor, pathway_light_sky, sky_paint) are never touched.
-    for (int pass = 0; pass < 8; ++pass) {
-        std::string source(raw.begin(), raw.end());
-        const size_t entity = source.find(marker);
-        if (entity == std::string::npos ||
-            source.find(marker, entity + marker.size()) != std::string::npos) {
-            break;
+/** Zeroes both axis values of a localScale object: {"x":..,"y":..,"z":..}. */
+std::string collapse_scale(const std::string& scale) {
+    std::string out = scale;
+    size_t pos = 0;
+    for (const char* axis : {R"("x":)", R"("y":)", R"("z":)"}) {
+        const std::string key(axis);
+        const size_t key_at = out.find(key, pos);
+        if (key_at == std::string::npos) return out;
+        size_t value_at = key_at + key.size();
+        size_t value_end = value_at;
+        while (value_end < out.size() && out[value_end] != ',' && out[value_end] != '}') ++value_end;
+        out.replace(value_at, value_end - value_at, "0.0000000000000000");
+        pos = value_at + 16;
+    }
+    return out;
+}
+
+/**
+ * Hides or recolours the pulse prefab (block 255).
+ *
+ * <p>The entry scene only holds an instance of this prefab: its deltas override the prefab's
+ * "inner_pulse" and "outer_pulse" children, whose meshes and materials are defined here.
+ * Editing the instance therefore never changed what was drawn.
+ *
+ * <p>Hiding collapses both children to zero scale, which preserves every numeric token's
+ * width and removes the pulse without touching the parent's placement. Recolouring rewrites
+ * the material tint of both children in place.
+ */
+bool patch_pulse_prefab(std::vector<uint8_t>& raw, bool hide, int rgb) {
+    std::string source(raw.begin(), raw.end());
+    bool any = false;
+    for (const char* name : {"inner_pulse", "outer_pulse"}) {
+        size_t at = 0;
+        size_t end = 0;
+        if (!find_local_scale(source, name, at, end)) continue;
+        if (hide) {
+            source.replace(at, end - at, collapse_scale(source.substr(at, end - at)));
+            any = true;
+            continue;
         }
+        // Recolour: the MaterialPlatformComponent tint of this entity.
+        const std::string marker = std::string(R"("name":")") + name + '"';
+        const size_t entity = source.find(marker);
         const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
         const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
-
-        const size_t start = source.find(mesh_class, entity);
-        if (start == std::string::npos || start > limit) break;
-
-        // Walk back to the "{" that opens the component object holding this class field.
-        // The scene wraps every component as {"dataType":...,"data":{"class":...}}, so the
-        // inner object that directly opens the class field is not the component itself:
-        // climb out through the enclosing "data" object to the wrapper.
-        size_t open = start;
-        while (open > entity && source[open] != '{') --open;
-        if (source[open] != '{') break;
-        for (int level = 0; level < 2; ++level) {
-            size_t outer = open;
-            if (outer == 0) break;
-            --outer;
-            while (outer > entity && source[outer] != '{') --outer;
-            // Only climb while the enclosing object is still inside this entity and the
-            // inner object sits in a "data" field of it.
-            if (source[outer] != '{' || outer <= entity) break;
-            const std::string between = source.substr(outer, open - outer);
-            if (between.find(R"("dataType":)") == std::string::npos &&
-                between.find(R"("components":)") == std::string::npos) {
-                break;
-            }
-            open = outer;
-        }
-
-        int depth = 0;
-        size_t close = open;
-        bool in_string = false;
-        for (; close < source.size(); ++close) {
-            const char c = source[close];
-            if (c == '"' && (close == 0 || source[close - 1] != '\\')) in_string = !in_string;
-            if (in_string) continue;
-            if (c == '{') ++depth;
-            else if (c == '}' && --depth == 0) break;
-        }
-        if (close >= source.size() || close > limit) break;
-
-        // Erase the object together with exactly one separator, so the array stays valid:
-        // a following "," is consumed (there is another element), otherwise the preceding
-        // "," is consumed (this was the last element).
-        size_t begin = open;
-        size_t end = close + 1;
-        if (end < source.size() && source[end] == ',') {
-            ++end;
-        } else {
-            while (begin > entity && (source[begin - 1] == ' ' || source[begin - 1] == '\t')) {
-                --begin;
-            }
-            if (begin > entity && source[begin - 1] == ',') {
-                --begin;
-            }
-        }
-        source.erase(begin, end - begin);
-        raw.assign(source.begin(), source.end());
-        ++removed;
+        const size_t tint = source.find(R"("tint":{"r":)", entity);
+        if (tint == std::string::npos || tint > limit) continue;
+        const size_t tint_end = source.find('}', tint);
+        if (tint_end == std::string::npos || tint_end > limit) continue;
+        char value[128];
+        std::snprintf(value, sizeof(value),
+                R"("tint":{"r":%.6f,"g":%.6f,"b":%.6f,"a":1.0)",
+                ((rgb >> 16) & 0xFF) / 255.0, ((rgb >> 8) & 0xFF) / 255.0, (rgb & 0xFF) / 255.0);
+        source.replace(tint, tint_end - tint, value);
+        any = true;
     }
-    return removed > 0;
+    if (!any) return false;
+    raw.assign(source.begin(), source.end());
+    return true;
 }
 
 bool patch_transition_scene(std::vector<uint8_t>& raw) {
@@ -488,7 +482,8 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, bool animation_enabled, bool snowflakes_disabled,
-                   bool upper_clouds_disabled, bool wind_disabled, bool pulse_disabled) {
+                   bool upper_clouds_disabled, bool wind_disabled, bool pulse_disabled,
+                   int pulse_tint) {
     static const char magic[] = "FBCLAYPACKAGE01";
     if (!input || input_size < kHeaderSize ||
         std::memcmp(input, magic, sizeof(magic)) != 0) {
@@ -533,7 +528,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
                 block == kPathwayLightSkyMeshBlock;
         bool change = (animation_enabled && animation_block) ||
-                (pulse_disabled && block == kEntrySceneBlock) ||
+                ((pulse_disabled || pulse_tint > 0) && block == kPulsePrefabBlock) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
         if (!change) {
@@ -553,21 +548,27 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     block == kPathwayLightFloorMeshBlock ||
                     block == kPathwayLightSkyMeshBlock;
             bool ok = false;
+            // Only the pulse prefab may outgrow its slot: a recolour adds bytes to a block
+            // whose stock frame already fills it exactly. Every other block must keep its
+            // length so the container layout stays predictable.
+            const bool allow_growth = block == kPulsePrefabBlock;
+            bool grew = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                // Rewritten when animation is enabled, or for the pulse edit alone.
+                // Rewritten when animation is enabled; the pulse lives in its own prefab.
                 ok = !animation_enabled || patch_entry_scene(raw);
                 if (ok) {
-                    // The pulse edit is the only entry-scene change that shortens the
-                    // payload; it runs before any variant is compressed below.
-                    if (pulse_disabled) pulse_patched = remove_pulse_entity(raw);
+                    entry_scene = entry_scene || animation_enabled;
                     if (animation_enabled) {
-                        entry_scene = true;
-                        entry_scene_fallback = raw; // known-good tint-plus-pulse scene
+                        entry_scene_fallback = raw; // known-good tint-only scene
                         optional_sky_collapse = try_collapse_entry_sky(raw);
                     }
                 }
+            } else if (block == kPulsePrefabBlock) {
+                // Hide and recolour are independent: hide wins when both are requested.
+                ok = patch_pulse_prefab(raw, pulse_disabled, pulse_tint);
+                if (ok) pulse_patched = true;
             } else if (block == kTransitionSceneBlock) {
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
@@ -736,18 +737,26 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                         block);
             }
             if (compressed_size == 0) {
-                if (best_size > frame_size) {
+                if (best_size > frame_size && allow_growth) {
+                    // A tint can need a few more bytes than the stock frame. The container
+                    // stores a single index offset at byte 16 and no per-block offsets, so a
+                    // longer frame is valid as long as that offset and the total size are
+                    // updated; the index itself is appended unchanged below.
+                    compressed_size = best_size;
+                    grew = true;
+                } else if (best_size > frame_size) {
                     error = "FBCLAY block " + std::to_string(block) +
                             " cannot fit into its original " + std::to_string(frame_size) +
                             " bytes (needs " + std::to_string(best_size) + ")";
+                    return false;
                 } else {
                     error = "FBCLAY block " + std::to_string(block) + " compresses to " +
                             std::to_string(best_size) + " bytes, " +
                             std::to_string(frame_size - best_size) +
                             " short of " + std::to_string(frame_size) +
                             " which is too few to pad";
+                    return false;
                 }
-                return false;
             }
             const size_t out_at = output.size();
             output.resize(out_at + 5);
@@ -759,9 +768,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
 
             // Pad back to the original frame length with a skippable frame, which zstd
             // decoders ignore. This keeps every later offset and the total size identical
-            // to the stock container.
-            const size_t padding = frame_size - compressed_size;
-            if (padding > 0) {
+            // to the stock container; a grown frame simply has no padding.
+            if (compressed_size < frame_size) {
+                const size_t padding = frame_size - compressed_size;
                 if (padding < 8) {
                     error = "FBCLAY block " + std::to_string(block) +
                             " needs " + std::to_string(padding) +
@@ -785,7 +794,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched) ||
-        (pulse_disabled && !pulse_patched)) {
+        ((pulse_disabled || pulse_tint > 0) && !pulse_patched)) {
         // Name the failing condition: the generic message made a rejection undiagnosable.
         error = "FBCLAY block table did not match the expected VrShell build ("
                 "blocks=" + std::to_string(block) +
@@ -801,9 +810,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         return false;
     }
 
-    // With every rewritten frame padded back to its original length, the index stays where
-    // it was and the container keeps its exact size. Anything else means the build moved on.
-    if (output.size() != old_index) {
+    // Rewritten frames are padded back to their original length, so any difference means a
+    // frame grew. That only happens for the allow_growth case, and the index offset at
+    // byte 16 plus the appended tail below keep the container consistent.
+    if (output.size() < old_index) {
         error = "Rebuilt block table is " + std::to_string(output.size()) +
                 " bytes but the original index sat at " + std::to_string(old_index);
         return false;
@@ -812,10 +822,16 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     const uint32_t new_index = static_cast<uint32_t>(output.size());
     write_u32(output.data() + 16, new_index);
     output.insert(output.end(), input + old_index, input + input_size);
-    if (output.size() != input_size) {
+    if (output.size() != input_size + (new_index - old_index)) {
         error = "Rebuilt container size " + std::to_string(output.size()) +
-                " differs from the original " + std::to_string(input_size);
+                " differs from the expected " +
+                std::to_string(input_size + (new_index - old_index));
         return false;
+    }
+    if (new_index != old_index) {
+        __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                "HideQuestBloat/Pathway: container grew by %d bytes (block resized)",
+                static_cast<int>(new_index - old_index));
     }
     return true;
 }
@@ -1249,7 +1265,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
         JNIEnv* env, jclass, jbyteArray source, jboolean animation_enabled,
         jboolean snowflakes_disabled, jboolean upper_clouds_disabled,
-        jboolean wind_disabled, jboolean pulse_disabled) {
+        jboolean wind_disabled, jboolean pulse_disabled, jint pulse_tint) {
     if (!source) return nullptr;
     const jsize length = env->GetArrayLength(source);
     if (length <= 0) return nullptr;
@@ -1262,7 +1278,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativePatchPackage(
     if (!patch_package(input.data(), input.size(), output, error,
                        animation_enabled == JNI_TRUE, snowflakes_disabled == JNI_TRUE,
                        upper_clouds_disabled == JNI_TRUE, wind_disabled == JNI_TRUE,
-                       pulse_disabled == JNI_TRUE)) {
+                       pulse_disabled == JNI_TRUE, static_cast<int>(pulse_tint))) {
         LOGE("FBCLAY patch failed: %s", error.c_str());
         // The module log is the only reliable channel here: logcat is rewritten by the
         // shell's own log buffer, and the reason is what makes a rejection diagnosable.

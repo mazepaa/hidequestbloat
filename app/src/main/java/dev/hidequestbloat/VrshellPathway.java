@@ -23,7 +23,7 @@ final class VrshellPathway {
 
     private static native byte[] nativePatchPackage(byte[] source, boolean animationEnabled,
             boolean snowflakesDisabled, boolean topCloudsDisabled, boolean windDisabled,
-            boolean pulseDisabled);
+            boolean pulseDisabled, int pulseTint);
     private static native boolean nativeInstallBuffer(byte[] replacement);
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
@@ -47,8 +47,9 @@ final class VrshellPathway {
         final boolean topCloudsDisabled = Prefs.vrShellTopCloudsDisabled(context);
         final boolean windDisabled = Prefs.vrShellWindDisabled(context);
         final boolean pulseDisabled = Prefs.vrShellPulseDisabled(context);
+        final int pulseTint = Prefs.vrShellPulseTint(context);
         if (!animationEnabled && !snowflakesDisabled && !topCloudsDisabled && !windDisabled
-                && !pulseDisabled) {
+                && !pulseDisabled && pulseTint == 0) {
             status("skipped: stock animation and all effects enabled");
             return;
         }
@@ -61,7 +62,8 @@ final class VrshellPathway {
                 + " snowflakes_disabled=" + snowflakesDisabled
                 + " top_clouds_disabled=" + topCloudsDisabled
                 + " wind_disabled=" + windDisabled
-                + " pulse_disabled=" + pulseDisabled);
+                + " pulse_disabled=" + pulseDisabled
+                + " pulse_tint=" + pulseTint);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
@@ -78,7 +80,8 @@ final class VrshellPathway {
 
             LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
             byte[] patched = nativePatchPackage(original, animationEnabled,
-                    snowflakesDisabled, topCloudsDisabled, windDisabled, pulseDisabled);
+                    snowflakesDisabled, topCloudsDisabled, windDisabled, pulseDisabled,
+                    pulseTint);
             if (patched == null || patched.length != original.length) {
                 // The native side publishes the exact reason (which block, how many bytes
                 // short); without it a rejection is undiagnosable from the logs.
@@ -95,7 +98,8 @@ final class VrshellPathway {
                     + " snowflakes_disabled=" + snowflakesDisabled
                     + " top_clouds_disabled=" + topCloudsDisabled
                     + " wind_disabled=" + windDisabled
-                    + " pulse_disabled=" + pulseDisabled);
+                    + " pulse_disabled=" + pulseDisabled
+                    + " pulse_tint=" + pulseTint);
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }

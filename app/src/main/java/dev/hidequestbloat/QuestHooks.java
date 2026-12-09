@@ -683,6 +683,7 @@ public final class QuestHooks {
     /** Removes hidden packages from {@code aui_bar_apps_history}; returns null when unchanged. */
     private static String filterDockHistoryJson(String json) {
         try {
+            if (launcherAllowedInDock()) return null;
             org.json.JSONArray arr = new org.json.JSONArray(json);
             org.json.JSONArray out = new org.json.JSONArray();
             int removed = 0;
@@ -711,6 +712,33 @@ public final class QuestHooks {
         if (pkg == null) return false;
         return LIGHTNING_SIDELOAD_PKG.equals(pkg) || LIGHTNING_METASTORE_PKG.equals(pkg);
     }
+
+    /**
+     * Reads the "keep the launcher in the dock" setting once per dock refresh.
+     *
+     * <p>These hooks run inside System UX, so the value is read from the system settings the
+     * settings screen writes; a missing value keeps the default, which hides the icon.
+     */
+    private static boolean launcherAllowedInDock() {
+        final long now = android.os.SystemClock.uptimeMillis();
+        if (now - dockPrefReadAt < 1000) return launcherAllowed;
+        dockPrefReadAt = now;
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
+            current.setAccessible(true);
+            Object app = current.invoke(null);
+            if (app instanceof android.content.Context) {
+                launcherAllowed = Prefs.showLauncherInDock((android.content.Context) app);
+            }
+        } catch (Throwable ignored) {
+            // Keep the previous value; the default stays "hidden".
+        }
+        return launcherAllowed;
+    }
+
+    private static volatile boolean launcherAllowed = false;
+    private static volatile long dockPrefReadAt = 0;
 
     private static volatile Class<?> pinStoreIface;
     private static volatile String pinMaxMethod;

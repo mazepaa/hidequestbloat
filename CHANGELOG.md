@@ -1,3 +1,12 @@
+## 1.4.26
+
+- **Disable pulse** now works. The pulse prefab lives in block 255 (`inner_pulse` and `outer_pulse`), while the entry scene only holds an instance whose deltas override it; the previous edit changed the instance and nothing visible. The prefab's two meshes are now collapsed, which removes the glow without touching anything else.
+- Add a **pulse colour**: the white-lilac pulse / gaming zone can be tinted with any HEX value, or reset to the system colour. The tinted block is allowed to grow past its stock frame and the container index is rebuilt accordingly.
+- Add **Show launcher in dock**: off by default, Lightning no longer reappears in the dock after it is opened from the Library button; turn it on to keep the tile.
+- **«Отключить пульс»** теперь работает. Префаб пульса хранится в блоке 255 (`inner_pulse` и `outer_pulse`), а сцена входа содержит лишь его экземпляр с переопределениями; прежняя правка меняла экземпляр и визуально ничего не давала. Теперь схлопываются оба меша префаба — свечение исчезает, остальное не затрагивается.
+- Добавлен **цвет пульса**: бело-сиреневое свечение и игровую зону можно перекрасить любым HEX-цветом или вернуть системный.
+- Добавлена настройка **«Показывать лаунчер в доке»**: по умолчанию выключена, Lightning больше не появляется в доке после запуска из «Библиотеки»; включи, если иконка нужна.
+
 ## 1.4.25
 
 - Fix **Disable pulse**: the pulse entity exposes two mesh components wrapped as `{"dataType":…,"data":{"class":…}}`, and its id is a UUID rather than a `{"id":…}` header. The previous parser removed the inner object instead of the wrapper, produced invalid JSON and rejected the whole patch — which also dropped the transition colour.
