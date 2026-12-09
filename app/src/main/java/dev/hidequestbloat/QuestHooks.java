@@ -391,14 +391,30 @@ public final class QuestHooks {
     private static void installDynamicAppsDataSourceFilter(ClassLoader cl) {
         try {
             final Class<?> source = Class.forName("X.0gV", false, cl);
-            java.util.Set<XC_MethodHook.Unhook> hooks =
+            java.util.Set<XC_MethodHook.Unhook> constructorHooks =
                     XposedBridge.hookAllConstructors(source, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
-                    filterDynamicAppsListField(param.thisObject, "A02", "data source");
+                    filterDynamicAppsListField(param.thisObject, "A02", "data source constructor");
                 }
             });
-            String message = TAG + ": DynamicAppsContentAdapter data-source hooks="
-                    + (hooks == null ? 0 : hooks.size());
+
+            // X.0gV receives later dock updates through these callbacks. Its A02 list may be
+            // repopulated after construction, so filter it immediately before each callback
+            // consumes the list and not only once in the constructor.
+            int updateHooks = 0;
+            for (final String method : new String[]{"A2f", "A3F", "AJ0"}) {
+                java.util.Set<XC_MethodHook.Unhook> installed =
+                        XposedBridge.hookAllMethods(source, method, new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam param) {
+                        filterDynamicAppsListField(param.thisObject, "A02",
+                                "data source " + method);
+                    }
+                });
+                if (installed != null) updateHooks += installed.size();
+            }
+            String message = TAG + ": DynamicAppsContentAdapter data-source hooks constructors="
+                    + (constructorHooks == null ? 0 : constructorHooks.size())
+                    + " updates=" + updateHooks;
             LogGate.log(message);
             XposedBridge.log(message);
         } catch (Throwable t) {
