@@ -414,7 +414,7 @@ public final class QuestHooks {
                     filtered.add(item);
                 }
             }
-            if (removed > 0) XposedHelpers.setObjectField(owner, fieldName, filtered);
+            if (removed > 0) setObjectFieldCompat(owner, fieldName, filtered);
             String message = TAG + ": DynamicAppsContentAdapter " + label
                     + " items=" + source.size() + " lightningRemoved=" + removed;
             LogGate.log(message);
@@ -448,7 +448,7 @@ public final class QuestHooks {
                 }
             }
             if (removed > 0) {
-                XposedHelpers.setObjectField(adapter, "A0C", filtered);
+                setObjectFieldCompat(adapter, "A0C", filtered);
             }
             String message = TAG + ": DynamicAppsContentAdapter items="
                     + source.size() + " lightningRemoved=" + removed;
@@ -474,6 +474,22 @@ public final class QuestHooks {
             }
         } catch (Throwable ignored) { }
         return null;
+    }
+
+    /** Writes an obfuscated field without relying on XposedHelpers.setObjectField,
+     * which is absent from the compile-time Xposed API stub used by this project. */
+    private static void setObjectFieldCompat(Object target, String fieldName, Object value)
+            throws ReflectiveOperationException {
+        for (Class<?> type = target.getClass(); type != null && type != Object.class;
+             type = type.getSuperclass()) {
+            try {
+                java.lang.reflect.Field field = type.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                field.set(target, value);
+                return;
+            } catch (NoSuchFieldException ignored) { }
+        }
+        throw new NoSuchFieldException(fieldName);
     }
 
     private static String filterPinnedJson(String json) {
