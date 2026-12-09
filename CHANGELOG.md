@@ -1,3 +1,10 @@
+## 1.4.23
+
+- The **Restart VrShell** button is now **Apply settings** and restarts both VrShell and System UX, so transition and dock changes apply in one step.
+- The patch rejection message now includes the native reason, and the copied diagnostics list the last patch status, so a rejected FBCLAY container is diagnosable without a debugger.
+- Кнопка **«Перезагрузить VrShell»** теперь называется **«Применить настройки»** и перезапускает и VrShell, и System UX — изменения перехода и дока применяются за один шаг.
+- В сообщение об отказе патча добавлена причина от нативного кода, а скопированная диагностика показывает последний статус патча, поэтому отклонённый FBCLAY-контейнер можно разобрать без отладчика.
+
 ## 1.4.22
 
 - Keep Lightning Launcher out of the dock's recently-used list (`AUI_PREFERENCES:aui_bar_apps_history`). Opening Lightning with the Library button used to put it at the head of that list, so it reappeared in the dock even though the library-model filters removed it.

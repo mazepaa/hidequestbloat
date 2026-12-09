@@ -16,6 +16,8 @@ final class VrshellPathway {
     private static final String VR_SHELL = "com.oculus.vrshell";
     private static final String ASSET = "assets/main.1.com.oculus.vrshell.obb.png";
     private static volatile boolean started;
+    /** Set once the native patch was applied to this process. */
+    private static volatile boolean loaded = false;
 
     private VrshellPathway() {}
 
@@ -78,7 +80,14 @@ final class VrshellPathway {
             byte[] patched = nativePatchPackage(original, animationEnabled,
                     snowflakesDisabled, topCloudsDisabled, windDisabled, pulseDisabled);
             if (patched == null || patched.length != original.length) {
-                throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
+                // The native side publishes the exact reason (which block, how many bytes
+                // short); without it a rejection is undiagnosable from the logs.
+                String reason = null;
+                try {
+                    reason = nativeGetStatus();
+                } catch (Throwable ignored) { }
+                throw new IllegalStateException("FBCLAY patcher rejected this VrShell build"
+                        + (reason == null || reason.isEmpty() ? "" : "; " + reason));
             }
 
             LogGate.log("native FBCLAY patch returned " + patched.length
@@ -90,6 +99,7 @@ final class VrshellPathway {
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }
+            loaded = true;
             status("VrShell replacement accepted (" + patched.length
                     + " bytes); only requested transition resources were changed; GOT hook installation is pending");
             if (!nativeStartWatcher()) {
@@ -132,12 +142,25 @@ final class VrshellPathway {
 
     private static void fail(String message) {
         started = false;
+        lastFailure = message;
         status("failed: " + message);
         try {
             XposedBridge.log(TAG + ": " + message);
         } catch (Throwable ignored) {
             // logging must never take the shell down
         }
+    }
+
+    private static volatile String lastFailure = "";
+
+    /**
+     * Native patch status for the copied diagnostics. Native logging is attached to the
+     * process that performed the patch (VrShell), so querying it from here yields the exact
+     * block and byte counts when a patch was rejected.
+     */
+    static String statusForDiagnostics() {
+        if (!lastFailure.isEmpty()) return "failed: " + lastFailure;
+        return "ok (loaded=" + loaded + ")";
     }
 
     private static byte[] readAsset(ApplicationInfo info) throws Exception {

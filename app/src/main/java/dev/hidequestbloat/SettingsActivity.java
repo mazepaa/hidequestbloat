@@ -96,7 +96,7 @@ public class SettingsActivity extends Activity {
                 + "АНИМАЦИЯ И ЭФФЕКТЫ\n"
                 + "Патч читает FBCLAY-ресурс из APK VrShell или его split APK, меняет только выбранные данные в памяти и передаёт буфер нативному перехватчику. Исходный APK не переписывается. Нативный код ждёт загрузки libshell.so и перехватывает вызовы AAsset для открытия, чтения, получения длины, перемотки и закрытия ресурса. VrShell получает изменённый буфер как исходный ресурс. Перед патчем проверяются заголовок FBCLAY, номера блоков, размеры и маркеры сцены; при несовпадении патч отменяется, а не пытается угадать структуру. Цвет меняет пол Pathway. Переключатели независимы: «Отключить снежинки» удаляет снежинки; «Отключить облака сверху» — верхние облака; «Отключить потоки ветра» — боковые потоки. Если переключатель выключен, эффект сохраняется.\n\n"
                 + "КАК ПРИМЕНЯЮТСЯ ИЗМЕНЕНИЯ\n"
-                + "Изменения дока применяются при перестроении System UX. Изменения анимации и эффектов применяются при старте VrShell: нажми «Перезапустить VrShell». Перезапускается оболочка, не весь шлем.\n\n"
+                + "Изменения дока применяются при перестроении System UX, изменения анимации и эффектов — при старте VrShell. Нажми «Применить настройки»: VrShell и System UX перезапустятся оба, шлем при этом не перезагружается.\n\n"
                 + "ДИАГНОСТИКА И ОГРАНИЧЕНИЯ\n"
                 + "Логи выключены по умолчанию; включай их только для диагностики. Файловый лог ограничен по размеру и ротируется. Модуль не меняет системные APK на диске, но зависит от внутренних ресурсов Horizon OS — после обновления Meta совместимость может измениться. При сбое выключи модуль в LSPosed и перезагрузи гарнитуру.",
                 "HOW HIDEQUESTBLOAT WORKS\n\n"
@@ -108,7 +108,7 @@ public class SettingsActivity extends Activity {
                 + "ANIMATION AND EFFECTS\n"
                 + "The patch reads the FBCLAY asset from the VrShell APK or a split APK, edits selected data in memory and passes the buffer to the native interceptor. It never rewrites the installed APK. Native code waits for libshell.so and hooks AAsset open, read, length, seek and close calls so VrShell receives the patched buffer as its original asset. The patch validates the FBCLAY header, block indices, sizes and scene markers; on mismatch it aborts instead of guessing. The animation option changes the Pathway floor colour. Effects are independent: Disable snowflakes removes snowflakes; Disable upper clouds removes upper clouds; Disable wind streams removes side wind. An off switch keeps its effect visible.\n\n"
                 + "APPLYING CHANGES\n"
-                + "Dock changes apply when System UX rebuilds the dock. Animation and environment effects are applied when VrShell starts; use Restart VrShell. This restarts the shell, not the headset.\n\n"
+                + "Dock changes apply when System UX rebuilds the dock; animation and environment effects apply when VrShell starts. Use Apply settings: it restarts both VrShell and System UX, and does not reboot the headset.\n\n"
                 + "DIAGNOSTICS AND LIMITATIONS\n"
                 + "Logging is off by default and should only be enabled while troubleshooting. The file log is size-limited and rotated. The module does not modify system APK files, but depends on internal Horizon OS resources that may change after Meta updates. If the interface becomes unstable, disable the module in LSPosed and reboot."
         );
@@ -416,6 +416,7 @@ public class SettingsActivity extends Activity {
                     + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
                     + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
                     + "Pulse disabled: " + Prefs.read(this, Keys.VRSHELL_PULSE_DISABLED, 0) + System.lineSeparator()
+                    + "Patcher status: " + VrshellPathway.statusForDiagnostics() + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -441,6 +442,30 @@ public class SettingsActivity extends Activity {
             process = new ProcessBuilder("su", "-c",
                     "kill $(pidof com.oculus.vrshell); sleep 2; nohup am start -n "
                             + "com.oculus.vrshell/.MainActivity >/dev/null 2>&1")
+                    .redirectErrorStream(true)
+                    .redirectOutput(new java.io.File("/dev/null"))
+                    .start();
+            return process.waitFor(8, TimeUnit.SECONDS) && process.exitValue() == 0;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (process != null) process.destroy();
+        }
+    }
+
+    /**
+     * Restarts System UX, which re-runs the module's dock hooks.
+     *
+     * <p>The process is named {@code com.oculus.systemux:SystemUX}, so pidof on the package
+     * name alone misses it. It is started by the system after being killed, so no explicit
+     * am start is needed; a short wait is kept so the caller sees the new process.
+     */
+    private boolean restartSystemUx() {
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c",
+                    "kill -9 $(pidof 'com.oculus.systemux:SystemUX') $(pidof com.oculus.systemux) "
+                            + "2>/dev/null; sleep 2")
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
                     .start();
@@ -540,8 +565,8 @@ public class SettingsActivity extends Activity {
                     transitionSwitch.setChecked(true);
                     syncing = false;
                 }
-                status.setText(t("Цвет сохранён. Перезапусти VrShell, чтобы применить его.",
-                        "Colour saved. Restart VrShell to apply it."));
+                status.setText(t("Цвет сохранён. Нажми «Применить настройки».",
+                        "Colour saved. Press Apply settings."));
             });
         }, "hqb-save-transition-colour").start();
     }
@@ -623,28 +648,42 @@ public class SettingsActivity extends Activity {
 
         /** Adds the VrShell restart action below all four settings groups. */
     private void addRestartVrShellControl(LinearLayout root) {
-        MaterialButton restartShell = actionButton(
-                t("Перезагрузить VrShell", "Restart VrShell"), null);
-        restartShell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
-                .setTitle(t("Перезагрузка VrShell", "Restart VrShell"))
-                .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки сохраняются.",
-                        "The shell will close and start again. The headset is not rebooted and settings stay."))
+        MaterialButton apply = actionButton(
+                t("Применить настройки", "Apply settings"), null);
+        apply.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
+                .setTitle(t("Применить настройки", "Apply settings"))
+                .setMessage(t("Перезапустятся VrShell и System UX. Шлем не перезагружается, "
+                                + "настройки сохраняются; переход и док применят изменения.",
+                        "VrShell and System UX will restart. The headset is not rebooted and "
+                                + "settings stay; the transition and the dock pick up the changes."))
                 .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setPositiveButton(t("Перезагрузить", "Restart"), (dialog, which) -> {
-                    restartShell.setEnabled(false);
-                    status.setText(t("Перезапускаю VrShell…", "Restarting VrShell…"));
+                .setPositiveButton(t("Применить", "Apply"), (dialog, which) -> {
+                    apply.setEnabled(false);
+                    status.setText(t("Перезапускаю VrShell и System UX…",
+                            "Restarting VrShell and System UX…"));
                     new Thread(() -> {
-                        boolean restarted = restartVrShell();
+                        boolean shell = restartVrShell();
+                        boolean systemUx = restartSystemUx();
                         runOnUiThread(() -> {
-                            restartShell.setEnabled(true);
-                            status.setText(restarted
-                                    ? t("VrShell перезапущен.", "VrShell restarted.")
-                                    : t("Не удалось перезапустить VrShell. Перезапусти его вручную.",
-                                        "Could not restart VrShell. Restart it manually."));
+                            apply.setEnabled(true);
+                            if (shell && systemUx) {
+                                status.setText(t("Настройки применены.",
+                                        "Settings applied."));
+                            } else if (shell || systemUx) {
+                                status.setText(t("Применено частично: не удалось перезапустить "
+                                                + (shell ? "System UX" : "VrShell") + ".",
+                                        "Partly applied: could not restart "
+                                                + (shell ? "System UX" : "VrShell") + "."));
+                            } else {
+                                status.setText(t("Не удалось перезапустить VrShell и System UX. "
+                                                + "Перезапусти их вручную.",
+                                        "Could not restart VrShell or System UX. "
+                                                + "Restart them manually."));
+                            }
                         });
-                    }, "hqb-vrshell-restart").start();
+                    }, "hqb-apply").start();
                 }).show());
-        addWideButton(root, restartShell, 12);
+        addWideButton(root, apply, 12);
     }
 
     /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
@@ -756,10 +795,10 @@ public class SettingsActivity extends Activity {
                                     || Keys.VRSHELL_WIND_DISABLED.equals(key)
                                     || Keys.VRSHELL_PULSE_DISABLED.equals(key);
                             status.setText(vrShellSetting
-                                    ? t("Сохранено. Перезапусти VrShell.",
-                                        "Saved. Restart VrShell.")
-                                    : t("Сохранено. Перезапусти System UX.",
-                                        "Saved. Restart System UX."));
+                                    ? t("Сохранено. Нажми «Применить настройки».",
+                                        "Saved. Press Apply settings.")
+                                    : t("Сохранено. Нажми «Применить настройки».",
+                                        "Saved. Press Apply settings."));
                         }
                         updatePermission();
                     });
