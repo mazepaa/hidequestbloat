@@ -1,3 +1,10 @@
+## 1.4.19
+
+- Detect Lightning Launcher in dock wrappers that reference BarItemData or AppPanelData, not only the library App model; log a small bounded sample of unmatched dock item fields for diagnosis.
+- Keep the existing Library click handling and transition patch unchanged.
+- Lightning Launcher теперь определяется и в элементах дока на основе BarItemData и AppPanelData, а не только модели App; для диагностики записывается ограниченная выборка полей неизвестных элементов.
+- Обработчики «Библиотеки» и патч перехода не изменялись.
+
 ## 1.4.18
 
 - Re-filter Lightning immediately before SystemUX reads the dynamic dock adapter item count, covering lists populated or replaced after adapter construction.
