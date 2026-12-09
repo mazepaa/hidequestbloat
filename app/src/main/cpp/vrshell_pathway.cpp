@@ -152,6 +152,57 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
     return true;
 }
 
+/**
+ * Diagnostic sweep: collapses every scene entity that could draw the transition glow.
+ *
+ * <p>Used to identify which entity produces the white/lilac sweep, because the pulse prefab
+ * turned out not to be it. Each localScale keeps its byte width, so the payload length is
+ * unchanged and the block still fits its original frame.
+ */
+bool collapse_all_entry_entities(std::vector<uint8_t>& raw) {
+    std::string source(raw.begin(), raw.end());
+    const size_t before = source.size();
+    int collapsed = 0;
+    const char* candidates[] = {
+            "pathway_light_sky", "sky_paint", "pathway_light_floor",
+            "particles_group_all", "pulse", "Pathway_1p",
+    };
+    for (const char* name : candidates) {
+        const std::string marker = std::string(R"("name":")") + name + '"';
+        const size_t entity = source.find(marker);
+        if (entity == std::string::npos) continue;
+        const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
+        const size_t limit = next_entity == std::string::npos ? source.size() : next_entity;
+        const size_t scale = source.find(R"("localScale":{)", entity);
+        if (scale == std::string::npos || scale > limit) continue;
+        const size_t close = source.find('}', scale);
+        if (close == std::string::npos || close > limit) continue;
+
+        std::string block = source.substr(scale, close - scale + 1);
+        bool ok = true;
+        for (const char* axis : {R"("x":)", R"("y":)", R"("z":)"}) {
+            const std::string key(axis);
+            const size_t key_at = block.find(key);
+            if (key_at == std::string::npos) { ok = false; break; }
+            const size_t value_at = key_at + key.size();
+            size_t value_end = value_at;
+            while (value_end < block.size() && block[value_end] != ',' && block[value_end] != '}') {
+                ++value_end;
+            }
+            const size_t width = value_end - value_at;
+            if (width < 3) { ok = false; break; }
+            block.replace(value_at, width, "0." + std::string(width - 2, '0'));
+        }
+        if (!ok) continue;
+        source.replace(scale, close - scale + 1, block);
+        ++collapsed;
+    }
+    if (collapsed == 0 || source.size() != before) return false;
+    raw.assign(source.begin(), source.end());
+    LOGI("diagnostic collapse applied to %d entities", collapsed);
+    return true;
+}
+
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
     // Apply the selected transition tint and recolour all three known
     // Pathway_1p meshes. Any purple left visible points to a texture/material path.
@@ -522,6 +573,13 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     if (animation_enabled) {
                         entry_scene_fallback = raw; // known-good tint-only scene
                         optional_sky_collapse = try_collapse_entry_sky(raw);
+                    }
+                    // Diagnostic: collapse every candidate to find what draws the glow.
+                    if (pulse_disabled) {
+                        if (collapse_all_entry_entities(raw)) {
+                            entry_scene_fallback = raw;
+                            optional_sky_collapse = false;
+                        }
                     }
                 }
             } else if (block == kPulsePrefabBlock) {

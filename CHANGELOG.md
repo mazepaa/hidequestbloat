@@ -1,3 +1,8 @@
+## 1.4.30
+
+- Diagnostic build: **Disable pulse** now collapses every entry-scene entity that could draw the white sweep — `pathway_light_sky`, `sky_paint` and `pathway_light_floor` — instead of the pulse prefab. This is a sweep to identify the real object, not a finished feature.
+- Diagnostics-сборка: **«Отключить пульс»** схлопывает все сущности сцены входа, которые могут рисовать белую волну: `pathway_light_sky`, `sky_paint` и `pathway_light_floor`. Это перебор для поиска реального объекта, а не готовая функция.
+
 ## 1.4.29
 
 - Fix **Disable pulse** again, this time on the right parameter. `inner_pulse` and `outer_pulse` share one mesh and one material, so they are not different sizes and collapsing `localScale` changed nothing. The ring brightness and grain come from the material override, so `matParams.radialRampStrength` and `matParams.noiseStrength` are zeroed on both.
