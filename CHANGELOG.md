@@ -1,3 +1,8 @@
+## 1.4.24
+
+- The FBCLAY rejection message now reports the block count and the state of every tracked block edit, so a failing block can be identified from the headset log.
+- Сообщение об отказе FBCLAY теперь содержит количество блоков и состояние каждой отслеживаемой правки, поэтому проблемный блок можно определить по логу очков.
+
 ## 1.4.23
 
 - The **Restart VrShell** button is now **Apply settings** and restarts both VrShell and System UX, so transition and dock changes apply in one step.
