@@ -140,6 +140,7 @@ public final class QuestHooks {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
             installDynamicAppsAdapterFilter(lpparam.classLoader);
+            installDynamicAppsDataSourceFilter(lpparam.classLoader);
             installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
@@ -367,6 +368,62 @@ public final class QuestHooks {
             String message = TAG + ": DynamicAppsContentAdapter hook unavailable: " + t;
             LogGate.log(message);
             XposedBridge.log(message);
+        }
+    }
+
+    /**
+     * X.0gV is the dynamic-apps update callback in this SystemUX build. Its A02 List is
+     * assigned once in the constructor and later consumed by A2f/A3F/AJ0 to update the adapter.
+     * Filter that input before any RecyclerView update runs; the adapter A0C filter above is
+     * retained as a fallback for initial/static data.
+     */
+    private static void installDynamicAppsDataSourceFilter(ClassLoader cl) {
+        try {
+            final Class<?> source = Class.forName("X.0gV", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllConstructors(source, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    filterDynamicAppsListField(param.thisObject, "A02", "data source");
+                }
+            });
+            String message = TAG + ": DynamicAppsContentAdapter data-source hooks="
+                    + (hooks == null ? 0 : hooks.size());
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            String message = TAG + ": DynamicAppsContentAdapter data-source hook unavailable: " + t;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        }
+    }
+
+    private static void filterDynamicAppsListField(Object owner, String fieldName, String label) {
+        if (owner == null) return;
+        try {
+            Object value = XposedHelpers.getObjectField(owner, fieldName);
+            if (!(value instanceof java.util.List)) return;
+            java.util.List<?> source = (java.util.List<?>) value;
+            java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+            int removed = 0;
+            for (Object item : source) {
+                String packageName = dynamicAdapterItemPackage(item);
+                if (LIGHTNING_SIDELOAD_PKG.equals(packageName)
+                        || LIGHTNING_METASTORE_PKG.equals(packageName)) {
+                    removed++;
+                } else {
+                    filtered.add(item);
+                }
+            }
+            if (removed > 0) XposedHelpers.setObjectField(owner, fieldName, filtered);
+            String message = TAG + ": DynamicAppsContentAdapter " + label
+                    + " items=" + source.size() + " lightningRemoved=" + removed;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": DynamicAppsContentAdapter " + label
+                    + " filter failed: " + t);
+            LogGate.log(TAG + ": DynamicAppsContentAdapter " + label
+                    + " filter failed: " + t);
         }
     }
 
