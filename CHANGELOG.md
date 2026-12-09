@@ -1,5 +1,8 @@
 ## 1.4.20
 
+- Identify dock entries through SystemUX's X.0h3.A03() package identifier and filter the DynamicAppsViewModel result before the adapter builds recent-app tiles.
+- Элементы дока определяются по идентификатору пакета X.0h3.A03() в SystemUX; список DynamicAppsViewModel фильтруется до создания плиток недавних приложений.
+
 - Re-check the dynamic dock source before every SystemUX update callback, not only when the source object is constructed.
 - Do not cache negative Lightning matches: SystemUX may populate the app model asynchronously after creating the dock wrapper.
 - Keep the Library button remap, long-press behavior, and transition patch unchanged.
