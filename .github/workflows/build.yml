@@ -179,9 +179,9 @@ jobs:
           retention-days: 14
 
       # A main-branch commit marked [release] creates the version tag and release.
-      # The resulting tag push performs a second signed build but does not upload the asset twice.
+      # Pushing a v* tag also publishes, so a release branch can be tagged directly.
       - name: Publish GitHub release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')) || startsWith(github.ref, 'refs/tags/v') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.apk.outputs.version }}
