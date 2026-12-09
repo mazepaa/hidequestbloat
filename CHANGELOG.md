@@ -1,3 +1,10 @@
+## 1.4.17
+
+- Filter Lightning from the dynamic-apps update source before the SystemUX adapter processes it; keep the post-construction adapter filter as a fallback.
+- Both filters replace the list before RecyclerView updates run, rather than mutating it during item-count, item-access, or bind callbacks.
+- Lightning удаляется из исходного списка динамических приложений до его обработки адаптером SystemUX; фильтр после создания адаптера оставлен как резервный.
+- Списки заменяются до обновления RecyclerView, а не во время подсчёта, получения или привязки элементов.
+
 ## 1.4.16
 
 - Hide both Lightning Launcher variants from the SystemUX dynamic dock list by filtering the adapter's backing items once after construction, before RecyclerView binds them.
