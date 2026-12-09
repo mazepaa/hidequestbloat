@@ -81,7 +81,10 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_BG = 0x7ffa0209;
     private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
-    private static boolean installed = false;
+    // A module classloader may be shared across more than one target package. Track each
+    // package independently so loading VrShell cannot suppress SystemUX hook installation.
+    private static final java.util.Set<String> INSTALLED_PACKAGES =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
     private static volatile WeakReference<View> libraryView = new WeakReference<>(null);
     private static volatile int libraryId = 0;
     private static volatile String libraryPkg = "";
@@ -100,9 +103,15 @@ public final class QuestHooks {
     /** Called once for com.oculus.systemux / com.oculus.vrshell when the package is loaded. */
     public static void install(final XC_LoadPackage.LoadPackageParam lpparam) {
         final String pkg = lpparam.packageName;
+        XposedBridge.log(TAG + ": install entry package=" + pkg
+                + " process=" + lpparam.processName
+                + " classLoader=" + String.valueOf(lpparam.classLoader));
         synchronized (QuestHooks.class) {
-            if (installed) return;
-            installed = true;
+            if (!INSTALLED_PACKAGES.add(pkg)) {
+                XposedBridge.log(TAG + ": hooks already installed for package=" + pkg
+                        + " process=" + lpparam.processName);
+                return;
+            }
         }
 
         XC_MethodHook resume = new XC_MethodHook() {
