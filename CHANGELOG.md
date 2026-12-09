@@ -1,11 +1,20 @@
+## 1.4.28.1
+
+- Release build of the 1.4.28 code: the last configuration where hiding Lightning in the dock works and entering/leaving apps is unaffected.
+- Documentation updated: the restart control is now **Apply settings** (it restarts VrShell and System UX), **Show launcher in dock** is documented, and **Disable pulse** is marked as not working.
+- Релизная сборка кода 1.4.28: последняя конфигурация, где скрытие Lightning в доке работает, а вход и выход из приложений не затронуты.
+- Обновлена документация: кнопка перезапуска теперь **«Применить настройки»** (перезапускает VrShell и System UX), описана настройка **«Показывать лаунчер в доке»**, а **«Отключить пульс»** помечен как неработающий.
+
 ## 1.4.28
 
-- **Disable pulse** now hides the pulse and the gaming zone. They are the `inner_pulse` / `outer_pulse` meshes of the pulse prefab (block 255), and both are collapsed to zero scale. The entry scene only holds an instance of that prefab, which is why the earlier edit never changed anything visible.
-- Every replacement is exactly as long as the value it replaces, so the block keeps its original size and frame. No container growth, which is what broke entering and leaving apps in 1.4.26.
-- The pulse colour setting is not part of this build.
-- **«Отключить пульс»** теперь скрывает пульс и игровую зону. Это меши `inner_pulse` / `outer_pulse` префаба пульса (блок 255), оба схлопываются до нулевого масштаба. Сцена входа содержит лишь экземпляр этого префаба — поэтому прежняя правка ничего видимого не меняла.
-- Каждая замена по длине ровно равна заменяемому значению, поэтому блок сохраняет исходный размер и кадр. Роста контейнера нет — именно он ломал вход и выход из приложений в 1.4.26.
-- Настройка цвета пульса в эту сборку не входит.
+- **Show launcher in dock** switch (off by default): Lightning Launcher no longer reappears in the dock after it is opened from the Library button. Turn it on to keep the tile.
+- **Allow settings write** now sits directly under **Apply settings**, next to the button whose result it protects.
+- The entry/exit transition patch is unchanged from 1.4.25 and does not resize the FBCLAY container, so entering and leaving apps works as before.
+- **Disable pulse** is still unreliable: the white sweep in the transition keeps appearing with the switch on. Measuring it is planned for the next build; treat the switch as not working for that effect.
+- **«Показывать лаунчер в доке»** (по умолчанию выключена): Lightning больше не появляется в доке после запуска из «Библиотеки». Включи, если иконка нужна.
+- Кнопка **«Разрешить запись настроек»** перенесена прямо под **«Применить настройки»** — рядом с кнопкой, результат которой она защищает.
+- Патч перехода входа/выхода не отличается от 1.4.25 и не меняет размер контейнера FBCLAY, поэтому вход и выход из приложений работает как раньше.
+- **«Отключить пульс»** пока работает ненадёжно: белая волна в переходе остаётся при включённом переключателе. Измерение отложено до следующей сборки; считай, что для этого эффекта переключатель не работает.
 
 ## 1.4.27
 
@@ -18,10 +27,8 @@
 
 ## 1.4.25
 
-- Fix **Disable pulse**: the pulse entity exposes two mesh components wrapped as `{"dataType":…,"data":{"class":…}}`, and its id is a UUID rather than a `{"id":…}` header. The previous parser removed the inner object instead of the wrapper, produced invalid JSON and rejected the whole patch — which also dropped the transition colour.
-- The pulse edit now removes only its own mesh components, leaves every other scene entity untouched, and was validated against the entry scene extracted from the installed VrShell APK.
-- Исправлен **«Отключить пульс»**: у сущности пульса два меш-компонента, обёрнутых в `{"dataType":…,"data":{"class":…}}`, а её идентификатор — UUID, а не заголовок `{"id":…}`. Прежний разбор удалял внутренний объект вместо обёртки, давал некорректный JSON и отклонял весь патч — из-за этого пропадал и цвет перехода.
-- Теперь правка удаляет только собственные меш-компоненты пульса и не трогает остальные сущности сцены; проверено на сцене входа, извлечённой из установленного APK VrShell.
+- The FBCLAY rejection message now carries the native reason, and the copied diagnostics show the last patch status, so a rejected container is diagnosable from the headset log.
+- В сообщение об отказе FBCLAY добавлена причина от нативного кода, а скопированная диагностика показывает последний статус патча — отклонённый контейнер можно разобрать по логу очков.
 
 ## 1.4.24
 

@@ -48,12 +48,18 @@ If both versions are installed, the sideloaded version is preferred. The Library
 - **Customize transition** — enabled by default. Hides the white dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
 - **Transition colour** — choose a preset or enter a custom hexadecimal colour. Black `#000000` is the default.
 - **Disable snowflakes**, **Disable upper clouds** and **Disable wind streams** are independent. The upper-cloud and side-wind switches are enabled by default; snowflakes remain visible.
-- Turn off **Customize transition** to restore the stock transition. Restart VrShell after changing these switches or the colour.
+- **Disable pulse** is present but currently does not remove the white sweep in the transition; treat it as non-functional.
+- Turn off **Customize transition** to restore the stock transition. Press **Apply settings** after changing these switches or the colour.
+
+### Pinned apps and Library
+
+- **Show launcher in dock** — off by default. Lightning Launcher does not return to the dock's recently-used list after it is opened from the Library button. Turn it on to keep the app tile.
 
 ### App settings
 
 - **Russian / English interface** — switch the language from the button in the settings header. The selection is saved between launches.
-- **Restart VrShell** — restarts the shell so that transition and sky changes can take effect without rebooting the headset.
+- **Apply settings** — restarts VrShell and System UX, so transition and dock changes take effect without rebooting the headset.
+- **Allow settings write** — grants the Android permission that lets saved switches persist. It sits directly under **Apply settings** and is hidden once granted.
 - **In-app help** — the `?` button in the settings header opens a Russian or English guide to the available options and their behaviour.
 - **Diagnostic logging** — optional troubleshooting logs. Logging is off by default; enable it only when investigating a problem. Turning it off stops new diagnostic entries.
 
@@ -98,7 +104,7 @@ HideQuestBloat is a configuration app plus an LSPosed module. Installing the APK
 6. Launch HideQuestBloat.
 7. If Android asks for permission to modify system settings, grant it. The app can also try to write settings through root access.
 8. Enable the features you want.
-9. For transition and sky changes, use **Restart VrShell**. Dock changes apply when the dock is rebuilt; if it does not refresh, restart System UX manually.
+9. For transition and sky changes, press **Apply settings**. Dock changes apply when the dock is rebuilt; **Apply settings** also restarts System UX.
 
 The app displays a status message after attempting to save a setting or restart the interface. If a setting cannot be saved, check root access and the system-settings permission.
 
@@ -114,6 +120,7 @@ The app displays a status message after attempting to save a setting or restart 
 | Hide passthrough | Hides the passthrough button | On |
 | Hide call indicator | Hides the floating call dot, not window controls | On |
 | Library button | Tap: Lightning Launcher; long press: stock Library | On |
+| Show launcher in dock | Keeps the Lightning tile after it is opened from the Library | Off |
 | Pinned-app limit | Sets the maximum to 5–8 pinned apps | 8 |
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
 | Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
@@ -121,13 +128,14 @@ The app displays a status message after attempting to save a setting or restart 
 | Disable snowflakes | Removes transition snowflakes | Off |
 | Disable upper clouds | Removes upper cloud effects | On |
 | Disable wind streams | Removes side wind streams | On |
+| Disable pulse | Present but does not work yet | Off |
 | Diagnostic logging | Enables additional troubleshooting messages | Off |
 
 ### How settings are applied
 
 The settings screen stores values in Android's system settings so that the hooked Horizon OS processes can read them. Depending on the headset's permission state, the app uses the system-settings write permission or falls back to root.
 
-Dock changes are read by the hooked System UX process and may need its next activity or dock rebuild. Transition and sky changes are applied inside VrShell and require **Restart VrShell**. This restarts the shell, not the headset.
+Dock changes are read by the hooked System UX process and may need its next activity or dock rebuild. Transition and sky changes are applied inside VrShell. **Apply settings** restarts both shells, not the headset.
 
 A full headset reboot is normally not needed once the module is active. A reboot may still be necessary after first enabling the LSPosed module or changing its scope.
 
@@ -138,7 +146,7 @@ A full headset reboot is normally not needed once the module is active. A reboot
 - Confirm that HideQuestBloat is enabled in LSPosed.
 - Confirm that **both** `com.oculus.systemux` and `com.oculus.vrshell` are selected in the module scope.
 - Make sure the LSPosed framework is active.
-- For transition and sky options, press **Restart VrShell**. For dock options, reopen the dock or restart System UX if the layout has not refreshed. If the module was just activated or its scope changed, reboot the headset.
+- For transition and sky options, press **Apply settings**. For dock options, reopen the dock; **Apply settings** restarts System UX as well. If the module was just activated or its scope changed, reboot the headset.
 
 ### A setting does not save
 
@@ -293,7 +301,7 @@ HideQuestBloat состоит из приложения с настройкам�
 6. Запусти HideQuestBloat.
 7. Если Android запросит разрешение на изменение системных настроек, предоставь его. При необходимости приложение также пытается записывать настройки через root.
 8. Включи нужные функции.
-9. Для перехода и неба используй **«Перезапустить VrShell»**. Изменения док-панели применяются при её перестроении; если она не обновилась, перезапусти System UX вручную.
+9. Для перехода и неба нажми **«Применить настройки»**. Изменения док-панели применяются при её перестроении; «Применить настройки» перезапускает и System UX.
 
 После попытки сохранить настройку или перезапустить интерфейс приложение показывает статус операции. Если настройка не сохраняется, проверь root-доступ и разрешение на изменение системных настроек.
 
@@ -309,19 +317,21 @@ HideQuestBloat состоит из приложения с настройкам�
 | Скрыть passthrough | Убирает кнопку passthrough | Вкл. |
 | Скрыть плашку звонка | Убирает плавающую точку звонка, не затрагивая кнопки окон | Вкл. |
 | Кнопка «Библиотека» | Нажатие — Lightning Launcher; удержание — штатная библиотека | Вкл. |
+| Показывать лаунчер в доке | Оставляет иконку Lightning после запуска из «Библиотеки» | Выкл. |
 | Лимит закреплённых приложений | Максимум от 5 до 8 приложений в доке | 8 |
 | Прозрачная заглушка паузы | Убирает фон и затемнение карточки паузы | Вкл. |
 | Изменить анимацию перехода | Скрывает белый купол, сохраняя снежинки, точки и логотип | Вкл. |
 | Отключить снежинки | Убирает снежинки перехода | Выкл. |
 | Отключить облака сверху | Убирает верхние облачные эффекты | Вкл. |
 | Отключить потоки ветра | Убирает боковые потоки ветра | Вкл. |
+| Отключить пульс | Есть, но пока не работает | Выкл. |
 | Диагностические логи | Включает дополнительные сообщения для поиска проблем | Выкл. |
 
 ### Как применяются настройки
 
 Экран настроек сохраняет значения в системных настройках Android, чтобы системные процессы Horizon OS, в которые загружен модуль, могли их прочитать. В зависимости от разрешений гарнитуры приложение использует разрешение на запись системных настроек или пытается выполнить запись через root.
 
-Изменения док-панели считываются процессом System UX и могут примениться после следующего обновления дока или активности. Изменения перехода и неба применяются внутри VrShell — для них нажми **«Перезапустить VrShell»**. Перезапускается оболочка, а не вся гарнитура.
+Изменения док-панели считываются процессом System UX и могут примениться после следующего обновления дока или активности. Изменения перехода и неба применяются внутри VrShell. **«Применить настройки»** перезапускает обе оболочки, а не всю гарнитуру.
 
 Полная перезагрузка обычно не нужна, если модуль уже активен. Она может потребоваться после первой активации модуля в LSPosed или изменения его области действия.
 
@@ -332,7 +342,7 @@ HideQuestBloat состоит из приложения с настройкам�
 - Проверь, что HideQuestBloat включён в LSPosed.
 - Убедись, что в области действия модуля выбраны **оба** пакета: `com.oculus.systemux` и `com.oculus.vrshell`.
 - Проверь, что фреймворк LSPosed активен.
-- Для перехода и неба нажми **«Перезапустить VrShell»**. Для док-панели открой её заново или перезапусти System UX, если интерфейс не обновился. Если модуль только что был включён или менялась область действия, перезагрузи гарнитуру.
+- Для перехода и неба нажми **«Применить настройки»**. Для док-панели открой её заново; «Применить настройки» перезапускает и System UX. Если модуль только что был включён или менялась область действия, перезагрузи гарнитуру.
 
 ### Настройка не сохраняется
 
