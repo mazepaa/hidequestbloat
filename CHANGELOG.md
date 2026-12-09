@@ -1,3 +1,10 @@
+## 1.4.22
+
+- Keep Lightning Launcher out of the dock's recently-used list (`AUI_PREFERENCES:aui_bar_apps_history`). Opening Lightning with the Library button used to put it at the head of that list, so it reappeared in the dock even though the library-model filters removed it.
+- Only Lightning is dropped from that list; browser, store, messenger and share entries are left to the existing filters.
+- Lightning Launcher больше не появляется в списке недавних приложений дока (`AUI_PREFERENCES:aui_bar_apps_history`). Запуск Lightning кнопкой «Библиотека» ставил его в начало этого списка, из-за чего он снова появлялся в доке, хотя фильтры модели библиотеки его убирали.
+- Из этого списка удаляется только Lightning; записи browser, store, messenger и share оставлены существующим фильтрам.
+
 ## 1.4.21
 
 - Add a **Disable pulse** switch: the pulse mesh behind the logo is removed from the entry scene by dropping its MeshPlatformComponent. The rest of the scene, including the sky, is untouched.

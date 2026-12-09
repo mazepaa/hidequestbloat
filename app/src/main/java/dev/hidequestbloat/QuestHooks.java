@@ -148,6 +148,7 @@ public final class QuestHooks {
         if (PKG_SYSTEMUX.equals(pkg)) {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
+            installDockHistoryFilter(lpparam.classLoader);
             installDynamicAppsAdapterFilter(lpparam.classLoader);
             installDynamicAppsDataSourceFilter(lpparam.classLoader);
             installDynamicAppsViewModelFilter(lpparam.classLoader);
@@ -633,6 +634,82 @@ public final class QuestHooks {
             LogGate.log(TAG + ": cannot read configured pin limit: " + t);
         }
         return cachedDockPinLimit;
+    }
+
+    /**
+     * Drops Lightning from the dock's own "recently used" list.
+     *
+     * <p>The dock is not filled from the library model the filters above rewrite. It reads
+     * AUI_PREFERENCES:{@code aui_bar_apps_history}, a JSON array of
+     * {@code {packageName,type,lastActiveTimeSeconds,platformName}}. Launching Lightning with
+     * the Library button puts it at the head of that list, so it reappears in the dock on the
+     * next refresh even though every other filter removed it.
+     *
+     * <p>The pref is read far more often than it is written, so the hook rewrites the returned
+     * string rather than the stored file: the dock never sees Lightning, and nothing is written
+     * on every read.
+     */
+    private static void installDockHistoryFilter(ClassLoader cl) {
+        try {
+            Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(sp, "getString", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.args == null || param.args.length < 1) return;
+                        if (!"aui_bar_apps_history".equals(param.args[0])) return;
+                        Object result = param.getResult();
+                        if (!(result instanceof String)) return;
+                        String filtered = filterDockHistoryJson((String) result);
+                        if (filtered != null && !filtered.equals(result)) {
+                            param.setResult(filtered);
+                            LogGate.log(TAG + ": dock history filtered: Lightning removed");
+                        }
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + ": dock history filter failed: " + t);
+                    }
+                }
+            });
+            String message = TAG + ": dock history filter hooks="
+                    + (hooks == null ? 0 : hooks.size());
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": dock history filter install failed: " + t);
+            XposedBridge.log(TAG + ": dock history filter install failed: " + t);
+        }
+    }
+
+    /** Removes hidden packages from {@code aui_bar_apps_history}; returns null when unchanged. */
+    private static String filterDockHistoryJson(String json) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(json);
+            org.json.JSONArray out = new org.json.JSONArray();
+            int removed = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    out.put(arr.get(i));
+                    continue;
+                }
+                String pkg = o.optString("packageName", o.optString("appPackageName", ""));
+                // Only Lightning is dropped here: browser/store/messenger/share entries can be
+                // legitimate targets of the Library button and are handled by the other filters.
+                if (isLightningPackage(pkg)) {
+                    removed++;
+                } else {
+                    out.put(o);
+                }
+            }
+            return removed > 0 ? out.toString() : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static boolean isLightningPackage(String pkg) {
+        if (pkg == null) return false;
+        return LIGHTNING_SIDELOAD_PKG.equals(pkg) || LIGHTNING_METASTORE_PKG.equals(pkg);
     }
 
     private static volatile Class<?> pinStoreIface;
