@@ -1,16 +1,15 @@
 package dev.hidequestbloat;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
 /**
- * Recognises Lightning Launcher in Horizon OS dock items.
+ * Recognises Lightning Launcher in Horizon OS dynamic dock items.
  *
- * A dock item (X.0h2) carries the library App only for library apps. Sideloaded 2D apps
- * can be described by BarItemData / AppPanelData instead, so App.packageName alone misses
- * them. This scans the item and those three model classes (nothing else, so the walk stays
- * bounded) for the Lightning package. Negative verdicts are deliberately not cached because
- * SystemUX can populate AppPanelData after creating its wrapper object.
+ * SystemUX represents dynamic app entries as X.0h2 / X.0h5 subclasses of X.0h3.
+ * Their A03() accessor is the item/package identifier. Model-field scanning remains
+ * as a fallback for other Horizon builds and library model variants.
  */
 final class DockItemMatcher {
     private static final String LIGHTNING_PREFIX = "com.threethan.launcher";
@@ -23,21 +22,50 @@ final class DockItemMatcher {
 
     private DockItemMatcher() {}
 
-    /** Returns the Lightning package name when the item is Lightning, otherwise null. */
+    /** Returns the Lightning package marker when the item belongs to Lightning, otherwise null. */
     static String lightningPackage(Object item) {
         if (item == null) return null;
         try {
-            // Do not memoize a miss: BarItemData/AppPanelData can be populated asynchronously
-            // after the wrapper is first created. Re-scan on the next adapter/source update.
+            String identifier = itemIdentifier(item);
+            if (isLightning(identifier)) return LIGHTNING_PREFIX;
+
             if (scan(item, 0)) return LIGHTNING_PREFIX;
-            synchronized (DockItemMatcher.class) {
-                if (dumped < 12) {
-                    dumped++;
-                    LogGate.log("HideQuestBloat: dock item " + describe(item, 0));
-                }
+
+            if (dumped < 12) {
+                dumped++;
+                LogGate.log("HideQuestBloat: dock item " + describe(item, identifier));
             }
-            return null;
         } catch (Throwable t) {
+            LogGate.log("HideQuestBloat: dock item matcher failed: " + t);
+        }
+        return null;
+    }
+
+    private static boolean isLightning(String value) {
+        return value != null && value.startsWith(LIGHTNING_PREFIX);
+    }
+
+    /**
+     * X.0h3 defines A03() as the item identifier. X.0h2 and X.0h5 override it
+     * for Library and sideloaded navigator entries respectively.
+     */
+    private static String itemIdentifier(Object item) {
+        if (item == null) return null;
+        boolean navigatorItem = false;
+        for (Class<?> c = item.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if ("X.0h3".equals(c.getName())) {
+                navigatorItem = true;
+                break;
+            }
+        }
+        if (!navigatorItem) return null;
+
+        try {
+            Method method = item.getClass().getMethod("A03");
+            method.setAccessible(true);
+            Object value = method.invoke(item);
+            return value instanceof String ? (String) value : null;
+        } catch (Throwable ignored) {
             return null;
         }
     }
@@ -49,7 +77,7 @@ final class DockItemMatcher {
     }
 
     private static boolean scan(Object owner, int depth) {
-        if (owner == null || depth > 2) return false;
+        if (owner == null || depth > 3) return false;
         for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             String className = c.getName();
             if (className.startsWith("android.") || className.startsWith("java.")) break;
@@ -59,7 +87,7 @@ final class DockItemMatcher {
                     f.setAccessible(true);
                     Object value = f.get(owner);
                     if (value instanceof String) {
-                        if (((String) value).contains(LIGHTNING_PREFIX)) return true;
+                        if (isLightning((String) value)) return true;
                     } else if (value != null && isModel(value.getClass())) {
                         if (scan(value, depth + 1)) return true;
                     }
@@ -69,10 +97,10 @@ final class DockItemMatcher {
         return false;
     }
 
-    /** One-line summary of an item's string fields, logged for items that are not Lightning. */
-    private static String describe(Object owner, int depth) {
-        StringBuilder sb = new StringBuilder(owner.getClass().getName()).append('{');
-        if (depth > 2) return sb.append("...}").toString();
+    /** One-line summary of unmatched item fields, with the SystemUX identifier included. */
+    private static String describe(Object owner, String identifier) {
+        StringBuilder sb = new StringBuilder(owner.getClass().getName())
+                .append("{A03=").append(identifier).append(' ');
         for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             String className = c.getName();
             if (className.startsWith("android.") || className.startsWith("java.")) break;
@@ -86,7 +114,7 @@ final class DockItemMatcher {
                         sb.append(f.getName()).append('=')
                                 .append(s.length() > 60 ? s.substring(0, 60) : s).append(' ');
                     } else if (value != null && isModel(value.getClass())) {
-                        sb.append(f.getName()).append('=').append(describe(value, depth + 1)).append(' ');
+                        sb.append(f.getName()).append('=').append(value.getClass().getSimpleName()).append(' ');
                     }
                 } catch (Throwable ignored) { }
             }
