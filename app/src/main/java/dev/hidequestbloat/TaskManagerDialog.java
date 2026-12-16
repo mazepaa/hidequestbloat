@@ -2,6 +2,8 @@ package dev.hidequestbloat;
 
 import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -19,6 +21,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -130,13 +134,16 @@ final class TaskManagerDialog {
             Window window = dialog.getWindow();
             if (window != null) {
                 window.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+                // Keep SystemUX and the dock visible. A dim-behind layer made the
+                // entire shell appear to disappear on Horizon OS.
+                window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 WindowManager.LayoutParams attrs = window.getAttributes();
                 attrs.gravity = Gravity.CENTER;
                 attrs.width = dp(context, 680);
                 attrs.height = dp(context, 520);
-                attrs.dimAmount = 0.55f;
+                attrs.dimAmount = 0f;
                 window.setAttributes(attrs);
             }
             dialog.show();
@@ -155,8 +162,8 @@ final class TaskManagerDialog {
         if (manager == null) return new ArrayList<>(unique.values());
         try {
             List<ActivityManager.RunningTaskInfo> running = manager.getRunningTasks(100);
-            if (running == null) return new ArrayList<>(unique.values());
-            for (ActivityManager.RunningTaskInfo task : running) {
+            LogGate.log("getRunningTasks returned " + (running == null ? "null" : running.size()));
+            if (running != null) for (ActivityManager.RunningTaskInfo task : running) {
                 if (task == null) continue;
                 ComponentName component = task.topActivity != null ? task.topActivity : task.baseActivity;
                 if (component == null) continue;
@@ -180,6 +187,52 @@ final class TaskManagerDialog {
         } catch (Throwable t) {
             LogGate.log("getRunningTasks failed: " + t);
         }
+
+        // Horizon may deny the task list to SystemUX on some OS builds. Fall back
+        // to recent foreground usage; these entries can still be reopened directly.
+        if (unique.isEmpty()) {
+            try {
+                UsageStatsManager usageManager =
+                        (UsageStatsManager) context.getSystemService(Context.USAGE_STATS_SERVICE);
+                long now = System.currentTimeMillis();
+                List<UsageStats> stats = usageManager == null ? null
+                        : usageManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY,
+                                now - 24L * 60L * 60L * 1000L, now);
+                LogGate.log("UsageStats fallback returned " + (stats == null ? "null" : stats.size()));
+                if (stats != null) {
+                    Collections.sort(stats, new Comparator<UsageStats>() {
+                        @Override public int compare(UsageStats a, UsageStats b) {
+                            return Long.compare(b.getLastTimeUsed(), a.getLastTimeUsed());
+                        }
+                    });
+                    for (UsageStats stat : stats) {
+                        if (stat == null || stat.getLastTimeUsed() <= 0) continue;
+                        String pkg = stat.getPackageName();
+                        if (pkg == null || pkg.length() == 0
+                                || "android".equals(pkg)
+                                || "com.android.systemui".equals(pkg)
+                                || "com.oculus.systemux".equals(pkg)
+                                || "com.oculus.vrshell".equals(pkg)
+                                || "dev.hidequestbloat".equals(pkg)
+                                || unique.containsKey(pkg)) continue;
+                        try {
+                            Intent launch = pm.getLaunchIntentForPackage(pkg);
+                            if (launch == null) continue;
+                            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+                            String label = String.valueOf(pm.getApplicationLabel(info));
+                            Drawable icon = pm.getApplicationIcon(info);
+                            unique.put(pkg, new TaskEntry(-1, pkg, label, icon));
+                            if (unique.size() >= 30) break;
+                        } catch (Throwable ignored) {
+                            // Skip packages that are no longer installed or visible.
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LogGate.log("UsageStats fallback failed: " + t);
+            }
+        }
+        LogGate.log("Task switcher collected " + unique.size() + " entries");
         return new ArrayList<>(unique.values());
     }
 
@@ -187,7 +240,7 @@ final class TaskManagerDialog {
         try {
             ActivityManager manager =
                     (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            if (manager != null) {
+            if (manager != null && task.taskId >= 0) {
                 manager.moveTaskToFront(task.taskId, 0);
                 return;
             }
