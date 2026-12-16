@@ -1,6 +1,6 @@
 ## 1.4.29
 
-- Added a task switcher to the Library dock button: double-tap shows active app tasks and lets you switch to one.
+- Added an in-dock task switcher to the Library button: double-tap shows active app tasks and lets you switch to one.
 - Single tap keeps the existing Lightning Launcher / Library behavior; long press still opens the stock Library.
 - Добавлен диспетчер задач на кнопку «Библиотека»: двойное нажатие показывает активные приложения и позволяет переключаться между ними.
 - Одиночное нажатие сохраняет прежнее поведение Lightning Launcher / «Библиотеки», долгое нажатие по-прежнему открывает стандартную «Библиотеку».
