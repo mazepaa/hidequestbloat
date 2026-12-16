@@ -11,6 +11,8 @@ import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -121,8 +123,28 @@ final class TaskManagerDialog {
                     .setView(content)
                     .setPositiveButton(ru ? "Закрыть" : "Close", null)
                     .create();
+
+            // SystemUX invokes this from the dock, whose window is only dock-height.
+            // Use a separate system overlay window so the task switcher is not clipped
+            // to the dock's bounds.
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+                WindowManager.LayoutParams attrs = window.getAttributes();
+                attrs.gravity = Gravity.CENTER;
+                attrs.width = dp(context, 680);
+                attrs.height = dp(context, 520);
+                attrs.dimAmount = 0.55f;
+                window.setAttributes(attrs);
+            }
             dialog.show();
-            LogGate.log("Task switcher displayed, unique_tasks=" + tasks.size());
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setLayout(dp(context, 680), dp(context, 520));
+                dialog.getWindow().setGravity(Gravity.CENTER);
+            }
+            LogGate.log("Task switcher displayed as centered overlay, unique_tasks=" + tasks.size());
         } catch (Throwable t) {
             LogGate.log("Task switcher failed: " + t);
         }
