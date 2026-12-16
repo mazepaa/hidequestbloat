@@ -1,3 +1,10 @@
+## 1.4.29
+
+- Added a task switcher to the Library dock button: double-tap shows active app tasks and lets you switch to one.
+- Single tap keeps the existing Lightning Launcher / Library behavior; long press still opens the stock Library.
+- Добавлен диспетчер задач на кнопку «Библиотека»: двойное нажатие показывает активные приложения и позволяет переключаться между ними.
+- Одиночное нажатие сохраняет прежнее поведение Lightning Launcher / «Библиотеки», долгое нажатие по-прежнему открывает стандартную «Библиотеку».
+
 ## 1.4.28.2
 
 - Removed the **Disable pulse** switch and all of its code. It never reliably removed the white sweep in the transition, so it is gone rather than left in place doing nothing.

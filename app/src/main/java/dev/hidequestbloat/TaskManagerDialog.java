@@ -1,0 +1,189 @@
+package dev.hidequestbloat;
+
+import android.app.ActivityManager;
+import android.app.AlertDialog;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** Small in-SystemUX task switcher opened by double-tapping the Library dock button. */
+final class TaskManagerDialog {
+    private TaskManagerDialog() {}
+
+    private static final class TaskEntry {
+        final int taskId;
+        final String packageName;
+        final String label;
+        final Drawable icon;
+
+        TaskEntry(int taskId, String packageName, String label, Drawable icon) {
+            this.taskId = taskId;
+            this.packageName = packageName;
+            this.label = label;
+            this.icon = icon;
+        }
+    }
+
+    static void show(Context context) {
+        if (context == null) return;
+        try {
+            ActivityManager manager =
+                    (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            PackageManager pm = context.getPackageManager();
+            List<TaskEntry> tasks = collectTasks(manager, pm);
+            boolean ru = "ru".equals(Locale.getDefault().getLanguage());
+
+            LinearLayout content = new LinearLayout(context);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
+            ScrollView scroll = new ScrollView(context);
+            scroll.setFillViewport(true);
+            LinearLayout rows = new LinearLayout(context);
+            rows.setOrientation(LinearLayout.VERTICAL);
+
+            if (tasks.isEmpty()) {
+                TextView empty = new TextView(context);
+                empty.setText(ru
+                        ? "Нет доступных активных задач. Возможно, Horizon ограничил доступ к списку."
+                        : "No active tasks are available. Horizon may have restricted task-list access.");
+                empty.setTextColor(Color.LTGRAY);
+                empty.setTextSize(15);
+                empty.setPadding(dp(context, 12), dp(context, 20), dp(context, 12), dp(context, 20));
+                rows.addView(empty);
+            } else {
+                for (final TaskEntry task : tasks) {
+                    LinearLayout row = new LinearLayout(context);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(context, 10), dp(context, 10), dp(context, 10), dp(context, 10));
+                    row.setBackgroundResource(android.R.drawable.list_selector_background);
+
+                    ImageView icon = new ImageView(context);
+                    icon.setImageDrawable(task.icon);
+                    LinearLayout.LayoutParams iconLp =
+                            new LinearLayout.LayoutParams(dp(context, 42), dp(context, 42));
+                    iconLp.setMargins(0, 0, dp(context, 12), 0);
+                    row.addView(icon, iconLp);
+
+                    LinearLayout labels = new LinearLayout(context);
+                    labels.setOrientation(LinearLayout.VERTICAL);
+                    TextView title = new TextView(context);
+                    title.setText(task.label);
+                    title.setTextColor(Color.WHITE);
+                    title.setTextSize(16);
+                    title.setMaxLines(1);
+                    TextView packageName = new TextView(context);
+                    packageName.setText(task.packageName);
+                    packageName.setTextColor(0xFFAAAAAA);
+                    packageName.setTextSize(11);
+                    packageName.setMaxLines(1);
+                    labels.addView(title);
+                    labels.addView(packageName);
+                    row.addView(labels, new LinearLayout.LayoutParams(
+                            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                    row.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View view) {
+                            switchTo(context, task);
+                        }
+                    });
+                    rows.addView(row, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                    View divider = new View(context);
+                    divider.setBackgroundColor(0xFF383838);
+                    rows.addView(divider, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(context, 1)));
+                }
+            }
+
+            scroll.addView(rows);
+            content.addView(scroll, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(context, Math.min(440, Math.max(100, tasks.size() * 64 + 24)))));
+            AlertDialog dialog = new AlertDialog.Builder(context,
+                    android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle((ru ? "Открытые приложения · " : "Open apps · ") + tasks.size())
+                    .setView(content)
+                    .setPositiveButton(ru ? "Закрыть" : "Close", null)
+                    .create();
+            dialog.show();
+            LogGate.log("Task switcher displayed, unique_tasks=" + tasks.size());
+        } catch (Throwable t) {
+            LogGate.log("Task switcher failed: " + t);
+        }
+    }
+
+    private static List<TaskEntry> collectTasks(ActivityManager manager, PackageManager pm) {
+        Map<String, TaskEntry> unique = new LinkedHashMap<>();
+        if (manager == null) return new ArrayList<>(unique.values());
+        try {
+            List<ActivityManager.RunningTaskInfo> running = manager.getRunningTasks(100);
+            if (running == null) return new ArrayList<>(unique.values());
+            for (ActivityManager.RunningTaskInfo task : running) {
+                if (task == null) continue;
+                ComponentName component = task.topActivity != null ? task.topActivity : task.baseActivity;
+                if (component == null) continue;
+                String pkg = component.getPackageName();
+                if (pkg == null || pkg.length() == 0
+                        || "android".equals(pkg)
+                        || "com.android.systemui".equals(pkg)
+                        || "com.oculus.systemux".equals(pkg)
+                        || "com.oculus.vrshell".equals(pkg)
+                        || "dev.hidequestbloat".equals(pkg)
+                        || unique.containsKey(pkg)) continue;
+                try {
+                    ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+                    String label = String.valueOf(pm.getApplicationLabel(info));
+                    Drawable icon = pm.getApplicationIcon(info);
+                    unique.put(pkg, new TaskEntry(task.id, pkg, label, icon));
+                } catch (Throwable ignored) {
+                    // Ignore tasks whose package disappeared or is not visible to PackageManager.
+                }
+            }
+        } catch (Throwable t) {
+            LogGate.log("getRunningTasks failed: " + t);
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    private static void switchTo(Context context, TaskEntry task) {
+        try {
+            ActivityManager manager =
+                    (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (manager != null) {
+                manager.moveTaskToFront(task.taskId, 0);
+                return;
+            }
+        } catch (Throwable t) {
+            LogGate.log("moveTaskToFront failed for " + task.packageName + ": " + t);
+        }
+        try {
+            Intent launch = context.getPackageManager().getLaunchIntentForPackage(task.packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                context.startActivity(launch);
+            }
+        } catch (Throwable t) {
+            LogGate.log("task fallback launch failed for " + task.packageName + ": " + t);
+        }
+    }
+
+    private static int dp(Context context, int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+}

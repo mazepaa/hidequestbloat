@@ -9,6 +9,8 @@ import android.content.IntentFilter;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.BatteryManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -94,6 +96,15 @@ public final class QuestHooks {
     private static long lastLibraryLongClickAt;
     private static View lastLibraryLongClickRoot;
     private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 1000L;
+    // A short deferred single tap lets us distinguish a double tap without changing
+    // the existing Library / Lightning actions. Long press remains handled separately.
+    private static final long LIBRARY_DOUBLE_TAP_MS = 360L;
+    private static final long LIBRARY_DUPLICATE_CLICK_GUARD_MS = 85L;
+    private static final Object LIBRARY_TAP_LOCK = new Object();
+    private static final Handler LIBRARY_TAP_HANDLER = new Handler(Looper.getMainLooper());
+    private static View pendingLibraryTapRoot;
+    private static Runnable pendingLibraryTap;
+    private static long pendingLibraryTapAt;
     private QuestHooks() {}
 
     static boolean isTarget(String pkg) {
@@ -1107,8 +1118,10 @@ public final class QuestHooks {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
                     View v = param.thisObject instanceof View ? (View) param.thisObject : null;
                     if (!isLibraryTarget(v)) return;
-                    if (!Prefs.libraryRemap(v.getContext())) return;
-                    launchLightning(v.getContext());
+                    View root = findLibraryRoot(v);
+                    if (root == null) root = v;
+                    handleLibraryTap(root, v.getContext());
+                    // The original click is replayed after the double-tap window expires.
                     param.setResult(Boolean.TRUE);
                 }
             });
@@ -1118,6 +1131,7 @@ public final class QuestHooks {
                     if (!isLibraryTarget(touched)) return;
                     View root = findLibraryRoot(touched);
                     if (root == null) return;
+                    cancelPendingLibraryTap(root);
                     // Android may dispatch the same held gesture through several nested views.
                     // Only the first callback for this Library root is allowed to run the action.
                     long now = android.os.SystemClock.uptimeMillis();
@@ -1131,8 +1145,6 @@ public final class QuestHooks {
                         lastLibraryLongClickRoot = root;
                         lastLibraryLongClickAt = now;
                     }
-                    // Prefer the actual touch target's listener. If it has none, fall back
-                    // to the button subtree (some Horizon builds attach the click to the root).
                     ClickAction action = findClickAction(touched);
                     if (action == null) action = findClickAction(root);
                     if (action != null) {
@@ -1149,9 +1161,6 @@ public final class QuestHooks {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     View v = param.thisObject instanceof View ? (View) param.thisObject : null;
                     if (v == null || !isLibraryTarget(v)) return;
-                    // The dock button's icon/label children can receive the touch instead of
-                    // the parent. Make clickable descendants eligible for Android's long-press
-                    // timeout; performLongClick above handles the action for any such child.
                     if (isLibraryView(v) || v.isClickable() || v.isLongClickable()) {
                         v.setLongClickable(true);
                     }
@@ -1161,9 +1170,80 @@ public final class QuestHooks {
                     }
                 }
             });
-            LogGate.log(TAG + ": library click and long-click hooks installed");
+            LogGate.log(TAG + ": library single/double/long press hooks installed");
         } catch (Throwable t) {
             LogGate.log(TAG + ": library click hook failed: " + t);
+        }
+    }
+
+    private static void handleLibraryTap(final View root, final Context context) {
+        final long now = android.os.SystemClock.uptimeMillis();
+        boolean doubleTap = false;
+        synchronized (LIBRARY_TAP_LOCK) {
+            if (pendingLibraryTap != null && pendingLibraryTapRoot == root) {
+                long delta = now - pendingLibraryTapAt;
+                if (delta >= LIBRARY_DUPLICATE_CLICK_GUARD_MS && delta <= LIBRARY_DOUBLE_TAP_MS) {
+                    LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+                    pendingLibraryTap = null;
+                    pendingLibraryTapRoot = null;
+                    doubleTap = true;
+                } else if (delta < LIBRARY_DUPLICATE_CLICK_GUARD_MS) {
+                    // The same physical tap can be reported by a nested dock view and its parent.
+                    return;
+                } else {
+                    LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+                    pendingLibraryTap = null;
+                    pendingLibraryTapRoot = null;
+                }
+            } else if (pendingLibraryTap != null) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+                pendingLibraryTap = null;
+                pendingLibraryTapRoot = null;
+            }
+
+            if (!doubleTap) {
+                pendingLibraryTapRoot = root;
+                pendingLibraryTapAt = now;
+                final Runnable tap = new Runnable() {
+                    @Override public void run() {
+                        synchronized (LIBRARY_TAP_LOCK) {
+                            if (pendingLibraryTap != this) return;
+                            pendingLibraryTap = null;
+                            pendingLibraryTapRoot = null;
+                        }
+                        performSingleLibraryAction(root, context);
+                    }
+                };
+                pendingLibraryTap = tap;
+                LIBRARY_TAP_HANDLER.postDelayed(tap, LIBRARY_DOUBLE_TAP_MS);
+            }
+        }
+        if (doubleTap) {
+            LogGate.log(TAG + ": library double tap -> task switcher");
+            TaskManagerDialog.show(context);
+        }
+    }
+
+    private static void cancelPendingLibraryTap(View root) {
+        synchronized (LIBRARY_TAP_LOCK) {
+            if (pendingLibraryTap != null && (root == null || pendingLibraryTapRoot == root)) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+                pendingLibraryTap = null;
+                pendingLibraryTapRoot = null;
+            }
+        }
+    }
+
+    private static void performSingleLibraryAction(View root, Context context) {
+        if (Prefs.libraryRemap(context)) {
+            launchLightning(context);
+            return;
+        }
+        ClickAction action = findClickAction(root);
+        if (action != null) {
+            action.listener.onClick(action.view);
+        } else {
+            LogGate.log(TAG + ": single library tap: stock click listener not found");
         }
     }
 
