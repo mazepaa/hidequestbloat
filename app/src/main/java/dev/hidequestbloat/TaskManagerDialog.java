@@ -52,7 +52,7 @@ final class TaskManagerDialog {
             ActivityManager manager =
                     (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
             PackageManager pm = context.getPackageManager();
-            List<TaskEntry> tasks = collectTasks(manager, pm);
+            List<TaskEntry> tasks = collectTasks(context, manager, pm);
             boolean ru = "ru".equals(Locale.getDefault().getLanguage());
 
             LinearLayout content = new LinearLayout(context);
@@ -157,7 +157,7 @@ final class TaskManagerDialog {
         }
     }
 
-    private static List<TaskEntry> collectTasks(ActivityManager manager, PackageManager pm) {
+    private static List<TaskEntry> collectTasks(Context context, ActivityManager manager, PackageManager pm) {
         Map<String, TaskEntry> unique = new LinkedHashMap<>();
         if (manager == null) return new ArrayList<>(unique.values());
         try {
