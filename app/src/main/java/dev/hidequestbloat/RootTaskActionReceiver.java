@@ -11,57 +11,81 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.concurrent.TimeUnit;
 
-/** Executes force-stop inside HideQuestBloat's own privileged UID. */
+/**
+ * Receives a close request from the SystemUX task switcher, then asks Magisk
+ * for root from this app's own process. The su request is deliberately not
+ * executed inside the injected SystemUX process.
+ */
 public final class RootTaskActionReceiver extends BroadcastReceiver {
     static final String PACKAGE_NAME = "dev.hidequestbloat";
     static final String ACTION_CLOSE = "dev.hidequestbloat.action.CLOSE_USER_TASK";
     static final String EXTRA_PACKAGE = "package";
 
     private static final String TAG = "HideQuestBloatTask";
-    private static final long COMMAND_TIMEOUT_SECONDS = 8L;
+    private static final long COMMAND_TIMEOUT_SECONDS = 15L;
 
     @Override
-    public void onReceive(Context context, Intent intent) {
+    public void onReceive(final Context context, Intent intent) {
         if (intent == null || !ACTION_CLOSE.equals(intent.getAction())) return;
 
-        String packageName = intent.getStringExtra(EXTRA_PACKAGE);
+        final String packageName = intent.getStringExtra(EXTRA_PACKAGE);
         if (!isSafeUserPackage(context, packageName)) {
-            fail("Invalid or protected package");
+            setResultCode(Activity.RESULT_CANCELED);
+            setResultData("Invalid or protected package");
             return;
         }
 
-        java.lang.Process command = null;
+        final PendingResult pending = goAsync();
+        Thread worker = new Thread(new Runnable() {
+            @Override public void run() {
+                java.lang.Process command = null;
+                try {
+                    // This receiver runs under dev.hidequestbloat's app UID.
+                    // Magisk therefore authorizes root for HideQuestBloat itself.
+                    String shellCommand = "am force-stop --user current " + packageName;
+                    command = new ProcessBuilder("su", "-c", shellCommand)
+                            .redirectErrorStream(true)
+                            .start();
+
+                    if (!command.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                        command.destroyForcibly();
+                        finish(pending, Activity.RESULT_CANCELED,
+                                "Magisk su timed out (check root permission for HideQuestBloat)");
+                        return;
+                    }
+
+                    String output = readOutput(command.getInputStream());
+                    int exitCode = command.exitValue();
+                    if (exitCode == 0) {
+                        Log.i(TAG, "Root force-stop succeeded for " + packageName);
+                        finish(pending, Activity.RESULT_OK, null);
+                    } else {
+                        String reason = "su exit " + exitCode;
+                        if (!output.isEmpty()) reason += ": " + output;
+                        Log.e(TAG, "Root force-stop failed for " + packageName + ": " + reason);
+                        finish(pending, Activity.RESULT_CANCELED, reason);
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    if (command != null) command.destroyForcibly();
+                    finish(pending, Activity.RESULT_CANCELED, "Interrupted");
+                } catch (Throwable t) {
+                    if (command != null) command.destroyForcibly();
+                    String reason = t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage());
+                    Log.e(TAG, "Could not execute Magisk su for " + packageName, t);
+                    finish(pending, Activity.RESULT_CANCELED, reason);
+                }
+            }
+        }, "HideQuestBloat-RootTaskAction");
+        worker.start();
+    }
+
+    private static void finish(PendingResult pending, int resultCode, String resultData) {
         try {
-            // The am process inherits this app's UID. The priv-app allowlist grants
-            // FORCE_STOP_PACKAGES, so ActivityManager authorizes this without Magisk.
-            command = new ProcessBuilder("am", "force-stop", "--user", "current", packageName)
-                    .redirectErrorStream(true)
-                    .start();
-
-            if (!command.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                command.destroyForcibly();
-                fail("ActivityManager force-stop timed out");
-                return;
-            }
-
-            String output = readOutput(command.getInputStream());
-            int exitCode = command.exitValue();
-            if (exitCode == 0) {
-                Log.i(TAG, "Force-stopped " + packageName);
-                setResultCode(Activity.RESULT_OK);
-                setResultData(null);
-            } else {
-                String reason = "am force-stop exit " + exitCode;
-                if (!output.isEmpty()) reason += ": " + output;
-                fail(reason);
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            if (command != null) command.destroyForcibly();
-            fail("Interrupted");
-        } catch (Throwable t) {
-            if (command != null) command.destroyForcibly();
-            fail(t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage()));
+            pending.setResultCode(resultCode);
+            pending.setResultData(resultData);
+        } finally {
+            pending.finish();
         }
     }
 
@@ -84,18 +108,14 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
         }
     }
 
-    private void fail(String message) {
-        Log.e(TAG, message);
-        setResultCode(Activity.RESULT_CANCELED);
-        setResultData(message);
-    }
-
     private static String readOutput(InputStream input) {
         try {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             byte[] buffer = new byte[256];
             int count;
-            while ((count = input.read(buffer)) != -1 && output.size() < 1024) output.write(buffer, 0, count);
+            while ((count = input.read(buffer)) != -1 && output.size() < 2048) {
+                output.write(buffer, 0, count);
+            }
             return output.toString("UTF-8").trim();
         } catch (Throwable ignored) {
             return "";
