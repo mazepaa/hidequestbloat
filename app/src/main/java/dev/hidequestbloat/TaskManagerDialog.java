@@ -285,16 +285,27 @@ final class TaskManagerDialog {
         try {
             List<ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
             if (processes != null) {
+                int ignoredCached = 0;
                 for (ActivityManager.RunningAppProcessInfo process : processes) {
-                    if (process == null || process.importance
-                            > ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED) continue;
+                    if (process == null) continue;
+                    // Cached processes can remain resident long after the user last opened
+                    // an app. They are not active tasks and must not appear in this switcher.
+                    if (process.importance
+                            > ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE) {
+                        if (process.importance
+                                <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED) {
+                            ignoredCached++;
+                        }
+                        continue;
+                    }
                     if (process.pkgList == null) continue;
                     for (String pkg : process.pkgList) {
                         if (!isExcluded(pkg)) liveProcesses.put(pkg, process);
                     }
                 }
+                LogGate.log("Ignored cached app processes=" + ignoredCached);
             }
-            LogGate.log("Live app process packages=" + liveProcesses.size());
+            LogGate.log("Active app process packages=" + liveProcesses.size());
         } catch (Throwable t) {
             LogGate.log("getRunningAppProcesses failed: " + t);
             return new ArrayList<>();
@@ -340,7 +351,7 @@ final class TaskManagerDialog {
             }
         }
         LogGate.log("Task switcher collected " + unique.size()
-                + " live user apps (cached processes included)");
+                + " active user apps (cached processes excluded)");
         return new ArrayList<>(unique.values());
     }
 
@@ -384,18 +395,30 @@ final class TaskManagerDialog {
                     return "Invalid package name";
                 }
                 Process process = new ProcessBuilder("su", "-c",
-                        "am force-stop --user 0 " + task.packageName)
+                        "id && am force-stop --user 0 " + task.packageName)
                         .redirectErrorStream(true).start();
                 if (!process.waitFor(5, TimeUnit.SECONDS)) {
                     process.destroy();
                     return "Root command timed out";
                 }
+                java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+                java.io.InputStream stream = process.getInputStream();
+                byte[] buffer = new byte[512];
+                int read;
+                while ((read = stream.read(buffer)) != -1) {
+                    int keep = Math.min(read, Math.max(0, 2048 - captured.size()));
+                    if (keep > 0) captured.write(buffer, 0, keep);
+                }
+                String commandOutput = captured.toString("UTF-8").trim();
                 int exitCode = process.exitValue();
                 if (exitCode == 0) {
                     stopped = true;
-                    LogGate.log("Root am force-stop accepted for " + task.packageName);
+                    LogGate.log("Root force-stop accepted for " + task.packageName
+                            + "; " + commandOutput);
                 } else {
-                    error = "su exit code " + exitCode;
+                    error = "su exit code " + exitCode
+                            + (commandOutput.length() == 0 ? "" : ": " + commandOutput);
+                    LogGate.log("Root force-stop rejected for " + task.packageName + ": " + error);
                 }
             } catch (Throwable t) {
                 error = shortError(t);
