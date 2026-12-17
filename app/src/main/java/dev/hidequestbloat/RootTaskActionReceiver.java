@@ -22,7 +22,7 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
     static final String EXTRA_PACKAGE = "package";
 
     private static final String TAG = "HideQuestBloatTask";
-    private static final long COMMAND_TIMEOUT_SECONDS = 15L;
+    private static final long COMMAND_TIMEOUT_SECONDS = 8L;
 
     @Override
     public void onReceive(final Context context, Intent intent) {
