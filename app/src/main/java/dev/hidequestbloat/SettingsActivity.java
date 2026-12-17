@@ -131,13 +131,41 @@ public class SettingsActivity extends Activity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(t("Язык приложения", "App language"))
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    String selectedLanguage = values[which];
                     getSharedPreferences("settings", MODE_PRIVATE).edit()
-                            .putString("language", values[which]).apply();
+                            .putString("language", selectedLanguage).apply();
+                    writeLanguageSetting(selectedLanguage);
                     dialog.dismiss();
                     recreate();
                 })
                 .setNegativeButton(t("Отмена", "Cancel"), null)
                 .show();
+    }
+
+    /** Store the selected language in Settings.System so the hooked SystemUX process can read it. */
+    private boolean writeLanguageSetting(String language) {
+        try {
+            Settings.System.putString(getContentResolver(), Keys.APP_LANGUAGE, language);
+        } catch (Throwable ignored) {
+            // Fall back to the already available root path.
+        }
+        if (language.equals(Settings.System.getString(getContentResolver(), Keys.APP_LANGUAGE))) {
+            return true;
+        }
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c",
+                    "settings put system " + Keys.APP_LANGUAGE + " " + language)
+                    .redirectErrorStream(true).start();
+            if (!process.waitFor(SU_TIMEOUT_SEC, TimeUnit.SECONDS)) {
+                process.destroy();
+                return false;
+            }
+        } catch (Throwable t) {
+            if (process != null) process.destroy();
+            return false;
+        }
+        return language.equals(Settings.System.getString(getContentResolver(), Keys.APP_LANGUAGE));
     }
 
     private String t(String ru, String en) {
