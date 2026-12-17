@@ -35,7 +35,7 @@ import java.util.Map;
  *
  * Uses only ActivityManager's live task list. UsageStats and process-list fallbacks are
  * intentionally not used: they include apps that were used earlier but are not running.
- * The close action removes the task and force-stops only non-system packages.
+ * The close action requests a background-process kill and removes the Recents task.
  */
 final class TaskManagerDialog {
     private TaskManagerDialog() {}
@@ -356,8 +356,12 @@ final class TaskManagerDialog {
     }
 
     /**
-     * Returns null only when force-stop was accepted. Removing a Recents entry alone is not
-     * reported as closing the app. If SystemUX lacks FORCE_STOP_PACKAGES, try Magisk su.
+     * Close a user task without Magisk su. SystemUX may not be authorized by Magisk;
+     * asking su from this injected process therefore fails with exit code 13.
+     *
+     * First request termination of the background process through ActivityManager,
+     * then remove its Recents task. This does not claim a force-stop: Android may keep
+     * a process alive if the system refuses the kill request.
      */
     private static String closeTask(Context context, TaskEntry task) {
         ActivityManager manager =
@@ -375,72 +379,39 @@ final class TaskManagerDialog {
             return "Package lookup failed: " + shortError(t);
         }
 
-        boolean stopped = false;
-        String error = "permission denied";
+        boolean killRequested = false;
+        String error = "Android refused to stop the background process";
         try {
-            java.lang.reflect.Method forceStop =
-                    ActivityManager.class.getDeclaredMethod("forceStopPackage", String.class);
-            forceStop.setAccessible(true);
-            forceStop.invoke(manager, task.packageName);
-            stopped = true;
-            LogGate.log("forceStopPackage accepted for " + task.packageName);
+            manager.killBackgroundProcesses(task.packageName);
+            killRequested = true;
+            LogGate.log("killBackgroundProcesses requested for " + task.packageName);
         } catch (Throwable t) {
             error = shortError(t);
-            LogGate.log("forceStopPackage failed for " + task.packageName + ": " + error);
+            LogGate.log("killBackgroundProcesses failed for " + task.packageName + ": " + error);
         }
 
-        if (!stopped) {
-            try {
-                if (!task.packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) {
-                    return "Invalid package name";
-                }
-                Process process = new ProcessBuilder("su", "-c",
-                        "id && am force-stop --user 0 " + task.packageName)
-                        .redirectErrorStream(true).start();
-                if (!process.waitFor(5, TimeUnit.SECONDS)) {
-                    process.destroy();
-                    return "Root command timed out";
-                }
-                java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
-                java.io.InputStream stream = process.getInputStream();
-                byte[] buffer = new byte[512];
-                int read;
-                while ((read = stream.read(buffer)) != -1) {
-                    int keep = Math.min(read, Math.max(0, 2048 - captured.size()));
-                    if (keep > 0) captured.write(buffer, 0, keep);
-                }
-                String commandOutput = captured.toString("UTF-8").trim();
-                int exitCode = process.exitValue();
-                if (exitCode == 0) {
-                    stopped = true;
-                    LogGate.log("Root force-stop accepted for " + task.packageName
-                            + "; " + commandOutput);
-                } else {
-                    error = "su exit code " + exitCode
-                            + (commandOutput.length() == 0 ? "" : ": " + commandOutput);
-                    LogGate.log("Root force-stop rejected for " + task.packageName + ": " + error);
-                }
-            } catch (Throwable t) {
-                error = shortError(t);
-                LogGate.log("Root force-stop failed for " + task.packageName + ": " + error);
-            }
-        }
-
-        if (!stopped) return error;
-
-        // Clean up the task from Recents after the package stop request.
+        boolean taskRemoved = false;
         for (int id : task.taskIds) {
             try {
                 java.lang.reflect.Method removeTask =
                         ActivityManager.class.getDeclaredMethod("removeTask", int.class);
                 removeTask.setAccessible(true);
                 Object result = removeTask.invoke(manager, id);
+                if (Boolean.TRUE.equals(result)) taskRemoved = true;
                 LogGate.log("removeTask(" + id + ") for " + task.packageName + " => " + result);
             } catch (Throwable t) {
-                LogGate.log("removeTask failed for " + task.packageName + ": " + t);
+                error = shortError(t);
+                LogGate.log("removeTask failed for " + task.packageName + ": " + error);
             }
         }
-        return null;
+
+        if (killRequested || taskRemoved) {
+            LogGate.log("Close request accepted for " + task.packageName
+                    + "; process_kill_requested=" + killRequested
+                    + "; recents_task_removed=" + taskRemoved);
+            return null;
+        }
+        return error;
     }
 
     private static String shortError(Throwable t) {
