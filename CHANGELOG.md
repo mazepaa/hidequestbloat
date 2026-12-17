@@ -1,3 +1,9 @@
+## 1.4.37
+
+- Keep HideQuestBloat as a regular APK; remove the privileged-app installation requirement.
+- Execute `su -c am force-stop` from the HideQuestBloat app process, not from injected SystemUX.
+- Run the root request asynchronously and return Magisk errors to the task switcher.
+
 ## 1.4.36
 
 - Install HideQuestBloat as a systemless privileged app through a Magisk module and allowlist Android's FORCE_STOP_PACKAGES permission.
