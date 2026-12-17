@@ -1,6 +1,8 @@
 package dev.hidequestbloat;
 
+import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -158,21 +160,47 @@ final class TaskManagerDialog {
                 final boolean ruFinal = ru;
                 closeApp.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
-                        String closeError = closeTask(view.getContext(), task);
-                        if (closeError != null) {
-                            feedback.setText((ruFinal ? "Ошибка: " : "Error: ") + closeError);
+                        final Context systemContext = view.getContext();
+                        closeApp.setEnabled(false);
+                        feedback.setText(ruFinal ? "Запрашиваю закрытие…" : "Requesting close…");
+                        feedback.setVisibility(View.VISIBLE);
+                        Intent request = new Intent(RootTaskActionReceiver.ACTION_CLOSE)
+                                .setPackage(RootTaskActionReceiver.PACKAGE_NAME)
+                                .putExtra(RootTaskActionReceiver.EXTRA_PACKAGE, task.packageName);
+                        try {
+                            systemContext.sendOrderedBroadcast(request, null,
+                                    new BroadcastReceiver() {
+                                        @Override public void onReceive(Context resultContext, Intent resultIntent) {
+                                            if (getResultCode() == Activity.RESULT_OK) {
+                                                feedback.setVisibility(View.GONE);
+                                                rows.removeView(item);
+                                                remaining[0]--;
+                                                setTitle(title, ruFinal, remaining[0]);
+                                                if (remaining[0] <= 0) {
+                                                    rows.addView(emptyText(resultContext, ruFinal
+                                                            ? "Нет запущенных пользовательских приложений"
+                                                            : "No running user apps"));
+                                                }
+                                            } else {
+                                                closeApp.setEnabled(true);
+                                                String reason = getResultData();
+                                                if (reason == null || reason.length() == 0) {
+                                                    reason = ruFinal ? "Не удалось закрыть приложение"
+                                                            : "Could not close app";
+                                                }
+                                                feedback.setText((ruFinal ? "Ошибка: " : "Error: ") + reason);
+                                                feedback.setVisibility(View.VISIBLE);
+                                            }
+                                        }
+                                    }, new Handler(Looper.getMainLooper()),
+                                    Activity.RESULT_CANCELED, null, null);
+                        } catch (Throwable t) {
+                            closeApp.setEnabled(true);
+                            feedback.setText((ruFinal ? "Ошибка: " : "Error: ")
+                                    + t.getClass().getSimpleName());
                             feedback.setVisibility(View.VISIBLE);
-                            LogGate.log("Close app rejected for " + task.packageName + ": " + closeError);
-                            return;
-                        }
-                        feedback.setVisibility(View.GONE);
-                        rows.removeView(item);
-                        remaining[0]--;
-                        setTitle(title, ruFinal, remaining[0]);
-                        if (remaining[0] <= 0) {
-                            rows.addView(emptyText(view.getContext(), ruFinal
-                                    ? "Нет запущенных пользовательских приложений"
-                                    : "No running user apps"));
+                            LogGate.log("Root close request dispatch failed for "
+                                    + task.packageName + ": " + t);
                         }
                     }
                 });
@@ -353,77 +381,6 @@ final class TaskManagerDialog {
         LogGate.log("Task switcher collected " + unique.size()
                 + " active user apps (cached processes excluded)");
         return new ArrayList<>(unique.values());
-    }
-
-    /**
-     * Close a user task without Magisk su. SystemUX may not be authorized by Magisk;
-     * asking su from this injected process therefore fails with exit code 13.
-     *
-     * First request termination of the background process through ActivityManager,
-     * then remove its Recents task. This does not claim a force-stop: Android may keep
-     * a process alive if the system refuses the kill request.
-     */
-    private static String closeTask(Context context, TaskEntry task) {
-        ActivityManager manager =
-                (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-        if (manager == null) return "ActivityManager unavailable";
-
-        try {
-            ApplicationInfo info = context.getPackageManager()
-                    .getApplicationInfo(task.packageName, 0);
-            if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
-                    | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
-                return "System apps are protected";
-            }
-        } catch (Throwable t) {
-            return "Package lookup failed: " + shortError(t);
-        }
-
-        boolean killRequested = false;
-        String error = "Android refused to stop the background process";
-        try {
-            manager.killBackgroundProcesses(task.packageName);
-            killRequested = true;
-            LogGate.log("killBackgroundProcesses requested for " + task.packageName);
-        } catch (Throwable t) {
-            error = shortError(t);
-            LogGate.log("killBackgroundProcesses failed for " + task.packageName + ": " + error);
-        }
-
-        boolean taskRemoved = false;
-        for (int id : task.taskIds) {
-            try {
-                java.lang.reflect.Method removeTask =
-                        ActivityManager.class.getDeclaredMethod("removeTask", int.class);
-                removeTask.setAccessible(true);
-                Object result = removeTask.invoke(manager, id);
-                if (Boolean.TRUE.equals(result)) taskRemoved = true;
-                LogGate.log("removeTask(" + id + ") for " + task.packageName + " => " + result);
-            } catch (Throwable t) {
-                error = shortError(t);
-                LogGate.log("removeTask failed for " + task.packageName + ": " + error);
-            }
-        }
-
-        if (killRequested || taskRemoved) {
-            LogGate.log("Close request accepted for " + task.packageName
-                    + "; process_kill_requested=" + killRequested
-                    + "; recents_task_removed=" + taskRemoved);
-            return null;
-        }
-        return error;
-    }
-
-    private static String shortError(Throwable t) {
-        Throwable cause = t;
-        if (t instanceof java.lang.reflect.InvocationTargetException
-                && ((java.lang.reflect.InvocationTargetException) t).getCause() != null) {
-            cause = ((java.lang.reflect.InvocationTargetException) t).getCause();
-        }
-        String message = cause.getMessage();
-        String result = cause.getClass().getSimpleName()
-                + (message == null || message.length() == 0 ? "" : ": " + message);
-        return result.length() > 120 ? result.substring(0, 120) : result;
     }
 
     /**
