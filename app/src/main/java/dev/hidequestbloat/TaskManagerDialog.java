@@ -11,10 +11,14 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.StateListDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -58,6 +62,7 @@ final class TaskManagerDialog {
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
             content.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
+            final AlertDialog[] dialogRef = new AlertDialog[1];
             ScrollView scroll = new ScrollView(context);
             scroll.setFillViewport(true);
             LinearLayout rows = new LinearLayout(context);
@@ -78,7 +83,7 @@ final class TaskManagerDialog {
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(context, 10), dp(context, 10), dp(context, 10), dp(context, 10));
-                    row.setBackgroundResource(android.R.drawable.list_selector_background);
+                    row.setBackground(neutralPressedBackground(context));
 
                     ImageView icon = new ImageView(context);
                     icon.setImageDrawable(task.icon);
@@ -106,7 +111,7 @@ final class TaskManagerDialog {
 
                     row.setOnClickListener(new View.OnClickListener() {
                         @Override public void onClick(View view) {
-                            switchTo(context, task);
+                            switchTo(context, task, dialogRef[0]);
                         }
                     });
                     rows.addView(row, new LinearLayout.LayoutParams(
@@ -121,12 +126,29 @@ final class TaskManagerDialog {
             scroll.addView(rows);
             content.addView(scroll, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(context, Math.min(440, Math.max(100, tasks.size() * 64 + 24)))));
+            TextView close = new TextView(context);
+            close.setText(ru ? "Закрыть" : "Close");
+            close.setTextColor(Color.WHITE);
+            close.setTextSize(14);
+            close.setGravity(Gravity.CENTER);
+            close.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+            close.setBackground(neutralPressedBackground(context));
+            LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            closeLp.topMargin = dp(context, 8);
+            content.addView(close, closeLp);
+
             AlertDialog dialog = new AlertDialog.Builder(context,
                     android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle((ru ? "Открытые приложения · " : "Open apps · ") + tasks.size())
                     .setView(content)
-                    .setPositiveButton(ru ? "Закрыть" : "Close", null)
                     .create();
+            dialogRef[0] = dialog;
+            close.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    dialog.dismiss();
+                }
+            });
 
             // SystemUX invokes this from the dock, whose window is only dock-height.
             // Use a separate system overlay window so the task switcher is not clipped
@@ -148,8 +170,13 @@ final class TaskManagerDialog {
             }
             dialog.show();
             if (dialog.getWindow() != null) {
-                dialog.getWindow().setLayout(dp(context, 680), dp(context, 520));
-                dialog.getWindow().setGravity(Gravity.CENTER);
+                Window shownWindow = dialog.getWindow();
+                shownWindow.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+                shownWindow.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+                shownWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                shownWindow.setLayout(dp(context, 680), dp(context, 520));
+                shownWindow.setGravity(Gravity.CENTER);
             }
             LogGate.log("Task switcher displayed as centered overlay, unique_tasks=" + tasks.size());
         } catch (Throwable t) {
@@ -236,28 +263,56 @@ final class TaskManagerDialog {
         return new ArrayList<>(unique.values());
     }
 
-    private static void switchTo(Context context, TaskEntry task) {
-        try {
-            ActivityManager manager =
-                    (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            if (manager != null && task.taskId >= 0) {
-                manager.moveTaskToFront(task.taskId, 0);
-                return;
+    private static void switchTo(final Context context, final TaskEntry task, final AlertDialog dialog) {
+        // Remove the overlay before foregrounding another task; Horizon may ignore
+        // moveTaskToFront while this window is still visible.
+        if (dialog != null && dialog.isShowing()) dialog.dismiss();
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() {
+                boolean moved = false;
+                try {
+                    ActivityManager manager =
+                            (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                    if (manager != null && task.taskId >= 0) {
+                        manager.moveTaskToFront(task.taskId, 0);
+                        moved = true;
+                        LogGate.log("Moved task to front: " + task.packageName + " id=" + task.taskId);
+                    }
+                } catch (Throwable t) {
+                    LogGate.log("moveTaskToFront failed for " + task.packageName + ": " + t);
+                }
+                if (!moved) {
+                    try {
+                        Intent launch = context.getPackageManager().getLaunchIntentForPackage(task.packageName);
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                            context.startActivity(launch);
+                            LogGate.log("Launched task fallback: " + task.packageName);
+                        } else {
+                            LogGate.log("No launch intent for task: " + task.packageName);
+                        }
+                    } catch (Throwable t) {
+                        LogGate.log("task fallback launch failed for " + task.packageName + ": " + t);
+                    }
+                }
             }
-        } catch (Throwable t) {
-            LogGate.log("moveTaskToFront failed for " + task.packageName + ": " + t);
-        }
-        try {
-            Intent launch = context.getPackageManager().getLaunchIntentForPackage(task.packageName);
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                context.startActivity(launch);
-            }
-        } catch (Throwable t) {
-            LogGate.log("task fallback launch failed for " + task.packageName + ": " + t);
-        }
+        }, 180L);
     }
 
+    private static StateListDrawable neutralPressedBackground(Context context) {
+        StateListDrawable states = new StateListDrawable();
+        GradientDrawable pressed = new GradientDrawable();
+        pressed.setColor(0xFF383838);
+        pressed.setCornerRadius(dp(context, 8));
+        GradientDrawable normal = new GradientDrawable();
+        normal.setColor(0xFF242424);
+        normal.setCornerRadius(dp(context, 8));
+        states.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        states.addState(new int[]{}, normal);
+        return states;
+    }
     private static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
