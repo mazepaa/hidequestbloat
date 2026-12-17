@@ -100,9 +100,11 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
             return false;
         }
         try {
-            int flags = context.getPackageManager().getApplicationInfo(packageName, 0).flags;
-            return (flags & (android.content.pm.ApplicationInfo.FLAG_SYSTEM
-                    | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0;
+            // Do not reject an app merely because Android marks it as a system or
+            // updated-system package. Quest ships user-facing Meta apps with those
+            // flags too. The explicit core-shell denylist above remains protected.
+            context.getPackageManager().getApplicationInfo(packageName, 0);
+            return true;
         } catch (PackageManager.NameNotFoundException e) {
             return false;
         }
