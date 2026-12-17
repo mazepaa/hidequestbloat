@@ -269,43 +269,105 @@ final class TaskManagerDialog {
                 || "dev.hidequestbloat".equals(pkg);
     }
 
-    /** Only tasks returned by getRunningTasks are considered. No usage-history fallback. */
+    /**
+     * getRunningTasks() is a recent-task list on modern Android, not a live-process list.
+     * Intersect it with getRunningAppProcesses() so stale Recents entries are never shown.
+     */
     private static List<TaskEntry> collectTasks(ActivityManager manager, PackageManager pm) {
-        Map<String, TaskEntry> unique = new LinkedHashMap<>();
+        Map<String, List<Integer>> liveTaskIds = new LinkedHashMap<>();
+        Map<String, ActivityManager.RunningAppProcessInfo> liveProcesses = new LinkedHashMap<>();
         if (manager == null) return new ArrayList<>();
+
+        try {
+            List<ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
+            if (processes != null) {
+                for (ActivityManager.RunningAppProcessInfo process : processes) {
+                    if (process == null || process.importance
+                            > ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED) continue;
+                    if (process.pkgList == null) continue;
+                    for (String pkg : process.pkgList) {
+                        if (!isExcluded(pkg)) liveProcesses.put(pkg, process);
+                    }
+                }
+            }
+            LogGate.log("Live app process packages=" + liveProcesses.size());
+        } catch (Throwable t) {
+            LogGate.log("getRunningAppProcesses failed: " + t);
+            return new ArrayList<>();
+        }
+
         try {
             List<ActivityManager.RunningTaskInfo> running = manager.getRunningTasks(100);
             LogGate.log("getRunningTasks returned " + (running == null ? "null" : running.size()));
-            if (running != null) for (ActivityManager.RunningTaskInfo task : running) {
-                if (task == null || task.id < 0 || task.numActivities <= 0) continue;
-                ComponentName component = task.topActivity != null ? task.topActivity : task.baseActivity;
-                if (component == null) continue;
-                String pkg = component.getPackageName();
-                if (isExcluded(pkg) || unique.containsKey(pkg)) continue;
-                try {
-                    ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-                    if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
-                            | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) continue;
-                    TaskEntry entry = new TaskEntry(pkg,
-                            String.valueOf(pm.getApplicationLabel(info)), pm.getApplicationIcon(info));
-                    entry.taskIds.add(task.id);
-                    unique.put(pkg, entry);
-                } catch (Throwable ignored) {
-                    // Package disappeared or is not visible to PackageManager.
+            if (running != null) {
+                for (ActivityManager.RunningTaskInfo task : running) {
+                    if (task == null || task.id < 0 || task.numActivities <= 0) continue;
+                    ComponentName component = task.topActivity != null ? task.topActivity : task.baseActivity;
+                    if (component == null) continue;
+                    String pkg = component.getPackageName();
+                    if (!liveProcesses.containsKey(pkg)) continue;
+                    List<Integer> ids = liveTaskIds.get(pkg);
+                    if (ids == null) {
+                        ids = new ArrayList<>();
+                        liveTaskIds.put(pkg, ids);
+                    }
+                    if (!ids.contains(task.id)) ids.add(task.id);
                 }
             }
         } catch (Throwable t) {
             LogGate.log("getRunningTasks failed: " + t);
         }
-        LogGate.log("Task switcher collected " + unique.size() + " actual user-app tasks");
+
+        Map<String, TaskEntry> unique = new LinkedHashMap<>();
+        for (String pkg : liveProcesses.keySet()) {
+            if (isExcluded(pkg)) continue;
+            try {
+                ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+                if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
+                        | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) continue;
+                if (pm.getLaunchIntentForPackage(pkg) == null) continue;
+                TaskEntry entry = new TaskEntry(pkg,
+                        String.valueOf(pm.getApplicationLabel(info)), pm.getApplicationIcon(info));
+                List<Integer> ids = liveTaskIds.get(pkg);
+                if (ids != null) entry.taskIds.addAll(ids);
+                unique.put(pkg, entry);
+            } catch (Throwable ignored) {
+                // Package disappeared or is not visible to PackageManager.
+            }
+        }
+        LogGate.log("Task switcher collected " + unique.size()
+                + " live user apps (cached processes included)");
         return new ArrayList<>(unique.values());
     }
 
     private static boolean closeTask(Context context, TaskEntry task) {
-        boolean taskRemoved = false;
-        boolean packageStopped = false;
-        ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager manager =
+                (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         if (manager == null) return false;
+
+        // removeTask only removes the Recents entry; it does not guarantee process termination.
+        // The row is considered closed only if forceStopPackage is accepted by ActivityManager.
+        boolean stopped = false;
+        try {
+            ApplicationInfo info = context.getPackageManager()
+                    .getApplicationInfo(task.packageName, 0);
+            if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
+                    | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
+                LogGate.log("Refusing to force-stop system package: " + task.packageName);
+                return false;
+            }
+
+            java.lang.reflect.Method forceStop =
+                    ActivityManager.class.getDeclaredMethod("forceStopPackage", String.class);
+            forceStop.setAccessible(true);
+            forceStop.invoke(manager, task.packageName);
+            stopped = true;
+            LogGate.log("forceStopPackage accepted for " + task.packageName);
+        } catch (Throwable t) {
+            LogGate.log("forceStopPackage failed for " + task.packageName + ": " + t);
+        }
+
+        if (!stopped) return false;
 
         for (int id : task.taskIds) {
             try {
@@ -313,32 +375,12 @@ final class TaskManagerDialog {
                         ActivityManager.class.getDeclaredMethod("removeTask", int.class);
                 removeTask.setAccessible(true);
                 Object result = removeTask.invoke(manager, id);
-                if (Boolean.TRUE.equals(result)) taskRemoved = true;
                 LogGate.log("removeTask(" + id + ") for " + task.packageName + " => " + result);
             } catch (Throwable t) {
-                LogGate.log("ActivityManager.removeTask failed for " + task.packageName + ": " + t);
+                LogGate.log("removeTask failed for " + task.packageName + ": " + t);
             }
         }
-
-        // Removing the task from Recents does not always terminate the app process.
-        // SystemUX is privileged, so also request a package force-stop.
-        try {
-            ApplicationInfo info = context.getPackageManager().getApplicationInfo(task.packageName, 0);
-            if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
-                    | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
-                LogGate.log("Refusing to force-stop system package: " + task.packageName);
-                return taskRemoved;
-            }
-            java.lang.reflect.Method forceStop =
-                    ActivityManager.class.getDeclaredMethod("forceStopPackage", String.class);
-            forceStop.setAccessible(true);
-            forceStop.invoke(manager, task.packageName);
-            packageStopped = true;
-            LogGate.log("forceStopPackage succeeded for " + task.packageName);
-        } catch (Throwable t) {
-            LogGate.log("forceStopPackage failed for " + task.packageName + ": " + t);
-        }
-        return taskRemoved || packageStopped;
+        return true;
     }
 
     private static void switchTo(final Context context, final TaskEntry task) {
