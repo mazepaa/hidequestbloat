@@ -1,3 +1,10 @@
+## 1.4.34
+
+- Replace the invalid ActivityManager.removeTask reflection and ineffective Android 14 background-kill request with a dedicated app-process root receiver.
+- The SystemUX task switcher sends an explicit ordered request; HideQuestBloat verifies the sender and package, then runs `am force-stop --user current` through Magisk from its own app UID.
+- The task is removed from the switcher only after the root command returns success; Magisk denial and timeout are shown as errors.
+- System and Meta shell packages remain protected.
+
 ## 1.4.33
 
 - Removed the Magisk su fallback from the SystemUX task switcher; it was rejected because root authorization belongs to the calling process.
