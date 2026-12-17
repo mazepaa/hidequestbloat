@@ -1,3 +1,12 @@
+## 1.4.30
+
+- Hide Android system and updated-system packages from the task switcher, including its running-process fallback.
+- Sync the selected Russian/English app language with SystemUX so the task switcher uses the same language.
+- Add per-app close controls and keep the task switcher overlay compact and non-dimming.
+- Системные и обновлённые системные приложения скрыты из диспетчера задач, включая резервный список процессов.
+- Выбранный язык приложения синхронизируется с SystemUX; диспетчер задач отображается на русском или английском.
+- Добавлены отдельные кнопки закрытия приложений; окно переключателя компактное и не затемняет интерфейс.
+
 ## 1.4.29
 
 - Added an in-dock task switcher to the Library button: double-tap shows active app tasks and lets you switch to one.
