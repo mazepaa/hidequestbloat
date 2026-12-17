@@ -166,6 +166,7 @@ final class TaskManagerDialog {
                         feedback.setVisibility(View.VISIBLE);
                         Intent request = new Intent(RootTaskActionReceiver.ACTION_CLOSE)
                                 .setPackage(RootTaskActionReceiver.PACKAGE_NAME)
+                                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                                 .putExtra(RootTaskActionReceiver.EXTRA_PACKAGE, task.packageName);
                         try {
                             systemContext.sendOrderedBroadcast(request, null,
