@@ -1,4 +1,14 @@
-## 1.4.30
+## 1.4.31
+
+- Persist the selected RU/EN language in Settings.System so the SystemUX task switcher uses the app's language.
+- Replace the truncated close-app toast with an inline error that shows the actual failure.
+- Fall back to a Magisk root `am force-stop` request when SystemUX is denied FORCE_STOP_PACKAGES.
+- Prefer the privileged system-error window layer so the task switcher can appear above ordinary app and VR windows; fall back only if Horizon rejects the higher window type.
+- Сохранять выбранный язык RU/EN в Settings.System, чтобы диспетчер SystemUX использовал язык приложения.
+- Заменить обрезанное toast-уведомление при ошибке закрытия приложения на сообщение с реальной причиной.
+- При отказе FORCE_STOP_PACKAGES использовать root-команду Magisk `am force-stop`.
+- Сначала открывать диспетчер через привилегированный системный слой поверх обычных окон и VR-окон; использовать нижний тип окна только при отказе Horizon OS.
+
 
 - Show only actual running user-app tasks; remove the UsageStats/process-history fallback that could list apps that were never launched in the current session.
 - Exclude factory and updated system apps from the task switcher.
