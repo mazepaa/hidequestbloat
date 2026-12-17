@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import android.os.Process;
 import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
@@ -56,7 +55,7 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
             return;
         }
 
-        Process root = null;
+        java.lang.Process root = null;
         try {
             // Validate packageName before adding it to the shell command; package names
             // cannot contain shell metacharacters.
