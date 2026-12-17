@@ -178,6 +178,33 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Package privileged Magisk module
+        if: env.BUILD_TYPE == 'release'
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/hidequestbloat-privapp"
+          mkdir -p "$stage/system/priv-app/HideQuestBloat" "$stage/system/etc/permissions"
+          cp -R magisk/. "$stage/"
+          cp "${{ steps.apk.outputs.path }}" "$stage/system/priv-app/HideQuestBloat/HideQuestBloat.apk"
+          version="${{ steps.apk.outputs.version }}"
+          version_code="$(grep -oP 'versionCode\\s+\\K[0-9]+' app/build.gradle)"
+          sed -i "s/^version=.*/version=$version/" "$stage/module.prop"
+          sed -i "s/^versionCode=.*/versionCode=$version_code/" "$stage/module.prop"
+          archive="HideQuestBloat-Privileged-$version.zip"
+          (cd "$stage" && zip -qr "$GITHUB_WORKSPACE/$archive" .)
+          test -s "$archive"
+          echo "Created systemless privileged app module: $archive"
+
+      - name: Upload privileged Magisk module
+        if: env.BUILD_TYPE == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: HideQuestBloat-Privileged-${{ steps.apk.outputs.version }}
+          path: HideQuestBloat-Privileged-${{ steps.apk.outputs.version }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
       # A main-branch commit marked [release] creates the version tag and release.
       # Pushing a v* tag also publishes, so a release branch can be tagged directly.
       - name: Publish GitHub release
