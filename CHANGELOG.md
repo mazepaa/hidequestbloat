@@ -1,3 +1,9 @@
+## 1.4.33
+
+- Removed the Magisk su fallback from the SystemUX task switcher; it was rejected because root authorization belongs to the calling process.
+- Closing a user app requests a background-process kill through ActivityManager and removes its Recents task. Failure is reported if Android rejects both operations.
+- System packages remain protected.
+
 ## 1.4.32
 
 - Exclude cached Android processes from the task switcher so apps left in memory from earlier use are not shown as active.
