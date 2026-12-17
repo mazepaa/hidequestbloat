@@ -1,345 +1,357 @@
 package dev.hidequestbloat;
 
 import android.app.ActivityManager;
-import android.app.AlertDialog;
-import android.app.usage.UsageStats;
-import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.StateListDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
-import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Small in-SystemUX task switcher opened by double-tapping the Library dock button. */
+/**
+ * In-SystemUX task switcher opened by double-tapping the Library dock button.
+ *
+ * Uses only ActivityManager's live task list. UsageStats and process-list fallbacks are
+ * intentionally not used: they include apps that were used earlier but are not running.
+ */
 final class TaskManagerDialog {
     private TaskManagerDialog() {}
 
+    private static final int WIDTH_DP = 520;
+    private static final int HEIGHT_DP = 400;
+
+    private static View overlayRoot;
+    private static WindowManager overlayWm;
+
     private static final class TaskEntry {
-        final int taskId;
+        final List<Integer> taskIds = new ArrayList<>();
         final String packageName;
         final String label;
         final Drawable icon;
 
-        TaskEntry(int taskId, String packageName, String label, Drawable icon) {
-            this.taskId = taskId;
+        TaskEntry(String packageName, String label, Drawable icon) {
             this.packageName = packageName;
             this.label = label;
             this.icon = icon;
         }
     }
 
+    /** Double-tap while the switcher is open closes it. */
     static void show(Context context) {
         if (context == null) return;
+        if (overlayRoot != null) {
+            dismiss();
+            return;
+        }
         try {
             ActivityManager manager =
                     (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
             PackageManager pm = context.getPackageManager();
-            List<TaskEntry> tasks = collectTasks(context, manager, pm);
+            List<TaskEntry> tasks = collectTasks(manager, pm);
             boolean ru = "ru".equals(Locale.getDefault().getLanguage());
 
-            LinearLayout content = new LinearLayout(context);
-            content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
-            final AlertDialog[] dialogRef = new AlertDialog[1];
-            ScrollView scroll = new ScrollView(context);
-            scroll.setFillViewport(true);
-            LinearLayout rows = new LinearLayout(context);
+            final LinearLayout root = new LinearLayout(context);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xF2161618);
+            bg.setCornerRadius(dp(context, 16));
+            root.setBackground(bg);
+
+            final TextView title = new TextView(context);
+            title.setTextColor(Color.WHITE);
+            title.setTextSize(18);
+            title.setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 10));
+            setTitle(title, ru, tasks.size());
+            root.addView(title);
+
+            // The list consumes the available middle space. The Close button is outside
+            // the ScrollView, so it remains visible even when the list is long or empty.
+            final ScrollView scroll = new ScrollView(context);
+            final LinearLayout rows = new LinearLayout(context);
             rows.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(rows);
+            root.addView(scroll, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
             if (tasks.isEmpty()) {
-                TextView empty = new TextView(context);
-                empty.setText(ru
-                        ? "Нет доступных активных задач. Возможно, Horizon ограничил доступ к списку."
-                        : "No active tasks are available. Horizon may have restricted task-list access.");
-                empty.setTextColor(Color.LTGRAY);
-                empty.setTextSize(15);
-                empty.setPadding(dp(context, 12), dp(context, 20), dp(context, 12), dp(context, 20));
-                rows.addView(empty);
-            } else {
-                for (final TaskEntry task : tasks) {
-                    LinearLayout row = new LinearLayout(context);
-                    row.setOrientation(LinearLayout.HORIZONTAL);
-                    row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setPadding(dp(context, 10), dp(context, 10), dp(context, 10), dp(context, 10));
-                    row.setBackground(neutralPressedBackground(context));
-
-                    ImageView icon = new ImageView(context);
-                    icon.setImageDrawable(task.icon);
-                    LinearLayout.LayoutParams iconLp =
-                            new LinearLayout.LayoutParams(dp(context, 42), dp(context, 42));
-                    iconLp.setMargins(0, 0, dp(context, 12), 0);
-                    row.addView(icon, iconLp);
-
-                    LinearLayout labels = new LinearLayout(context);
-                    labels.setOrientation(LinearLayout.VERTICAL);
-                    TextView title = new TextView(context);
-                    title.setText(task.label);
-                    title.setTextColor(Color.WHITE);
-                    title.setTextSize(16);
-                    title.setMaxLines(1);
-                    TextView packageName = new TextView(context);
-                    packageName.setText(task.packageName);
-                    packageName.setTextColor(0xFFAAAAAA);
-                    packageName.setTextSize(11);
-                    packageName.setMaxLines(1);
-                    labels.addView(title);
-                    labels.addView(packageName);
-                    row.addView(labels, new LinearLayout.LayoutParams(
-                            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-                    TextView closeApp = new TextView(context);
-                    closeApp.setText("×");
-                    closeApp.setTextColor(0xFFFF7777);
-                    closeApp.setTextSize(25);
-                    closeApp.setGravity(Gravity.CENTER);
-                    closeApp.setMinWidth(dp(context, 44));
-                    closeApp.setMinHeight(dp(context, 44));
-                    closeApp.setBackground(neutralPressedBackground(context));
-                    closeApp.setContentDescription(ru ? "Закрыть приложение" : "Close app");
-                    closeApp.setOnClickListener(new View.OnClickListener() {
-                        @Override public void onClick(View view) {
-                            closeTask(context, task);
-                            rows.removeView(row);
-                            if (rows.getChildCount() == 0) {
-                                TextView empty = new TextView(context);
-                                empty.setText(ru ? "Нет открытых приложений" : "No open apps");
-                                empty.setTextColor(Color.LTGRAY);
-                                empty.setPadding(dp(context, 12), dp(context, 20), dp(context, 12), dp(context, 20));
-                                rows.addView(empty);
-                            }
-                        }
-                    });
-                    LinearLayout.LayoutParams closeAppLp = new LinearLayout.LayoutParams(
-                            dp(context, 44), dp(context, 44));
-                    closeAppLp.leftMargin = dp(context, 8);
-                    row.addView(closeApp, closeAppLp);
-
-                    row.setOnClickListener(new View.OnClickListener() {
-                        @Override public void onClick(View view) {
-                            switchTo(context, task, dialogRef[0]);
-                        }
-                    });
-                    rows.addView(row, new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-                    View divider = new View(context);
-                    divider.setBackgroundColor(0xFF383838);
-                    rows.addView(divider, new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT, dp(context, 1)));
-                }
+                rows.addView(emptyText(context, ru
+                        ? "Нет запущенных пользовательских приложений"
+                        : "No running user apps"));
             }
 
-            scroll.addView(rows);
-            content.addView(scroll, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(context, Math.min(440, Math.max(100, tasks.size() * 64 + 24)))));
+            final int[] remaining = {tasks.size()};
+            for (final TaskEntry task : tasks) {
+                final LinearLayout item = new LinearLayout(context);
+                item.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(context, 10), dp(context, 10), dp(context, 10), dp(context, 10));
+                row.setBackground(pressedBackground(context));
+
+                ImageView icon = new ImageView(context);
+                icon.setImageDrawable(task.icon);
+                LinearLayout.LayoutParams iconLp =
+                        new LinearLayout.LayoutParams(dp(context, 42), dp(context, 42));
+                iconLp.setMargins(0, 0, dp(context, 12), 0);
+                row.addView(icon, iconLp);
+
+                LinearLayout labels = new LinearLayout(context);
+                labels.setOrientation(LinearLayout.VERTICAL);
+                TextView name = new TextView(context);
+                name.setText(task.label);
+                name.setTextColor(Color.WHITE);
+                name.setTextSize(16);
+                name.setMaxLines(1);
+                TextView pkgView = new TextView(context);
+                pkgView.setText(task.packageName);
+                pkgView.setTextColor(0xFFAAAAAA);
+                pkgView.setTextSize(11);
+                pkgView.setMaxLines(1);
+                labels.addView(name);
+                labels.addView(pkgView);
+                row.addView(labels, new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView closeApp = new TextView(context);
+                closeApp.setText("×");
+                closeApp.setTextColor(0xFFFF7777);
+                closeApp.setTextSize(25);
+                closeApp.setGravity(Gravity.CENTER);
+                closeApp.setBackground(pressedBackground(context));
+                closeApp.setContentDescription(ru ? "Закрыть приложение" : "Close app");
+                final boolean ruFinal = ru;
+                closeApp.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View view) {
+                        if (!closeTask(view.getContext(), task)) {
+                            Toast.makeText(view.getContext(), ruFinal
+                                    ? "Не удалось закрыть приложение"
+                                    : "Could not close app", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        rows.removeView(item);
+                        remaining[0]--;
+                        setTitle(title, ruFinal, remaining[0]);
+                        if (remaining[0] <= 0) {
+                            rows.addView(emptyText(view.getContext(), ruFinal
+                                    ? "Нет запущенных пользовательских приложений"
+                                    : "No running user apps"));
+                        }
+                    }
+                });
+                LinearLayout.LayoutParams closeLp =
+                        new LinearLayout.LayoutParams(dp(context, 44), dp(context, 44));
+                closeLp.leftMargin = dp(context, 8);
+                row.addView(closeApp, closeLp);
+
+                row.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View view) {
+                        switchTo(view.getContext(), task);
+                    }
+                });
+                item.addView(row, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                View divider = new View(context);
+                divider.setBackgroundColor(0xFF383838);
+                item.addView(divider, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(context, 1)));
+                rows.addView(item, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+
             TextView close = new TextView(context);
-            close.setText(ru ? "Закрыть" : "Close");
+            close.setText(ru ? "Закрыть диспетчер" : "Close task switcher");
             close.setTextColor(Color.WHITE);
             close.setTextSize(14);
             close.setGravity(Gravity.CENTER);
-            close.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
-            close.setBackground(neutralPressedBackground(context));
+            close.setMinHeight(dp(context, 48));
+            close.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10));
+            close.setBackground(pressedBackground(context));
+            close.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    dismiss();
+                }
+            });
             LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             closeLp.topMargin = dp(context, 8);
-            content.addView(close, closeLp);
+            root.addView(close, closeLp);
 
-            AlertDialog dialog = new AlertDialog.Builder(context,
-                    android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle((ru ? "Открытые приложения · " : "Open apps · ") + tasks.size())
-                    .setView(content)
-                    .create();
-            dialogRef[0] = dialog;
-            close.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View view) {
-                    dialog.dismiss();
+            root.setOnTouchListener(new View.OnTouchListener() {
+                @Override public boolean onTouch(View v, MotionEvent event) {
+                    if (event.getAction() == MotionEvent.ACTION_OUTSIDE) {
+                        dismiss();
+                        return true;
+                    }
+                    return false;
                 }
             });
 
-            // SystemUX invokes this from the dock, whose window is only dock-height.
-            // Use a separate system overlay window so the task switcher is not clipped
-            // to the dock's bounds.
-            Window window = dialog.getWindow();
-            if (window != null) {
-                window.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
-                // Keep SystemUX and the dock visible. A dim-behind layer made the
-                // entire shell appear to disappear on Horizon OS.
-                window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                WindowManager.LayoutParams attrs = window.getAttributes();
-                attrs.gravity = Gravity.CENTER;
-                attrs.width = dp(context, 520);
-                attrs.height = dp(context, 400);
-                attrs.dimAmount = 0f;
-                window.setAttributes(attrs);
-            }
-            dialog.show();
-            if (dialog.getWindow() != null) {
-                Window shownWindow = dialog.getWindow();
-                shownWindow.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
-                shownWindow.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-                shownWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                shownWindow.setLayout(dp(context, 520), dp(context, 400));
-                shownWindow.setGravity(Gravity.CENTER);
-            }
-            LogGate.log("Task switcher displayed as centered overlay, unique_tasks=" + tasks.size());
+            WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    dp(context, WIDTH_DP),
+                    dp(context, HEIGHT_DP),
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.CENTER;
+            lp.dimAmount = 0f;
+            lp.setTitle("HideQuestBloat task switcher");
+            wm.addView(root, lp);
+            overlayRoot = root;
+            overlayWm = wm;
+            LogGate.log("Task switcher overlay added; actual_user_tasks=" + tasks.size());
         } catch (Throwable t) {
+            overlayRoot = null;
+            overlayWm = null;
             LogGate.log("Task switcher failed: " + t);
         }
     }
 
-    private static List<TaskEntry> collectTasks(Context context, ActivityManager manager, PackageManager pm) {
+    static void dismiss() {
+        View root = overlayRoot;
+        WindowManager wm = overlayWm;
+        overlayRoot = null;
+        overlayWm = null;
+        if (root == null || wm == null) return;
+        try {
+            wm.removeViewImmediate(root);
+        } catch (Throwable t) {
+            LogGate.log("Task switcher dismiss failed: " + t);
+        }
+    }
+
+    private static void setTitle(TextView title, boolean ru, int count) {
+        title.setText((ru ? "Запущенные приложения · " : "Running apps · ") + count);
+    }
+
+    private static TextView emptyText(Context context, String text) {
+        TextView empty = new TextView(context);
+        empty.setText(text);
+        empty.setTextColor(Color.LTGRAY);
+        empty.setTextSize(15);
+        empty.setPadding(dp(context, 12), dp(context, 20), dp(context, 12), dp(context, 20));
+        return empty;
+    }
+
+    private static boolean isExcluded(String pkg) {
+        return pkg == null || pkg.length() == 0
+                || "android".equals(pkg)
+                || "com.android.systemui".equals(pkg)
+                || "com.oculus.systemux".equals(pkg)
+                || "com.oculus.vrshell".equals(pkg)
+                || "dev.hidequestbloat".equals(pkg);
+    }
+
+    /** Only tasks returned by getRunningTasks are considered. No usage-history fallback. */
+    private static List<TaskEntry> collectTasks(ActivityManager manager, PackageManager pm) {
         Map<String, TaskEntry> unique = new LinkedHashMap<>();
-        if (manager == null) return new ArrayList<>(unique.values());
+        if (manager == null) return new ArrayList<>();
         try {
             List<ActivityManager.RunningTaskInfo> running = manager.getRunningTasks(100);
             LogGate.log("getRunningTasks returned " + (running == null ? "null" : running.size()));
             if (running != null) for (ActivityManager.RunningTaskInfo task : running) {
-                if (task == null) continue;
+                if (task == null || task.id < 0 || task.numActivities <= 0) continue;
                 ComponentName component = task.topActivity != null ? task.topActivity : task.baseActivity;
                 if (component == null) continue;
                 String pkg = component.getPackageName();
-                if (pkg == null || pkg.length() == 0
-                        || "android".equals(pkg)
-                        || "com.android.systemui".equals(pkg)
-                        || "com.oculus.systemux".equals(pkg)
-                        || "com.oculus.vrshell".equals(pkg)
-                        || "dev.hidequestbloat".equals(pkg)
-                        || unique.containsKey(pkg)) continue;
+                if (isExcluded(pkg) || unique.containsKey(pkg)) continue;
                 try {
                     ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-                    String label = String.valueOf(pm.getApplicationLabel(info));
-                    Drawable icon = pm.getApplicationIcon(info);
-                    unique.put(pkg, new TaskEntry(task.id, pkg, label, icon));
+                    if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
+                            | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) continue;
+                    TaskEntry entry = new TaskEntry(pkg,
+                            String.valueOf(pm.getApplicationLabel(info)), pm.getApplicationIcon(info));
+                    entry.taskIds.add(task.id);
+                    unique.put(pkg, entry);
                 } catch (Throwable ignored) {
-                    // Ignore tasks whose package disappeared or is not visible to PackageManager.
+                    // Package disappeared or is not visible to PackageManager.
                 }
             }
         } catch (Throwable t) {
             LogGate.log("getRunningTasks failed: " + t);
         }
-
-        // Horizon may deny the task list to SystemUX on some OS builds. Fall back
-        // to recent foreground usage; these entries can still be reopened directly.
-        if (unique.isEmpty()) {
-            try {
-                UsageStatsManager usageManager =
-                        (UsageStatsManager) context.getSystemService(Context.USAGE_STATS_SERVICE);
-                long now = System.currentTimeMillis();
-                List<UsageStats> stats = usageManager == null ? null
-                        : usageManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY,
-                                now - 24L * 60L * 60L * 1000L, now);
-                LogGate.log("UsageStats fallback returned " + (stats == null ? "null" : stats.size()));
-                if (stats != null) {
-                    Collections.sort(stats, new Comparator<UsageStats>() {
-                        @Override public int compare(UsageStats a, UsageStats b) {
-                            return Long.compare(b.getLastTimeUsed(), a.getLastTimeUsed());
-                        }
-                    });
-                    for (UsageStats stat : stats) {
-                        if (stat == null || stat.getLastTimeUsed() <= 0) continue;
-                        String pkg = stat.getPackageName();
-                        if (pkg == null || pkg.length() == 0
-                                || "android".equals(pkg)
-                                || "com.android.systemui".equals(pkg)
-                                || "com.oculus.systemux".equals(pkg)
-                                || "com.oculus.vrshell".equals(pkg)
-                                || "dev.hidequestbloat".equals(pkg)
-                                || unique.containsKey(pkg)) continue;
-                        try {
-                            Intent launch = pm.getLaunchIntentForPackage(pkg);
-                            if (launch == null) continue;
-                            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-                            String label = String.valueOf(pm.getApplicationLabel(info));
-                            Drawable icon = pm.getApplicationIcon(info);
-                            unique.put(pkg, new TaskEntry(-1, pkg, label, icon));
-                            if (unique.size() >= 30) break;
-                        } catch (Throwable ignored) {
-                            // Skip packages that are no longer installed or visible.
-                        }
-                    }
-                }
-            } catch (Throwable t) {
-                LogGate.log("UsageStats fallback failed: " + t);
-            }
-        }
-        LogGate.log("Task switcher collected " + unique.size() + " entries");
+        LogGate.log("Task switcher collected " + unique.size() + " actual user-app tasks");
         return new ArrayList<>(unique.values());
     }
 
-    private static void closeTask(Context context, TaskEntry task) {
-        boolean closed = false;
-        try {
-            ActivityManager manager =
-                    (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            if (manager != null && task.taskId >= 0) {
+    private static boolean closeTask(Context context, TaskEntry task) {
+        boolean taskRemoved = false;
+        boolean packageStopped = false;
+        ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager == null) return false;
+
+        for (int id : task.taskIds) {
+            try {
                 java.lang.reflect.Method removeTask =
                         ActivityManager.class.getDeclaredMethod("removeTask", int.class);
                 removeTask.setAccessible(true);
-                Object result = removeTask.invoke(manager, task.taskId);
-                closed = !(result instanceof Boolean) || ((Boolean) result).booleanValue();
-                LogGate.log("Removed task: " + task.packageName + " id=" + task.taskId);
-            }
-        } catch (Throwable t) {
-            LogGate.log("removeTask failed for " + task.packageName + ": " + t);
-        }
-        // UsageStats fallback entries have no task id. SystemUX may have the
-        // privileged FORCE_STOP_PACKAGES permission, so try its hidden API.
-        if (!closed) {
-            try {
-                ActivityManager manager =
-                        (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-                java.lang.reflect.Method method =
-                        ActivityManager.class.getDeclaredMethod("forceStopPackage", String.class);
-                method.setAccessible(true);
-                method.invoke(manager, task.packageName);
-                closed = true;
-                LogGate.log("Force-stopped fallback package: " + task.packageName);
+                Object result = removeTask.invoke(manager, id);
+                if (Boolean.TRUE.equals(result)) taskRemoved = true;
+                LogGate.log("removeTask(" + id + ") for " + task.packageName + " => " + result);
             } catch (Throwable t) {
-                LogGate.log("Could not close " + task.packageName + ": " + t);
+                LogGate.log("ActivityManager.removeTask failed for " + task.packageName + ": " + t);
             }
         }
+
+        // Removing the task from Recents does not always terminate the app process.
+        // SystemUX is privileged, so also request a package force-stop.
+        try {
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(task.packageName, 0);
+            if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
+                    | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
+                LogGate.log("Refusing to force-stop system package: " + task.packageName);
+                return taskRemoved;
+            }
+            java.lang.reflect.Method forceStop =
+                    ActivityManager.class.getDeclaredMethod("forceStopPackage", String.class);
+            forceStop.setAccessible(true);
+            forceStop.invoke(manager, task.packageName);
+            packageStopped = true;
+            LogGate.log("forceStopPackage succeeded for " + task.packageName);
+        } catch (Throwable t) {
+            LogGate.log("forceStopPackage failed for " + task.packageName + ": " + t);
+        }
+        return taskRemoved || packageStopped;
     }
 
-    private static void switchTo(final Context context, final TaskEntry task, final AlertDialog dialog) {
-        // Remove the overlay before foregrounding another task; Horizon may ignore
-        // moveTaskToFront while this window is still visible.
-        if (dialog != null && dialog.isShowing()) dialog.dismiss();
+    private static void switchTo(final Context context, final TaskEntry task) {
+        dismiss();
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override public void run() {
                 boolean moved = false;
                 try {
                     ActivityManager manager =
                             (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-                    if (manager != null && task.taskId >= 0) {
-                        manager.moveTaskToFront(task.taskId, 0);
+                    if (manager != null && !task.taskIds.isEmpty()) {
+                        manager.moveTaskToFront(task.taskIds.get(0), 0);
                         moved = true;
-                        LogGate.log("Moved task to front: " + task.packageName + " id=" + task.taskId);
+                        LogGate.log("Moved task to front: " + task.packageName);
                     }
                 } catch (Throwable t) {
                     LogGate.log("moveTaskToFront failed for " + task.packageName + ": " + t);
@@ -361,10 +373,10 @@ final class TaskManagerDialog {
                     }
                 }
             }
-        }, 180L);
+        }, 120L);
     }
 
-    private static StateListDrawable neutralPressedBackground(Context context) {
+    private static StateListDrawable pressedBackground(Context context) {
         StateListDrawable states = new StateListDrawable();
         GradientDrawable pressed = new GradientDrawable();
         pressed.setColor(0xFF383838);
@@ -376,6 +388,7 @@ final class TaskManagerDialog {
         states.addState(new int[]{}, normal);
         return states;
     }
+
     private static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }

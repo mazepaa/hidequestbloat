@@ -1,11 +1,13 @@
 ## 1.4.30
 
-- Hide Android system and updated-system packages from the task switcher, including its running-process fallback.
-- Sync the selected Russian/English app language with SystemUX so the task switcher uses the same language.
-- Add per-app close controls and keep the task switcher overlay compact and non-dimming.
-- Системные и обновлённые системные приложения скрыты из диспетчера задач, включая резервный список процессов.
-- Выбранный язык приложения синхронизируется с SystemUX; диспетчер задач отображается на русском или английском.
-- Добавлены отдельные кнопки закрытия приложений; окно переключателя компактное и не затемняет интерфейс.
+- Show only actual running user-app tasks; remove the UsageStats/process-history fallback that could list apps that were never launched in the current session.
+- Exclude factory and updated system apps from the task switcher.
+- Close an app by removing its task and requesting a package force-stop; report failure instead of silently removing its row.
+- Keep the task switcher's Close button pinned below the scrollable list so it is always visible.
+- Диспетчер показывает только реальные запущенные задачи пользовательских приложений; удалён резервный список UsageStats/процессов, который мог показывать приложения, не запущенные в текущем сеансе.
+- Системные и обновлённые системные приложения исключены из списка.
+- Закрытие приложения удаляет его задачу и запрашивает принудительную остановку пакета; при отказе системы строка не исчезает молча.
+- Кнопка закрытия диспетчера закреплена под прокручиваемым списком и всегда остаётся видимой.
 
 ## 1.4.29
 
