@@ -366,9 +366,9 @@ final class TaskManagerDialog {
         for (String pkg : liveProcesses.keySet()) {
             if (isExcluded(pkg)) continue;
             try {
+                // The live-task/process list is the source of truth. Quest ships
+                // user-facing apps with FLAG_SYSTEM, so do not filter by package flags.
                 ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-                if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
-                        | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) continue;
                 if (pm.getLaunchIntentForPackage(pkg) == null) continue;
                 TaskEntry entry = new TaskEntry(pkg,
                         String.valueOf(pm.getApplicationLabel(info)), pm.getApplicationIcon(info));
