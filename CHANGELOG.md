@@ -1,3 +1,8 @@
+## 1.4.35
+
+- Fix task-close request authentication by comparing the broadcast sender UID directly with the installed com.oculus.systemux package UID.
+- Report received and expected UIDs when authentication fails, making vendor-specific sender behavior diagnosable.
+
 ## 1.4.34
 
 - Replace the invalid ActivityManager.removeTask reflection and ineffective Android 14 background-kill request with a dedicated app-process root receiver.
