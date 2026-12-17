@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -21,7 +22,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
+import java.util.concurrent.TimeUnit;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -70,7 +71,11 @@ final class TaskManagerDialog {
                     (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
             PackageManager pm = context.getPackageManager();
             List<TaskEntry> tasks = collectTasks(manager, pm);
-            boolean ru = "ru".equals(Locale.getDefault().getLanguage());
+            String selectedLanguage = Settings.System.getString(
+                    context.getContentResolver(), Keys.APP_LANGUAGE);
+            boolean ru = "ru".equals(selectedLanguage)
+                    || (selectedLanguage == null
+                    && "ru".equals(Locale.getDefault().getLanguage()));
 
             final LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
@@ -86,6 +91,13 @@ final class TaskManagerDialog {
             title.setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 10));
             setTitle(title, ru, tasks.size());
             root.addView(title);
+
+            final TextView feedback = new TextView(context);
+            feedback.setTextColor(0xFFFF9999);
+            feedback.setTextSize(12);
+            feedback.setPadding(dp(context, 8), dp(context, 2), dp(context, 8), dp(context, 8));
+            feedback.setVisibility(View.GONE);
+            root.addView(feedback);
 
             // The list consumes the available middle space. The Close button is outside
             // the ScrollView, so it remains visible even when the list is long or empty.
@@ -146,12 +158,14 @@ final class TaskManagerDialog {
                 final boolean ruFinal = ru;
                 closeApp.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
-                        if (!closeTask(view.getContext(), task)) {
-                            Toast.makeText(view.getContext(), ruFinal
-                                    ? "Не удалось закрыть приложение"
-                                    : "Could not close app", Toast.LENGTH_SHORT).show();
+                        String closeError = closeTask(view.getContext(), task);
+                        if (closeError != null) {
+                            feedback.setText((ruFinal ? "Ошибка: " : "Error: ") + closeError);
+                            feedback.setVisibility(View.VISIBLE);
+                            LogGate.log("Close app rejected for " + task.packageName + ": " + closeError);
                             return;
                         }
+                        feedback.setVisibility(View.GONE);
                         rows.removeView(item);
                         remaining[0]--;
                         setTitle(title, ruFinal, remaining[0]);
@@ -211,22 +225,12 @@ final class TaskManagerDialog {
             });
 
             WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    dp(context, WIDTH_DP),
-                    dp(context, HEIGHT_DP),
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.CENTER;
-            lp.dimAmount = 0f;
-            lp.setTitle("HideQuestBloat task switcher");
-            wm.addView(root, lp);
+            if (wm == null) throw new IllegalStateException("WindowManager unavailable");
+            int windowType = addTopmostOverlay(wm, root, context);
             overlayRoot = root;
             overlayWm = wm;
-            LogGate.log("Task switcher overlay added; actual_user_tasks=" + tasks.size());
+            LogGate.log("Task switcher overlay added; type=" + windowType
+                    + " actual_user_tasks=" + tasks.size());
         } catch (Throwable t) {
             overlayRoot = null;
             overlayWm = null;
@@ -340,23 +344,29 @@ final class TaskManagerDialog {
         return new ArrayList<>(unique.values());
     }
 
-    private static boolean closeTask(Context context, TaskEntry task) {
+    /**
+     * Returns null only when force-stop was accepted. Removing a Recents entry alone is not
+     * reported as closing the app. If SystemUX lacks FORCE_STOP_PACKAGES, try Magisk su.
+     */
+    private static String closeTask(Context context, TaskEntry task) {
         ActivityManager manager =
                 (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-        if (manager == null) return false;
+        if (manager == null) return "ActivityManager unavailable";
 
-        // removeTask only removes the Recents entry; it does not guarantee process termination.
-        // The row is considered closed only if forceStopPackage is accepted by ActivityManager.
-        boolean stopped = false;
         try {
             ApplicationInfo info = context.getPackageManager()
                     .getApplicationInfo(task.packageName, 0);
             if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
                     | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
-                LogGate.log("Refusing to force-stop system package: " + task.packageName);
-                return false;
+                return "System apps are protected";
             }
+        } catch (Throwable t) {
+            return "Package lookup failed: " + shortError(t);
+        }
 
+        boolean stopped = false;
+        String error = "permission denied";
+        try {
             java.lang.reflect.Method forceStop =
                     ActivityManager.class.getDeclaredMethod("forceStopPackage", String.class);
             forceStop.setAccessible(true);
@@ -364,11 +374,38 @@ final class TaskManagerDialog {
             stopped = true;
             LogGate.log("forceStopPackage accepted for " + task.packageName);
         } catch (Throwable t) {
-            LogGate.log("forceStopPackage failed for " + task.packageName + ": " + t);
+            error = shortError(t);
+            LogGate.log("forceStopPackage failed for " + task.packageName + ": " + error);
         }
 
-        if (!stopped) return false;
+        if (!stopped) {
+            try {
+                if (!task.packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) {
+                    return "Invalid package name";
+                }
+                Process process = new ProcessBuilder("su", "-c",
+                        "am force-stop --user 0 " + task.packageName)
+                        .redirectErrorStream(true).start();
+                if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                    process.destroy();
+                    return "Root command timed out";
+                }
+                int exitCode = process.exitValue();
+                if (exitCode == 0) {
+                    stopped = true;
+                    LogGate.log("Root am force-stop accepted for " + task.packageName);
+                } else {
+                    error = "su exit code " + exitCode;
+                }
+            } catch (Throwable t) {
+                error = shortError(t);
+                LogGate.log("Root force-stop failed for " + task.packageName + ": " + error);
+            }
+        }
 
+        if (!stopped) return error;
+
+        // Clean up the task from Recents after the package stop request.
         for (int id : task.taskIds) {
             try {
                 java.lang.reflect.Method removeTask =
@@ -380,7 +417,54 @@ final class TaskManagerDialog {
                 LogGate.log("removeTask failed for " + task.packageName + ": " + t);
             }
         }
-        return true;
+        return null;
+    }
+
+    private static String shortError(Throwable t) {
+        Throwable cause = t;
+        if (t instanceof java.lang.reflect.InvocationTargetException
+                && ((java.lang.reflect.InvocationTargetException) t).getCause() != null) {
+            cause = ((java.lang.reflect.InvocationTargetException) t).getCause();
+        }
+        String message = cause.getMessage();
+        String result = cause.getClass().getSimpleName()
+                + (message == null || message.length() == 0 ? "" : ": " + message);
+        return result.length() > 120 ? result.substring(0, 120) : result;
+    }
+
+    /**
+     * SystemUX is a privileged system process. Prefer the system-error layer, which is above
+     * normal application and VR app windows; fall back only when Horizon rejects that type.
+     */
+    private static int addTopmostOverlay(WindowManager wm, View root, Context context) {
+        int[] types = {
+                WindowManager.LayoutParams.TYPE_SYSTEM_ERROR,
+                WindowManager.LayoutParams.TYPE_SYSTEM_DIALOG,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        };
+        Throwable lastError = null;
+        for (int type : types) {
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    dp(context, WIDTH_DP),
+                    dp(context, HEIGHT_DP),
+                    type,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.CENTER;
+            lp.dimAmount = 0f;
+            lp.setTitle("HideQuestBloat task switcher");
+            try {
+                wm.addView(root, lp);
+                return type;
+            } catch (Throwable t) {
+                lastError = t;
+                LogGate.log("Overlay type " + type + " rejected: " + t);
+            }
+        }
+        throw new IllegalStateException("No permitted overlay window type", lastError);
     }
 
     private static void switchTo(final Context context, final TaskEntry task) {
