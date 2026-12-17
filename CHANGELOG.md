@@ -1,3 +1,8 @@
+## 1.4.38
+
+- Allow closing installed user-facing Meta/Quest apps even when Android marks them as system or updated-system packages.
+- Keep explicit protection for Android SystemUI, VrShell, SystemUX, and HideQuestBloat itself.
+
 ## 1.4.37
 
 - Keep HideQuestBloat as a regular APK; remove the privileged-app installation requirement.
