@@ -188,7 +188,7 @@ jobs:
           cp -R magisk/. "$stage/"
           cp "${{ steps.apk.outputs.path }}" "$stage/system/priv-app/HideQuestBloat/HideQuestBloat.apk"
           version="${{ steps.apk.outputs.version }}"
-          version_code="$(grep -oP 'versionCode\\s+\\K[0-9]+' app/build.gradle)"
+          version_code="$(grep -oP 'versionCode\s+\K[0-9]+' app/build.gradle)"
           sed -i "s/^version=.*/version=$version/" "$stage/module.prop"
           sed -i "s/^versionCode=.*/versionCode=$version_code/" "$stage/module.prop"
           archive="HideQuestBloat-Privileged-$version.zip"
