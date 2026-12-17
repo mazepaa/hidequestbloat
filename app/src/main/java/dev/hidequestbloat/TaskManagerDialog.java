@@ -191,8 +191,8 @@ final class TaskManagerDialog {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 WindowManager.LayoutParams attrs = window.getAttributes();
                 attrs.gravity = Gravity.CENTER;
-                attrs.width = dp(context, 680);
-                attrs.height = dp(context, 520);
+                attrs.width = dp(context, 520);
+                attrs.height = dp(context, 400);
                 attrs.dimAmount = 0f;
                 window.setAttributes(attrs);
             }
@@ -204,7 +204,7 @@ final class TaskManagerDialog {
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
                 shownWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                shownWindow.setLayout(dp(context, 680), dp(context, 520));
+                shownWindow.setLayout(dp(context, 520), dp(context, 400));
                 shownWindow.setGravity(Gravity.CENTER);
             }
             LogGate.log("Task switcher displayed as centered overlay, unique_tasks=" + tasks.size());
@@ -298,8 +298,11 @@ final class TaskManagerDialog {
             ActivityManager manager =
                     (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
             if (manager != null && task.taskId >= 0) {
-                manager.removeTask(task.taskId);
-                closed = true;
+                java.lang.reflect.Method removeTask =
+                        ActivityManager.class.getDeclaredMethod("removeTask", int.class);
+                removeTask.setAccessible(true);
+                Object result = removeTask.invoke(manager, task.taskId);
+                closed = !(result instanceof Boolean) || ((Boolean) result).booleanValue();
                 LogGate.log("Removed task: " + task.packageName + " id=" + task.taskId);
             }
         } catch (Throwable t) {
