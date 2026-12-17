@@ -33,19 +33,20 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
             return;
         }
 
-        int senderUid = getSentFromUid();
-        String[] senderPackages = context.getPackageManager().getPackagesForUid(senderUid);
-        boolean trustedSender = false;
-        if (senderPackages != null) {
-            for (String senderPackage : senderPackages) {
-                if ("com.oculus.systemux".equals(senderPackage)) {
-                    trustedSender = true;
-                    break;
-                }
-            }
+        final int senderUid = getSentFromUid();
+        final int systemUxUid;
+        try {
+            // Compare UIDs directly. getPackagesForUid() can return an incomplete
+            // package list for privileged/shared-UID processes on vendor builds.
+            systemUxUid = context.getPackageManager()
+                    .getApplicationInfo("com.oculus.systemux", 0).uid;
+        } catch (PackageManager.NameNotFoundException e) {
+            fail("SystemUX package is not visible to HideQuestBloat");
+            return;
         }
-        if (!trustedSender) {
-            fail("Request sender is not SystemUX");
+        if (senderUid < 0 || senderUid != systemUxUid) {
+            fail("Sender UID mismatch (received=" + senderUid
+                    + ", expected SystemUX UID=" + systemUxUid + ")");
             return;
         }
 
