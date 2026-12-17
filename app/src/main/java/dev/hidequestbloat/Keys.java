@@ -2,6 +2,8 @@ package dev.hidequestbloat;
 
 /** Settings.System keys shared by the settings screen and the hooks. */
 public final class Keys {
+    /** Selected UI language shared with SystemUX (ru or en). */
+    public static final String APP_LANGUAGE = "questalpha_language";
     /** Hide the profile / avatar button in the System UX dock bar (1 = on). */
     public static final String HIDE_PROFILE = "questalpha_hide_profile";
     /** Hide the dock call banner while leaving per-window controls untouched (1 = on). */

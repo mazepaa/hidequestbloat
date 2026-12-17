@@ -61,6 +61,11 @@ public class SettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(buildUi());
+        String selectedLanguage = getSharedPreferences("settings", MODE_PRIVATE)
+                .getString("language", "");
+        if ("ru".equals(selectedLanguage) || "en".equals(selectedLanguage)) {
+            writeSystemLanguage(selectedLanguage);
+        }
     }
 
     @Override
@@ -131,13 +136,41 @@ public class SettingsActivity extends Activity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(t("Язык приложения", "App language"))
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    String selectedLanguage = values[which];
                     getSharedPreferences("settings", MODE_PRIVATE).edit()
-                            .putString("language", values[which]).apply();
+                            .putString("language", selectedLanguage).apply();
+                    writeSystemLanguage(selectedLanguage);
                     dialog.dismiss();
                     recreate();
                 })
                 .setNegativeButton(t("Отмена", "Cancel"), null)
                 .show();
+    }
+
+    /** Shares the selected language with SystemUX, which cannot read this app's private prefs. */
+    private void writeSystemLanguage(String language) {
+        try {
+            if (Settings.System.canWrite(this)
+                    && Settings.System.putString(getContentResolver(), Keys.APP_LANGUAGE, language)) {
+                return;
+            }
+        } catch (Throwable ignored) {
+            // Fall back to root below.
+        }
+        new Thread(() -> {
+            Process process = null;
+            try {
+                process = new ProcessBuilder("su", "-c",
+                        "settings put system " + Keys.APP_LANGUAGE + " " + language)
+                        .redirectErrorStream(true).start();
+                process.getOutputStream().close();
+                if (!process.waitFor(SU_TIMEOUT_SEC, TimeUnit.SECONDS)) {
+                    process.destroy();
+                }
+            } catch (Throwable t) {
+                if (process != null) process.destroy();
+            }
+        }, "hqb-language-sync").start();
     }
 
     private String t(String ru, String en) {
