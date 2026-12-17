@@ -34,6 +34,7 @@ import java.util.Map;
  *
  * Uses only ActivityManager's live task list. UsageStats and process-list fallbacks are
  * intentionally not used: they include apps that were used earlier but are not running.
+ * The close action removes the task and force-stops only non-system packages.
  */
 final class TaskManagerDialog {
     private TaskManagerDialog() {}
