@@ -1,3 +1,8 @@
+## 1.4.39
+
+- Declare QUERY_ALL_PACKAGES so the app-side root receiver can resolve packages selected by the privileged SystemUX task switcher.
+- Keep the explicit protected-package denylist and root force-stop flow unchanged.
+
 ## 1.4.38
 
 - Allow closing installed user-facing Meta/Quest apps even when Android marks them as system or updated-system packages.
