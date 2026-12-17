@@ -1,3 +1,10 @@
+## 1.4.32
+
+- Exclude cached Android processes from the task switcher so apps left in memory from earlier use are not shown as active.
+- Capture the output of the root force-stop command in diagnostics to expose Magisk or shell permission errors.
+- Исключить кэшированные процессы Android из диспетчера задач, чтобы давно не запускавшиеся приложения не отображались как активные.
+- Записывать вывод root-команды принудительной остановки в диагностику, чтобы видеть ошибки доступа Magisk или shell.
+
 ## 1.4.31
 
 - Persist the selected RU/EN language in Settings.System so the SystemUX task switcher uses the app's language.
