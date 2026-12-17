@@ -5,6 +5,7 @@
 
     <queries>
         <package android:name="com.oculus.vrshell" />
+        <package android:name="com.oculus.systemux" />
         <package android:name="com.meta.environment.prod.nuxd" />
     </queries>
 
@@ -28,6 +29,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".RootTaskActionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.hidequestbloat.action.CLOSE_USER_TASK" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>
