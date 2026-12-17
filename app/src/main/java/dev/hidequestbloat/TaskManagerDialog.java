@@ -109,6 +109,33 @@ final class TaskManagerDialog {
                     row.addView(labels, new LinearLayout.LayoutParams(
                             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+                    TextView closeApp = new TextView(context);
+                    closeApp.setText("×");
+                    closeApp.setTextColor(0xFFFF7777);
+                    closeApp.setTextSize(25);
+                    closeApp.setGravity(Gravity.CENTER);
+                    closeApp.setMinWidth(dp(context, 44));
+                    closeApp.setMinHeight(dp(context, 44));
+                    closeApp.setBackground(neutralPressedBackground(context));
+                    closeApp.setContentDescription(ru ? "Закрыть приложение" : "Close app");
+                    closeApp.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View view) {
+                            closeTask(context, task);
+                            rows.removeView(row);
+                            if (rows.getChildCount() == 0) {
+                                TextView empty = new TextView(context);
+                                empty.setText(ru ? "Нет открытых приложений" : "No open apps");
+                                empty.setTextColor(Color.LTGRAY);
+                                empty.setPadding(dp(context, 12), dp(context, 20), dp(context, 12), dp(context, 20));
+                                rows.addView(empty);
+                            }
+                        }
+                    });
+                    LinearLayout.LayoutParams closeAppLp = new LinearLayout.LayoutParams(
+                            dp(context, 44), dp(context, 44));
+                    closeAppLp.leftMargin = dp(context, 8);
+                    row.addView(closeApp, closeAppLp);
+
                     row.setOnClickListener(new View.OnClickListener() {
                         @Override public void onClick(View view) {
                             switchTo(context, task, dialogRef[0]);
@@ -159,7 +186,8 @@ final class TaskManagerDialog {
                 // Keep SystemUX and the dock visible. A dim-behind layer made the
                 // entire shell appear to disappear on Horizon OS.
                 window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
                 window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 WindowManager.LayoutParams attrs = window.getAttributes();
                 attrs.gravity = Gravity.CENTER;
@@ -173,7 +201,8 @@ final class TaskManagerDialog {
                 Window shownWindow = dialog.getWindow();
                 shownWindow.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
                 shownWindow.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
                 shownWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 shownWindow.setLayout(dp(context, 680), dp(context, 520));
                 shownWindow.setGravity(Gravity.CENTER);
@@ -261,6 +290,37 @@ final class TaskManagerDialog {
         }
         LogGate.log("Task switcher collected " + unique.size() + " entries");
         return new ArrayList<>(unique.values());
+    }
+
+    private static void closeTask(Context context, TaskEntry task) {
+        boolean closed = false;
+        try {
+            ActivityManager manager =
+                    (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (manager != null && task.taskId >= 0) {
+                manager.removeTask(task.taskId);
+                closed = true;
+                LogGate.log("Removed task: " + task.packageName + " id=" + task.taskId);
+            }
+        } catch (Throwable t) {
+            LogGate.log("removeTask failed for " + task.packageName + ": " + t);
+        }
+        // UsageStats fallback entries have no task id. SystemUX may have the
+        // privileged FORCE_STOP_PACKAGES permission, so try its hidden API.
+        if (!closed) {
+            try {
+                ActivityManager manager =
+                        (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                java.lang.reflect.Method method =
+                        ActivityManager.class.getDeclaredMethod("forceStopPackage", String.class);
+                method.setAccessible(true);
+                method.invoke(manager, task.packageName);
+                closed = true;
+                LogGate.log("Force-stopped fallback package: " + task.packageName);
+            } catch (Throwable t) {
+                LogGate.log("Could not close " + task.packageName + ": " + t);
+            }
+        }
     }
 
     private static void switchTo(final Context context, final TaskEntry task, final AlertDialog dialog) {
