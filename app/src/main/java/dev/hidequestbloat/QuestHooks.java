@@ -816,7 +816,7 @@ public final class QuestHooks {
      * keeps this same left offset and lets the bar grow to the right.
      */
     /**
-     * Gap between the status pill and the centred icon row in the AnytimeUI bar (px).
+     * Minimum visual gap between the status pill and the first Dock item in the AnytimeUI bar (px).
      * The auto Dock width is {@code content + 2 * (statusRight + gap)}, so the row sits at
      * the same distance from both bar edges.
      */
