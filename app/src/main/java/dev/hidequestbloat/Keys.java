@@ -16,7 +16,7 @@ public final class Keys {
     public static final String HIDE_NOTIFICATIONS = "questalpha_hide_notifications";
     /** Hide the dock's passthrough button (1 = on). */
     public static final String HIDE_PASSTHROUGH = "questalpha_hide_passthrough";
-    /** Maximum number of pinned dock apps (5–8, default 8). */
+    /** Maximum number of pinned dock apps (5–10, default 8). */
     public static final String DOCK_PIN_LIMIT = "questalpha_dock_pin_limit";
     /** Hide the unread-count badge on the dock notifications button (1 = on). */
     public static final String HIDE_NOTIFICATION_BADGE = "questalpha_hide_notification_badge";
