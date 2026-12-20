@@ -2758,26 +2758,7 @@ public final class QuestHooks {
         // onAttachedToWindow callback so whichever child receives the touch can trigger it.
         lib.setLongClickable(true);
 
-        // The app icons stay centred as a group, but Library is an independent right-edge
-        // control. Match its outer inset to the status/clock pill on the left.
-        View bar = lib;
-        while (bar.getParent() instanceof View) {
-            bar = (View) bar.getParent();
-            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
-        }
-        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())
-                && bar.getWidth() > 0 && lib.getWidth() > 0) {
-            int dp = Prefs.dockInset(decor.getContext());
-            if (dp <= 0) dp = STATUS_INSET_DP;
-            float inset = dp * decor.getResources().getDisplayMetrics().density;
-            int[] barLocation = new int[2];
-            int[] libraryLocation = new int[2];
-            bar.getLocationOnScreen(barLocation);
-            lib.getLocationOnScreen(libraryLocation);
-            float desiredRight = barLocation[0] + bar.getWidth() - inset;
-            float delta = desiredRight - (libraryLocation[0] + lib.getWidth());
-            if (Math.abs(delta) > 0.5f) lib.setTranslationX(lib.getTranslationX() + delta);
-        }
+
     }
 
     private static final class ClickAction {
