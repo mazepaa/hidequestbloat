@@ -179,6 +179,7 @@ public final class QuestHooks {
             installDynamicAppsAdapterFilter(lpparam.classLoader);
             installDynamicAppsDataSourceFilter(lpparam.classLoader);
             installDynamicAppsViewModelFilter(lpparam.classLoader);
+            installAdaptiveDockWidth(lpparam.classLoader);
             installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
@@ -653,7 +654,7 @@ public final class QuestHooks {
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
                         DEFAULT_DOCK_PIN_LIMIT);
-                cachedDockPinLimit = Math.max(5, Math.min(8, value));
+                cachedDockPinLimit = Math.max(5, Math.min(10, value));
                 pinLimitReadAt = now;
                 return cachedDockPinLimit;
             }
@@ -661,6 +662,105 @@ public final class QuestHooks {
             LogGate.log(TAG + ": cannot read configured pin limit: " + t);
         }
         return cachedDockPinLimit;
+    }
+
+    /**
+     * Makes the Anytime UI Dock's dynamic-app strip follow its real item count.
+     *
+     * <p>This targets SystemUX's AnytimeUI BarView/DynamicAppsView only. It does not touch
+     * Navigator UI. The first laid-out app tile supplies the real slot width (including margins),
+     * so the strip grows and shrinks with pinned + recent items without hard-coding dp values.
+     */
+    private static final int TAG_ADAPTIVE_DOCK_BASE_WIDTH = 0x7ffa0210;
+    private static final int TAG_ADAPTIVE_APPS_BASE_WIDTH = 0x7ffa0211;
+
+    private static void installAdaptiveDockWidth(ClassLoader cl) {
+        try {
+            final Class<?> appsView = Class.forName(
+                    "com.oculus.panelapp.anytimeui.bar.apps.DynamicAppsView", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(appsView, "onLayout", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof android.view.ViewGroup)) return;
+                    try {
+                        resizeAdaptiveDock((android.view.ViewGroup) param.thisObject);
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": adaptive dock resize failed: " + t);
+                    }
+                }
+            });
+            LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook="
+                    + (hooks == null ? 0 : hooks.size()));
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook failed: " + t);
+        }
+    }
+
+    private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
+        int count = 0;
+        try {
+            Object adapter = apps.getClass().getMethod("getAdapter").invoke(apps);
+            if (adapter != null) {
+                Object result = adapter.getClass().getMethod("getItemCount").invoke(adapter);
+                if (result instanceof Integer) count = (Integer) result;
+            }
+        } catch (Throwable ignored) { }
+        if (count < 1) return;
+
+        int slotWidth = 0;
+        for (int i = 0; i < apps.getChildCount(); i++) {
+            View child = apps.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
+            slotWidth = child.getWidth();
+            ViewGroup.LayoutParams childLp = child.getLayoutParams();
+            if (childLp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) childLp;
+                slotWidth += margins.leftMargin + margins.rightMargin;
+            }
+            if (slotWidth > 0) break;
+        }
+        if (slotWidth <= 0) return;
+
+        final int desiredAppsWidth = apps.getPaddingLeft() + apps.getPaddingRight()
+                + slotWidth * count;
+        final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
+        if (appsLp == null) return;
+
+        View bar = apps;
+        while (bar.getParent() instanceof View) {
+            bar = (View) bar.getParent();
+            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
+        }
+
+        if (bar != apps && bar.getClass().getName().endsWith(".BarView")) {
+            ViewGroup.LayoutParams barLp = bar.getLayoutParams();
+            if (barLp != null && barLp.width > 0) {
+                Object baseBar = bar.getTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH);
+                Object baseApps = bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH);
+                if (!(baseBar instanceof Integer) || !(baseApps instanceof Integer)) {
+                    bar.setTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH, bar.getWidth());
+                    bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, apps.getWidth());
+                    baseBar = bar.getWidth();
+                    baseApps = apps.getWidth();
+                }
+                int targetBarWidth = Math.max(0,
+                        (Integer) baseBar + desiredAppsWidth - (Integer) baseApps);
+                if (targetBarWidth > 0 && barLp.width != targetBarWidth) {
+                    barLp.width = targetBarWidth;
+                    bar.setLayoutParams(barLp);
+                    LogGate.log(TAG + ": adaptive Dock width=" + targetBarWidth
+                            + "px, dynamic items=" + count);
+                }
+            }
+        }
+
+        if (appsLp.width != desiredAppsWidth) {
+            appsLp.width = desiredAppsWidth;
+            apps.setLayoutParams(appsLp);
+            apps.requestLayout();
+            LogGate.log(TAG + ": adaptive Dock app strip=" + desiredAppsWidth
+                    + "px, dynamic items=" + count);
+        }
     }
 
     /**
