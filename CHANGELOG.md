@@ -1,3 +1,8 @@
+## 1.4.59
+- Restored the original adaptive Dock app-strip centring and Library slot; only the Library horizontal offset is adjusted.
+- Matched the Library right inset to the measured clock/status-pill inset without translating the app container.
+- Changed manual Dock length adjustment to −250…+250 px in 25 px steps.
+
 ## 1.4.58
 
 - **True Dock centring**: centre the visible app-item group from its measured on-screen bounds, excluding the independent Library control. This avoids deriving the offset from a requested panel width that may differ from Horizon's applied BarView width.
