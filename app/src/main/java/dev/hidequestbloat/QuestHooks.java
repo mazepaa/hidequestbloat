@@ -682,7 +682,7 @@ public final class QuestHooks {
     private static final class ResizeSession {
         final Activity activity;
         Object token;
-        Object remote;
+        IBinder remote;
         ServiceConnection connection;
         boolean bound;
         int pendingWidth;
