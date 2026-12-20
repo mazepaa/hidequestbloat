@@ -1,3 +1,8 @@
+## 1.4.42
+
+- Raise the configurable Dock pin limit to 10 and resize the AnytimeUI app strip from its measured item count, so the Dock can grow and shrink with its actual icons.
+- Keep the adaptive sizing hook scoped to the AnytimeUI Dock; Navigator UI is not modified.
+
 ## 1.4.41
 
 - Detect Library holds from the actual dock touch stream, with movement cancellation and duplicate-event protection; long press always replays the stock Horizon Library action.
