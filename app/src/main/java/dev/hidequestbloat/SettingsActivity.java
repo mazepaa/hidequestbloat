@@ -724,7 +724,7 @@ public class SettingsActivity extends Activity {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
             slider.setValueFrom(5f);
-            slider.setValueTo(8f);
+            slider.setValueTo(10f);
             slider.setStepSize(1f);
             slider.setTickVisible(true);
             slider.setTrackStopIndicatorSize(0);
@@ -732,7 +732,7 @@ public class SettingsActivity extends Activity {
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, Keys.DOCK_PIN_LIMIT, 8);
-            current = Math.max(5, Math.min(8, current));
+            current = Math.max(5, Math.min(10, current));
             slider.setValue((float) current);
             value.setText(current + " " + t("прил.", "apps"));
             final int initial = current;
