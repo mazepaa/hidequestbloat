@@ -1698,7 +1698,29 @@ public final class QuestHooks {
             XposedBridge.hookAllMethods(service, "checkCallingOrSelfPermission",
                     new XC_MethodHook() {
                         @Override protected void beforeHookedMethod(MethodHookParam param) {
-                            param.setResult(0);
+                            // Only our app UID may pass the private IPC permission gate.
+                            try {
+                                int callingUid = android.os.Binder.getCallingUid();
+                                if (callingUid == android.os.Process.myUid()) return;
+                                Class<?> thread = Class.forName("android.app.ActivityThread");
+                                java.lang.reflect.Method current =
+                                        thread.getDeclaredMethod("currentApplication");
+                                current.setAccessible(true);
+                                Object app = current.invoke(null);
+                                if (!(app instanceof Context)) return;
+                                String[] packages = ((Context) app).getPackageManager()
+                                        .getPackagesForUid(callingUid);
+                                if (packages == null) return;
+                                for (String packageName : packages) {
+                                    if ("dev.hidequestbloat".equals(packageName)) {
+                                        param.setResult(0);
+                                        LogGate.log(TAG + ": ResizeIPC permission granted to HideQuestBloat UID");
+                                        return;
+                                    }
+                                }
+                            } catch (Throwable t) {
+                                LogGate.log(TAG + ": ResizeIPC caller verification failed: " + t);
+                            }
                         }
                     });
         } catch (Throwable ignored) {
