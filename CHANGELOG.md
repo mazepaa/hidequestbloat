@@ -1,3 +1,8 @@
+## 1.4.61
+- Keep the stock Library control visible independently of the Lightning remap preference.
+- Re-arm and restore Library from the live AnytimeUI BarView hierarchy during DynamicAppsView layout, including when dock content lives outside Activity decor.
+- Preserve the original Library click/hold hooks and the Dock length range −250…+250 px.
+
 ## 1.4.60
 - Restored the complete Library button positioning implementation from the known 1.4.57 baseline; no new coordinate inference or custom parent/container translation.
 - Kept the Library click, double-tap, long-press and stock Library launch hooks unchanged from that baseline.
