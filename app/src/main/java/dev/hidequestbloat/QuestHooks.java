@@ -789,7 +789,7 @@ public final class QuestHooks {
             Object app = current.invoke(null);
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_LENGTH, 0);
-                cachedDockLengthExtra = Math.max(-300, Math.min(600, value));
+                cachedDockLengthExtra = Math.max(-250, Math.min(250, value));
                 dockLengthReadAt = now;
                 return cachedDockLengthExtra;
             }
@@ -1209,10 +1209,14 @@ public final class QuestHooks {
             if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
         }
 
-        // The strip is natively right-aligned inside BarView. Keep its exact content width
-        // and zero translation: the last item (Library) then touches the Dock's right edge.
-        // The outer panel is narrowed by 100 px versus the previous symmetric auto layout.
-        // Padding is reset in case an older build left one behind.
+        // Library can be a sibling of DynamicAppsView in a separate dock window root.
+        // Resolve it from the live BarView subtree rather than relying only on Activity decor.
+        String dockPackage = bar.getContext().getPackageName();
+        armLibraryButton(bar, dockPackage);
+
+        // Keep the content strip at its measured width. Positioning is based on the
+        // live BarView bounds after layout/ResizeIPC, not the requested panel width:
+        // Horizon can apply different insets to the outer window and the inner bar.
         int statusRight = 0;
         for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
             View child = ((ViewGroup) bar).getChildAt(i);
@@ -1234,6 +1238,12 @@ public final class QuestHooks {
             apps.setLayoutParams(appsLp);
             changed = true;
         }
+        if (changed) {
+            apps.requestLayout();
+            LogGate.log(TAG + ": adaptive Dock content width=" + contentPx
+                    + " target panel=" + targetPanel + " items=" + count);
+        }
+
         final float centerShift = (targetPanel - contentPx) / 2f;
         if (Math.abs(apps.getTranslationX() + centerShift) > 0.5f) {
             apps.setTranslationX(-centerShift);
@@ -2164,7 +2174,8 @@ public final class QuestHooks {
 
         if (hideProfile) concealProfile(decor, pkg);
         if (hideCallBar) clearCallBarBackground(decor, pkg);
-        if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
+        // Always preserve the stock Library control, even when tap remapping is disabled.
+        armLibraryButton(decor, pkg);
         if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
         if (Prefs.hideNotificationBadge(decor.getContext())) hideNotificationBadge(decor, pkg);
         if (Prefs.hidePassthrough(decor.getContext())) hideIds(decor, pkg, IDS_PASSTHROUGH);
@@ -2176,8 +2187,7 @@ public final class QuestHooks {
                 LogGate.log(TAG + ": battery setup failed: " + t);
             }
         }
-        if (hideProfile || hideCallBar || Prefs.libraryRemap(decor.getContext())
-                || Prefs.hideNotifications(decor.getContext())
+        if (hideProfile || hideCallBar || Prefs.hideNotifications(decor.getContext())
                 || Prefs.hideNotificationBadge(decor.getContext())
                 || Prefs.hidePassthrough(decor.getContext())
                 || Prefs.batteryPercent(decor.getContext())
@@ -2205,9 +2215,8 @@ public final class QuestHooks {
                                 if (Prefs.hideCallBar(decor.getContext())) {
                                     clearCallBarBackground(decor, pkg);
                                 }
-                                if (Prefs.libraryRemap(decor.getContext())) {
-                                    armLibraryButton(decor, pkg);
-                                }
+                                // Library is a stock dock control, not a remap-only feature.
+                                armLibraryButton(decor, pkg);
                                 if (Prefs.hideNotifications(decor.getContext())) {
                                     hideIds(decor, pkg, IDS_NOTIFICATIONS);
                                 }
@@ -2677,6 +2686,11 @@ public final class QuestHooks {
             LogGate.log(TAG + ": library armed; id=" + lib.getId()
                     + " class=" + lib.getClass().getName());
         }
+        if (lib.getVisibility() != View.VISIBLE) {
+            lib.setVisibility(View.VISIBLE);
+            LogGate.log(TAG + ": restored stock Library visibility");
+        }
+        if (lib.getAlpha() != 1f) lib.setAlpha(1f);
         // Keep the root eligible for a long press. Child views are armed by their own
         // onAttachedToWindow callback so whichever child receives the touch can trigger it.
         lib.setLongClickable(true);

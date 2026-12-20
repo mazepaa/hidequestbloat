@@ -1,3 +1,25 @@
+## 1.4.61
+- Keep the stock Library control visible independently of the Lightning remap preference.
+- Re-arm and restore Library from the live AnytimeUI BarView hierarchy during DynamicAppsView layout, including when dock content lives outside Activity decor.
+- Preserve the original Library click/hold hooks and the Dock length range −250…+250 px.
+
+## 1.4.60
+- Restored the complete Library button positioning implementation from the known 1.4.57 baseline; no new coordinate inference or custom parent/container translation.
+- Kept the Library click, double-tap, long-press and stock Library launch hooks unchanged from that baseline.
+- Preserved the Dock length range at −250…+250 px with 25 px increments.
+
+## 1.4.59
+- Restored the original adaptive Dock app-strip centring and Library slot; only the Library horizontal offset is adjusted.
+- Matched the Library right inset to the measured clock/status-pill inset without translating the app container.
+- Changed manual Dock length adjustment to −250…+250 px in 25 px steps.
+
+## 1.4.58
+
+- **True Dock centring**: centre the visible app-item group from its measured on-screen bounds, excluding the independent Library control. This avoids deriving the offset from a requested panel width that may differ from Horizon's applied BarView width.
+- **Matched edge insets**: align Library's right edge to the measured left edge inset of the clock/status pill; remove the older competing translation pass. Recalculate both positions on subsequent Dock layouts.
+- **Настоящее центрирование дока**: группа иконок центрируется по фактическим координатам, кнопка «Библиотека» исключается из расчёта.
+- **Одинаковые отступы**: правая граница «Библиотеки» выравнивается по фактическому отступу часов; конфликтующий старый сдвиг удалён. Координаты пересчитываются при последующих раскладках дока.
+
 ## 1.4.57
 
 - **Centred icons, independently aligned Library**: restore the 1.4.55 centred icon strip; position the Library button separately at the Dock's right edge using the same inset as the clock/status pill.
