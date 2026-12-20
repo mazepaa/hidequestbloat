@@ -1,3 +1,10 @@
+## 1.4.57
+
+- **Centred icons, independently aligned Library**: restore the 1.4.55 centred icon strip; position the Library button separately at the Dock's right edge using the same inset as the clock/status pill.
+- **Dock length step**: change the manual slider increment from 5 px to 25 px.
+- **Иконки по центру, «Библиотека» справа**: восстановлено центрирование ряда иконок как в 1.4.55; кнопка «Библиотека» отдельно выравнивается у правого края с тем же отступом, что и часы.
+- **Шаг длины дока**: шаг ручной настройки изменён с 5 на 25 px.
+
 ## 1.4.56
 
 - **Library at the right edge**: the AnytimeUI app strip keeps its native right alignment; the Library item no longer floats inward with the centred strip.
