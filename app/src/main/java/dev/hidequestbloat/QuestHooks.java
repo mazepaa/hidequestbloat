@@ -105,6 +105,9 @@ public final class QuestHooks {
     private static View pendingLibraryTapRoot;
     private static Runnable pendingLibraryTap;
     private static long pendingLibraryTapAt;
+    // Re-enter View.performClick() once to let Horizon's original listener run without
+    // intercepting our own replay.
+    private static final ThreadLocal<Boolean> LIBRARY_STOCK_CLICK_BYPASS = new ThreadLocal<>();
     private QuestHooks() {}
 
     static boolean isTarget(String pkg) {
@@ -1116,11 +1119,12 @@ public final class QuestHooks {
         try {
             XposedBridge.hookAllMethods(View.class, "performClick", new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (Boolean.TRUE.equals(LIBRARY_STOCK_CLICK_BYPASS.get())) return;
                     View v = param.thisObject instanceof View ? (View) param.thisObject : null;
                     if (!isLibraryTarget(v)) return;
                     View root = findLibraryRoot(v);
                     if (root == null) root = v;
-                    handleLibraryTap(root, v.getContext());
+                    handleLibraryTap(root, v, v.getContext());
                     // The original click is replayed after the double-tap window expires.
                     param.setResult(Boolean.TRUE);
                 }
@@ -1145,15 +1149,8 @@ public final class QuestHooks {
                         lastLibraryLongClickRoot = root;
                         lastLibraryLongClickAt = now;
                     }
-                    ClickAction action = findClickAction(touched);
-                    if (action == null) action = findClickAction(root);
-                    if (action != null) {
-                        LogGate.log(TAG + ": library long press -> stock click on "
-                                + action.view.getClass().getName() + " id=" + action.view.getId());
-                        action.listener.onClick(action.view);
-                    } else {
-                        LogGate.log(TAG + ": library long press: stock click listener not found");
-                    }
+                    LogGate.log(TAG + ": library long press -> replay stock Library click");
+                    performStockLibraryClick(touched, root);
                     param.setResult(Boolean.TRUE);
                 }
             });
@@ -1176,7 +1173,7 @@ public final class QuestHooks {
         }
     }
 
-    private static void handleLibraryTap(final View root, final Context context) {
+    private static void handleLibraryTap(final View root, final View clicked, final Context context) {
         final long now = android.os.SystemClock.uptimeMillis();
         boolean doubleTap = false;
         synchronized (LIBRARY_TAP_LOCK) {
@@ -1204,6 +1201,7 @@ public final class QuestHooks {
             if (!doubleTap) {
                 pendingLibraryTapRoot = root;
                 pendingLibraryTapAt = now;
+                final View clickedView = clicked;
                 final Runnable tap = new Runnable() {
                     @Override public void run() {
                         synchronized (LIBRARY_TAP_LOCK) {
@@ -1211,7 +1209,7 @@ public final class QuestHooks {
                             pendingLibraryTap = null;
                             pendingLibraryTapRoot = null;
                         }
-                        performSingleLibraryAction(root, context);
+                        performSingleLibraryAction(clickedView, root, context);
                     }
                 };
                 pendingLibraryTap = tap;
@@ -1234,16 +1232,70 @@ public final class QuestHooks {
         }
     }
 
-    private static void performSingleLibraryAction(View root, Context context) {
+    private static void performSingleLibraryAction(View clicked, View root, Context context) {
         if (Prefs.libraryRemap(context)) {
             launchLightning(context);
             return;
         }
-        ClickAction action = findClickAction(root);
-        if (action != null) {
-            action.listener.onClick(action.view);
-        } else {
-            LogGate.log(TAG + ": single library tap: stock click listener not found");
+        performStockLibraryClick(clicked, root);
+    }
+
+    /**
+     * Replay the actual View click instead of invoking a listener copied from the view tree.
+     * SystemUX can replace the Library listener between layout and the deferred single tap;
+     * calling performClick() at dispatch time always uses the current stock listener.
+     */
+    private static void performStockLibraryClick(View clicked, View root) {
+        View target = clicked != null && clicked.isAttachedToWindow() ? clicked : root;
+        if (target != null) {
+            try {
+                LIBRARY_STOCK_CLICK_BYPASS.set(Boolean.TRUE);
+                boolean handled = target.performClick();
+                LogGate.log(TAG + ": stock Library performClick replayed; handled=" + handled
+                        + " view=" + target.getClass().getName());
+                if (handled) return;
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": stock Library performClick replay failed: " + t);
+            } finally {
+                LIBRARY_STOCK_CLICK_BYPASS.remove();
+            }
+        }
+
+        // Some Horizon revisions attach the action to a nested child or dispatch through a
+        // wrapper. Keep a listener fallback, then launch the stock Library activity directly.
+        try {
+            ClickAction action = findClickAction(root);
+            if (action != null) {
+                action.listener.onClick(action.view);
+                LogGate.log(TAG + ": stock Library listener fallback invoked");
+                return;
+            }
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": stock Library listener fallback failed: " + t);
+        }
+        launchStockLibrary(root == null ? null : root.getContext());
+    }
+
+    private static void launchStockLibrary(Context context) {
+        if (context == null) return;
+        String[] activities = {
+                "com.oculus.panelapp.library.LibraryActivity",
+                "com.oculus.panelapp.library.LibraryStandaloneActivity"
+        };
+        for (String activity : activities) {
+            try {
+                Intent intent = new Intent();
+                intent.setComponent(new ComponentName("com.oculus.systemux", activity));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                context.startActivity(intent);
+                LogGate.log(TAG + ": stock Library launched explicitly: " + activity);
+                return;
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": explicit stock Library launch failed for "
+                        + activity + ": " + t);
+            }
         }
     }
 
