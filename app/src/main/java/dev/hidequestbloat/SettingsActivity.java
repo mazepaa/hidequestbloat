@@ -104,7 +104,7 @@ public class SettingsActivity extends Activity {
                 + "LSPOSED SCOPE\n"
                 + "Select both com.oculus.systemux and com.oculus.vrshell. System UX handles the dock and pause card; VrShell handles the home environment and Pathway. Reboot after first activation or changing the LSPosed scope.\n\n"
                 + "DOCK AND PINNED APPS\n"
-                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide call banner removes the floating call dot, not in-window call controls. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app slider allows 3–20 icons and the recent-apps slider allows 3–5; the Dock centers the icons and grows automatically to fit pinned apps, recent apps and the Library button without overlapping the clock. The Dock length slider adds or removes length manually in 5 px steps (Auto = 0).\n\n"
+                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide call banner removes the floating call dot, not in-window call controls. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app slider allows 3–10 icons and the recent-apps slider allows 3–5. The Library stays at the Dock's right edge; automatic width is 100 px narrower than the previous centred layout while keeping a safe gap after the status pill. The Dock length slider adds or removes length manually in 5 px steps (Auto = 0).\n\n"
                 + "ANIMATION AND EFFECTS\n"
                 + "The patch reads the FBCLAY asset from the VrShell APK or a split APK, edits selected data in memory and passes the buffer to the native interceptor. It never rewrites the installed APK. Native code waits for libshell.so and hooks AAsset open, read, length, seek and close calls so VrShell receives the patched buffer as its original asset. The patch validates the FBCLAY header, block indices, sizes and scene markers; on mismatch it aborts instead of guessing. The animation option changes the Pathway floor colour. Effects are independent: Disable snowflakes removes snowflakes; Disable upper clouds removes upper clouds; Disable wind streams removes side wind. An off switch keeps its effect visible.\n\n"
                 + "APPLYING CHANGES\n"
@@ -719,11 +719,11 @@ public class SettingsActivity extends Activity {
         root.addView(grantNote, lp(4));
     }
 
-    /** Dock pin (3–20) and recent (3–5) limits as Material sliders. */
+    /** Dock pin (3–10) and recent (3–5) limits as Material sliders. */
         private void addPinLimitControl(LinearLayout root) {
             addCountSlider(root,
                     t("Закреплённые приложения", "Pinned apps"),
-                    Keys.DOCK_PIN_LIMIT, 8, 3, 20);
+                    Keys.DOCK_PIN_LIMIT, 10, 3, 10);
             addCountSlider(root,
                     t("Недавние приложения", "Recent apps"),
                     Keys.DOCK_RECENT_LIMIT, 5, 3, 5);
