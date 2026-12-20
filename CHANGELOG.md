@@ -1,3 +1,8 @@
+## 1.4.60
+- Restored the complete Library button positioning implementation from the known 1.4.57 baseline; no new coordinate inference or custom parent/container translation.
+- Kept the Library click, double-tap, long-press and stock Library launch hooks unchanged from that baseline.
+- Preserved the Dock length range at −250…+250 px with 25 px increments.
+
 ## 1.4.59
 - Restored the original adaptive Dock app-strip centring and Library slot; only the Library horizontal offset is adjusted.
 - Matched the Library right inset to the measured clock/status-pill inset without translating the app container.
