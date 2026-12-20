@@ -489,9 +489,18 @@ public final class QuestHooks {
                                 filtered.add(item);
                             }
                         }
-                        if (removed > 0) param.setResult(filtered);
-                        String message = TAG + ": DynamicAppsViewModel.A0V items="
-                                + source.size() + " lightningRemoved=" + removed;
+                        int beforeLimit = filtered.size();
+                        if (filtered.size() > 5) {
+                            filtered = new java.util.ArrayList<>(filtered.subList(0, 5));
+                        }
+                        dockRecentCount = filtered.size();
+                        if (removed > 0 || filtered.size() != source.size()) {
+                            param.setResult(filtered);
+                        }
+                        String message = TAG + ": DynamicAppsViewModel.A0V source="
+                                + source.size() + " hiddenRemoved=" + removed
+                                + " recentShown=" + filtered.size()
+                                + (beforeLimit > 5 ? " cappedTo5=true" : "");
                         LogGate.log(message);
                         XposedBridge.log(message);
                     } catch (Throwable t) {
@@ -711,27 +720,11 @@ public final class QuestHooks {
                     }
                 }
             });
-            // In SystemUX 206 the obfuscated DynamicAppsViewModel (LX/0nx) keeps
-            // recent apps in A0F and returns a copy from A00(); the pinned list is separate.
-            // Keep five recents so the adaptive panel shows the intended 10 pinned + 5 recent.
-            try {
-                final Class<?> appsModel = Class.forName("LX.0nx", false, cl);
-                XposedBridge.hookAllMethods(appsModel, "A00", new XC_MethodHook() {
-                    @Override protected void afterHookedMethod(MethodHookParam param) {
-                        Object result = param.getResult();
-                        if (!(result instanceof java.util.List)) return;
-                        java.util.List<?> recent = (java.util.List<?>) result;
-                        if (recent.size() > 5) {
-                            param.setResult(new java.util.ArrayList<Object>(recent.subList(0, 5)));
-                            LogGate.log(TAG + ": Dock recent apps limited from "
-                                    + recent.size() + " to 5");
-                        }
-                    }
-                });
-                LogGate.log(TAG + ": five-recent-app limit hook installed");
-            } catch (Throwable t) {
-                LogGate.log(TAG + ": five-recent-app limit hook unavailable: " + t);
-            }
+            // Recent items come from DynamicAppsViewModel X.0nw.A0V(); the
+            // pinned-app model is a separate X.0nx instance handled by the pin-store hook.
+            LogGate.log(TAG + ": adaptive Dock counts: pinned=" + dockPinnedCount
+                    + " recent=" + dockRecentCount + " configuredPins="
+                    + configuredDockPinLimit());
 
             final Class<?> appsView = Class.forName(
                     "com.oculus.panelapp.anytimeui.bar.apps.DynamicAppsView", false, cl);
@@ -938,6 +931,12 @@ public final class QuestHooks {
                 if (result instanceof Integer) count = (Integer) result;
             }
         } catch (Throwable ignored) { }
+        int adapterCount = count;
+        int modelCount = dockPinnedCount + dockRecentCount;
+        if (modelCount > count) count = modelCount;
+        LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
+                + " pinned=" + dockPinnedCount + " recent=" + dockRecentCount
+                + " widthSlots=" + count);
         if (count < 1) return;
 
         int slotWidth = 0;
@@ -1126,6 +1125,9 @@ public final class QuestHooks {
                     LIGHTNING_SIDELOAD_PKG, LIGHTNING_METASTORE_PKG));
     private static volatile boolean pinStoreHooked;
     private static volatile boolean pinLimitLogged;
+    // Counts are captured from the actual SystemUX pin store and recent-app model.
+    private static volatile int dockPinnedCount;
+    private static volatile int dockRecentCount;
     private static final java.util.Set<Class<?>> PIN_HOOKED =
             java.util.Collections.synchronizedSet(new java.util.HashSet<Class<?>>());
 
@@ -1458,6 +1460,9 @@ public final class QuestHooks {
                         for (java.util.Iterator<?> it = list.iterator(); it.hasNext(); ) {
                             if (isHiddenPin(it.next())) it.remove();
                         }
+                        dockPinnedCount = list.size();
+                        LogGate.log(TAG + ": pin store visible entries=" + dockPinnedCount
+                                + " configured limit=" + configuredDockPinLimit());
                     }
                 };
                 for (Class<?> c = impl; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -1714,40 +1719,13 @@ public final class QuestHooks {
      * calling performClick() at dispatch time always uses the current stock listener.
      */
     private static void performStockLibraryClick(View clicked, View root) {
-        // On current SystemUX builds the actual stock action can live on a nested child.
-        // Invoke that live listener first; replaying performClick() on the outer hit target
-        // often reports "handled" even though it has no Library action of its own.
-        try {
-            ClickAction action = findClickAction(root);
-            if (action != null) {
-                action.listener.onClick(action.view);
-                LogGate.log(TAG + ": stock Library listener invoked on "
-                        + action.view.getClass().getName() + " id=" + idName(action.view));
-                scheduleLibraryLaunchFallback(root == null ? null : root.getContext());
-                return;
-            }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": stock Library listener invocation failed: " + t);
-        }
-
-        View target = clicked != null && clicked.isAttachedToWindow() ? clicked : root;
-        if (target != null) {
-            try {
-                LIBRARY_STOCK_CLICK_BYPASS.set(Boolean.TRUE);
-                boolean handled = target.performClick();
-                LogGate.log(TAG + ": stock Library performClick fallback; handled=" + handled
-                        + " view=" + target.getClass().getName());
-                if (handled) {
-                    scheduleLibraryLaunchFallback(root == null ? null : root.getContext());
-                    return;
-                }
-            } catch (Throwable t) {
-                LogGate.log(TAG + ": stock Library performClick fallback failed: " + t);
-            } finally {
-                LIBRARY_STOCK_CLICK_BYPASS.remove();
-            }
-        }
-        launchStockLibrary(root == null ? null : root.getContext());
+        // The stock listener on this Horizon build behaves like a one-shot navigation
+        // callback after the first launch. Re-entering it is unreliable on later holds.
+        // Launch the verified stock LibraryActivity directly on every long press instead.
+        Context context = root != null ? root.getContext()
+                : (clicked != null ? clicked.getContext() : null);
+        LogGate.log(TAG + ": long press -> explicit stock Library launch");
+        launchStockLibrary(context);
     }
 
     private static void scheduleLibraryLaunchFallback(final Context context) {
@@ -1788,8 +1766,7 @@ public final class QuestHooks {
                 Intent intent = new Intent();
                 intent.setComponent(new ComponentName("com.oculus.systemux", activity));
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                 context.startActivity(intent);
                 LogGate.log(TAG + ": stock Library launched explicitly: " + activity);
                 return;
