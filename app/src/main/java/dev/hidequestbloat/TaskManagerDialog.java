@@ -448,36 +448,76 @@ final class TaskManagerDialog {
         dismiss();
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override public void run() {
-                boolean moved = false;
-                try {
-                    ActivityManager manager =
-                            (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-                    if (manager != null && !task.taskIds.isEmpty()) {
-                        manager.moveTaskToFront(task.taskIds.get(0), 0);
-                        moved = true;
-                        LogGate.log("Moved task to front: " + task.packageName);
-                    }
-                } catch (Throwable t) {
-                    LogGate.log("moveTaskToFront failed for " + task.packageName + ": " + t);
-                }
-                if (!moved) {
-                    try {
-                        Intent launch = context.getPackageManager().getLaunchIntentForPackage(task.packageName);
-                        if (launch != null) {
-                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                            context.startActivity(launch);
-                            LogGate.log("Launched task fallback: " + task.packageName);
-                        } else {
-                            LogGate.log("No launch intent for task: " + task.packageName);
+                final ActivityManager manager =
+                        (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                boolean requested = false;
+                if (manager != null) {
+                    for (Integer taskId : task.taskIds) {
+                        if (taskId == null || taskId < 0) continue;
+                        try {
+                            manager.moveTaskToFront(taskId, 0);
+                            requested = true;
+                            LogGate.log("Requested task to front: " + task.packageName
+                                    + " id=" + taskId);
+                            break;
+                        } catch (Throwable t) {
+                            LogGate.log("moveTaskToFront failed for " + task.packageName
+                                    + " id=" + taskId + ": " + t);
                         }
-                    } catch (Throwable t) {
-                        LogGate.log("task fallback launch failed for " + task.packageName + ": " + t);
                     }
                 }
+                if (!requested) {
+                    launchTaskFallback(context, task);
+                    return;
+                }
+
+                // moveTaskToFront() returns void and can be accepted without actually
+                // foregrounding a VR panel. Verify the top task before considering it done.
+                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override public void run() {
+                        boolean inFront = false;
+                        try {
+                            if (manager != null) {
+                                List<ActivityManager.RunningTaskInfo> top = manager.getRunningTasks(5);
+                                if (top != null && !top.isEmpty()) {
+                                    ComponentName component = top.get(0).topActivity != null
+                                            ? top.get(0).topActivity : top.get(0).baseActivity;
+                                    inFront = component != null
+                                            && task.packageName.equals(component.getPackageName());
+                                }
+                            }
+                        } catch (Throwable t) {
+                            LogGate.log("Could not verify foreground task "
+                                    + task.packageName + ": " + t);
+                        }
+                        if (inFront) {
+                            LogGate.log("Task is foreground: " + task.packageName);
+                        } else {
+                            LogGate.log("Task did not become foreground; using launch fallback: "
+                                    + task.packageName);
+                            launchTaskFallback(context, task);
+                        }
+                    }
+                }, 650L);
             }
         }, 120L);
+    }
+
+    private static void launchTaskFallback(Context context, TaskEntry task) {
+        try {
+            Intent launch = context.getPackageManager().getLaunchIntentForPackage(task.packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                context.startActivity(launch);
+                LogGate.log("Launched task fallback: " + task.packageName);
+            } else {
+                LogGate.log("No launch intent for task: " + task.packageName);
+            }
+        } catch (Throwable t) {
+            LogGate.log("Task fallback launch failed for " + task.packageName + ": " + t);
+        }
     }
 
     private static StateListDrawable pressedBackground(Context context) {
