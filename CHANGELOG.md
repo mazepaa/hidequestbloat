@@ -1,3 +1,9 @@
+## 1.4.40
+
+- Replay the current stock Library button click instead of relying on a stale listener reference; add a direct stock Library activity fallback.
+- Keep single tap, double-tap task switcher, and long-press behavior distinct.
+- Fall back to Android's currently-running task list when Horizon restricts process enumeration, without showing cached Recents entries.
+
 ## 1.4.39
 
 - Declare QUERY_ALL_PACKAGES so the app-side root receiver can resolve packages selected by the privileged SystemUX task switcher.
