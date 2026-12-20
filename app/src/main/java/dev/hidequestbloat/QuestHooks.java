@@ -711,6 +711,28 @@ public final class QuestHooks {
                     }
                 }
             });
+            // In SystemUX 206 the obfuscated DynamicAppsViewModel (LX/0nx) keeps
+            // recent apps in A0F and returns a copy from A00(); the pinned list is separate.
+            // Keep five recents so the adaptive panel shows the intended 10 pinned + 5 recent.
+            try {
+                final Class<?> appsModel = Class.forName("LX.0nx", false, cl);
+                XposedBridge.hookAllMethods(appsModel, "A00", new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam param) {
+                        Object result = param.getResult();
+                        if (!(result instanceof java.util.List)) return;
+                        java.util.List<?> recent = (java.util.List<?>) result;
+                        if (recent.size() > 5) {
+                            param.setResult(new java.util.ArrayList<Object>(recent.subList(0, 5)));
+                            LogGate.log(TAG + ": Dock recent apps limited from "
+                                    + recent.size() + " to 5");
+                        }
+                    }
+                });
+                LogGate.log(TAG + ": five-recent-app limit hook installed");
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": five-recent-app limit hook unavailable: " + t);
+            }
+
             final Class<?> appsView = Class.forName(
                     "com.oculus.panelapp.anytimeui.bar.apps.DynamicAppsView", false, cl);
             java.util.Set<XC_MethodHook.Unhook> hooks =
