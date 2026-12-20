@@ -1206,6 +1206,9 @@ public final class QuestHooks {
             LogGate.log(TAG + ": adaptive Dock app strip=" + desiredAppsWidth
                     + "px, dynamic items=" + count);
         }
+        LogGate.log(TAG + ": dock layout measured strip=" + apps.getWidth()
+                + " lpW=" + appsLp.width + " left=" + apps.getLeft()
+                + " barW=" + bar.getWidth() + " barLeft=" + bar.getLeft());
         requestOuterPanelResize(apps, desiredAppsWidth);
     }
 
