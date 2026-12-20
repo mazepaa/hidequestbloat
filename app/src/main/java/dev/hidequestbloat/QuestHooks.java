@@ -1,6 +1,7 @@
 package dev.hidequestbloat;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Instrumentation;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -1681,6 +1682,7 @@ public final class QuestHooks {
                 action.listener.onClick(action.view);
                 LogGate.log(TAG + ": stock Library listener invoked on "
                         + action.view.getClass().getName() + " id=" + idName(action.view));
+                scheduleLibraryLaunchFallback(root == null ? null : root.getContext());
                 return;
             }
         } catch (Throwable t) {
@@ -1694,7 +1696,10 @@ public final class QuestHooks {
                 boolean handled = target.performClick();
                 LogGate.log(TAG + ": stock Library performClick fallback; handled=" + handled
                         + " view=" + target.getClass().getName());
-                if (handled) return;
+                if (handled) {
+                    scheduleLibraryLaunchFallback(root == null ? null : root.getContext());
+                    return;
+                }
             } catch (Throwable t) {
                 LogGate.log(TAG + ": stock Library performClick fallback failed: " + t);
             } finally {
@@ -1702,6 +1707,33 @@ public final class QuestHooks {
             }
         }
         launchStockLibrary(root == null ? null : root.getContext());
+    }
+
+    private static void scheduleLibraryLaunchFallback(final Context context) {
+        if (context == null) return;
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() {
+                try {
+                    ActivityManager manager = (ActivityManager)
+                            context.getSystemService(Context.ACTIVITY_SERVICE);
+                    java.util.List<ActivityManager.RunningTaskInfo> tasks =
+                            manager == null ? null : manager.getRunningTasks(8);
+                    if (tasks != null && !tasks.isEmpty()) {
+                        ComponentName top = tasks.get(0).topActivity != null
+                                ? tasks.get(0).topActivity : tasks.get(0).baseActivity;
+                        if (top != null && "com.oculus.systemux".equals(top.getPackageName())
+                                && top.getClassName().contains("panelapp.library.Library")) {
+                            LogGate.log(TAG + ": stock Library listener opened " + top.getClassName());
+                            return;
+                        }
+                    }
+                } catch (Throwable t) {
+                    LogGate.log(TAG + ": Library launch verification failed: " + t);
+                }
+                LogGate.log(TAG + ": stock Library listener did not foreground Library; fallback launch");
+                launchStockLibrary(context);
+            }
+        }, 650L);
     }
 
     private static void launchStockLibrary(Context context) {
