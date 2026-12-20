@@ -1190,8 +1190,16 @@ public final class QuestHooks {
             contentLeft = Math.min(contentLeft, child.getLeft());
             contentRight = Math.max(contentRight, child.getRight());
         }
-        final int contentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
-                ? contentRight - contentLeft : slotWidth * count;
+        final int measuredContentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
+                ? contentRight - contentLeft : 0;
+        // RecyclerView may only have created the currently visible children at this point.
+        // Size the strip for the complete adapter/model list as well, otherwise the first
+        // layout can freeze at the stock width and clip later pinned/recent items or Library.
+        // The adapter count includes one divider when recent apps are present; exclude that
+        // divider from the icon-slot estimate.
+        int iconSlots = Math.max(dockPinnedCount + dockRecentCount + 1,
+                count - (dockRecentCount > 0 ? 1 : 0));
+        final int contentPx = Math.max(measuredContentPx, slotWidth * Math.max(1, iconSlots));
         final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
         if (appsLp == null) return;
 
