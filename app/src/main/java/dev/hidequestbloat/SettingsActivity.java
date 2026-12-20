@@ -104,7 +104,7 @@ public class SettingsActivity extends Activity {
                 + "LSPOSED SCOPE\n"
                 + "Select both com.oculus.systemux and com.oculus.vrshell. System UX handles the dock and pause card; VrShell handles the home environment and Pathway. Reboot after first activation or changing the LSPosed scope.\n\n"
                 + "DOCK AND PINNED APPS\n"
-                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide call banner removes the floating call dot, not in-window call controls. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app slider allows 3–10 icons and the recent-apps slider allows 3–5. The Library stays at the Dock's right edge; automatic width is 100 px narrower than the previous centred layout while keeping a safe gap after the status pill. The Dock length slider adds or removes length manually in 5 px steps (Auto = 0).\n\n"
+                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide call banner removes the floating call dot, not in-window call controls. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app slider allows 3–10 icons and the recent-apps slider allows 3–5. Icons remain centred as a group; the Library button is aligned independently at the right edge with the same inset as the clock. The Dock length slider changes the width in 25 px steps (Auto = 0).\n\n"
                 + "ANIMATION AND EFFECTS\n"
                 + "The patch reads the FBCLAY asset from the VrShell APK or a split APK, edits selected data in memory and passes the buffer to the native interceptor. It never rewrites the installed APK. Native code waits for libshell.so and hooks AAsset open, read, length, seek and close calls so VrShell receives the patched buffer as its original asset. The patch validates the FBCLAY header, block indices, sizes and scene markers; on mismatch it aborts instead of guessing. The animation option changes the Pathway floor colour. Effects are independent: Disable snowflakes removes snowflakes; Disable upper clouds removes upper clouds; Disable wind streams removes side wind. An off switch keeps its effect visible.\n\n"
                 + "APPLYING CHANGES\n"
@@ -730,7 +730,7 @@ public class SettingsActivity extends Activity {
             addDockLengthSlider(root);
         }
 
-        /** Manual extra Dock length (px): 0 = automatic only, 5 px steps. */
+        /** Manual extra Dock length (px): 0 = automatic only, 25 px steps. */
         private void addDockLengthSlider(LinearLayout root) {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
@@ -738,7 +738,7 @@ public class SettingsActivity extends Activity {
             final int max = 600;
             slider.setValueFrom((float) min);
             slider.setValueTo((float) max);
-            slider.setStepSize(5f);
+            slider.setStepSize(25f);
             slider.setTickVisible(true);
             slider.setTrackStopIndicatorSize(0);
             slider.setLabelBehavior(
@@ -784,8 +784,8 @@ public class SettingsActivity extends Activity {
             });
 
             root.addView(text(t("Длина дока", "Dock length"), 15, true), lp(18));
-            root.addView(text(t("Авто — «Библиотека» у правого края, док подстраивается под весь список. Слайдер меняет длину шагом 5 px.",
-                            "Auto keeps the Library at the right edge and fits the full app list. The slider adds or removes length in 5 px steps."),
+            root.addView(text(t("Авто — «Библиотека» у правого края, док подстраивается под весь список. Слайдер меняет длину шагом 25 px.",
+                            "Auto keeps the Library at the right edge and fits the full app list. The slider adds or removes length in 25 px steps."),
                     11, false), lp(2));
             root.addView(value, lp(2));
             root.addView(slider, lp(4));
