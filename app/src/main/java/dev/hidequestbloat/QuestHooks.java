@@ -1234,14 +1234,15 @@ public final class QuestHooks {
             apps.setLayoutParams(appsLp);
             changed = true;
         }
-        if (Math.abs(apps.getTranslationX()) > 0.5f) {
-            apps.setTranslationX(0f);
+        final float centerShift = (targetPanel - contentPx) / 2f;
+        if (Math.abs(apps.getTranslationX() + centerShift) > 0.5f) {
+            apps.setTranslationX(-centerShift);
             changed = true;
         }
         if (changed) {
             apps.requestLayout();
-            LogGate.log(TAG + ": adaptive Dock right-aligned strip content=" + contentPx
-                    + " panel=" + targetPanel + " autoBase=" + automaticBase
+            LogGate.log(TAG + ": adaptive Dock centred icons content=" + contentPx
+                    + " panel=" + targetPanel + " shift=" + centerShift
                     + " items=" + count);
         }
         requestOuterPanelResize(apps, contentPx);
@@ -2679,6 +2680,27 @@ public final class QuestHooks {
         // Keep the root eligible for a long press. Child views are armed by their own
         // onAttachedToWindow callback so whichever child receives the touch can trigger it.
         lib.setLongClickable(true);
+
+        // The app icons stay centred as a group, but Library is an independent right-edge
+        // control. Match its outer inset to the status/clock pill on the left.
+        View bar = lib;
+        while (bar.getParent() instanceof View) {
+            bar = (View) bar.getParent();
+            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
+        }
+        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())
+                && bar.getWidth() > 0 && lib.getWidth() > 0) {
+            int dp = Prefs.dockInset(decor.getContext());
+            if (dp <= 0) dp = STATUS_INSET_DP;
+            float inset = dp * decor.getResources().getDisplayMetrics().density;
+            int[] barLocation = new int[2];
+            int[] libraryLocation = new int[2];
+            bar.getLocationOnScreen(barLocation);
+            lib.getLocationOnScreen(libraryLocation);
+            float desiredRight = barLocation[0] + bar.getWidth() - inset;
+            float delta = desiredRight - (libraryLocation[0] + lib.getWidth());
+            if (Math.abs(delta) > 0.5f) lib.setTranslationX(lib.getTranslationX() + delta);
+        }
     }
 
     private static final class ClickAction {
