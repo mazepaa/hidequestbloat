@@ -1313,8 +1313,12 @@ public final class QuestHooks {
                 updateLibraryHold(root, touched, event);
                 break;
             case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
                 finishLibraryHold(root);
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                // XR dock targets can transfer the ray gesture between nested views.
+                // Treat CANCEL as a possible hand-off; movement still cancels a real drag.
+                updateLibraryHold(root, touched, event);
                 break;
             default:
                 break;
@@ -1347,7 +1351,10 @@ public final class QuestHooks {
             if (libraryHoldRoot != root || pendingLibraryHold == null) return;
             float dx = event.getRawX() - libraryHoldDownX;
             float dy = event.getRawY() - libraryHoldDownY;
-            int slop = ViewConfiguration.get(touched.getContext()).getScaledTouchSlop();
+            int touchSlop = ViewConfiguration.get(touched.getContext()).getScaledTouchSlop();
+            float density = touched.getResources().getDisplayMetrics().density;
+            // Controller-ray jitter is larger than finger touch slop on a flat screen.
+            int slop = Math.max(Math.round(touchSlop * 2.5f), Math.round(28f * density));
             if ((dx * dx) + (dy * dy) > (float) slop * slop) {
                 LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
                 pendingLibraryHold = null;
