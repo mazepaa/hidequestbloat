@@ -1,3 +1,10 @@
+## 1.4.51
+
+- **Dock length slider fixed**: the manual length now applies only to the outer AnytimeUI panel, not to the app strip. Previously −300 px clipped the right icons and +600 px pushed the strip over the clock and left blank space after the last icon.
+- **Auto Dock length** is computed statelessly: the strip keeps the stock left offset (768 px on this 200 dpi build) and the panel width = offset + the strip's content width, clamped so the strip never overlaps the status view.
+- **Слайдер длины дока исправлен**: ручная длина теперь применяется только к внешней панели AnytimeUI, а не к полосе приложений. Раньше −300 px обрезал правые иконки, а +600 px задвигал полосу на часы и оставлял пустоту после последней иконки.
+- **Автодлина дока** считается без состояния: полоса сохраняет штатный левый отступ (768 px при 200 dpi), а ширина панели = отступ + ширина содержимого, с ограничением, чтобы полоса не перекрывала статус.
+
 ## 1.4.50
 
 - **Dock strip restored**: the recent-apps cap now applies only to the recent section returned by `DynamicAppsViewModel.A0V()`, so pinned apps, the recent apps and the stock Library item all stay in the Dock. Previously the whole list (pinned + divider + recent + Library) was cut to the recent limit, which hid the recent apps and the Library button.

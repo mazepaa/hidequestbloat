@@ -810,6 +810,14 @@ public final class QuestHooks {
     private static final int TAG_ADAPTIVE_APPS_BASE_WIDTH = 0x7ffa0211;
     private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0212;
     private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
+    /**
+     * Stock left edge of the DynamicAppsView inside the AnytimeUI bar (px): stock bar is
+     * 1083 px with the apps strip 315 px wide, so the strip starts at 768 px. Auto width
+     * keeps this same left offset and lets the bar grow to the right.
+     */
+    private static final int DOCK_STOCK_LEFT_PX = 768;
+    private static final String STATUS_VIEW_CLASS =
+            "com.oculus.panelapp.anytimeui.bar.status.SystemStatusView";
     private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
     /** Verified against VrShell's IResizeIPCService binder: AHo(token, width, height) is code 101. */
     private static final int RESIZE_IPC_TRANSACTION = 101;
@@ -992,9 +1000,28 @@ public final class QuestHooks {
             decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
             baseHeight = currentHeight;
         }
-        session.pendingWidth = Math.max(1,
-                (Integer) baseWidth + desiredAppsWidth - (Integer) baseApps);
+        // Stateless target length: the strip keeps the stock left offset (768 px on this
+        // 200 dpi build) and the panel is as wide as that offset + the strip content width.
+        // The manual "Dock length" slider only adds to the panel; it never widens the strip,
+        // so it cannot push it over the clock/battery area and leaves no blank space on the
+        // right. Clamp so the strip never starts over the status view or gets clipped.
+        int statusRight = 0;
+        for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
+            View child = ((ViewGroup) bar).getChildAt(i);
+            if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+                statusRight = Math.max(statusRight, child.getRight());
+            }
+        }
+        final int minLeft = Math.max(DOCK_STOCK_LEFT_PX, statusRight + 16);
+        final int extra = configuredDockLengthExtra();
+        session.pendingWidth = Math.max(1, minLeft + desiredAppsWidth + extra);
         session.pendingHeight = (Integer) baseHeight;
+        if (session.pendingWidth != session.lastWidth
+                || session.pendingHeight != session.lastHeight) {
+            LogGate.log(TAG + ": dock width plan content=" + desiredAppsWidth
+                    + " extra=" + extra + " left=" + minLeft + " statusRight=" + statusRight
+                    + " -> panel=" + session.pendingWidth);
+        }
         if (session.remote != null) applyPendingPanelResize(session);
     }
 
@@ -1137,8 +1164,12 @@ public final class QuestHooks {
         }
         if (slotWidth <= 0) return;
 
+        // The strip must be exactly as wide as its content: the manual "Dock length" slider
+        // is applied to the outer panel only, never inside this view. Adding it here made
+        // the right-aligned strip creep over the clock/battery area and left blank space
+        // after the last icon.
         final int desiredAppsWidth = apps.getPaddingLeft() + apps.getPaddingRight()
-                + slotWidth * count + configuredDockLengthExtra();
+                + slotWidth * count;
         final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
         if (appsLp == null) return;
 
