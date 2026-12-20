@@ -1738,9 +1738,9 @@ public final class QuestHooks {
 
     private static void launchStockLibrary(Context context) {
         if (context == null) return;
+        // Verified in the uploaded SystemUX manifest; do not guess at alternate activity names.
         String[] activities = {
-                "com.oculus.panelapp.library.LibraryActivity",
-                "com.oculus.panelapp.library.LibraryStandaloneActivity"
+                "com.oculus.panelapp.library.LibraryActivity"
         };
         for (String activity : activities) {
             try {
