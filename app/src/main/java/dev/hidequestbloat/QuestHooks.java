@@ -98,7 +98,7 @@ public final class QuestHooks {
     private static final Object LIBRARY_LONG_CLICK_LOCK = new Object();
     private static long lastLibraryLongClickAt;
     private static View lastLibraryLongClickRoot;
-    private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 1000L;
+    private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 450L;
     // Track the actual touch stream as a fallback: some Horizon dock builds do not dispatch
     // View.performLongClick even when the Library target is long-clickable.
     private static final Object LIBRARY_HOLD_LOCK = new Object();
