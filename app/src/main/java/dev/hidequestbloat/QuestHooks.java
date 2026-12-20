@@ -1018,17 +1018,17 @@ public final class QuestHooks {
         }
         final int contentWidth = desiredAppsWidth;
         final int left0 = statusRight + DOCK_CENTER_GAP_PX;
-        final int baseWidth = contentWidth + 2 * left0;
+        final int centeredBase = contentWidth + 2 * left0;
         final int extra = configuredDockLengthExtra();
         final int minWidth = contentWidth + 2 * (statusRight + 8);
         final int maxWidth = 3600;
-        session.pendingWidth = Math.max(minWidth, Math.min(maxWidth, baseWidth + extra));
+        session.pendingWidth = Math.max(minWidth, Math.min(maxWidth, centeredBase + extra));
         session.pendingHeight = (Integer) baseHeight;
         if (session.pendingWidth != session.lastWidth
                 || session.pendingHeight != session.lastHeight) {
             LogGate.log(TAG + ": dock width plan content=" + contentWidth
                     + " extra=" + extra + " statusRight=" + statusRight
-                    + " base=" + baseWidth + " -> panel=" + session.pendingWidth);
+                    + " base=" + centeredBase + " -> panel=" + session.pendingWidth);
         }
         if (session.remote != null) applyPendingPanelResize(session);
     }
