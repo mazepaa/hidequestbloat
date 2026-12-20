@@ -1955,20 +1955,24 @@ public final class QuestHooks {
                 LIGHTNING_SIDELOAD_PKG,
                 LIGHTNING_METASTORE_PKG
         };
-        try {
-            android.content.pm.PackageManager pm = ctx.getPackageManager();
-            for (String packageName : packages) {
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        for (String packageName : packages) {
+            try {
                 Intent intent = pm.getLaunchIntentForPackage(packageName);
                 if (intent == null) continue;
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 ctx.startActivity(intent);
                 LogGate.log(TAG + ": Lightning launched (" + packageName + ")");
                 return;
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": Lightning launch failed for "
+                        + packageName + ": " + t);
             }
-            LogGate.log(TAG + ": Lightning Launcher is not installed");
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": Lightning launch failed: " + t);
         }
+        // The remap must never leave the Library button dead when Lightning is absent,
+        // hidden by the package manager, or cannot be started.
+        LogGate.log(TAG + ": Lightning unavailable; opening stock Horizon Library");
+        launchStockLibrary(ctx);
     }
 
     /**
