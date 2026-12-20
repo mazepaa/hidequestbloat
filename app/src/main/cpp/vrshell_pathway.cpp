@@ -459,12 +459,15 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
+                // Rewritten only when the transition is customised.
+                ok = !animation_enabled || patch_entry_scene(raw);
                 if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
+                    entry_scene = entry_scene || animation_enabled;
+                    if (animation_enabled) {
+                        entry_scene_fallback = raw; // known-good tint-only scene
+                        optional_sky_collapse = try_collapse_entry_sky(raw);
+                    }
                 }
-                entry_scene = ok;
             } else if (block == kTransitionSceneBlock) {
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
@@ -516,8 +519,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     if (fits_original_frame(produced)) break;
                 }
                 if (optional_sky_collapse && !fits_original_frame(produced)) {
-                    // The optional lower-layer experiment did not fit. Restore the
-                    // proven tint-only scene and keep all other FBCLAY modifications.
+                    // The optional lower-layer edit did not fit. Restore the proven
+                    // tint-only scene and keep all other FBCLAY modifications.
                     raw.swap(entry_scene_fallback);
                     for (const int level : kCandidateLevels) {
                         produced = ZSTD_compress(compressed.data(), bound,
@@ -647,7 +650,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             const size_t out_at = output.size();
             output.resize(out_at + 5);
             output[out_at] = 0x90;
-            write_u32(output.data() + out_at + 1, raw_size);
+            // Rewritten blocks can change the decoded length, so the block always declares
+            // the size it actually carries rather than the original one.
+            write_u32(output.data() + out_at + 1, static_cast<uint32_t>(raw.size()));
             output.insert(output.end(), compressed.begin(), compressed.begin() + compressed_size);
 
             // Pad back to the original frame length with a skippable frame, which zstd
@@ -678,7 +683,17 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched)) {
-        error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
+        // Name the failing condition: the generic message made a rejection undiagnosable.
+        error = "FBCLAY block table did not match the expected VrShell build ("
+                "blocks=" + std::to_string(block) +
+                " cursor_ok=" + std::to_string(cursor == old_index ? 1 : 0) +
+                " entry_scene=" + std::to_string(entry_scene ? 1 : 0) +
+                " transition_scene=" + std::to_string(transition_scene ? 1 : 0) +
+                " sky_paint_mesh=" + std::to_string(sky_paint_mesh ? 1 : 0) +
+                " floor_mesh=" + std::to_string(pathway_light_floor_mesh ? 1 : 0) +
+                " sky_mesh=" + std::to_string(pathway_light_sky_mesh ? 1 : 0) +
+                " snowflakes=" + std::to_string(snowflakes_patched ? 1 : 0) +
+                " wind=" + std::to_string(wind_patched ? 1 : 0) + ")";
         return false;
     }
 

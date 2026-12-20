@@ -1,0 +1,6 @@
+id=hidequestbloat_privapp
+name=HideQuestBloat Privileged App
+version=1.4.36
+versionCode=110
+author=mazepaa
+description=Systemless priv-app install granting HideQuestBloat FORCE_STOP_PACKAGES.

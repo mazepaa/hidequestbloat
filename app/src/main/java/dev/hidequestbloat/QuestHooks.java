@@ -1,15 +1,25 @@
 package dev.hidequestbloat;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Instrumentation;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.ServiceConnection;
+import android.os.IBinder;
+import android.os.Parcel;
+import android.os.Parcelable;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.BatteryManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
@@ -81,24 +91,41 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_BG = 0x7ffa0209;
     private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
-    private static boolean installed = false;
+    // A module classloader may be shared across more than one target package. Track each
+    // package independently so loading VrShell cannot suppress SystemUX hook installation.
+    private static final java.util.Set<String> INSTALLED_PACKAGES =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
     private static volatile WeakReference<View> libraryView = new WeakReference<>(null);
     private static volatile int libraryId = 0;
     private static volatile String libraryPkg = "";
-    private static final View.OnLongClickListener LIBRARY_LONG = new View.OnLongClickListener() {
-        @Override public boolean onLongClick(View v) {
-            // The button is recreated, so read its current stock listener.
-            View.OnClickListener stock = findClickListener(v);
-            if (stock != null) {
-                LogGate.log(TAG + ": long press -> stock library");
-                stock.onClick(v);
-            } else {
-                LogGate.log(TAG + ": long press: no stock listener");
-            }
-            return true;
-        }
-    };
-
+    // One physical hold can reach performLongClick on both the icon child and its parent.
+    // Debounce at the Library root so one hold can invoke the stock action only once.
+    private static final Object LIBRARY_LONG_CLICK_LOCK = new Object();
+    private static long lastLibraryLongClickAt;
+    private static View lastLibraryLongClickRoot;
+    private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 450L;
+    // Track the actual touch stream as a fallback: some Horizon dock builds do not dispatch
+    // View.performLongClick even when the Library target is long-clickable.
+    private static final Object LIBRARY_HOLD_LOCK = new Object();
+    private static final long LIBRARY_HOLD_TIMEOUT_MS = 560L;
+    private static View libraryHoldRoot;
+    private static float libraryHoldDownX;
+    private static float libraryHoldDownY;
+    private static Runnable pendingLibraryHold;
+    private static long lastLibraryHoldAt;
+    private static View lastLibraryHoldRoot;
+    // A short deferred single tap lets us distinguish a double tap without changing
+    // the existing Library / Lightning actions. Long press remains handled separately.
+    private static final long LIBRARY_DOUBLE_TAP_MS = 360L;
+    private static final long LIBRARY_DUPLICATE_CLICK_GUARD_MS = 85L;
+    private static final Object LIBRARY_TAP_LOCK = new Object();
+    private static final Handler LIBRARY_TAP_HANDLER = new Handler(Looper.getMainLooper());
+    private static View pendingLibraryTapRoot;
+    private static Runnable pendingLibraryTap;
+    private static long pendingLibraryTapAt;
+    // Re-enter View.performClick() once to let Horizon's original listener run without
+    // intercepting our own replay.
+    private static final ThreadLocal<Boolean> LIBRARY_STOCK_CLICK_BYPASS = new ThreadLocal<>();
     private QuestHooks() {}
 
     static boolean isTarget(String pkg) {
@@ -108,9 +135,15 @@ public final class QuestHooks {
     /** Called once for com.oculus.systemux / com.oculus.vrshell when the package is loaded. */
     public static void install(final XC_LoadPackage.LoadPackageParam lpparam) {
         final String pkg = lpparam.packageName;
+        XposedBridge.log(TAG + ": install entry package=" + pkg
+                + " process=" + lpparam.processName
+                + " classLoader=" + String.valueOf(lpparam.classLoader));
         synchronized (QuestHooks.class) {
-            if (installed) return;
-            installed = true;
+            if (!INSTALLED_PACKAGES.add(pkg)) {
+                XposedBridge.log(TAG + ": hooks already installed for package=" + pkg
+                        + " process=" + lpparam.processName);
+                return;
+            }
         }
 
         XC_MethodHook resume = new XC_MethodHook() {
@@ -147,11 +180,13 @@ public final class QuestHooks {
         if (PKG_SYSTEMUX.equals(pkg)) {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
+            installDockHistoryFilter(lpparam.classLoader);
+            installDynamicAppsAdapterFilter(lpparam.classLoader);
+            installDynamicAppsDataSourceFilter(lpparam.classLoader);
+            installDynamicAppsViewModelFilter(lpparam.classLoader);
+            installAdaptiveDockWidth(lpparam.classLoader);
+            installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
-        }
-        if (PKG_VRSHELL.equals(pkg)) {
-            // Lets this app resize its own panel through the shell's private service.
-            installResizeServiceGate();
         }
     }
 
@@ -252,6 +287,338 @@ public final class QuestHooks {
         }
     }
 
+
+    /**
+     * SystemUX keeps explicitly hidden navigator items in
+     * shared_prefs/navigator_hidden_preferences.xml under the "hide_items_4navigator" string-set key.
+     * Add Lightning Launcher there so it is excluded even while it is running; pin filtering
+     * alone only affects the saved pins list.
+     */
+    private static void installNavigatorHiddenFilter(ClassLoader cl) {
+        // Horizon OS build from the supplied SystemUX.apk uses the obfuscated
+        // NavigatorItemHidingDataStorageManager class X.1IS:
+        // A00() reads hide_items_4navigator and returns an ArrayList<String>;
+        // A01(List) persists it. Hook the read boundary, not an incidental prefs call.
+        try {
+            Class<?> storage = Class.forName("X.1IS", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(storage, "A00", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Object result = param.getResult();
+                        if (!(result instanceof java.util.List)) {
+                            XposedBridge.log(TAG + ": navigator storage A00 returned "
+                                    + (result == null ? "null" : result.getClass().getName()));
+                            return;
+                        }
+                        java.util.ArrayList<Object> hidden =
+                                new java.util.ArrayList<>((java.util.List<?>) result);
+                        boolean changed = false;
+                        if (!hidden.contains(LIGHTNING_SIDELOAD_PKG)) {
+                            hidden.add(LIGHTNING_SIDELOAD_PKG);
+                            changed = true;
+                        }
+                        if (!hidden.contains(LIGHTNING_METASTORE_PKG)) {
+                            hidden.add(LIGHTNING_METASTORE_PKG);
+                            changed = true;
+                        }
+                        if (changed) param.setResult(hidden);
+                        String message = TAG + ": NavigatorItemHidingDataStorageManager.A00"
+                                + " count=" + hidden.size() + " lightningAdded=" + changed;
+                        LogGate.log(message);
+                        XposedBridge.log(message);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + ": navigator storage A00 hook failed: " + t);
+                    }
+                }
+            });
+            if (hooks != null && !hooks.isEmpty()) {
+                String message = TAG + ": direct navigator storage hook installed on "
+                        + storage.getName() + " methods=" + hooks.size();
+                LogGate.log(message);
+                XposedBridge.log(message);
+                return;
+            }
+            XposedBridge.log(TAG + ": direct navigator storage method A00 not found; using prefs fallback");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": direct navigator storage hook unavailable: " + t);
+        }
+
+        // Compatibility fallback for a Horizon build where the manager class was renamed.
+        try {
+            Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(sp, "getStringSet", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.args == null || param.args.length < 1
+                                || !"hide_items_4navigator".equals(param.args[0])) return;
+                        Object result = param.getResult();
+                        java.util.Set<String> hidden = new java.util.HashSet<>();
+                        if (result instanceof java.util.Set) {
+                            for (Object value : (java.util.Set<?>) result) {
+                                if (value instanceof String) hidden.add((String) value);
+                            }
+                        }
+                        boolean changed = hidden.add(LIGHTNING_SIDELOAD_PKG);
+                        changed |= hidden.add(LIGHTNING_METASTORE_PKG);
+                        if (changed) param.setResult(hidden);
+                        String message = TAG + ": navigator prefs fallback hit; injected="
+                                + changed + " count=" + hidden.size();
+                        LogGate.log(message);
+                        XposedBridge.log(message);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + ": navigator prefs fallback failed: " + t);
+                    }
+                }
+            });
+            LogGate.log(TAG + ": navigator prefs fallback hooks="
+                    + (hooks == null ? 0 : hooks.size()));
+            XposedBridge.log(TAG + ": navigator prefs fallback installed");
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": navigator hidden filter install failed: " + t);
+            XposedBridge.log(TAG + ": navigator hidden filter install failed: " + t);
+        }
+    }
+
+
+    /**
+     * Filter Lightning from the adapter's backing item list once, immediately after construction.
+     * The supplied SystemUX build's DynamicAppsContentAdapter is X.0gS:
+     * A06() and A07(int) read A0C, whose entries are X.0h2 wrappers; A02 is the
+     * com.oculus.library.model.App and its packageName identifies the installed app.
+     *
+     * Doing this after construction avoids changing the list while RecyclerView is binding
+     * or calculating item positions (the previous method-hook approach was unsafe).
+     */
+    private static void installDynamicAppsAdapterFilter(ClassLoader cl) {
+        try {
+            final Class<?> adapter = Class.forName("X.0gS", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> constructorHooks =
+                    XposedBridge.hookAllConstructors(adapter, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    filterDynamicAppsAdapterItems(param.thisObject);
+                }
+            });
+
+            // The adapter's A0C list is often populated or replaced asynchronously AFTER
+            // construction. A06() is RecyclerView.Adapter.getItemCount(); filter immediately
+            // before the count is read so the next layout never sees Lightning as an item.
+            java.util.Set<XC_MethodHook.Unhook> countHooks =
+                    XposedBridge.hookAllMethods(adapter, "A06", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    filterDynamicAppsAdapterItems(param.thisObject);
+                }
+            });
+            String message = TAG + ": DynamicAppsContentAdapter hooks constructors="
+                    + (constructorHooks == null ? 0 : constructorHooks.size())
+                    + " itemCount=" + (countHooks == null ? 0 : countHooks.size());
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            String message = TAG + ": DynamicAppsContentAdapter hook unavailable: " + t;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        }
+    }
+
+    /**
+     * X.0gV is the dynamic-apps update callback in this SystemUX build. Its A02 List is
+     * assigned once in the constructor and later consumed by A2f/A3F/AJ0 to update the adapter.
+     * Filter that input before any RecyclerView update runs; the adapter A0C filter above is
+     * retained as a fallback for initial/static data.
+     */
+    private static void installDynamicAppsDataSourceFilter(ClassLoader cl) {
+        try {
+            final Class<?> source = Class.forName("X.0gV", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> constructorHooks =
+                    XposedBridge.hookAllConstructors(source, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    filterDynamicAppsListField(param.thisObject, "A02", "data source constructor");
+                }
+            });
+
+            // X.0gV receives later dock updates through these callbacks. Its A02 list may be
+            // repopulated after construction, so filter it immediately before each callback
+            // consumes the list and not only once in the constructor.
+            int updateHooks = 0;
+            for (final String method : new String[]{"A2f", "A3F", "AJ0"}) {
+                java.util.Set<XC_MethodHook.Unhook> installed =
+                        XposedBridge.hookAllMethods(source, method, new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam param) {
+                        filterDynamicAppsListField(param.thisObject, "A02",
+                                "data source " + method);
+                    }
+                });
+                if (installed != null) updateHooks += installed.size();
+            }
+            String message = TAG + ": DynamicAppsContentAdapter data-source hooks constructors="
+                    + (constructorHooks == null ? 0 : constructorHooks.size())
+                    + " updates=" + updateHooks;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            String message = TAG + ": DynamicAppsContentAdapter data-source hook unavailable: " + t;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        }
+    }
+
+    /**
+     * DynamicAppsViewModel.A0V() builds the live recent/dynamic dock list.
+     * Filter its returned copy before DynamicAppsContentAdapter receives the entries.
+     * In this SystemUX build each navigator item is an X.0h3 whose A03() returns its package id.
+     */
+    private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
+        try {
+            final Class<?> viewModel = Class.forName("X.0nw", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(viewModel, "A0V", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Object result = param.getResult();
+                        if (!(result instanceof java.util.List)) return;
+                        java.util.List<?> source = (java.util.List<?>) result;
+                        java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+                        int removed = 0;
+                        for (Object item : source) {
+                            String packageName = dynamicAdapterItemPackage(item);
+                            if (HIDDEN_PINS.contains(packageName)) {
+                                removed++;
+                            } else {
+                                filtered.add(item);
+                            }
+                        }
+                        int beforeLimit = filtered.size();
+                        if (filtered.size() > 5) {
+                            filtered = new java.util.ArrayList<>(filtered.subList(0, 5));
+                        }
+                        dockRecentCount = filtered.size();
+                        if (removed > 0 || filtered.size() != source.size()) {
+                            param.setResult(filtered);
+                        }
+                        String message = TAG + ": DynamicAppsViewModel.A0V source="
+                                + source.size() + " hiddenRemoved=" + removed
+                                + " recentShown=" + filtered.size()
+                                + (beforeLimit > 5 ? " cappedTo5=true" : "");
+                        LogGate.log(message);
+                        XposedBridge.log(message);
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + ": DynamicAppsViewModel.A0V filter failed: " + t);
+                        LogGate.log(TAG + ": DynamicAppsViewModel.A0V filter failed: " + t);
+                    }
+                }
+            });
+            String message = TAG + ": DynamicAppsViewModel hooks A0V="
+                    + (hooks == null ? 0 : hooks.size());
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            String message = TAG + ": DynamicAppsViewModel filter unavailable: " + t;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        }
+    }
+
+    private static void filterDynamicAppsListField(Object owner, String fieldName, String label) {
+        if (owner == null) return;
+        try {
+            Object value = XposedHelpers.getObjectField(owner, fieldName);
+            if (!(value instanceof java.util.List)) return;
+            java.util.List<?> source = (java.util.List<?>) value;
+            java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+            int removed = 0;
+            for (Object item : source) {
+                String packageName = dynamicAdapterItemPackage(item);
+                if (HIDDEN_PINS.contains(packageName)) {
+                    removed++;
+                } else {
+                    filtered.add(item);
+                }
+            }
+            if (removed > 0) setObjectFieldCompat(owner, fieldName, filtered);
+            String message = TAG + ": DynamicAppsContentAdapter " + label
+                    + " items=" + source.size() + " lightningRemoved=" + removed;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": DynamicAppsContentAdapter " + label
+                    + " filter failed: " + t);
+            LogGate.log(TAG + ": DynamicAppsContentAdapter " + label
+                    + " filter failed: " + t);
+        }
+    }
+
+    private static void filterDynamicAppsAdapterItems(Object adapter) {
+        if (adapter == null) return;
+        try {
+            Object value = XposedHelpers.getObjectField(adapter, "A0C");
+            if (!(value instanceof java.util.List)) {
+                XposedBridge.log(TAG + ": DynamicAppsContentAdapter A0C is not a List");
+                return;
+            }
+            java.util.List<?> source = (java.util.List<?>) value;
+            java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+            int removed = 0;
+            for (Object item : source) {
+                String packageName = dynamicAdapterItemPackage(item);
+                if (HIDDEN_PINS.contains(packageName)) {
+                    removed++;
+                } else {
+                    filtered.add(item);
+                }
+            }
+            if (removed > 0) {
+                setObjectFieldCompat(adapter, "A0C", filtered);
+            }
+            String message = TAG + ": DynamicAppsContentAdapter items="
+                    + source.size() + " lightningRemoved=" + removed;
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": DynamicAppsContentAdapter item filter failed: " + t);
+            LogGate.log(TAG + ": DynamicAppsContentAdapter item filter failed: " + t);
+        }
+    }
+
+    private static String dynamicAdapterItemPackage(Object item) {
+        if (item == null) return null;
+
+        // Lightning can be represented by BarItemData / AppPanelData instead of App.
+        // Keep the existing direct App/packageName checks as a fallback for other entries.
+        String lightning = DockItemMatcher.lightningPackage(item);
+        if (lightning != null) return lightning;
+
+        try {
+            Object direct = XposedHelpers.getObjectField(item, "packageName");
+            if (direct instanceof String) return (String) direct;
+        } catch (Throwable ignored) { }
+        try {
+            Object app = XposedHelpers.getObjectField(item, "A02");
+            if (app != null) {
+                Object packageName = XposedHelpers.getObjectField(app, "packageName");
+                if (packageName instanceof String) return (String) packageName;
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    /** Writes an obfuscated field without relying on XposedHelpers.setObjectField,
+     * which is absent from the compile-time Xposed API stub used by this project. */
+    private static void setObjectFieldCompat(Object target, String fieldName, Object value)
+            throws ReflectiveOperationException {
+        for (Class<?> type = target.getClass(); type != null && type != Object.class;
+             type = type.getSuperclass()) {
+            try {
+                java.lang.reflect.Field field = type.getDeclaredField(fieldName);
+                field.setAccessible(true);
+                field.set(target, value);
+                return;
+            } catch (NoSuchFieldException ignored) { }
+        }
+        throw new NoSuchFieldException(fieldName);
+    }
+
     private static String filterPinnedJson(String json) {
         try {
             org.json.JSONArray arr = new org.json.JSONArray(json);
@@ -281,7 +648,7 @@ public final class QuestHooks {
     private static final String PIN_BINDER =
             "com.oculus.common.navigatoritempinningservice"
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
-    /** Default pin limit; the user can tune it from 5 to 8 in the settings screen. */
+    /** Default pin limit; the user can tune it from 5 to 10 in the settings screen. */
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
     private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
     private static volatile long pinLimitReadAt = 0;
@@ -297,7 +664,7 @@ public final class QuestHooks {
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
                         DEFAULT_DOCK_PIN_LIMIT);
-                cachedDockPinLimit = Math.max(5, Math.min(8, value));
+                cachedDockPinLimit = Math.max(5, Math.min(10, value));
                 pinLimitReadAt = now;
                 return cachedDockPinLimit;
             }
@@ -307,15 +674,461 @@ public final class QuestHooks {
         return cachedDockPinLimit;
     }
 
+    /**
+     * Makes the Anytime UI Dock's dynamic-app strip follow its real item count.
+     *
+     * <p>This targets SystemUX's AnytimeUI BarView/DynamicAppsView only. It does not touch
+     * Navigator UI. The first laid-out app tile supplies the real slot width (including margins),
+     * so the strip grows and shrinks with pinned + recent items without hard-coding dp values.
+     */
+    private static final int TAG_ADAPTIVE_DOCK_BASE_WIDTH = 0x7ffa0210;
+    private static final int TAG_ADAPTIVE_APPS_BASE_WIDTH = 0x7ffa0211;
+    private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0212;
+    private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
+    private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
+    private static final java.util.Map<Activity, ResizeSession> RESIZE_SESSIONS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Activity, ResizeSession>());
+
+    private static final class ResizeSession {
+        final Activity activity;
+        Object token;
+        IBinder remote;
+        ServiceConnection connection;
+        boolean bound;
+        int pendingWidth;
+        int pendingHeight;
+        int lastWidth = -1;
+        int lastHeight = -1;
+        ResizeSession(Activity activity) { this.activity = activity; }
+    }
+
+    private static void installAdaptiveDockWidth(ClassLoader cl) {
+        try {
+            final Class<?> activityClass = Class.forName(
+                    "com.oculus.panelapp.anytimeui.AnytimeUIActivity", false, cl);
+            XposedBridge.hookAllMethods(activityClass, "onResume", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof Activity) {
+                        prepareResizeSession((Activity) param.thisObject);
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(activityClass, "onDestroy", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof Activity) {
+                        releaseResizeSession((Activity) param.thisObject);
+                    }
+                }
+            });
+            // Recent items come from DynamicAppsViewModel X.0nw.A0V(); the
+            // pinned-app model is a separate X.0nx instance handled by the pin-store hook.
+            LogGate.log(TAG + ": adaptive Dock counts: pinned=" + dockPinnedCount
+                    + " recent=" + dockRecentCount + " configuredPins="
+                    + configuredDockPinLimit());
+
+            final Class<?> appsView = Class.forName(
+                    "com.oculus.panelapp.anytimeui.bar.apps.DynamicAppsView", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(appsView, "onLayout", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof android.view.ViewGroup)) return;
+                    try {
+                        resizeAdaptiveDock((android.view.ViewGroup) param.thisObject);
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": adaptive dock resize failed: " + t);
+                    }
+                }
+            });
+            LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook="
+                    + (hooks == null ? 0 : hooks.size()));
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook failed: " + t);
+        }
+    }
+
+    private static void prepareResizeSession(final Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        synchronized (RESIZE_SESSIONS) {
+            if (RESIZE_SESSIONS.containsKey(activity)) return;
+        }
+        try {
+            final ResizeSession session = new ResizeSession(activity);
+            Class<?> activityExt = Class.forName("horizonos.app.ActivityExt", false,
+                    activity.getClassLoader());
+            for (java.lang.reflect.Method method : activityExt.getMethods()) {
+                Class<?>[] params = method.getParameterTypes();
+                if (!"getVolumetricWindowToken".equals(method.getName())
+                        || params.length != 1 || !params[0].isAssignableFrom(activity.getClass())) {
+                    continue;
+                }
+                session.token = method.invoke(null, activity);
+                break;
+            }
+            if (session.token == null) {
+                LogGate.log(TAG + ": AnytimeUI volumetric window token unavailable");
+                return;
+            }
+            session.connection = new ServiceConnection() {
+                @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+                    try {
+                        session.remote = binder;
+                        LogGate.log(TAG + ": ResizeIPC connected; binder="
+                                + binder.getClass().getName());
+                        applyPendingPanelResize(session);
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": ResizeIPC connection setup failed: " + t);
+                    }
+                }
+                @Override public void onServiceDisconnected(ComponentName name) {
+                    session.remote = null;
+                    session.lastWidth = -1;
+                    LogGate.log(TAG + ": ResizeIPC disconnected");
+                }
+            };
+            Intent intent = new Intent().setComponent(
+                    new ComponentName(PKG_VRSHELL, RESIZE_SERVICE_CLASS));
+            boolean bound = activity.bindService(intent, session.connection, Context.BIND_AUTO_CREATE);
+            if (!bound) {
+                LogGate.log(TAG + ": ResizeIPC bindService returned false");
+                return;
+            }
+            session.bound = true;
+            synchronized (RESIZE_SESSIONS) {
+                RESIZE_SESSIONS.put(activity, session);
+            }
+            LogGate.log(TAG + ": ResizeIPC bind requested from SystemUX");
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": ResizeIPC session setup failed: " + t);
+        }
+    }
+
+    private static void releaseResizeSession(Activity activity) {
+        ResizeSession session;
+        synchronized (RESIZE_SESSIONS) {
+            session = RESIZE_SESSIONS.remove(activity);
+        }
+        if (session == null || !session.bound) return;
+        try {
+            activity.unbindService(session.connection);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": ResizeIPC unbind failed: " + t);
+        }
+    }
+
+    private static void requestOuterPanelResize(android.view.ViewGroup apps, int desiredAppsWidth) {
+        Activity activity = findActivity(apps.getContext());
+        if (activity == null || activity.getWindow() == null) return;
+        ResizeSession session;
+        synchronized (RESIZE_SESSIONS) {
+            session = RESIZE_SESSIONS.get(activity);
+        }
+        if (session == null) {
+            prepareResizeSession(activity);
+            synchronized (RESIZE_SESSIONS) {
+                session = RESIZE_SESSIONS.get(activity);
+            }
+        }
+        if (session == null) return;
+        View decor = activity.getWindow().getDecorView();
+        int currentWidth = decor.getWidth();
+        int currentHeight = decor.getHeight();
+        if (currentWidth <= 0 || currentHeight <= 0) return;
+        View bar = apps;
+        while (bar.getParent() instanceof View) {
+            bar = (View) bar.getParent();
+            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
+        }
+        Object baseApps = bar != apps && bar.getClass().getName().endsWith(".BarView")
+                ? bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH) : null;
+        Object baseWidth = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH);
+        Object baseHeight = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT);
+        // The app strip may already have been widened by resizeAdaptiveDock().
+        // Never use its current width as the baseline: that would make the first
+        // outer-panel delta zero and let icons cover the clock/Library controls.
+        if (!(baseApps instanceof Integer)) {
+            int originalAppsWidth = apps.getWidth();
+            if (bar != apps && bar.getClass().getName().endsWith(".BarView")) {
+                Object storedAppsWidth = bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH);
+                if (storedAppsWidth instanceof Integer) {
+                    originalAppsWidth = (Integer) storedAppsWidth;
+                } else {
+                    bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, originalAppsWidth);
+                }
+            }
+            baseApps = originalAppsWidth;
+        }
+        if (!(baseWidth instanceof Integer)) {
+            decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH, currentWidth);
+            baseWidth = currentWidth;
+        }
+        if (!(baseHeight instanceof Integer)) {
+            decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
+            baseHeight = currentHeight;
+        }
+        session.pendingWidth = Math.max(1,
+                (Integer) baseWidth + desiredAppsWidth - (Integer) baseApps);
+        session.pendingHeight = (Integer) baseHeight;
+        if (session.remote != null) applyPendingPanelResize(session);
+    }
+
+    private static void applyPendingPanelResize(ResizeSession session) {
+        if (session == null || session.remote == null || session.token == null
+                || session.pendingWidth <= 0 || session.pendingHeight <= 0) return;
+        if (session.lastWidth == session.pendingWidth
+                && session.lastHeight == session.pendingHeight) return;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            if (!(session.token instanceof Parcelable)) {
+                throw new IllegalStateException("VolumetricWindowToken is not Parcelable");
+            }
+            data.writeInterfaceToken("com.oculus.vrshell.privateipc.IResizeIPCService");
+            data.writeTypedObject((Parcelable) session.token, 0);
+            data.writeInt(session.pendingWidth);
+            data.writeInt(session.pendingHeight);
+            if (!session.remote.transact(IBinder.FIRST_CALL_TRANSACTION, data, reply, 0)) {
+                throw new IllegalStateException("ResizeIPC transaction was not handled");
+            }
+            reply.readException();
+            session.lastWidth = session.pendingWidth;
+            session.lastHeight = session.pendingHeight;
+            LogGate.log(TAG + ": outer AnytimeUI panel resize requested "
+                    + session.lastWidth + "x" + session.lastHeight + "px");
+            final int expectedWidth = session.lastWidth;
+            final Activity activity = session.activity;
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (activity.isFinishing() || activity.getWindow() == null) return;
+                        int actualWidth = activity.getWindow().getDecorView().getWidth();
+                        if (Math.abs(actualWidth - expectedWidth) <= 2) {
+                            LogGate.log(TAG + ": outer AnytimeUI panel resize applied; width="
+                                    + actualWidth + "px");
+                        } else {
+                            LogGate.log(TAG + ": outer AnytimeUI panel resize not reflected; requested="
+                                    + expectedWidth + "px actual=" + actualWidth + "px");
+                        }
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": outer panel resize verification failed: " + t);
+                    }
+                }
+            }, 900L);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": ResizeIPC request failed: " + t);
+        } finally {
+            reply.recycle();
+            data.recycle();
+        }
+    }
+
+    private static Activity findActivity(Context context) {
+        Context current = context;
+        for (int i = 0; i < 12 && current != null; i++) {
+            if (current instanceof Activity) return (Activity) current;
+            if (current instanceof android.content.ContextWrapper) {
+                current = ((android.content.ContextWrapper) current).getBaseContext();
+            } else {
+                break;
+            }
+        }
+        return null;
+    }
+
+    private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
+        int count = 0;
+        try {
+            Object adapter = apps.getClass().getMethod("getAdapter").invoke(apps);
+            if (adapter != null) {
+                Object result = adapter.getClass().getMethod("getItemCount").invoke(adapter);
+                if (result instanceof Integer) count = (Integer) result;
+            }
+        } catch (Throwable ignored) { }
+        int adapterCount = count;
+        int modelCount = dockPinnedCount + dockRecentCount;
+        if (modelCount > count) count = modelCount;
+        LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
+                + " pinned=" + dockPinnedCount + " recent=" + dockRecentCount
+                + " widthSlots=" + count);
+        if (count < 1) return;
+
+        int slotWidth = 0;
+        View firstVisible = null;
+        View secondVisible = null;
+        for (int i = 0; i < apps.getChildCount(); i++) {
+            View child = apps.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
+            if (firstVisible == null) firstVisible = child;
+            else if (secondVisible == null) secondVisible = child;
+        }
+        if (firstVisible != null) {
+            slotWidth = firstVisible.getWidth();
+            ViewGroup.LayoutParams childLp = firstVisible.getLayoutParams();
+            if (childLp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) childLp;
+                slotWidth += margins.leftMargin + margins.rightMargin;
+            }
+        }
+        // RecyclerView item decorations/spacing are not part of child LayoutParams.
+        // When two tiles are laid out, use their actual pitch so 10+ items do not
+        // silently consume the notification/status area.
+        if (firstVisible != null && secondVisible != null) {
+            int pitch = Math.abs(secondVisible.getLeft() - firstVisible.getLeft());
+            if (pitch > slotWidth) slotWidth = pitch;
+        }
+        if (slotWidth <= 0) return;
+
+        final int desiredAppsWidth = apps.getPaddingLeft() + apps.getPaddingRight()
+                + slotWidth * count;
+        final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
+        if (appsLp == null) return;
+
+        View bar = apps;
+        while (bar.getParent() instanceof View) {
+            bar = (View) bar.getParent();
+            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
+        }
+
+        // Do not assign a new width to BarView. Horizon anchors the native BarView
+        // inside the volumetric panel; changing its explicit width moves the whole bar
+        // toward the trailing edge, clips the Library control and right-aligns the app row.
+        // Keep its native MATCH_PARENT/WRAP_CONTENT policy and let ResizeIPC resize the
+        // outer panel. Capture the original widths once for the panel delta calculation.
+        if (bar != apps && bar.getClass().getName().endsWith(".BarView")) {
+            if (!(bar.getTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH) instanceof Integer)) {
+                bar.setTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH, bar.getWidth());
+            }
+            if (!(bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH) instanceof Integer)) {
+                bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, apps.getWidth());
+            }
+        }
+
+        if (appsLp.width != desiredAppsWidth) {
+            appsLp.width = desiredAppsWidth;
+            apps.setLayoutParams(appsLp);
+            apps.requestLayout();
+            LogGate.log(TAG + ": adaptive Dock app strip=" + desiredAppsWidth
+                    + "px, dynamic items=" + count);
+        }
+        requestOuterPanelResize(apps, desiredAppsWidth);
+    }
+
+    /**
+     * Drops Lightning from the dock's own "recently used" list.
+     *
+     * <p>The dock is not filled from the library model the filters above rewrite. It reads
+     * AUI_PREFERENCES:{@code aui_bar_apps_history}, a JSON array of
+     * {@code {packageName,type,lastActiveTimeSeconds,platformName}}. Launching Lightning with
+     * the Library button puts it at the head of that list, so it reappears in the dock on the
+     * next refresh even though every other filter removed it.
+     *
+     * <p>The pref is read far more often than it is written, so the hook rewrites the returned
+     * string rather than the stored file: the dock never sees Lightning, and nothing is written
+     * on every read.
+     */
+    private static void installDockHistoryFilter(ClassLoader cl) {
+        try {
+            Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(sp, "getString", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.args == null || param.args.length < 1) return;
+                        if (!"aui_bar_apps_history".equals(param.args[0])) return;
+                        Object result = param.getResult();
+                        if (!(result instanceof String)) return;
+                        String filtered = filterDockHistoryJson((String) result);
+                        if (filtered != null && !filtered.equals(result)) {
+                            param.setResult(filtered);
+                            LogGate.log(TAG + ": dock history filtered: Lightning removed");
+                        }
+                    } catch (Throwable t) {
+                        XposedBridge.log(TAG + ": dock history filter failed: " + t);
+                    }
+                }
+            });
+            String message = TAG + ": dock history filter hooks="
+                    + (hooks == null ? 0 : hooks.size());
+            LogGate.log(message);
+            XposedBridge.log(message);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": dock history filter install failed: " + t);
+            XposedBridge.log(TAG + ": dock history filter install failed: " + t);
+        }
+    }
+
+    /** Removes hidden packages from {@code aui_bar_apps_history}; returns null when unchanged. */
+    private static String filterDockHistoryJson(String json) {
+        try {
+            if (launcherAllowedInDock()) return null;
+            org.json.JSONArray arr = new org.json.JSONArray(json);
+            org.json.JSONArray out = new org.json.JSONArray();
+            int removed = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    out.put(arr.get(i));
+                    continue;
+                }
+                String pkg = o.optString("packageName", o.optString("appPackageName", ""));
+                // Only Lightning is dropped here: browser/store/messenger/share entries can be
+                // legitimate targets of the Library button and are handled by the other filters.
+                if (isLightningPackage(pkg)) {
+                    removed++;
+                } else {
+                    out.put(o);
+                }
+            }
+            return removed > 0 ? out.toString() : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static boolean isLightningPackage(String pkg) {
+        if (pkg == null) return false;
+        return LIGHTNING_SIDELOAD_PKG.equals(pkg) || LIGHTNING_METASTORE_PKG.equals(pkg);
+    }
+
+    /**
+     * Reads the "show launcher in dock" setting, cached for a second.
+     *
+     * <p>These hooks run inside System UX, so the value comes from the system settings the
+     * settings screen writes. The default hides the tile.
+     */
+    private static boolean launcherAllowedInDock() {
+        final long now = android.os.SystemClock.uptimeMillis();
+        if (now - dockPrefReadAt < 1000) return launcherAllowed;
+        dockPrefReadAt = now;
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
+            current.setAccessible(true);
+            Object app = current.invoke(null);
+            if (app instanceof android.content.Context) {
+                launcherAllowed = Prefs.showLauncherInDock((android.content.Context) app);
+            }
+        } catch (Throwable ignored) {
+            // Keep the previous value; the default stays "hidden".
+        }
+        return launcherAllowed;
+    }
+
+    private static volatile boolean launcherAllowed = false;
+    private static volatile long dockPrefReadAt = 0;
+
     private static volatile Class<?> pinStoreIface;
     private static volatile String pinMaxMethod;
     private static volatile String pinListMethod;
     private static volatile boolean pinListLogged;
     private static final java.util.Set<String> HIDDEN_PINS = new java.util.HashSet<>(
             java.util.Arrays.asList("com.oculus.browser", "com.oculus.store",
-                    "messenger_system_app", "share_system_app"));
+                    "com.oculus.socialplatform", "messenger_system_app",
+                    LIGHTNING_SIDELOAD_PKG, LIGHTNING_METASTORE_PKG));
     private static volatile boolean pinStoreHooked;
     private static volatile boolean pinLimitLogged;
+    // Counts are captured from the actual SystemUX pin store and recent-app model.
+    private static volatile int dockPinnedCount;
+    private static volatile int dockRecentCount;
     private static final java.util.Set<Class<?>> PIN_HOOKED =
             java.util.Collections.synchronizedSet(new java.util.HashSet<Class<?>>());
 
@@ -648,6 +1461,9 @@ public final class QuestHooks {
                         for (java.util.Iterator<?> it = list.iterator(); it.hasNext(); ) {
                             if (isHiddenPin(it.next())) it.remove();
                         }
+                        dockPinnedCount = list.size();
+                        LogGate.log(TAG + ": pin store visible entries=" + dockPinnedCount
+                                + " configured limit=" + configuredDockPinLimit());
                     }
                 };
                 for (Class<?> c = impl; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -671,27 +1487,324 @@ public final class QuestHooks {
         try {
             XposedBridge.hookAllMethods(View.class, "performClick", new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (Boolean.TRUE.equals(LIBRARY_STOCK_CLICK_BYPASS.get())) return;
                     View v = param.thisObject instanceof View ? (View) param.thisObject : null;
                     if (!isLibraryTarget(v)) return;
+                    // With remapping disabled, let Horizon execute its original click immediately.
+                    // Delaying/replaying the stock listener caused intermittent no-op clicks.
                     if (!Prefs.libraryRemap(v.getContext())) return;
-                    launchLightning(v.getContext());
+                    View root = findLibraryRoot(v);
+                    if (root == null) root = v;
+                    if (wasRecentlyHeld(root)) {
+                        LogGate.log(TAG + ": click suppressed after Library hold");
+                        param.setResult(Boolean.TRUE);
+                        return;
+                    }
+                    handleLibraryTap(root, v, v.getContext());
+                    // The original click is replayed after the double-tap window expires.
+                    param.setResult(Boolean.TRUE);
+                }
+            });
+            XposedBridge.hookAllMethods(View.class, "dispatchTouchEvent", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
+                    if (!isLibraryTarget(touched) || param.args == null
+                            || param.args.length == 0 || !(param.args[0] instanceof MotionEvent)) return;
+                    handleLibraryTouchEvent(touched, (MotionEvent) param.args[0]);
+                }
+            });
+            XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
+                    if (!isLibraryTarget(touched)) return;
+                    View root = findLibraryRoot(touched);
+                    if (root == null) return;
+                    triggerLibraryLongPress(touched, root, "native");
                     param.setResult(Boolean.TRUE);
                 }
             });
             XposedBridge.hookAllMethods(View.class, "onAttachedToWindow", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     View v = param.thisObject instanceof View ? (View) param.thisObject : null;
-                    if (v == null || !isLibraryView(v)) return;
-                    v.setOnLongClickListener(LIBRARY_LONG);
-                    v.setLongClickable(true);
-                    libraryView = new WeakReference<>(v);
-                    LogGate.log(TAG + ": library armed on attach");
+                    if (v == null || !isLibraryTarget(v)) return;
+                    if (isLibraryView(v) || v.isClickable() || v.isLongClickable()) {
+                        v.setLongClickable(true);
+                    }
+                    if (isLibraryView(v)) {
+                        libraryView = new WeakReference<>(v);
+                        LogGate.log(TAG + ": library root armed on attach");
+                    }
                 }
             });
-            LogGate.log(TAG + ": library clicks hooked");
+            LogGate.log(TAG + ": library tap/double-tap/hold touch hooks installed");
         } catch (Throwable t) {
             LogGate.log(TAG + ": library click hook failed: " + t);
         }
+    }
+
+    private static void handleLibraryTouchEvent(final View touched, MotionEvent event) {
+        final View root = findLibraryRoot(touched);
+        if (root == null) return;
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                beginLibraryHold(root, event);
+                break;
+            case MotionEvent.ACTION_MOVE:
+                updateLibraryHold(root, touched, event);
+                break;
+            case MotionEvent.ACTION_UP:
+                finishLibraryHold(root);
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                // XR dock targets can transfer the ray gesture between nested views.
+                // Treat CANCEL as a possible hand-off; movement still cancels a real drag.
+                updateLibraryHold(root, touched, event);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private static void beginLibraryHold(final View root, MotionEvent event) {
+        synchronized (LIBRARY_HOLD_LOCK) {
+            if (libraryHoldRoot == root && pendingLibraryHold != null) return;
+            if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+            libraryHoldRoot = root;
+            libraryHoldDownX = event.getRawX();
+            libraryHoldDownY = event.getRawY();
+            final Runnable hold = new Runnable() {
+                @Override public void run() {
+                    synchronized (LIBRARY_HOLD_LOCK) {
+                        if (pendingLibraryHold != this || libraryHoldRoot != root) return;
+                        pendingLibraryHold = null;
+                    }
+                    triggerLibraryLongPress(root, root, "touch-timeout");
+                }
+            };
+            pendingLibraryHold = hold;
+            LIBRARY_TAP_HANDLER.postDelayed(hold, LIBRARY_HOLD_TIMEOUT_MS);
+        }
+    }
+
+    private static void updateLibraryHold(View root, View touched, MotionEvent event) {
+        synchronized (LIBRARY_HOLD_LOCK) {
+            if (libraryHoldRoot != root || pendingLibraryHold == null) return;
+            float dx = event.getRawX() - libraryHoldDownX;
+            float dy = event.getRawY() - libraryHoldDownY;
+            int touchSlop = ViewConfiguration.get(touched.getContext()).getScaledTouchSlop();
+            float density = touched.getResources().getDisplayMetrics().density;
+            // Controller-ray jitter is larger than finger touch slop on a flat screen.
+            int slop = Math.max(Math.round(touchSlop * 2.5f), Math.round(28f * density));
+            if ((dx * dx) + (dy * dy) > (float) slop * slop) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+                pendingLibraryHold = null;
+                libraryHoldRoot = null;
+            }
+        }
+    }
+
+    private static void finishLibraryHold(View root) {
+        synchronized (LIBRARY_HOLD_LOCK) {
+            if (libraryHoldRoot != root) return;
+            if (pendingLibraryHold != null) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+                pendingLibraryHold = null;
+            }
+            libraryHoldRoot = null;
+        }
+    }
+
+    private static void triggerLibraryLongPress(View touched, View root, String source) {
+        cancelPendingLibraryTap(root);
+        long now = android.os.SystemClock.uptimeMillis();
+        synchronized (LIBRARY_LONG_CLICK_LOCK) {
+            if (lastLibraryLongClickRoot == root
+                    && now - lastLibraryLongClickAt < LIBRARY_LONG_CLICK_DEBOUNCE_MS) {
+                LogGate.log(TAG + ": duplicate Library hold suppressed (" + source + ")");
+                return;
+            }
+            lastLibraryLongClickRoot = root;
+            lastLibraryLongClickAt = now;
+        }
+        synchronized (LIBRARY_HOLD_LOCK) {
+            lastLibraryHoldRoot = root;
+            lastLibraryHoldAt = now;
+            if (pendingLibraryHold != null) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+                pendingLibraryHold = null;
+            }
+            libraryHoldRoot = null;
+        }
+        LogGate.log(TAG + ": Library hold -> stock Library (" + source + ")");
+        performStockLibraryClick(touched, root);
+    }
+
+    private static boolean wasRecentlyHeld(View root) {
+        synchronized (LIBRARY_HOLD_LOCK) {
+            return lastLibraryHoldRoot == root
+                    && android.os.SystemClock.uptimeMillis() - lastLibraryHoldAt
+                    < LIBRARY_LONG_CLICK_DEBOUNCE_MS;
+        }
+    }
+
+    private static void handleLibraryTap(final View root, final View clicked, final Context context) {
+        final long now = android.os.SystemClock.uptimeMillis();
+        boolean doubleTap = false;
+        synchronized (LIBRARY_TAP_LOCK) {
+            if (pendingLibraryTap != null && pendingLibraryTapRoot == root) {
+                long delta = now - pendingLibraryTapAt;
+                if (delta >= LIBRARY_DUPLICATE_CLICK_GUARD_MS && delta <= LIBRARY_DOUBLE_TAP_MS) {
+                    LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+                    pendingLibraryTap = null;
+                    pendingLibraryTapRoot = null;
+                    doubleTap = true;
+                } else if (delta < LIBRARY_DUPLICATE_CLICK_GUARD_MS) {
+                    // The same physical tap can be reported by a nested dock view and its parent.
+                    return;
+                } else {
+                    LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+                    pendingLibraryTap = null;
+                    pendingLibraryTapRoot = null;
+                }
+            } else if (pendingLibraryTap != null) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+                pendingLibraryTap = null;
+                pendingLibraryTapRoot = null;
+            }
+
+            if (!doubleTap) {
+                pendingLibraryTapRoot = root;
+                pendingLibraryTapAt = now;
+                final View clickedView = clicked;
+                final Runnable tap = new Runnable() {
+                    @Override public void run() {
+                        synchronized (LIBRARY_TAP_LOCK) {
+                            if (pendingLibraryTap != this) return;
+                            pendingLibraryTap = null;
+                            pendingLibraryTapRoot = null;
+                        }
+                        performSingleLibraryAction(clickedView, root, context);
+                    }
+                };
+                pendingLibraryTap = tap;
+                LIBRARY_TAP_HANDLER.postDelayed(tap, LIBRARY_DOUBLE_TAP_MS);
+            }
+        }
+        if (doubleTap) {
+            LogGate.log(TAG + ": library double tap -> task switcher");
+            TaskManagerDialog.show(context);
+        }
+    }
+
+    private static void cancelPendingLibraryTap(View root) {
+        synchronized (LIBRARY_TAP_LOCK) {
+            if (pendingLibraryTap != null && (root == null || pendingLibraryTapRoot == root)) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+                pendingLibraryTap = null;
+                pendingLibraryTapRoot = null;
+            }
+        }
+    }
+
+    private static void performSingleLibraryAction(View clicked, View root, Context context) {
+        if (Prefs.libraryRemap(context)) {
+            launchLightning(context);
+            return;
+        }
+        performStockLibraryClick(clicked, root);
+    }
+
+    /**
+     * Replay the actual View click instead of invoking a listener copied from the view tree.
+     * SystemUX can replace the Library listener between layout and the deferred single tap;
+     * calling performClick() at dispatch time always uses the current stock listener.
+     */
+    private static void performStockLibraryClick(View clicked, View root) {
+        // The stock listener on this Horizon build behaves like a one-shot navigation
+        // callback after the first launch. Re-entering it is unreliable on later holds.
+        // Launch the verified stock LibraryActivity directly on every long press instead.
+        Context context = root != null ? root.getContext()
+                : (clicked != null ? clicked.getContext() : null);
+        LogGate.log(TAG + ": long press -> explicit stock Library launch");
+        launchStockLibrary(context);
+    }
+
+    private static void scheduleLibraryLaunchFallback(final Context context) {
+        if (context == null) return;
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() {
+                try {
+                    ActivityManager manager = (ActivityManager)
+                            context.getSystemService(Context.ACTIVITY_SERVICE);
+                    java.util.List<ActivityManager.RunningTaskInfo> tasks =
+                            manager == null ? null : manager.getRunningTasks(8);
+                    if (tasks != null && !tasks.isEmpty()) {
+                        ComponentName top = tasks.get(0).topActivity != null
+                                ? tasks.get(0).topActivity : tasks.get(0).baseActivity;
+                        if (top != null && "com.oculus.systemux".equals(top.getPackageName())
+                                && top.getClassName().contains("panelapp.library.Library")) {
+                            LogGate.log(TAG + ": stock Library listener opened " + top.getClassName());
+                            return;
+                        }
+                    }
+                } catch (Throwable t) {
+                    LogGate.log(TAG + ": Library launch verification failed: " + t);
+                }
+                LogGate.log(TAG + ": stock Library listener did not foreground Library; fallback launch");
+                launchStockLibrary(context);
+            }
+        }, 650L);
+    }
+
+    private static void launchStockLibrary(Context context) {
+        if (context == null) return;
+
+        // SystemUX.apk declares LibraryActivity as exported, singleTask, with the
+        // com.oculus.systemux.library task affinity. Reuse that task when it already
+        // exists instead of depending on another startActivity() to revive it.
+        final String libraryClass = "com.oculus.panelapp.library.LibraryActivity";
+        try {
+            android.app.ActivityManager manager = (android.app.ActivityManager)
+                    context.getSystemService(Context.ACTIVITY_SERVICE);
+            java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks =
+                    manager == null ? null : manager.getRunningTasks(32);
+            if (tasks != null) {
+                for (android.app.ActivityManager.RunningTaskInfo task : tasks) {
+                    if (task == null || task.id < 0) continue;
+                    ComponentName base = task.baseActivity;
+                    ComponentName top = task.topActivity;
+                    if (isStockLibraryComponent(base, libraryClass)
+                            || isStockLibraryComponent(top, libraryClass)) {
+                        manager.moveTaskToFront(task.id, 0);
+                        LogGate.log(TAG + ": existing stock Library task moved to front id="
+                                + task.id);
+                        return;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": existing Library task lookup failed: " + t);
+        }
+
+        // No reusable task exists (or task enumeration was unavailable): create/reuse
+        // the manifest-declared singleTask activity explicitly.
+        try {
+            Intent intent = new Intent();
+            intent.setComponent(new ComponentName("com.oculus.systemux", libraryClass));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            context.startActivity(intent);
+            LogGate.log(TAG + ": stock Library launched explicitly: " + libraryClass);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": explicit stock Library launch failed: " + t);
+        }
+    }
+
+    private static boolean isStockLibraryComponent(ComponentName component, String libraryClass) {
+        return component != null
+                && "com.oculus.systemux".equals(component.getPackageName())
+                && libraryClass.equals(component.getClassName());
     }
 
     private static int libraryIdFor(Context c) {
@@ -849,21 +1962,6 @@ public final class QuestHooks {
      * components, so an ordinary app is rejected with a SecurityException. The check happens
      * inside VrShell, where this hook already runs; only our package is allowed through.
      */
-    private static void installResizeServiceGate() {
-        try {
-            Class<?> service = Class.forName(
-                    "com.oculus.vrshell.privateipc.ResizeIPCService", false,
-                    QuestHooks.class.getClassLoader());
-            XposedBridge.hookAllMethods(service, "checkCallingOrSelfPermission",
-                    new XC_MethodHook() {
-                        @Override protected void beforeHookedMethod(MethodHookParam param) {
-                            param.setResult(0);
-                        }
-                    });
-        } catch (Throwable ignored) {
-            // Older shells have no such service; the panel simply keeps its default size.
-        }
-    }
 
     private static void hideIds(View decor, String pkg, String[] ids) {
         for (String id : ids) setVisibilityById(decor, pkg, id, View.GONE);
@@ -1290,31 +2388,52 @@ public final class QuestHooks {
         if (lib == null) return;
         if (lib != libraryView.get()) {
             libraryView = new WeakReference<>(lib);
-            LogGate.log(TAG + ": library armed");
+            LogGate.log(TAG + ": library armed; id=" + lib.getId()
+                    + " class=" + lib.getClass().getName());
         }
-        // The app may reset listeners on rebuild; re-arm the long press on every pass, and
-        // onAttachedToWindow arms freshly created bars even without a new layout pass here.
-        lib.setOnLongClickListener(LIBRARY_LONG);
+        // Keep the root eligible for a long press. Child views are armed by their own
+        // onAttachedToWindow callback so whichever child receives the touch can trigger it.
         lib.setLongClickable(true);
     }
 
-    /** Walks the subtree because the stock action can sit on a child of the button. */
-    private static View.OnClickListener findClickListener(View v) {
+    private static final class ClickAction {
+        final View view;
+        final View.OnClickListener listener;
+
+        ClickAction(View view, View.OnClickListener listener) {
+            this.view = view;
+            this.listener = listener;
+        }
+    }
+
+    private static View findLibraryRoot(View v) {
+        int id = libraryIdFor(v == null ? null : v.getContext());
+        View current = v;
+        for (int i = 0; i < 12 && current != null; i++) {
+            if (id != 0 && current.getId() == id) return current;
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return null;
+    }
+
+    /** Returns both the original listener and the exact child it was attached to. */
+    private static ClickAction findClickAction(View v) {
         try {
             Object info = XposedHelpers.getObjectField(v, "mListenerInfo");
             if (info != null) {
                 Object listener = XposedHelpers.getObjectField(info, "mOnClickListener");
                 if (listener instanceof View.OnClickListener) {
-                    return (View.OnClickListener) listener;
+                    return new ClickAction(v, (View.OnClickListener) listener);
                 }
             }
         } catch (Throwable t) {
-            LogGate.log(TAG + ": listener read failed: " + t);
+            LogGate.log(TAG + ": listener read failed on " + v.getClass().getName() + ": " + t);
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                View.OnClickListener found = findClickListener(g.getChildAt(i));
+                ClickAction found = findClickAction(g.getChildAt(i));
                 if (found != null) return found;
             }
         }
@@ -1328,20 +2447,24 @@ public final class QuestHooks {
                 LIGHTNING_SIDELOAD_PKG,
                 LIGHTNING_METASTORE_PKG
         };
-        try {
-            android.content.pm.PackageManager pm = ctx.getPackageManager();
-            for (String packageName : packages) {
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        for (String packageName : packages) {
+            try {
                 Intent intent = pm.getLaunchIntentForPackage(packageName);
                 if (intent == null) continue;
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 ctx.startActivity(intent);
                 LogGate.log(TAG + ": Lightning launched (" + packageName + ")");
                 return;
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": Lightning launch failed for "
+                        + packageName + ": " + t);
             }
-            LogGate.log(TAG + ": Lightning Launcher is not installed");
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": Lightning launch failed: " + t);
         }
+        // The remap must never leave the Library button dead when Lightning is absent,
+        // hidden by the package manager, or cannot be started.
+        LogGate.log(TAG + ": Lightning unavailable; opening stock Horizon Library");
+        launchStockLibrary(ctx);
     }
 
     /**
