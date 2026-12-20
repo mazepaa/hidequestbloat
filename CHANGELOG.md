@@ -1,3 +1,8 @@
+## 1.4.52
+
+- Retry the Dock panel resize when the previous request was not reflected (e.g. the headset was asleep and AnytimeUI stopped); the next layout re-sends the request instead of being skipped by the cached last size.
+- Повтор запроса изменения размера дока, если предыдущий не применился (очки спали, AnytimeUI остановлен): следующая раскладка снова отправляет запрос, а не пропускает его из-за кэша последнего размера.
+
 ## 1.4.51
 
 - **Dock length slider fixed**: the manual length now applies only to the outer AnytimeUI panel, not to the app strip. Previously −300 px clipped the right icons and +600 px pushed the strip over the clock and left blank space after the last icon.

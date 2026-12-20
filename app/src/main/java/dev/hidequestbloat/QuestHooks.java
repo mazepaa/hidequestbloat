@@ -1064,6 +1064,12 @@ public final class QuestHooks {
                         } else {
                             LogGate.log(TAG + ": outer AnytimeUI panel resize not reflected; requested="
                                     + expectedWidth + "px actual=" + actualWidth + "px");
+                            // The window may have been asleep/stopped when the transaction was
+                            // sent. Forget the last size so the next layout retries the request.
+                            if (session.lastWidth == expectedWidth) {
+                                session.lastWidth = -1;
+                                session.lastHeight = -1;
+                            }
                         }
                     } catch (Throwable t) {
                         LogGate.log(TAG + ": outer panel resize verification failed: " + t);
