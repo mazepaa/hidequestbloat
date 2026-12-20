@@ -789,7 +789,7 @@ public final class QuestHooks {
             Object app = current.invoke(null);
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_LENGTH, 0);
-                cachedDockLengthExtra = Math.max(-300, Math.min(600, value));
+                cachedDockLengthExtra = Math.max(-250, Math.min(250, value));
                 dockLengthReadAt = now;
                 return cachedDockLengthExtra;
             }
@@ -1239,10 +1239,17 @@ public final class QuestHooks {
                     + " target panel=" + targetPanel + " items=" + count);
         }
 
-        // Centre only the app-item group; Library is an independent right-edge control.
-        // Then pin Library using the actual left inset of the clock/status pill. This keeps
-        // both edge gaps identical even when Horizon adds window or BarView insets.
-        alignDockContentAndLibrary(apps, (ViewGroup) bar);
+        final float centerShift = (targetPanel - contentPx) / 2f;
+        if (Math.abs(apps.getTranslationX() + centerShift) > 0.5f) {
+            apps.setTranslationX(-centerShift);
+            changed = true;
+        }
+        if (changed) {
+            apps.requestLayout();
+            LogGate.log(TAG + ": adaptive Dock centred icons content=" + contentPx
+                    + " panel=" + targetPanel + " shift=" + centerShift
+                    + " items=" + count);
+        }
         requestOuterPanelResize(apps, contentPx);
     }
 
@@ -1259,85 +1266,6 @@ public final class QuestHooks {
      * string rather than the stored file: the dock never sees Lightning, and nothing is written
      * on every read.
      */
-    /** Finds the direct RecyclerView slot which contains a descendant view. */
-    private static View directChildContaining(ViewGroup parent, View descendant) {
-        if (parent == null || descendant == null) return null;
-        for (int i = 0; i < parent.getChildCount(); i++) {
-            View child = parent.getChildAt(i);
-            View current = descendant;
-            for (int depth = 0; depth < 24 && current != null; depth++) {
-                if (current == child) return child;
-                android.view.ViewParent p = current.getParent();
-                current = p instanceof View ? (View) p : null;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Centres the app slots using their real screen bounds, excluding Library, then aligns
-     * Library's right edge to the same measured inset as the clock/status pill on the left.
-     * All calculations use screen coordinates so parent padding, gravity and window insets
-     * cannot introduce a systematic left/right offset.
-     */
-    private static void alignDockContentAndLibrary(ViewGroup apps, ViewGroup bar) {
-        if (apps == null || bar == null || apps.getWidth() <= 0 || bar.getWidth() <= 0) return;
-
-        int[] barLocation = new int[2];
-        bar.getLocationOnScreen(barLocation);
-        final float barCenter = barLocation[0] + bar.getWidth() / 2f;
-
-        View library = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
-        View librarySlot = directChildContaining(apps, library);
-        int contentLeft = Integer.MAX_VALUE;
-        int contentRight = Integer.MIN_VALUE;
-        int[] childLocation = new int[2];
-        for (int i = 0; i < apps.getChildCount(); i++) {
-            View child = apps.getChildAt(i);
-            if (child == null || child == librarySlot
-                    || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
-            child.getLocationOnScreen(childLocation);
-            contentLeft = Math.min(contentLeft, childLocation[0]);
-            contentRight = Math.max(contentRight, childLocation[0] + child.getWidth());
-        }
-
-        if (contentRight > contentLeft && contentLeft != Integer.MAX_VALUE) {
-            float contentCenter = (contentLeft + contentRight) / 2f;
-            float shift = barCenter - contentCenter;
-            if (Math.abs(shift) > 0.5f) {
-                apps.setTranslationX(apps.getTranslationX() + shift);
-                apps.requestLayout();
-                LogGate.log(TAG + ": dock app group centred; shift="
-                        + Math.round(shift) + "px width=" + (contentRight - contentLeft));
-            }
-        }
-
-        if (library != null && library.getWidth() > 0) {
-            float leftInset = 0f;
-            View status = findStatusView(bar, PKG_SYSTEMUX);
-            if (status != null && status.getWidth() > 0) {
-                int[] statusLocation = new int[2];
-                status.getLocationOnScreen(statusLocation);
-                leftInset = statusLocation[0] - barLocation[0];
-            }
-            if (leftInset <= 0f) {
-                leftInset = Prefs.dockInset(bar.getContext())
-                        * bar.getResources().getDisplayMetrics().density;
-            }
-            leftInset = Math.max(0f, Math.min(leftInset, bar.getWidth() / 2f));
-
-            int[] libraryLocation = new int[2];
-            library.getLocationOnScreen(libraryLocation);
-            float desiredRight = barLocation[0] + bar.getWidth() - leftInset;
-            float shift = desiredRight - (libraryLocation[0] + library.getWidth());
-            if (Math.abs(shift) > 0.5f) {
-                library.setTranslationX(library.getTranslationX() + shift);
-                LogGate.log(TAG + ": Library right inset matched to clock; inset="
-                        + Math.round(leftInset) + "px shift=" + Math.round(shift) + "px");
-            }
-        }
-    }
-
     private static void installDockHistoryFilter(ClassLoader cl) {
         try {
             Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
@@ -2758,7 +2686,41 @@ public final class QuestHooks {
         // onAttachedToWindow callback so whichever child receives the touch can trigger it.
         lib.setLongClickable(true);
 
+        // Change only Library's horizontal offset. Keep the stock app-strip layout and
+        // centring untouched so the button remains in its original RecyclerView slot.
+        View bar = lib;
+        while (bar.getParent() instanceof View) {
+            bar = (View) bar.getParent();
+            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
+        }
+        if (!"com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())
+                || bar.getWidth() <= 0 || lib.getWidth() <= 0) return;
 
+        int[] barLocation = new int[2];
+        int[] libraryLocation = new int[2];
+        bar.getLocationOnScreen(barLocation);
+        lib.getLocationOnScreen(libraryLocation);
+
+        float inset = 0f;
+        View status = findStatusView(bar, pkg);
+        if (status != null && status.getWidth() > 0) {
+            int[] statusLocation = new int[2];
+            status.getLocationOnScreen(statusLocation);
+            inset = statusLocation[0] - barLocation[0];
+        }
+        if (inset <= 0f) {
+            int dp = Prefs.dockInset(decor.getContext());
+            if (dp <= 0) dp = STATUS_INSET_DP;
+            inset = dp * decor.getResources().getDisplayMetrics().density;
+        }
+
+        float desiredRight = barLocation[0] + bar.getWidth() - inset;
+        float delta = desiredRight - (libraryLocation[0] + lib.getWidth());
+        if (Math.abs(delta) > 0.5f) {
+            lib.setTranslationX(lib.getTranslationX() + delta);
+            LogGate.log(TAG + ": Library right inset matched to clock; inset="
+                    + Math.round(inset) + "px shift=" + Math.round(delta) + "px");
+        }
     }
 
     private static final class ClickAction {
