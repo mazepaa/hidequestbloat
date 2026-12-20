@@ -1,3 +1,14 @@
+## 1.4.49
+
+- **Pinned apps** slider now spans 3–10 (was 5–10).
+- **Recent apps** are independently capped by a new 3–5 slider.
+- **Adaptive Dock**: the ResizeIPC call now sends transaction 101 (`AHo`) and a presence-flagged `VolumetricWindowToken`, matching VrShell's binder; the outer AnytimeUI panel grows with the shown pinned + recent icons so they fit without covering the clock.
+- **Stock Library** opens reliably on every long press: the explicit `LibraryActivity` launch is attempted first (retried once), with the existing-task fallback only if that fails, because SystemUX lacks `REORDER_TASKS`.
+- **Закреплённые приложения** — слайдер теперь от 3 до 10 (было 5–10).
+- **Недавние приложения** — отдельный слайдер от 3 до 5.
+- **Адаптивный док**: вызов ResizeIPC теперь использует транзакцию 101 (`AHo`) и `VolumetricWindowToken` с флагом наличия, как требует binder VrShell; внешняя панель AnytimeUI растёт по числу показанных закреплённых и недавних иконок и не перекрывает часы.
+- **Стоковая библиотека** открывается при каждом удержании: сначала явный запуск `LibraryActivity` (с повтором), а фолбэк на существующую задачу — только если он не сработал, поскольку у SystemUX нет `REORDER_TASKS`.
+
 ## 1.4.48
 
 - Reopen an existing stock Library singleTask by bringing its verified SystemUX task to the foreground; use an explicit CLEAR_TOP/SINGLE_TOP launch when no reusable task exists.

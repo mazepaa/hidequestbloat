@@ -490,8 +490,9 @@ public final class QuestHooks {
                             }
                         }
                         int beforeLimit = filtered.size();
-                        if (filtered.size() > 5) {
-                            filtered = new java.util.ArrayList<>(filtered.subList(0, 5));
+                        int limit = configuredDockRecentLimit();
+                        if (filtered.size() > limit) {
+                            filtered = new java.util.ArrayList<>(filtered.subList(0, limit));
                         }
                         dockRecentCount = filtered.size();
                         if (removed > 0 || filtered.size() != source.size()) {
@@ -500,7 +501,8 @@ public final class QuestHooks {
                         String message = TAG + ": DynamicAppsViewModel.A0V source="
                                 + source.size() + " hiddenRemoved=" + removed
                                 + " recentShown=" + filtered.size()
-                                + (beforeLimit > 5 ? " cappedTo5=true" : "");
+                                + " recentLimit=" + limit
+                                + (beforeLimit > limit ? " capped=true" : "");
                         LogGate.log(message);
                         XposedBridge.log(message);
                     } catch (Throwable t) {
@@ -648,10 +650,13 @@ public final class QuestHooks {
     private static final String PIN_BINDER =
             "com.oculus.common.navigatoritempinningservice"
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
-    /** Default pin limit; the user can tune it from 5 to 10 in the settings screen. */
+    /** Default pin limit; the user can tune it from 3 to 10 in the settings screen. */
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
+    private static final int DEFAULT_DOCK_RECENT_LIMIT = 5;
     private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
+    private static volatile int cachedDockRecentLimit = DEFAULT_DOCK_RECENT_LIMIT;
     private static volatile long pinLimitReadAt = 0;
+    private static volatile long recentLimitReadAt = 0;
 
     private static int configuredDockPinLimit() {
         long now = android.os.SystemClock.uptimeMillis();
@@ -664,7 +669,7 @@ public final class QuestHooks {
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
                         DEFAULT_DOCK_PIN_LIMIT);
-                cachedDockPinLimit = Math.max(5, Math.min(10, value));
+                cachedDockPinLimit = Math.max(3, Math.min(10, value));
                 pinLimitReadAt = now;
                 return cachedDockPinLimit;
             }
@@ -672,6 +677,28 @@ public final class QuestHooks {
             LogGate.log(TAG + ": cannot read configured pin limit: " + t);
         }
         return cachedDockPinLimit;
+    }
+
+    /** Recent (dynamic) apps shown in the dock: 3–5, configurable from the settings screen. */
+    private static int configuredDockRecentLimit() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (recentLimitReadAt != 0 && now - recentLimitReadAt < 300) return cachedDockRecentLimit;
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
+            current.setAccessible(true);
+            Object app = current.invoke(null);
+            if (app instanceof android.content.Context) {
+                int value = Prefs.read((android.content.Context) app, Keys.DOCK_RECENT_LIMIT,
+                        DEFAULT_DOCK_RECENT_LIMIT);
+                cachedDockRecentLimit = Math.max(3, Math.min(5, value));
+                recentLimitReadAt = now;
+                return cachedDockRecentLimit;
+            }
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": cannot read configured recent limit: " + t);
+        }
+        return cachedDockRecentLimit;
     }
 
     /**
@@ -686,6 +713,8 @@ public final class QuestHooks {
     private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0212;
     private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
     private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
+    /** Verified against VrShell's IResizeIPCService binder: AHo(token, width, height) is code 101. */
+    private static final int RESIZE_IPC_TRANSACTION = 101;
     private static final java.util.Map<Activity, ResizeSession> RESIZE_SESSIONS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Activity, ResizeSession>());
 
@@ -883,10 +912,13 @@ public final class QuestHooks {
                 throw new IllegalStateException("VolumetricWindowToken is not Parcelable");
             }
             data.writeInterfaceToken("com.oculus.vrshell.privateipc.IResizeIPCService");
-            data.writeTypedObject((Parcelable) session.token, 0);
+            // The service's Binder.onTransact accepts only code 101 (AHo) and reads the token
+            // through a presence flag followed by writeToParcel.
+            data.writeInt(1);
+            ((Parcelable) session.token).writeToParcel(data, 0);
             data.writeInt(session.pendingWidth);
             data.writeInt(session.pendingHeight);
-            if (!session.remote.transact(IBinder.FIRST_CALL_TRANSACTION, data, reply, 0)) {
+            if (!session.remote.transact(RESIZE_IPC_TRANSACTION, data, reply, 0)) {
                 throw new IllegalStateException("ResizeIPC transaction was not handled");
             }
             reply.readException();
@@ -1759,45 +1791,81 @@ public final class QuestHooks {
     private static void launchStockLibrary(Context context) {
         if (context == null) return;
 
-        // SystemUX.apk declares LibraryActivity as exported, singleTask, with the
-        // com.oculus.systemux.library task affinity. Reuse that task when it already
-        // exists instead of depending on another startActivity() to revive it.
+        // LibraryActivity is an exported singleTask with LAUNCHER+HOME filters. Relaunching it
+        // through an explicit NEW_TASK intent is what actually works from SystemUX: moving a
+        // task to the front needs REORDER_TASKS, which SystemUX does not hold, so that path
+        // threw SecurityException and left the launch to a single best-effort startActivity.
+        // Start with the explicit intent first, and if the Library still is not in front,
+        // retry once the same way. That keeps the stock Library opening on every hold.
         final String libraryClass = "com.oculus.panelapp.library.LibraryActivity";
-        try {
-            android.app.ActivityManager manager = (android.app.ActivityManager)
-                    context.getSystemService(Context.ACTIVITY_SERVICE);
-            java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks =
-                    manager == null ? null : manager.getRunningTasks(32);
-            if (tasks != null) {
-                for (android.app.ActivityManager.RunningTaskInfo task : tasks) {
-                    if (task == null || task.id < 0) continue;
-                    ComponentName base = task.baseActivity;
-                    ComponentName top = task.topActivity;
-                    if (isStockLibraryComponent(base, libraryClass)
-                            || isStockLibraryComponent(top, libraryClass)) {
-                        manager.moveTaskToFront(task.id, 0);
-                        LogGate.log(TAG + ": existing stock Library task moved to front id="
-                                + task.id);
-                        return;
-                    }
-                }
+        final boolean alreadyFront = isStockLibraryInFront(libraryClass);
+        if (alreadyFront) {
+            // Already showing the Library: bring it to the front by relaunching it singleTask.
+            LogGate.log(TAG + ": stock Library already in front; re-launching to refresh");
+        }
+        boolean launched = false;
+        for (int attempt = 0; attempt < 2 && !launched; attempt++) {
+            try {
+                Intent intent = new Intent();
+                intent.setComponent(new ComponentName("com.oculus.systemux", libraryClass));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                context.startActivity(intent);
+                LogGate.log(TAG + ": stock Library launched explicitly (attempt " + (attempt + 1)
+                        + "): " + libraryClass);
+                launched = true;
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": explicit stock Library launch failed (attempt "
+                        + (attempt + 1) + "): " + t);
             }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": existing Library task lookup failed: " + t);
         }
 
-        // No reusable task exists (or task enumeration was unavailable): create/reuse
-        // the manifest-declared singleTask activity explicitly.
+        // Fallback for builds that ignore the explicit intent: move the existing task forward.
+        if (!launched) {
+            try {
+                android.app.ActivityManager manager = (android.app.ActivityManager)
+                        context.getSystemService(Context.ACTIVITY_SERVICE);
+                java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks =
+                        manager == null ? null : manager.getRunningTasks(32);
+                if (tasks != null) {
+                    for (android.app.ActivityManager.RunningTaskInfo task : tasks) {
+                        if (task == null || task.id < 0) continue;
+                        ComponentName base = task.baseActivity;
+                        ComponentName top = task.topActivity;
+                        if (isStockLibraryComponent(base, libraryClass)
+                                || isStockLibraryComponent(top, libraryClass)) {
+                            manager.moveTaskToFront(task.id, 0);
+                            LogGate.log(TAG + ": existing stock Library task moved to front id="
+                                    + task.id);
+                            break;
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": existing Library task lookup failed: " + t);
+            }
+        }
+    }
+
+    /** True when the top of the activity stack is already the stock Library. */
+    private static boolean isStockLibraryInFront(String libraryClass) {
         try {
-            Intent intent = new Intent();
-            intent.setComponent(new ComponentName("com.oculus.systemux", libraryClass));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            context.startActivity(intent);
-            LogGate.log(TAG + ": stock Library launched explicitly: " + libraryClass);
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": explicit stock Library launch failed: " + t);
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
+            current.setAccessible(true);
+            Object app = current.invoke(null);
+            if (!(app instanceof android.app.Application)) return false;
+            android.app.ActivityManager manager = (android.app.ActivityManager)
+                    ((android.app.Application) app).getSystemService(Context.ACTIVITY_SERVICE);
+            if (manager == null) return false;
+            java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks =
+                    manager.getRunningTasks(4);
+            if (tasks == null || tasks.isEmpty()) return false;
+            ComponentName top = tasks.get(0).topActivity;
+            return isStockLibraryComponent(top, libraryClass);
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 

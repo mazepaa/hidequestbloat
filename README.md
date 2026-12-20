@@ -30,7 +30,8 @@ The module lets you customize the dock, battery display, pinned apps and Library
 
 ### Pinned apps and Library
 
-- **Pinned-app limit** — choose a maximum of 5, 6, 7, or 8 pinned apps. The default is 8. Values above 8 are intentionally not offered because they can make dock icons overlap the clock.
+- **Pinned-app limit** — choose a maximum of 3 to 10 pinned apps. The default is 8. The dock grows automatically to fit the icons without covering the clock.
+- **Recent-app limit** — choose how many recent (dynamic) apps the dock shows, from 3 to 5. The default is 5.
 - **Built-in app filtering** — removes Browser, Store, Messenger, and Share entries from the dynamic pinned-app list.
 - **Library button remapping** — a short tap opens Lightning Launcher; a long press opens the stock Horizon OS Library.
 
@@ -120,7 +121,8 @@ The app displays a status message after attempting to save a setting or restart 
 | Hide call indicator | Hides the floating call dot, not window controls | On |
 | Library button | Tap: Lightning Launcher; long press: stock Library | On |
 | Show launcher in dock | Keeps the Lightning tile after it is opened from the Library | Off |
-| Pinned-app limit | Sets the maximum to 5–8 pinned apps | 8 |
+| Pinned-app limit | Sets the maximum to 3–10 pinned apps | 8 |
+| Recent-app limit | Sets how many recent (dynamic) apps the dock shows, 3–5 | 5 |
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
 | Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
 | Transition colour | Sets the transition floor colour | `#000000` |
@@ -179,7 +181,7 @@ Diagnostic logging is disabled by default to avoid unnecessary log entries durin
 - The tested configuration is Meta Quest 3S on Horizon OS build `3697600032300610`; other builds and models may behave differently.
 - Library remapping requires a supported Lightning Launcher package for the short-tap action.
 - The built-in app filter is fixed to Browser, Store, Messenger, and Share; its entries cannot currently be edited in the app.
-- The pinned-app limit is intentionally restricted to 5–8.
+- The pinned-app limit is intentionally restricted to 3–10 and the recent-app limit to 3–5; the dock expands automatically to fit the icons without covering the clock.
 - The pause placeholder can be switched between transparent and the original Horizon OS appearance in app settings.
 - Transition and sky patches target the FBCLAY layout verified on the tested Quest 3S firmware. A future Horizon OS update may change the asset structure and require a compatibility update.
 - The module requires root, Zygisk, and LSPosed. It cannot work as a regular standalone Android app.
@@ -230,7 +232,8 @@ HideQuestBloat modifies the Horizon OS system interface through root access and 
 
 ### Закреплённые приложения и «Библиотека»
 
-- **Лимит закреплённых приложений** — позволяет выбрать максимум 5, 6, 7 или 8 приложений. По умолчанию установлено 8. Значения выше 8 намеренно недоступны: при большем количестве иконки могут налезать на часы.
+- **Лимит закреплённых приложений** — позволяет выбрать максимум от 3 до 10 приложений. По умолчанию установлено 8. Док автоматически расширяется по числу иконок и не перекрывает часы.
+- **Лимит недавних приложений** — сколько недавних (динамических) приложений показывает док: от 3 до 5. По умолчанию 5.
 - **Фильтрация встроенных приложений** — убирает Browser, Store, Messenger и Share из динамического списка закреплённых приложений.
 - **Переназначение кнопки «Библиотека»** — короткое нажатие открывает Lightning Launcher, долгое нажатие — штатную библиотеку Horizon OS.
 
@@ -316,7 +319,8 @@ HideQuestBloat состоит из приложения с настройкам�
 | Скрыть плашку звонка | Убирает плавающую точку звонка, не затрагивая кнопки окон | Вкл. |
 | Кнопка «Библиотека» | Нажатие — Lightning Launcher; удержание — штатная библиотека | Вкл. |
 | Показывать лаунчер в доке | Оставляет иконку Lightning после запуска из «Библиотеки» | Выкл. |
-| Лимит закреплённых приложений | Максимум от 5 до 8 приложений в доке | 8 |
+| Лимит закреплённых приложений | Максимум от 3 до 10 приложений в доке | 8 |
+| Лимит недавних приложений | Сколько недавних приложений показывает док, от 3 до 5 | 5 |
 | Прозрачная заглушка паузы | Убирает фон и затемнение карточки паузы | Вкл. |
 | Изменить анимацию перехода | Скрывает белый купол, сохраняя снежинки, точки и логотип | Вкл. |
 | Отключить снежинки | Убирает снежинки перехода | Выкл. |
@@ -375,7 +379,7 @@ HideQuestBloat состоит из приложения с настройкам�
 - Для короткого нажатия кнопки «Библиотека» с переназначением нужен поддерживаемый пакет Lightning Launcher.
 - Список встроенных приложений для фильтрации фиксированный: Browser, Store, Messenger и Share. Изменить его через приложение пока нельзя.
 - Заглушку карточки паузы можно переключать между прозрачным и исходным видом в настройках приложения.
-- Лимит закреплённых приложений намеренно ограничен диапазоном 5–8.
+- Лимит закреплённых приложений намеренно ограничен диапазоном 3–10, а недавних — 3–5; док автоматически расширяется по числу иконок и не перекрывает часы.
 - Патчи перехода и неба рассчитаны на структуру FBCLAY, проверенную на указанной сборке Quest 3S. После обновления Horizon OS структура ресурсов может измениться, и потребуется обновление совместимости.
 - Для работы необходимы root, Zygisk и LSPosed. Как обычное самостоятельное Android-приложение модуль не работает.
 
