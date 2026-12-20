@@ -867,6 +867,25 @@ public final class QuestHooks {
             session.lastHeight = session.pendingHeight;
             LogGate.log(TAG + ": outer AnytimeUI panel resize requested "
                     + session.lastWidth + "x" + session.lastHeight + "px");
+            final int expectedWidth = session.lastWidth;
+            final Activity activity = session.activity;
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (activity.isFinishing() || activity.getWindow() == null) return;
+                        int actualWidth = activity.getWindow().getDecorView().getWidth();
+                        if (Math.abs(actualWidth - expectedWidth) <= 2) {
+                            LogGate.log(TAG + ": outer AnytimeUI panel resize applied; width="
+                                    + actualWidth + "px");
+                        } else {
+                            LogGate.log(TAG + ": outer AnytimeUI panel resize not reflected; requested="
+                                    + expectedWidth + "px actual=" + actualWidth + "px");
+                        }
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": outer panel resize verification failed: " + t);
+                    }
+                }
+            }, 900L);
         } catch (Throwable t) {
             LogGate.log(TAG + ": ResizeIPC request failed: " + t);
         } finally {
