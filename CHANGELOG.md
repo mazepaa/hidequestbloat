@@ -1,3 +1,8 @@
+## 1.4.55
+
+- **Centring fix**: instead of padding the strip (RecyclerView placed the first item 20 px off), the strip now gets exactly the content width and is translated left by half of the spare space, so the icon row is truly centred in the bar. Padding is reset to 0.
+- **Центрирование**: вместо отступов у полосы (RecyclerView клал первый элемент со смещением 20 px) полоса получает точно ширину содержимого и сдвигается влево на половину свободного места — иконки действительно по центру. Отступы сброшены в 0.
+
 ## 1.4.54
 
 - **Icons centred, no blank space after the Library button**: the strip now spans the whole Dock bar and is padded equally on both sides so the icon row is centred; the panel width is `content + 2 × (status + gap)` in auto mode.

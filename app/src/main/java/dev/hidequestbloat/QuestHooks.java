@@ -1178,19 +1178,18 @@ public final class QuestHooks {
         }
         if (slotWidth <= 0) return;
 
-        // Measure the real visible content extent (in strip-local pixels, independent of the
-        // left padding we set). The strip must be wide enough for exactly this content: the
-        // manual "Dock length" slider is applied to the outer panel only.
-        int contentWidth = 0;
+        // Measure the real visible content extent: the strip must be exactly as wide as its
+        // content. The manual "Dock length" slider is applied to the outer panel only.
+        int contentLeft = Integer.MAX_VALUE;
+        int contentRight = 0;
         for (int i = 0; i < apps.getChildCount(); i++) {
             View child = apps.getChildAt(i);
             if (child == null || child.getVisibility() != View.VISIBLE) continue;
-            contentWidth = Math.max(contentWidth, child.getRight() - apps.getPaddingLeft());
+            contentLeft = Math.min(contentLeft, child.getLeft());
+            contentRight = Math.max(contentRight, child.getRight());
         }
-        if (contentWidth <= 0) {
-            contentWidth = slotWidth * count;
-        }
-        final int contentPx = contentWidth;
+        final int contentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
+                ? contentRight - contentLeft : slotWidth * count;
         final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
         if (appsLp == null) return;
 
@@ -1200,9 +1199,10 @@ public final class QuestHooks {
             if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
         }
 
-        // The strip is right-aligned inside the BarView, so the only way to centre its
-        // content is to let the strip span the whole bar and pad it equally on both sides.
-        // The padding is computed from the same panel width the ResizeIPC request uses.
+        // The strip is right-aligned inside the BarView (its right edge is the bar's right
+        // edge). Give it exactly the content width and shift it left by half of the spare
+        // space so the icon row sits centred in the bar. The padding is reset in case an
+        // older build left one behind.
         int statusRight = 0;
         for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
             View child = ((ViewGroup) bar).getChildAt(i);
@@ -1213,21 +1213,25 @@ public final class QuestHooks {
         final int left0 = statusRight + DOCK_CENTER_GAP_PX;
         final int targetPanel = Math.max(contentPx + 2 * (statusRight + 8),
                 Math.min(3600, contentPx + 2 * left0 + configuredDockLengthExtra()));
-        final int sidePad = Math.max(0, (targetPanel - contentPx) / 2);
+        final float centerShift = (targetPanel - contentPx) / 2f;
         boolean changed = false;
-        if (appsLp.width != targetPanel) {
-            appsLp.width = targetPanel;
+        if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
+            apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
+            changed = true;
+        }
+        if (appsLp.width != contentPx) {
+            appsLp.width = contentPx;
             apps.setLayoutParams(appsLp);
             changed = true;
         }
-        if (apps.getPaddingLeft() != sidePad || apps.getPaddingRight() != sidePad) {
-            apps.setPadding(sidePad, apps.getPaddingTop(), sidePad, apps.getPaddingBottom());
+        if (Math.abs(apps.getTranslationX() + centerShift) > 0.5f) {
+            apps.setTranslationX(-centerShift);
             changed = true;
         }
         if (changed) {
             apps.requestLayout();
-            LogGate.log(TAG + ": adaptive Dock centred strip=" + targetPanel
-                    + "px content=" + contentPx + " pad=" + sidePad
+            LogGate.log(TAG + ": adaptive Dock centred strip content=" + contentPx
+                    + " panel=" + targetPanel + " shift=" + centerShift
                     + " items=" + count);
         }
         requestOuterPanelResize(apps, contentPx);
