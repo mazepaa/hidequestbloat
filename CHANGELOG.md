@@ -1,6 +1,7 @@
 ## 1.4.40
 
 - Replay the current stock Library button click instead of relying on a stale listener reference; add a direct stock Library activity fallback.
+- If Lightning Launcher is not installed or cannot start, automatically open the stock Horizon Library instead of leaving the dock button unresponsive.
 - Keep single tap, double-tap task switcher, and long-press behavior distinct.
 - Fall back to Android's currently-running task list when Horizon restricts process enumeration, without showing cached Recents entries.
 
