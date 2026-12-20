@@ -708,16 +708,28 @@ public final class QuestHooks {
         if (count < 1) return;
 
         int slotWidth = 0;
+        View firstVisible = null;
+        View secondVisible = null;
         for (int i = 0; i < apps.getChildCount(); i++) {
             View child = apps.getChildAt(i);
             if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
-            slotWidth = child.getWidth();
-            ViewGroup.LayoutParams childLp = child.getLayoutParams();
+            if (firstVisible == null) firstVisible = child;
+            else if (secondVisible == null) secondVisible = child;
+        }
+        if (firstVisible != null) {
+            slotWidth = firstVisible.getWidth();
+            ViewGroup.LayoutParams childLp = firstVisible.getLayoutParams();
             if (childLp instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) childLp;
                 slotWidth += margins.leftMargin + margins.rightMargin;
             }
-            if (slotWidth > 0) break;
+        }
+        // RecyclerView item decorations/spacing are not part of child LayoutParams.
+        // When two tiles are laid out, use their actual pitch so 10+ items do not
+        // silently consume the notification/status area.
+        if (firstVisible != null && secondVisible != null) {
+            int pitch = Math.abs(secondVisible.getLeft() - firstVisible.getLeft());
+            if (pitch > slotWidth) slotWidth = pitch;
         }
         if (slotWidth <= 0) return;
 
@@ -734,7 +746,7 @@ public final class QuestHooks {
 
         if (bar != apps && bar.getClass().getName().endsWith(".BarView")) {
             ViewGroup.LayoutParams barLp = bar.getLayoutParams();
-            if (barLp != null && barLp.width > 0) {
+            if (barLp != null && bar.getWidth() > 0) {
                 Object baseBar = bar.getTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH);
                 Object baseApps = bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH);
                 if (!(baseBar instanceof Integer) || !(baseApps instanceof Integer)) {
@@ -745,11 +757,14 @@ public final class QuestHooks {
                 }
                 int targetBarWidth = Math.max(0,
                         (Integer) baseBar + desiredAppsWidth - (Integer) baseApps);
+                // BarView is commonly WRAP_CONTENT/MATCH_PARENT in Horizon's layout.
+                // The old width>0 guard skipped these cases, widening only DynamicAppsView
+                // and letting its last tiles draw over the notification button.
                 if (targetBarWidth > 0 && barLp.width != targetBarWidth) {
                     barLp.width = targetBarWidth;
                     bar.setLayoutParams(barLp);
-                    LogGate.log(TAG + ": adaptive Dock width=" + targetBarWidth
-                            + "px, dynamic items=" + count);
+                    LogGate.log(TAG + ": adaptive Dock container width=" + targetBarWidth
+                            + "px (was " + bar.getWidth() + "), dynamic items=" + count);
                 }
             }
         }
@@ -1235,6 +1250,9 @@ public final class QuestHooks {
                     if (Boolean.TRUE.equals(LIBRARY_STOCK_CLICK_BYPASS.get())) return;
                     View v = param.thisObject instanceof View ? (View) param.thisObject : null;
                     if (!isLibraryTarget(v)) return;
+                    // With remapping disabled, let Horizon execute its original click immediately.
+                    // Delaying/replaying the stock listener caused intermittent no-op clicks.
+                    if (!Prefs.libraryRemap(v.getContext())) return;
                     View root = findLibraryRoot(v);
                     if (root == null) root = v;
                     if (wasRecentlyHeld(root)) {
@@ -1455,32 +1473,34 @@ public final class QuestHooks {
      * calling performClick() at dispatch time always uses the current stock listener.
      */
     private static void performStockLibraryClick(View clicked, View root) {
+        // On current SystemUX builds the actual stock action can live on a nested child.
+        // Invoke that live listener first; replaying performClick() on the outer hit target
+        // often reports "handled" even though it has no Library action of its own.
+        try {
+            ClickAction action = findClickAction(root);
+            if (action != null) {
+                action.listener.onClick(action.view);
+                LogGate.log(TAG + ": stock Library listener invoked on "
+                        + action.view.getClass().getName() + " id=" + idName(action.view));
+                return;
+            }
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": stock Library listener invocation failed: " + t);
+        }
+
         View target = clicked != null && clicked.isAttachedToWindow() ? clicked : root;
         if (target != null) {
             try {
                 LIBRARY_STOCK_CLICK_BYPASS.set(Boolean.TRUE);
                 boolean handled = target.performClick();
-                LogGate.log(TAG + ": stock Library performClick replayed; handled=" + handled
+                LogGate.log(TAG + ": stock Library performClick fallback; handled=" + handled
                         + " view=" + target.getClass().getName());
                 if (handled) return;
             } catch (Throwable t) {
-                LogGate.log(TAG + ": stock Library performClick replay failed: " + t);
+                LogGate.log(TAG + ": stock Library performClick fallback failed: " + t);
             } finally {
                 LIBRARY_STOCK_CLICK_BYPASS.remove();
             }
-        }
-
-        // Some Horizon revisions attach the action to a nested child or dispatch through a
-        // wrapper. Keep a listener fallback, then launch the stock Library activity directly.
-        try {
-            ClickAction action = findClickAction(root);
-            if (action != null) {
-                action.listener.onClick(action.view);
-                LogGate.log(TAG + ": stock Library listener fallback invoked");
-                return;
-            }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": stock Library listener fallback failed: " + t);
         }
         launchStockLibrary(root == null ? null : root.getContext());
     }
