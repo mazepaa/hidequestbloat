@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.os.IBinder;
+import android.os.Parcel;
+import android.os.Parcelable;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.BatteryManager;
@@ -681,7 +683,6 @@ public final class QuestHooks {
         final Activity activity;
         Object token;
         Object remote;
-        java.lang.reflect.Method resizeMethod;
         ServiceConnection connection;
         boolean bound;
         int pendingWidth;
@@ -755,23 +756,8 @@ public final class QuestHooks {
                 @Override public void onServiceConnected(ComponentName name, IBinder binder) {
                     try {
                         session.remote = binder;
-                        for (java.lang.reflect.Method method : binder.getClass().getMethods()) {
-                            Class<?>[] params = method.getParameterTypes();
-                            if (params.length == 3 && params[0].isInstance(session.token)
-                                    && params[1] == int.class && params[2] == int.class
-                                    && method.getReturnType() == void.class) {
-                                method.setAccessible(true);
-                                session.resizeMethod = method;
-                                break;
-                            }
-                        }
-                        if (session.resizeMethod == null) {
-                            LogGate.log(TAG + ": ResizeIPC binder resize method not found: "
-                                    + binder.getClass().getName());
-                            return;
-                        }
-                        LogGate.log(TAG + ": ResizeIPC connected; method="
-                                + session.resizeMethod.getName());
+                        LogGate.log(TAG + ": ResizeIPC connected; binder="
+                                + binder.getClass().getName());
                         applyPendingPanelResize(session);
                     } catch (Throwable t) {
                         LogGate.log(TAG + ": ResizeIPC connection setup failed: " + t);
@@ -779,7 +765,6 @@ public final class QuestHooks {
                 }
                 @Override public void onServiceDisconnected(ComponentName name) {
                     session.remote = null;
-                    session.resizeMethod = null;
                     session.lastWidth = -1;
                     LogGate.log(TAG + ": ResizeIPC disconnected");
                 }
@@ -855,26 +840,37 @@ public final class QuestHooks {
         session.pendingWidth = Math.max(1,
                 (Integer) baseWidth + desiredAppsWidth - (Integer) baseApps);
         session.pendingHeight = (Integer) baseHeight;
-        if (session.resizeMethod != null) applyPendingPanelResize(session);
+        if (session.remote != null) applyPendingPanelResize(session);
     }
 
     private static void applyPendingPanelResize(ResizeSession session) {
-        if (session == null || session.resizeMethod == null || session.token == null
+        if (session == null || session.remote == null || session.token == null
                 || session.pendingWidth <= 0 || session.pendingHeight <= 0) return;
         if (session.lastWidth == session.pendingWidth
                 && session.lastHeight == session.pendingHeight) return;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
         try {
-            session.resizeMethod.invoke(session.remote, session.token,
-                    session.pendingWidth, session.pendingHeight);
+            if (!(session.token instanceof Parcelable)) {
+                throw new IllegalStateException("VolumetricWindowToken is not Parcelable");
+            }
+            data.writeInterfaceToken("com.oculus.vrshell.privateipc.IResizeIPCService");
+            data.writeTypedObject((Parcelable) session.token, 0);
+            data.writeInt(session.pendingWidth);
+            data.writeInt(session.pendingHeight);
+            if (!session.remote.transact(IBinder.FIRST_CALL_TRANSACTION, data, reply, 0)) {
+                throw new IllegalStateException("ResizeIPC transaction was not handled");
+            }
+            reply.readException();
             session.lastWidth = session.pendingWidth;
             session.lastHeight = session.pendingHeight;
             LogGate.log(TAG + ": outer AnytimeUI panel resize requested "
                     + session.lastWidth + "x" + session.lastHeight + "px");
         } catch (Throwable t) {
-            Throwable cause = t instanceof java.lang.reflect.InvocationTargetException
-                    && ((java.lang.reflect.InvocationTargetException) t).getCause() != null
-                    ? ((java.lang.reflect.InvocationTargetException) t).getCause() : t;
-            LogGate.log(TAG + ": ResizeIPC request failed: " + cause);
+            LogGate.log(TAG + ": ResizeIPC request failed: " + t);
+        } finally {
+            reply.recycle();
+            data.recycle();
         }
     }
 
