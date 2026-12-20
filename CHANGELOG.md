@@ -1,3 +1,10 @@
+## 1.4.45
+
+- Launch the verified stock LibraryActivity directly on every long press and reorder an existing Library task to the foreground, avoiding the nested stock listener's one-time navigation behavior.
+- Correct the recent-app model hook to the actual DynamicAppsViewModel (X.0nw.A0V) and enforce the five-recent limit there.
+- Read the real visible pinned-item count from the pin-store list hook and combine it with recent items when sizing the Dock, rather than sizing from the DynamicAppsView adapter count alone.
+- Log adapter, pinned, recent, and final width-slot counts so Dock sizing failures can be diagnosed precisely.
+
 ## 1.4.44
 
 - Secure the exported root task receiver: accept close requests only from authenticated `com.oculus.systemux` broadcasts using Android 14 sender identity; fail closed when sender identity cannot be verified.
