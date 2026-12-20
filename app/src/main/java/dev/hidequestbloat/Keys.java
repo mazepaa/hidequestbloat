@@ -16,7 +16,7 @@ public final class Keys {
     public static final String HIDE_NOTIFICATIONS = "questalpha_hide_notifications";
     /** Hide the dock's passthrough button (1 = on). */
     public static final String HIDE_PASSTHROUGH = "questalpha_hide_passthrough";
-    /** Maximum number of pinned dock apps (5–8, default 8). */
+    /** Maximum number of pinned dock apps (5–10, default 8). */
     public static final String DOCK_PIN_LIMIT = "questalpha_dock_pin_limit";
     /** Hide the unread-count badge on the dock notifications button (1 = on). */
     public static final String HIDE_NOTIFICATION_BADGE = "questalpha_hide_notification_badge";
@@ -30,10 +30,14 @@ public final class Keys {
     public static final String VRSHELL_TOP_CLOUDS_DISABLED = "questalpha_vrshell_top_clouds_disabled";
     /** Hide the side wind streams in the transition (1 = on). */
     public static final String VRSHELL_WIND_DISABLED = "questalpha_vrshell_wind_disabled";
+    /** Keep Lightning Launcher in the dock's recently-used list (1 = show it). */
+    public static final String SHOW_LAUNCHER_IN_DOCK = "questalpha_show_launcher_in_dock";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
     public static final String VRSHELL_PATHWAY_COLOR = "questalpha_vrshell_pathway_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */
     public static final String DIAGNOSTIC_LOGS = "questalpha_diagnostic_logs";
+    /** Language shared with the SystemUX process (ru or en). */
+    public static final String APP_LANGUAGE = "questalpha_app_language";
     /** Left inset of the clock pill, dp; hidden tuning value (default 10). */
     public static final String DOCK_INSET = "questalpha_dock_inset";
 
