@@ -638,7 +638,7 @@ public final class QuestHooks {
     private static final String PIN_BINDER =
             "com.oculus.common.navigatoritempinningservice"
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
-    /** Default pin limit; the user can tune it from 5 to 8 in the settings screen. */
+    /** Default pin limit; the user can tune it from 5 to 10 in the settings screen. */
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
     private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
     private static volatile long pinLimitReadAt = 0;
