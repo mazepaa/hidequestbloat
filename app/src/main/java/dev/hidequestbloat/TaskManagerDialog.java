@@ -311,6 +311,7 @@ final class TaskManagerDialog {
         Map<String, ActivityManager.RunningAppProcessInfo> liveProcesses = new LinkedHashMap<>();
         if (manager == null) return new ArrayList<>();
 
+        boolean processListAvailable = false;
         try {
             List<ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
             if (processes != null) {
@@ -333,11 +334,14 @@ final class TaskManagerDialog {
                     }
                 }
                 LogGate.log("Ignored cached app processes=" + ignoredCached);
+                processListAvailable = !liveProcesses.isEmpty();
             }
-            LogGate.log("Active app process packages=" + liveProcesses.size());
+            LogGate.log("Active app process packages=" + liveProcesses.size()
+                    + " process_list_available=" + processListAvailable);
         } catch (Throwable t) {
-            LogGate.log("getRunningAppProcesses failed: " + t);
-            return new ArrayList<>();
+            // Some Horizon builds restrict this API to the caller's own UID. In that case
+            // use the privileged live-task list below rather than returning an empty switcher.
+            LogGate.log("getRunningAppProcesses unavailable; falling back to task list: " + t);
         }
 
         try {
@@ -349,7 +353,10 @@ final class TaskManagerDialog {
                     ComponentName component = task.topActivity != null ? task.topActivity : task.baseActivity;
                     if (component == null) continue;
                     String pkg = component.getPackageName();
-                    if (!liveProcesses.containsKey(pkg)) continue;
+                    // When process enumeration is restricted, use only tasks Android marks
+                    // as currently running. Do not turn the whole Recents history into a list.
+                    if (processListAvailable && !liveProcesses.containsKey(pkg)) continue;
+                    if (!processListAvailable && !task.isRunning) continue;
                     List<Integer> ids = liveTaskIds.get(pkg);
                     if (ids == null) {
                         ids = new ArrayList<>();
@@ -363,7 +370,10 @@ final class TaskManagerDialog {
         }
 
         Map<String, TaskEntry> unique = new LinkedHashMap<>();
-        for (String pkg : liveProcesses.keySet()) {
+        java.util.Set<String> candidates = new java.util.LinkedHashSet<>();
+        if (processListAvailable) candidates.addAll(liveProcesses.keySet());
+        else candidates.addAll(liveTaskIds.keySet());
+        for (String pkg : candidates) {
             if (isExcluded(pkg)) continue;
             try {
                 // The live-task/process list is the source of truth. Quest ships
@@ -380,7 +390,8 @@ final class TaskManagerDialog {
             }
         }
         LogGate.log("Task switcher collected " + unique.size()
-                + " active user apps (cached processes excluded)");
+                + " active user apps (cached processes excluded; process_list_available="
+                + processListAvailable + ")");
         return new ArrayList<>(unique.values());
     }
 
