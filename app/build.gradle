@@ -1,0 +1,68 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.hidequestbloat'
+    ndkVersion '27.2.12479018'
+    compileSdk 36
+
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
+            if (keystorePath != null && !keystorePath.isEmpty()) {
+                storeFile file(keystorePath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    defaultConfig {
+        applicationId "dev.hidequestbloat"
+        minSdk 31
+        targetSdk 36
+        versionCode 82
+        versionName "1.4.22"
+        resConfigs "en", "ru"
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Use Gradle's local debug key for development and PR validation.
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // LSPosed provides the Xposed API at runtime. The stub must stay compile-only: a copy inside
+    // the APK would shadow the framework classes and break the hooks.
+    // No ConstraintLayout dependency on purpose: SystemUX ships its own obfuscated copy that this
+    // module's class loader cannot see, so the battery label is built through plain ViewGroup
+    // and reflection (see QuestHooks.setupBattery).
+    compileOnly project(':xposed-stub')
+
+    // Only the settings Activity uses Material; the Xposed hooks keep to framework
+    // classes so SystemUX never loads these libraries.
+    implementation 'com.google.android.material:material:1.12.0'
+}
