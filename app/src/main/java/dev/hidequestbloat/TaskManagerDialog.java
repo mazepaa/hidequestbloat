@@ -306,54 +306,32 @@ final class TaskManagerDialog {
      * getRunningTasks() is a recent-task list on modern Android, not a live-process list.
      * Intersect it with getRunningAppProcesses() so stale Recents entries are never shown.
      */
+    /**
+     * Prefer ActivityManager's live task list. Process enumeration is not a reliable filter on
+     * Horizon: SystemUX may see only its own UID, and background tasks may have cached processes.
+     * Use process enumeration only as a fallback when no live task could be obtained.
+     */
     private static List<TaskEntry> collectTasks(ActivityManager manager, PackageManager pm) {
-        Map<String, List<Integer>> liveTaskIds = new LinkedHashMap<>();
-        Map<String, ActivityManager.RunningAppProcessInfo> liveProcesses = new LinkedHashMap<>();
+        Map<String, List<Integer>> taskIds = new LinkedHashMap<>();
         if (manager == null) return new ArrayList<>();
-
-        try {
-            List<ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
-            if (processes != null) {
-                int ignoredCached = 0;
-                for (ActivityManager.RunningAppProcessInfo process : processes) {
-                    if (process == null) continue;
-                    // Cached processes can remain resident long after the user last opened
-                    // an app. They are not active tasks and must not appear in this switcher.
-                    if (process.importance
-                            > ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE) {
-                        if (process.importance
-                                <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED) {
-                            ignoredCached++;
-                        }
-                        continue;
-                    }
-                    if (process.pkgList == null) continue;
-                    for (String pkg : process.pkgList) {
-                        if (!isExcluded(pkg)) liveProcesses.put(pkg, process);
-                    }
-                }
-                LogGate.log("Ignored cached app processes=" + ignoredCached);
-            }
-            LogGate.log("Active app process packages=" + liveProcesses.size());
-        } catch (Throwable t) {
-            LogGate.log("getRunningAppProcesses failed: " + t);
-            return new ArrayList<>();
-        }
 
         try {
             List<ActivityManager.RunningTaskInfo> running = manager.getRunningTasks(100);
             LogGate.log("getRunningTasks returned " + (running == null ? "null" : running.size()));
             if (running != null) {
                 for (ActivityManager.RunningTaskInfo task : running) {
-                    if (task == null || task.id < 0 || task.numActivities <= 0) continue;
-                    ComponentName component = task.topActivity != null ? task.topActivity : task.baseActivity;
+                    if (task == null || task.id < 0 || task.numActivities <= 0 || !task.isRunning) {
+                        continue;
+                    }
+                    ComponentName component = task.topActivity != null
+                            ? task.topActivity : task.baseActivity;
                     if (component == null) continue;
                     String pkg = component.getPackageName();
-                    if (!liveProcesses.containsKey(pkg)) continue;
-                    List<Integer> ids = liveTaskIds.get(pkg);
+                    if (isExcluded(pkg)) continue;
+                    List<Integer> ids = taskIds.get(pkg);
                     if (ids == null) {
                         ids = new ArrayList<>();
-                        liveTaskIds.put(pkg, ids);
+                        taskIds.put(pkg, ids);
                     }
                     if (!ids.contains(task.id)) ids.add(task.id);
                 }
@@ -362,25 +340,49 @@ final class TaskManagerDialog {
             LogGate.log("getRunningTasks failed: " + t);
         }
 
-        Map<String, TaskEntry> unique = new LinkedHashMap<>();
-        for (String pkg : liveProcesses.keySet()) {
-            if (isExcluded(pkg)) continue;
+        // If Horizon denies task enumeration, use only foreground/visible/perceptible/service
+        // processes. Do not list cached processes as active apps.
+        if (taskIds.isEmpty()) {
             try {
-                // The live-task/process list is the source of truth. Quest ships
-                // user-facing apps with FLAG_SYSTEM, so do not filter by package flags.
-                ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+                List<ActivityManager.RunningAppProcessInfo> processes =
+                        manager.getRunningAppProcesses();
+                if (processes != null) {
+                    for (ActivityManager.RunningAppProcessInfo process : processes) {
+                        if (process == null || process.pkgList == null
+                                || process.importance
+                                > ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE) {
+                            continue;
+                        }
+                        for (String pkg : process.pkgList) {
+                            if (!isExcluded(pkg) && !taskIds.containsKey(pkg)) {
+                                taskIds.put(pkg, new ArrayList<Integer>());
+                            }
+                        }
+                    }
+                }
+                LogGate.log("Process fallback produced " + taskIds.size() + " packages");
+            } catch (Throwable t) {
+                LogGate.log("getRunningAppProcesses fallback failed: " + t);
+            }
+        }
+
+        Map<String, TaskEntry> unique = new LinkedHashMap<>();
+        for (Map.Entry<String, List<Integer>> item : taskIds.entrySet()) {
+            String pkg = item.getKey();
+            try {
+                // Do not filter FLAG_SYSTEM: Quest's user-facing Library apps are often system apps.
                 if (pm.getLaunchIntentForPackage(pkg) == null) continue;
+                ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
                 TaskEntry entry = new TaskEntry(pkg,
                         String.valueOf(pm.getApplicationLabel(info)), pm.getApplicationIcon(info));
-                List<Integer> ids = liveTaskIds.get(pkg);
-                if (ids != null) entry.taskIds.addAll(ids);
+                entry.taskIds.addAll(item.getValue());
                 unique.put(pkg, entry);
             } catch (Throwable ignored) {
                 // Package disappeared or is not visible to PackageManager.
             }
         }
         LogGate.log("Task switcher collected " + unique.size()
-                + " active user apps (cached processes excluded)");
+                + " active apps (task-list-first; process fallback only)");
         return new ArrayList<>(unique.values());
     }
 
