@@ -1,3 +1,8 @@
+## 1.4.43
+
+- Fix adaptive AnytimeUI Dock sizing when BarView uses WRAP_CONTENT/MATCH_PARENT; account for actual spacing between app tiles so the strip does not spill into notification controls.
+- Keep Horizon's native Library click untouched when remapping is disabled; when long-press remapping is active, invoke the live nested stock listener before using explicit activity fallbacks.
+
 ## 1.4.42
 
 - Raise the configurable Dock pin limit to 10 and resize the AnytimeUI app strip from its measured item count, so the Dock can grow and shrink with its actual icons.
