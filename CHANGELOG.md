@@ -1,3 +1,10 @@
+## 1.4.58
+
+- **True Dock centring**: centre the visible app-item group from its measured on-screen bounds, excluding the independent Library control. This avoids deriving the offset from a requested panel width that may differ from Horizon's applied BarView width.
+- **Matched edge insets**: align Library's right edge to the measured left edge inset of the clock/status pill; remove the older competing translation pass. Recalculate both positions on subsequent Dock layouts.
+- **Настоящее центрирование дока**: группа иконок центрируется по фактическим координатам, кнопка «Библиотека» исключается из расчёта.
+- **Одинаковые отступы**: правая граница «Библиотеки» выравнивается по фактическому отступу часов; конфликтующий старый сдвиг удалён. Координаты пересчитываются при последующих раскладках дока.
+
 ## 1.4.57
 
 - **Centred icons, independently aligned Library**: restore the 1.4.55 centred icon strip; position the Library button separately at the Dock's right edge using the same inset as the clock/status pill.
