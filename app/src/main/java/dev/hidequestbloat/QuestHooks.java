@@ -976,28 +976,17 @@ public final class QuestHooks {
             if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
         }
 
+        // Do not assign a new width to BarView. Horizon anchors the native BarView
+        // inside the volumetric panel; changing its explicit width moves the whole bar
+        // toward the trailing edge, clips the Library control and right-aligns the app row.
+        // Keep its native MATCH_PARENT/WRAP_CONTENT policy and let ResizeIPC resize the
+        // outer panel. Capture the original widths once for the panel delta calculation.
         if (bar != apps && bar.getClass().getName().endsWith(".BarView")) {
-            ViewGroup.LayoutParams barLp = bar.getLayoutParams();
-            if (barLp != null && bar.getWidth() > 0) {
-                Object baseBar = bar.getTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH);
-                Object baseApps = bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH);
-                if (!(baseBar instanceof Integer) || !(baseApps instanceof Integer)) {
-                    bar.setTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH, bar.getWidth());
-                    bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, apps.getWidth());
-                    baseBar = bar.getWidth();
-                    baseApps = apps.getWidth();
-                }
-                int targetBarWidth = Math.max(0,
-                        (Integer) baseBar + desiredAppsWidth - (Integer) baseApps);
-                // BarView is commonly WRAP_CONTENT/MATCH_PARENT in Horizon's layout.
-                // The old width>0 guard skipped these cases, widening only DynamicAppsView
-                // and letting its last tiles draw over the notification button.
-                if (targetBarWidth > 0 && barLp.width != targetBarWidth) {
-                    barLp.width = targetBarWidth;
-                    bar.setLayoutParams(barLp);
-                    LogGate.log(TAG + ": adaptive Dock container width=" + targetBarWidth
-                            + "px (was " + bar.getWidth() + "), dynamic items=" + count);
-                }
+            if (!(bar.getTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH) instanceof Integer)) {
+                bar.setTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH, bar.getWidth());
+            }
+            if (!(bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH) instanceof Integer)) {
+                bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, apps.getWidth());
             }
         }
 
