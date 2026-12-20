@@ -842,15 +842,27 @@ public final class QuestHooks {
                 ? bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH) : null;
         Object baseWidth = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH);
         Object baseHeight = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT);
-        if (!(baseApps instanceof Integer) || !(baseWidth instanceof Integer)
-                || !(baseHeight instanceof Integer)) {
-            decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH, currentWidth);
-            decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
+        // The app strip may already have been widened by resizeAdaptiveDock().
+        // Never use its current width as the baseline: that would make the first
+        // outer-panel delta zero and let icons cover the clock/Library controls.
+        if (!(baseApps instanceof Integer)) {
+            int originalAppsWidth = apps.getWidth();
             if (bar != apps && bar.getClass().getName().endsWith(".BarView")) {
-                bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, apps.getWidth());
+                Object storedAppsWidth = bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH);
+                if (storedAppsWidth instanceof Integer) {
+                    originalAppsWidth = (Integer) storedAppsWidth;
+                } else {
+                    bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, originalAppsWidth);
+                }
             }
-            baseApps = apps.getWidth();
+            baseApps = originalAppsWidth;
+        }
+        if (!(baseWidth instanceof Integer)) {
+            decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH, currentWidth);
             baseWidth = currentWidth;
+        }
+        if (!(baseHeight instanceof Integer)) {
+            decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
             baseHeight = currentHeight;
         }
         session.pendingWidth = Math.max(1,
