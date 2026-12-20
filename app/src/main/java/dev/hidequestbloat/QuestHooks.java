@@ -724,8 +724,8 @@ public final class QuestHooks {
     private static final String PIN_BINDER =
             "com.oculus.common.navigatoritempinningservice"
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
-    /** Default pin limit; the user can tune it from 3 to 20 in the settings screen. */
-    private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
+    /** Default and maximum pin limit: 10 apps. */
+    private static final int DEFAULT_DOCK_PIN_LIMIT = 10;
     private static final int DEFAULT_DOCK_RECENT_LIMIT = 5;
     private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
     private static volatile int cachedDockRecentLimit = DEFAULT_DOCK_RECENT_LIMIT;
@@ -743,7 +743,7 @@ public final class QuestHooks {
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
                         DEFAULT_DOCK_PIN_LIMIT);
-                cachedDockPinLimit = Math.max(3, Math.min(20, value));
+                cachedDockPinLimit = Math.max(3, Math.min(10, value));
                 pinLimitReadAt = now;
                 return cachedDockPinLimit;
             }
@@ -820,7 +820,9 @@ public final class QuestHooks {
      * The auto Dock width is {@code content + 2 * (statusRight + gap)}, so the row sits at
      * the same distance from both bar edges.
      */
-    private static final int DOCK_CENTER_GAP_PX = 24;
+    private static final int DOCK_STATUS_GAP_PX = 24;
+    /** Reduce the previous symmetric auto width by 100 px while preserving status clearance. */
+    private static final int DOCK_AUTO_WIDTH_REDUCTION_PX = 100;
     private static final String STATUS_VIEW_CLASS =
             "com.oculus.panelapp.anytimeui.bar.status.SystemStatusView";
     private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
@@ -1005,10 +1007,10 @@ public final class QuestHooks {
             decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
             baseHeight = currentHeight;
         }
-        // Centred layout: the content row is placed at the same distance from the left bar
-        // edge as from the right edge, so the icons look centred in the Dock. The manual
-        // "Dock length" slider adds to the panel width (split symmetrically between both
-        // margins) and can never make the row overlap the status view or get clipped.
+        // The app strip is natively right-aligned inside BarView, so the Library item at
+        // the end of the strip stays flush with the Dock's right edge. Auto mode removes
+        // 100 px from the former symmetric layout; the minimum still preserves a safe
+        // gap after the status pill. The manual slider is relative to that new baseline.
         int statusRight = 0;
         for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
             View child = ((ViewGroup) bar).getChildAt(i);
@@ -1017,18 +1019,18 @@ public final class QuestHooks {
             }
         }
         final int contentWidth = desiredAppsWidth;
-        final int left0 = statusRight + DOCK_CENTER_GAP_PX;
-        final int centeredBase = contentWidth + 2 * left0;
+        final int automaticBase = contentWidth + 2 * (statusRight + DOCK_STATUS_GAP_PX)
+                - DOCK_AUTO_WIDTH_REDUCTION_PX;
         final int extra = configuredDockLengthExtra();
-        final int minWidth = contentWidth + 2 * (statusRight + 8);
+        final int minWidth = contentWidth + statusRight + 8;
         final int maxWidth = 3600;
-        session.pendingWidth = Math.max(minWidth, Math.min(maxWidth, centeredBase + extra));
+        session.pendingWidth = Math.max(minWidth, Math.min(maxWidth, automaticBase + extra));
         session.pendingHeight = (Integer) baseHeight;
         if (session.pendingWidth != session.lastWidth
                 || session.pendingHeight != session.lastHeight) {
             LogGate.log(TAG + ": dock width plan content=" + contentWidth
                     + " extra=" + extra + " statusRight=" + statusRight
-                    + " base=" + centeredBase + " -> panel=" + session.pendingWidth);
+                    + " autoBase=" + automaticBase + " -> panel=" + session.pendingWidth);
         }
         if (session.remote != null) applyPendingPanelResize(session);
     }
@@ -1199,10 +1201,10 @@ public final class QuestHooks {
             if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
         }
 
-        // The strip is right-aligned inside the BarView (its right edge is the bar's right
-        // edge). Give it exactly the content width and shift it left by half of the spare
-        // space so the icon row sits centred in the bar. The padding is reset in case an
-        // older build left one behind.
+        // The strip is natively right-aligned inside BarView. Keep its exact content width
+        // and zero translation: the last item (Library) then touches the Dock's right edge.
+        // The outer panel is narrowed by 100 px versus the previous symmetric auto layout.
+        // Padding is reset in case an older build left one behind.
         int statusRight = 0;
         for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
             View child = ((ViewGroup) bar).getChildAt(i);
@@ -1210,10 +1212,10 @@ public final class QuestHooks {
                 statusRight = Math.max(statusRight, child.getRight());
             }
         }
-        final int left0 = statusRight + DOCK_CENTER_GAP_PX;
-        final int targetPanel = Math.max(contentPx + 2 * (statusRight + 8),
-                Math.min(3600, contentPx + 2 * left0 + configuredDockLengthExtra()));
-        final float centerShift = (targetPanel - contentPx) / 2f;
+        final int automaticBase = contentPx + 2 * (statusRight + DOCK_STATUS_GAP_PX)
+                - DOCK_AUTO_WIDTH_REDUCTION_PX;
+        final int targetPanel = Math.max(contentPx + statusRight + 8,
+                Math.min(3600, automaticBase + configuredDockLengthExtra()));
         boolean changed = false;
         if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
             apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
@@ -1224,14 +1226,14 @@ public final class QuestHooks {
             apps.setLayoutParams(appsLp);
             changed = true;
         }
-        if (Math.abs(apps.getTranslationX() + centerShift) > 0.5f) {
-            apps.setTranslationX(-centerShift);
+        if (Math.abs(apps.getTranslationX()) > 0.5f) {
+            apps.setTranslationX(0f);
             changed = true;
         }
         if (changed) {
             apps.requestLayout();
-            LogGate.log(TAG + ": adaptive Dock centred strip content=" + contentPx
-                    + " panel=" + targetPanel + " shift=" + centerShift
+            LogGate.log(TAG + ": adaptive Dock right-aligned strip content=" + contentPx
+                    + " panel=" + targetPanel + " autoBase=" + automaticBase
                     + " items=" + count);
         }
         requestOuterPanelResize(apps, contentPx);
@@ -1683,12 +1685,26 @@ public final class QuestHooks {
                             LogGate.log(TAG + ": pin item " + first.getClass().getName()
                                     + " " + sb + "| " + first);
                         }
+                        int pinLimit = configuredDockPinLimit();
+                        int visiblePins = 0;
+                        int limitDropped = 0;
                         for (java.util.Iterator<?> it = list.iterator(); it.hasNext(); ) {
-                            if (isHiddenPin(it.next())) it.remove();
+                            Object item = it.next();
+                            if (isHiddenPin(item)) {
+                                it.remove();
+                            } else if (visiblePins >= pinLimit) {
+                                // Old saved lists can contain more than the new cap. Keep
+                                // the first 10 in their existing order and drop the overflow.
+                                it.remove();
+                                limitDropped++;
+                            } else {
+                                visiblePins++;
+                            }
                         }
-                        dockPinnedCount = list.size();
+                        dockPinnedCount = visiblePins;
                         LogGate.log(TAG + ": pin store visible entries=" + dockPinnedCount
-                                + " configured limit=" + configuredDockPinLimit());
+                                + " configured limit=" + pinLimit
+                                + " overflowDropped=" + limitDropped);
                     }
                 };
                 for (Class<?> c = impl; c != null && c != Object.class; c = c.getSuperclass()) {
