@@ -167,7 +167,8 @@ final class TaskManagerDialog {
                         Intent request = new Intent(RootTaskActionReceiver.ACTION_CLOSE)
                                 .setPackage(RootTaskActionReceiver.PACKAGE_NAME)
                                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                                .putExtra(RootTaskActionReceiver.EXTRA_PACKAGE, task.packageName);
+                                .putExtra(RootTaskActionReceiver.EXTRA_PACKAGE, task.packageName)
+                                .putExtra(RootTaskActionReceiver.EXTRA_TASK_IDS, toTaskIdArray(task.taskIds));
                         final Handler resultHandler = new Handler(Looper.getMainLooper());
                         final boolean[] completed = {false};
                         final Runnable resultTimeout = new Runnable() {
@@ -301,6 +302,16 @@ final class TaskManagerDialog {
         } catch (Throwable t) {
             LogGate.log("Task switcher dismiss failed: " + t);
         }
+    }
+
+    private static int[] toTaskIdArray(List<Integer> taskIds) {
+        if (taskIds == null || taskIds.isEmpty()) return new int[0];
+        int[] result = new int[taskIds.size()];
+        for (int i = 0; i < taskIds.size(); i++) {
+            Integer id = taskIds.get(i);
+            result[i] = id == null ? -1 : id;
+        }
+        return result;
     }
 
     private static void setTitle(TextView title, boolean ru, int count) {
