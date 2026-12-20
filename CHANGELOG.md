@@ -1,3 +1,11 @@
+## 1.4.44
+
+- Secure the exported root task receiver: accept close requests only from authenticated `com.oculus.systemux` broadcasts using Android 14 sender identity; fail closed when sender identity cannot be verified.
+- Send authenticated sender identity from the SystemUX task switcher and show a 10-second timeout instead of leaving the close action stuck.
+- Verify that a selected VR task actually becomes foreground after `moveTaskToFront`; fall back to its launch intent if the task does not return.
+- Tolerate small XR controller-ray drift during Library long-press and preserve the hold across nested-view touch cancellation.
+- Restrict the VrShell private resize permission bypass to the HideQuestBloat app UID instead of granting it to every caller.
+
 ## 1.4.43
 
 - Fix adaptive AnytimeUI Dock sizing when BarView uses WRAP_CONTENT/MATCH_PARENT; account for actual spacing between app tiles so the strip does not spill into notification controls.
