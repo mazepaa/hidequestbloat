@@ -185,10 +185,6 @@ public final class QuestHooks {
             installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
-        if (PKG_VRSHELL.equals(pkg)) {
-            // Lets this app resize its own panel through the shell's private service.
-            installResizeServiceGate();
-        }
     }
 
     /** Toggles only the pause destination card placeholder; image, title and actions stay intact. */
@@ -1890,43 +1886,6 @@ public final class QuestHooks {
      * components, so an ordinary app is rejected with a SecurityException. The check happens
      * inside VrShell, where this hook already runs; only our package is allowed through.
      */
-    private static void installResizeServiceGate() {
-        try {
-            Class<?> service = Class.forName(
-                    "com.oculus.vrshell.privateipc.ResizeIPCService", false,
-                    QuestHooks.class.getClassLoader());
-            XposedBridge.hookAllMethods(service, "checkCallingOrSelfPermission",
-                    new XC_MethodHook() {
-                        @Override protected void beforeHookedMethod(MethodHookParam param) {
-                            // Only our app UID may pass the private IPC permission gate.
-                            try {
-                                int callingUid = android.os.Binder.getCallingUid();
-                                if (callingUid == android.os.Process.myUid()) return;
-                                Class<?> thread = Class.forName("android.app.ActivityThread");
-                                java.lang.reflect.Method current =
-                                        thread.getDeclaredMethod("currentApplication");
-                                current.setAccessible(true);
-                                Object app = current.invoke(null);
-                                if (!(app instanceof Context)) return;
-                                String[] packages = ((Context) app).getPackageManager()
-                                        .getPackagesForUid(callingUid);
-                                if (packages == null) return;
-                                for (String packageName : packages) {
-                                    if ("dev.hidequestbloat".equals(packageName)) {
-                                        param.setResult(0);
-                                        LogGate.log(TAG + ": ResizeIPC permission granted to HideQuestBloat UID");
-                                        return;
-                                    }
-                                }
-                            } catch (Throwable t) {
-                                LogGate.log(TAG + ": ResizeIPC caller verification failed: " + t);
-                            }
-                        }
-                    });
-        } catch (Throwable ignored) {
-            // Older shells have no such service; the panel simply keeps its default size.
-        }
-    }
 
     private static void hideIds(View decor, String pkg, String[] ids) {
         for (String id : ids) setVisibilityById(decor, pkg, id, View.GONE);
