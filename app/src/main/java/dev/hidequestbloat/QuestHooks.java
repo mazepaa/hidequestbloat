@@ -7,6 +7,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.ServiceConnection;
+import android.os.IBinder;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.BatteryManager;
@@ -673,6 +675,25 @@ public final class QuestHooks {
      */
     private static final int TAG_ADAPTIVE_DOCK_BASE_WIDTH = 0x7ffa0210;
     private static final int TAG_ADAPTIVE_APPS_BASE_WIDTH = 0x7ffa0211;
+    private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0212;
+    private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
+    private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
+    private static final java.util.Map<Activity, ResizeSession> RESIZE_SESSIONS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Activity, ResizeSession>());
+
+    private static final class ResizeSession {
+        final Activity activity;
+        Object token;
+        Object remote;
+        java.lang.reflect.Method resizeMethod;
+        ServiceConnection connection;
+        boolean bound;
+        int pendingWidth;
+        int pendingHeight;
+        int lastWidth = -1;
+        int lastHeight = -1;
+        ResizeSession(Activity activity) { this.activity = activity; }
+    }
 
     private static void installAdaptiveDockWidth(ClassLoader cl) {
         try {
