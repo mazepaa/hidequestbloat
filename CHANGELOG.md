@@ -1,6 +1,7 @@
 ## 1.4.48
 
 - Reopen an existing stock Library singleTask by bringing its verified SystemUX task to the foreground; use an explicit CLEAR_TOP/SINGLE_TOP launch when no reusable task exists.
+- Pass verified live task IDs to the authenticated root receiver so closing an app force-stops it and removes its Recents tasks, not just its process.
 
 ## 1.4.47
 
