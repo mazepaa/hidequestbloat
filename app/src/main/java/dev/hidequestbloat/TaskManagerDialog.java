@@ -168,10 +168,31 @@ final class TaskManagerDialog {
                                 .setPackage(RootTaskActionReceiver.PACKAGE_NAME)
                                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                                 .putExtra(RootTaskActionReceiver.EXTRA_PACKAGE, task.packageName);
+                        final Handler resultHandler = new Handler(Looper.getMainLooper());
+                        final boolean[] completed = {false};
+                        final Runnable resultTimeout = new Runnable() {
+                            @Override public void run() {
+                                if (completed[0]) return;
+                                completed[0] = true;
+                                closeApp.setEnabled(true);
+                                feedback.setText(ruFinal
+                                        ? "Нет ответа от системного сервиса (таймаут)"
+                                        : "No response from System UX (timeout)");
+                                feedback.setVisibility(View.VISIBLE);
+                                LogGate.log("Root close request timed out for " + task.packageName);
+                            }
+                        };
                         try {
-                            systemContext.sendOrderedBroadcast(request, null,
+                            android.app.BroadcastOptions options =
+                                    android.app.BroadcastOptions.makeBasic();
+                            options.setShareIdentityEnabled(true);
+                            resultHandler.postDelayed(resultTimeout, 10000L);
+                            systemContext.sendOrderedBroadcast(request, null, options.toBundle(),
                                     new BroadcastReceiver() {
                                         @Override public void onReceive(Context resultContext, Intent resultIntent) {
+                                            if (completed[0]) return;
+                                            completed[0] = true;
+                                            resultHandler.removeCallbacks(resultTimeout);
                                             if (getResultCode() == Activity.RESULT_OK) {
                                                 feedback.setVisibility(View.GONE);
                                                 rows.removeView(item);
@@ -196,6 +217,8 @@ final class TaskManagerDialog {
                                     }, new Handler(Looper.getMainLooper()),
                                     Activity.RESULT_CANCELED, null, null);
                         } catch (Throwable t) {
+                            completed[0] = true;
+                            resultHandler.removeCallbacks(resultTimeout);
                             closeApp.setEnabled(true);
                             feedback.setText((ruFinal ? "Ошибка: " : "Error: ")
                                     + t.getClass().getSimpleName());
