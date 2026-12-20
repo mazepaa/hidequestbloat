@@ -13,6 +13,8 @@ import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
@@ -97,6 +99,16 @@ public final class QuestHooks {
     private static long lastLibraryLongClickAt;
     private static View lastLibraryLongClickRoot;
     private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 1000L;
+    // Track the actual touch stream as a fallback: some Horizon dock builds do not dispatch
+    // View.performLongClick even when the Library target is long-clickable.
+    private static final Object LIBRARY_HOLD_LOCK = new Object();
+    private static final long LIBRARY_HOLD_TIMEOUT_MS = 560L;
+    private static View libraryHoldRoot;
+    private static float libraryHoldDownX;
+    private static float libraryHoldDownY;
+    private static Runnable pendingLibraryHold;
+    private static long lastLibraryHoldAt;
+    private static View lastLibraryHoldRoot;
     // A short deferred single tap lets us distinguish a double tap without changing
     // the existing Library / Lightning actions. Long press remains handled separately.
     private static final long LIBRARY_DOUBLE_TAP_MS = 360L;
@@ -1125,9 +1137,22 @@ public final class QuestHooks {
                     if (!isLibraryTarget(v)) return;
                     View root = findLibraryRoot(v);
                     if (root == null) root = v;
+                    if (wasRecentlyHeld(root)) {
+                        LogGate.log(TAG + ": click suppressed after Library hold");
+                        param.setResult(Boolean.TRUE);
+                        return;
+                    }
                     handleLibraryTap(root, v, v.getContext());
                     // The original click is replayed after the double-tap window expires.
                     param.setResult(Boolean.TRUE);
+                }
+            });
+            XposedBridge.hookAllMethods(View.class, "dispatchTouchEvent", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
+                    if (!isLibraryTarget(touched) || param.args == null
+                            || param.args.length == 0 || !(param.args[0] instanceof MotionEvent)) return;
+                    handleLibraryTouchEvent(touched, (MotionEvent) param.args[0]);
                 }
             });
             XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
@@ -1136,22 +1161,7 @@ public final class QuestHooks {
                     if (!isLibraryTarget(touched)) return;
                     View root = findLibraryRoot(touched);
                     if (root == null) return;
-                    cancelPendingLibraryTap(root);
-                    // Android may dispatch the same held gesture through several nested views.
-                    // Only the first callback for this Library root is allowed to run the action.
-                    long now = android.os.SystemClock.uptimeMillis();
-                    synchronized (LIBRARY_LONG_CLICK_LOCK) {
-                        if (lastLibraryLongClickRoot == root
-                                && now - lastLibraryLongClickAt < LIBRARY_LONG_CLICK_DEBOUNCE_MS) {
-                            LogGate.log(TAG + ": duplicate library long press suppressed");
-                            param.setResult(Boolean.TRUE);
-                            return;
-                        }
-                        lastLibraryLongClickRoot = root;
-                        lastLibraryLongClickAt = now;
-                    }
-                    LogGate.log(TAG + ": library long press -> replay stock Library click");
-                    performStockLibraryClick(touched, root);
+                    triggerLibraryLongPress(touched, root, "native");
                     param.setResult(Boolean.TRUE);
                 }
             });
@@ -1168,9 +1178,107 @@ public final class QuestHooks {
                     }
                 }
             });
-            LogGate.log(TAG + ": library single/double/long press hooks installed");
+            LogGate.log(TAG + ": library tap/double-tap/hold touch hooks installed");
         } catch (Throwable t) {
             LogGate.log(TAG + ": library click hook failed: " + t);
+        }
+    }
+
+    private static void handleLibraryTouchEvent(final View touched, MotionEvent event) {
+        final View root = findLibraryRoot(touched);
+        if (root == null) return;
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                beginLibraryHold(root, event);
+                break;
+            case MotionEvent.ACTION_MOVE:
+                updateLibraryHold(root, touched, event);
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                finishLibraryHold(root);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private static void beginLibraryHold(final View root, MotionEvent event) {
+        synchronized (LIBRARY_HOLD_LOCK) {
+            if (libraryHoldRoot == root && pendingLibraryHold != null) return;
+            if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+            libraryHoldRoot = root;
+            libraryHoldDownX = event.getRawX();
+            libraryHoldDownY = event.getRawY();
+            final Runnable hold = new Runnable() {
+                @Override public void run() {
+                    synchronized (LIBRARY_HOLD_LOCK) {
+                        if (pendingLibraryHold != this || libraryHoldRoot != root) return;
+                        pendingLibraryHold = null;
+                    }
+                    triggerLibraryLongPress(root, root, "touch-timeout");
+                }
+            };
+            pendingLibraryHold = hold;
+            LIBRARY_TAP_HANDLER.postDelayed(hold, LIBRARY_HOLD_TIMEOUT_MS);
+        }
+    }
+
+    private static void updateLibraryHold(View root, View touched, MotionEvent event) {
+        synchronized (LIBRARY_HOLD_LOCK) {
+            if (libraryHoldRoot != root || pendingLibraryHold == null) return;
+            float dx = event.getRawX() - libraryHoldDownX;
+            float dy = event.getRawY() - libraryHoldDownY;
+            int slop = ViewConfiguration.get(touched.getContext()).getScaledTouchSlop();
+            if ((dx * dx) + (dy * dy) > (float) slop * slop) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+                pendingLibraryHold = null;
+                libraryHoldRoot = null;
+            }
+        }
+    }
+
+    private static void finishLibraryHold(View root) {
+        synchronized (LIBRARY_HOLD_LOCK) {
+            if (libraryHoldRoot != root) return;
+            if (pendingLibraryHold != null) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+                pendingLibraryHold = null;
+            }
+            libraryHoldRoot = null;
+        }
+    }
+
+    private static void triggerLibraryLongPress(View touched, View root, String source) {
+        cancelPendingLibraryTap(root);
+        long now = android.os.SystemClock.uptimeMillis();
+        synchronized (LIBRARY_LONG_CLICK_LOCK) {
+            if (lastLibraryLongClickRoot == root
+                    && now - lastLibraryLongClickAt < LIBRARY_LONG_CLICK_DEBOUNCE_MS) {
+                LogGate.log(TAG + ": duplicate Library hold suppressed (" + source + ")");
+                return;
+            }
+            lastLibraryLongClickRoot = root;
+            lastLibraryLongClickAt = now;
+        }
+        synchronized (LIBRARY_HOLD_LOCK) {
+            lastLibraryHoldRoot = root;
+            lastLibraryHoldAt = now;
+            if (pendingLibraryHold != null) {
+                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+                pendingLibraryHold = null;
+            }
+            libraryHoldRoot = null;
+        }
+        LogGate.log(TAG + ": Library hold -> stock Library (" + source + ")");
+        performStockLibraryClick(touched, root);
+    }
+
+    private static boolean wasRecentlyHeld(View root) {
+        synchronized (LIBRARY_HOLD_LOCK) {
+            return lastLibraryHoldRoot == root
+                    && android.os.SystemClock.uptimeMillis() - lastLibraryHoldAt
+                    < LIBRARY_LONG_CLICK_DEBOUNCE_MS;
         }
     }
 
