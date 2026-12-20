@@ -1758,24 +1758,53 @@ public final class QuestHooks {
 
     private static void launchStockLibrary(Context context) {
         if (context == null) return;
-        // Verified in the uploaded SystemUX manifest; do not guess at alternate activity names.
-        String[] activities = {
-                "com.oculus.panelapp.library.LibraryActivity"
-        };
-        for (String activity : activities) {
-            try {
-                Intent intent = new Intent();
-                intent.setComponent(new ComponentName("com.oculus.systemux", activity));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                context.startActivity(intent);
-                LogGate.log(TAG + ": stock Library launched explicitly: " + activity);
-                return;
-            } catch (Throwable t) {
-                LogGate.log(TAG + ": explicit stock Library launch failed for "
-                        + activity + ": " + t);
+
+        // SystemUX.apk declares LibraryActivity as exported, singleTask, with the
+        // com.oculus.systemux.library task affinity. Reuse that task when it already
+        // exists instead of depending on another startActivity() to revive it.
+        final String libraryClass = "com.oculus.panelapp.library.LibraryActivity";
+        try {
+            android.app.ActivityManager manager = (android.app.ActivityManager)
+                    context.getSystemService(Context.ACTIVITY_SERVICE);
+            java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks =
+                    manager == null ? null : manager.getRunningTasks(32);
+            if (tasks != null) {
+                for (android.app.ActivityManager.RunningTaskInfo task : tasks) {
+                    if (task == null || task.id < 0) continue;
+                    ComponentName base = task.baseActivity;
+                    ComponentName top = task.topActivity;
+                    if (isStockLibraryComponent(base, libraryClass)
+                            || isStockLibraryComponent(top, libraryClass)) {
+                        manager.moveTaskToFront(task.id, 0);
+                        LogGate.log(TAG + ": existing stock Library task moved to front id="
+                                + task.id);
+                        return;
+                    }
+                }
             }
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": existing Library task lookup failed: " + t);
         }
+
+        // No reusable task exists (or task enumeration was unavailable): create/reuse
+        // the manifest-declared singleTask activity explicitly.
+        try {
+            Intent intent = new Intent();
+            intent.setComponent(new ComponentName("com.oculus.systemux", libraryClass));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            context.startActivity(intent);
+            LogGate.log(TAG + ": stock Library launched explicitly: " + libraryClass);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": explicit stock Library launch failed: " + t);
+        }
+    }
+
+    private static boolean isStockLibraryComponent(ComponentName component, String libraryClass) {
+        return component != null
+                && "com.oculus.systemux".equals(component.getPackageName())
+                && libraryClass.equals(component.getClassName());
     }
 
     private static int libraryIdFor(Context c) {
