@@ -1,3 +1,8 @@
+## 1.4.46
+
+- Fix adaptive Dock alignment: keep Horizon's native BarView sizing policy instead of assigning it a wider explicit width that shifts the bar, clips Library and pushes app icons to the right edge.
+- Preserve the original BarView/app-strip measurements and resize only the outer volumetric panel through ResizeIPC.
+
 ## 1.4.45
 
 - Launch the verified stock LibraryActivity directly on every long press and reorder an existing Library task to the foreground, avoiding the nested stock listener's one-time navigation behavior.
