@@ -697,6 +697,22 @@ public final class QuestHooks {
 
     private static void installAdaptiveDockWidth(ClassLoader cl) {
         try {
+            final Class<?> activityClass = Class.forName(
+                    "com.oculus.panelapp.anytimeui.AnytimeUIActivity", false, cl);
+            XposedBridge.hookAllMethods(activityClass, "onResume", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof Activity) {
+                        prepareResizeSession((Activity) param.thisObject);
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(activityClass, "onDestroy", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof Activity) {
+                        releaseResizeSession((Activity) param.thisObject);
+                    }
+                }
+            });
             final Class<?> appsView = Class.forName(
                     "com.oculus.panelapp.anytimeui.bar.apps.DynamicAppsView", false, cl);
             java.util.Set<XC_MethodHook.Unhook> hooks =
@@ -715,6 +731,168 @@ public final class QuestHooks {
         } catch (Throwable t) {
             LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook failed: " + t);
         }
+    }
+
+    private static void prepareResizeSession(final Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        synchronized (RESIZE_SESSIONS) {
+            if (RESIZE_SESSIONS.containsKey(activity)) return;
+        }
+        try {
+            final ResizeSession session = new ResizeSession(activity);
+            Class<?> activityExt = Class.forName("horizonos.app.ActivityExt", false,
+                    activity.getClassLoader());
+            for (java.lang.reflect.Method method : activityExt.getMethods()) {
+                Class<?>[] params = method.getParameterTypes();
+                if (!"getVolumetricWindowToken".equals(method.getName())
+                        || params.length != 1 || !params[0].isAssignableFrom(activity.getClass())) {
+                    continue;
+                }
+                session.token = method.invoke(null, activity);
+                break;
+            }
+            if (session.token == null) {
+                LogGate.log(TAG + ": AnytimeUI volumetric window token unavailable");
+                return;
+            }
+            session.connection = new ServiceConnection() {
+                @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+                    try {
+                        session.remote = binder;
+                        for (java.lang.reflect.Method method : binder.getClass().getMethods()) {
+                            Class<?>[] params = method.getParameterTypes();
+                            if (params.length == 3 && params[0].isInstance(session.token)
+                                    && params[1] == int.class && params[2] == int.class
+                                    && method.getReturnType() == void.class) {
+                                method.setAccessible(true);
+                                session.resizeMethod = method;
+                                break;
+                            }
+                        }
+                        if (session.resizeMethod == null) {
+                            LogGate.log(TAG + ": ResizeIPC binder resize method not found: "
+                                    + binder.getClass().getName());
+                            return;
+                        }
+                        LogGate.log(TAG + ": ResizeIPC connected; method="
+                                + session.resizeMethod.getName());
+                        applyPendingPanelResize(session);
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": ResizeIPC connection setup failed: " + t);
+                    }
+                }
+                @Override public void onServiceDisconnected(ComponentName name) {
+                    session.remote = null;
+                    session.resizeMethod = null;
+                    session.lastWidth = -1;
+                    LogGate.log(TAG + ": ResizeIPC disconnected");
+                }
+            };
+            Intent intent = new Intent().setComponent(
+                    new ComponentName(PKG_VRSHELL, RESIZE_SERVICE_CLASS));
+            boolean bound = activity.bindService(intent, session.connection, Context.BIND_AUTO_CREATE);
+            if (!bound) {
+                LogGate.log(TAG + ": ResizeIPC bindService returned false");
+                return;
+            }
+            session.bound = true;
+            synchronized (RESIZE_SESSIONS) {
+                RESIZE_SESSIONS.put(activity, session);
+            }
+            LogGate.log(TAG + ": ResizeIPC bind requested from SystemUX");
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": ResizeIPC session setup failed: " + t);
+        }
+    }
+
+    private static void releaseResizeSession(Activity activity) {
+        ResizeSession session;
+        synchronized (RESIZE_SESSIONS) {
+            session = RESIZE_SESSIONS.remove(activity);
+        }
+        if (session == null || !session.bound) return;
+        try {
+            activity.unbindService(session.connection);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": ResizeIPC unbind failed: " + t);
+        }
+    }
+
+    private static void requestOuterPanelResize(android.view.ViewGroup apps, int desiredAppsWidth) {
+        Activity activity = findActivity(apps.getContext());
+        if (activity == null || activity.getWindow() == null) return;
+        ResizeSession session;
+        synchronized (RESIZE_SESSIONS) {
+            session = RESIZE_SESSIONS.get(activity);
+        }
+        if (session == null) {
+            prepareResizeSession(activity);
+            synchronized (RESIZE_SESSIONS) {
+                session = RESIZE_SESSIONS.get(activity);
+            }
+        }
+        if (session == null) return;
+        View decor = activity.getWindow().getDecorView();
+        int currentWidth = decor.getWidth();
+        int currentHeight = decor.getHeight();
+        if (currentWidth <= 0 || currentHeight <= 0) return;
+        View bar = apps;
+        while (bar.getParent() instanceof View) {
+            bar = (View) bar.getParent();
+            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
+        }
+        Object baseApps = bar != apps && bar.getClass().getName().endsWith(".BarView")
+                ? bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH) : null;
+        Object baseWidth = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH);
+        Object baseHeight = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT);
+        if (!(baseApps instanceof Integer) || !(baseWidth instanceof Integer)
+                || !(baseHeight instanceof Integer)) {
+            decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH, currentWidth);
+            decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
+            if (bar != apps && bar.getClass().getName().endsWith(".BarView")) {
+                bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, apps.getWidth());
+            }
+            baseApps = apps.getWidth();
+            baseWidth = currentWidth;
+            baseHeight = currentHeight;
+        }
+        session.pendingWidth = Math.max(1,
+                (Integer) baseWidth + desiredAppsWidth - (Integer) baseApps);
+        session.pendingHeight = (Integer) baseHeight;
+        if (session.resizeMethod != null) applyPendingPanelResize(session);
+    }
+
+    private static void applyPendingPanelResize(ResizeSession session) {
+        if (session == null || session.resizeMethod == null || session.token == null
+                || session.pendingWidth <= 0 || session.pendingHeight <= 0) return;
+        if (session.lastWidth == session.pendingWidth
+                && session.lastHeight == session.pendingHeight) return;
+        try {
+            session.resizeMethod.invoke(session.remote, session.token,
+                    session.pendingWidth, session.pendingHeight);
+            session.lastWidth = session.pendingWidth;
+            session.lastHeight = session.pendingHeight;
+            LogGate.log(TAG + ": outer AnytimeUI panel resize requested "
+                    + session.lastWidth + "x" + session.lastHeight + "px");
+        } catch (Throwable t) {
+            Throwable cause = t instanceof java.lang.reflect.InvocationTargetException
+                    && ((java.lang.reflect.InvocationTargetException) t).getCause() != null
+                    ? ((java.lang.reflect.InvocationTargetException) t).getCause() : t;
+            LogGate.log(TAG + ": ResizeIPC request failed: " + cause);
+        }
+    }
+
+    private static Activity findActivity(Context context) {
+        Context current = context;
+        for (int i = 0; i < 12 && current != null; i++) {
+            if (current instanceof Activity) return (Activity) current;
+            if (current instanceof android.content.ContextWrapper) {
+                current = ((android.content.ContextWrapper) current).getBaseContext();
+            } else {
+                break;
+            }
+        }
+        return null;
     }
 
     private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
@@ -797,6 +975,7 @@ public final class QuestHooks {
             LogGate.log(TAG + ": adaptive Dock app strip=" + desiredAppsWidth
                     + "px, dynamic items=" + count);
         }
+        requestOuterPanelResize(apps, desiredAppsWidth);
     }
 
     /**
