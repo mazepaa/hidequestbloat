@@ -1,3 +1,7 @@
+## 1.4.48
+
+- Reopen an existing stock Library singleTask by bringing its verified SystemUX task to the foreground; use an explicit CLEAR_TOP/SINGLE_TOP launch when no reusable task exists.
+
 ## 1.4.47
 
 - Fix first-resize baseline calculation: preserve the original app-strip width when requesting outer AnytimeUI panel growth, so the Dock does not expand over the clock or clip the stock Library control.
