@@ -21,6 +21,7 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
     static final String PACKAGE_NAME = "dev.hidequestbloat";
     static final String ACTION_CLOSE = "dev.hidequestbloat.action.CLOSE_USER_TASK";
     static final String EXTRA_PACKAGE = "package";
+    static final String EXTRA_TASK_IDS = "task_ids";
 
     private static final String TRUSTED_SENDER = "com.oculus.systemux";
 
@@ -58,6 +59,7 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
         }
 
         final String packageName = intent.getStringExtra(EXTRA_PACKAGE);
+        final int[] requestedTaskIds = intent.getIntArrayExtra(EXTRA_TASK_IDS);
         if (!isSafeUserPackage(context, packageName)) {
             setResultCode(Activity.RESULT_CANCELED);
             setResultData("Invalid or protected package");
@@ -71,7 +73,19 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
                 try {
                     // This receiver runs under dev.hidequestbloat's app UID.
                     // Magisk therefore authorizes root for HideQuestBloat itself.
-                    String shellCommand = "am force-stop --user current " + packageName;
+                    StringBuilder shell = new StringBuilder("am force-stop --user current ")
+                            .append(packageName).append(" || exit $?; TASK_RESULT=0; ");
+                    if (requestedTaskIds != null) {
+                        int accepted = 0;
+                        for (int taskId : requestedTaskIds) {
+                            if (taskId <= 0 || taskId > 10000000 || accepted >= 32) continue;
+                            shell.append("am task remove ").append(taskId)
+                                    .append(" || TASK_RESULT=$?; ");
+                            accepted++;
+                        }
+                    }
+                    shell.append("exit $TASK_RESULT");
+                    String shellCommand = shell.toString();
                     command = new ProcessBuilder("su", "-c", shellCommand)
                             .redirectErrorStream(true)
                             .start();
