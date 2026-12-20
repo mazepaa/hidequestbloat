@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
@@ -21,12 +22,40 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
     static final String ACTION_CLOSE = "dev.hidequestbloat.action.CLOSE_USER_TASK";
     static final String EXTRA_PACKAGE = "package";
 
+    private static final String TRUSTED_SENDER = "com.oculus.systemux";
+
     private static final String TAG = "HideQuestBloatTask";
     private static final long COMMAND_TIMEOUT_SECONDS = 8L;
 
     @Override
     public void onReceive(final Context context, Intent intent) {
         if (intent == null || !ACTION_CLOSE.equals(intent.getAction())) return;
+
+        // Android exposes authenticated sender identity on API 34+ only when the
+        // sender opts in with BroadcastOptions#setShareIdentityEnabled(true).
+        // Fail closed on older builds: this exported root receiver must never trust
+        // an unverified package name supplied in the Intent.
+        if (Build.VERSION.SDK_INT < 34) {
+            Log.w(TAG, "Rejected close request: sender identity unavailable on this Android version");
+            setResultCode(Activity.RESULT_CANCELED);
+            setResultData("Android 14 or newer is required for verified sender identity");
+            return;
+        }
+        final String sender;
+        try {
+            sender = getSentFromPackage();
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not verify broadcast sender", t);
+            setResultCode(Activity.RESULT_CANCELED);
+            setResultData("Could not verify request sender");
+            return;
+        }
+        if (!TRUSTED_SENDER.equals(sender)) {
+            Log.w(TAG, "Rejected close request from " + sender);
+            setResultCode(Activity.RESULT_CANCELED);
+            setResultData("Request is not from System UX");
+            return;
+        }
 
         final String packageName = intent.getStringExtra(EXTRA_PACKAGE);
         if (!isSafeUserPackage(context, packageName)) {
