@@ -3,6 +3,7 @@
 - **Library at the right edge**: the AnytimeUI app strip keeps its native right alignment; the Library item no longer floats inward with the centred strip.
 - **Safer, shorter automatic Dock**: automatic width is reduced by 100 px from the previous symmetric layout, with a minimum clearance after the status pill. Manual length adjustments remain relative to the new automatic size.
 - **Pinned/recent limits**: pinned apps are capped at 10 (default 10), including trimming older saved lists; recent apps remain capped at 5.
+- **No first-layout clipping**: calculate the strip width from the full adapter/model item count and measured tile pitch, not only the RecyclerView children currently visible at stock width.
 - **«Библиотека» у правого края**: полоса приложений сохраняет штатное выравнивание вправо, кнопка больше не смещается внутрь вместе с центрированной полосой.
 - **Более компактный авто-док**: автоматическая ширина уменьшена на 100 px относительно прежней симметричной раскладки, но сохраняется безопасный зазор после статусной панели.
 - **Лимиты**: максимум 10 закреплённых приложений (по умолчанию 10), старые списки также обрезаются до 10; недавние остаются ограничены пятью.
