@@ -1100,9 +1100,11 @@ public final class QuestHooks {
             adapterInfo = "error:" + t;
         }
         int adapterCount = count;
-        int modelCount = dockPinnedCount + dockRecentCount;
         // Adapter count is the authoritative slot count (it includes the divider and the
-        // Library item). Fall back to the model count only when the adapter is not readable.
+        // Library item). Fall back to the model count when the adapter is not readable:
+        // pinned tiles + divider (only when there are recent apps) + recent tiles + Library.
+        int modelCount = dockPinnedCount + dockRecentCount
+                + (dockRecentCount > 0 ? 1 : 0) + 1;
         if (modelCount > count) count = modelCount;
         LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
                 + " (" + adapterInfo + ") pinned=" + dockPinnedCount + " recent=" + dockRecentCount
