@@ -1,3 +1,12 @@
+## 1.4.54
+
+- **Icons centred, no blank space after the Library button**: the strip now spans the whole Dock bar and is padded equally on both sides so the icon row is centred; the panel width is `content + 2 × (status + gap)` in auto mode.
+- **Dock length slider**: step reduced to 5 px; the slider adds/removes symmetric margin and can never overlap the status pill or clip the row. The 20-pinned limit fits within the range.
+- **Pinned apps limit raised to 20** (was 10): slider 3–20 and the hook clamp.
+- **Иконки по центру, без пустоты справа от «Библиотеки»**: полоса приложений растянута на весь док и отступает одинаково с обеих сторон; ширина в авто = содержимое + 2 × (статус + зазор).
+- **Слайдер длины дока** — шаг уменьшен до 5 px; в авто иконки центрируются, слайдер добавляет/убирает симметричный отступ. Лимит в 20 закреплённых помещается.
+- **Лимит закреплённых поднят до 20** (было 10): слайдер 3–20 и ограничение в хуке.
+
 ## 1.4.53
 
 - Log the measured Dock strip width versus the requested LayoutParams width to diagnose the remaining 40 px discrepancy between lp width and measured width.

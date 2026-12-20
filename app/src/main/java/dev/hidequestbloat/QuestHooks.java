@@ -724,7 +724,7 @@ public final class QuestHooks {
     private static final String PIN_BINDER =
             "com.oculus.common.navigatoritempinningservice"
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
-    /** Default pin limit; the user can tune it from 3 to 10 in the settings screen. */
+    /** Default pin limit; the user can tune it from 3 to 20 in the settings screen. */
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
     private static final int DEFAULT_DOCK_RECENT_LIMIT = 5;
     private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
@@ -743,7 +743,7 @@ public final class QuestHooks {
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
                         DEFAULT_DOCK_PIN_LIMIT);
-                cachedDockPinLimit = Math.max(3, Math.min(10, value));
+                cachedDockPinLimit = Math.max(3, Math.min(20, value));
                 pinLimitReadAt = now;
                 return cachedDockPinLimit;
             }
@@ -815,7 +815,12 @@ public final class QuestHooks {
      * 1083 px with the apps strip 315 px wide, so the strip starts at 768 px. Auto width
      * keeps this same left offset and lets the bar grow to the right.
      */
-    private static final int DOCK_STOCK_LEFT_PX = 768;
+    /**
+     * Gap between the status pill and the centred icon row in the AnytimeUI bar (px).
+     * The auto Dock width is {@code content + 2 * (statusRight + gap)}, so the row sits at
+     * the same distance from both bar edges.
+     */
+    private static final int DOCK_CENTER_GAP_PX = 24;
     private static final String STATUS_VIEW_CLASS =
             "com.oculus.panelapp.anytimeui.bar.status.SystemStatusView";
     private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
@@ -1000,11 +1005,10 @@ public final class QuestHooks {
             decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
             baseHeight = currentHeight;
         }
-        // Stateless target length: the strip keeps the stock left offset (768 px on this
-        // 200 dpi build) and the panel is as wide as that offset + the strip content width.
-        // The manual "Dock length" slider only adds to the panel; it never widens the strip,
-        // so it cannot push it over the clock/battery area and leaves no blank space on the
-        // right. Clamp so the strip never starts over the status view or gets clipped.
+        // Centred layout: the content row is placed at the same distance from the left bar
+        // edge as from the right edge, so the icons look centred in the Dock. The manual
+        // "Dock length" slider adds to the panel width (split symmetrically between both
+        // margins) and can never make the row overlap the status view or get clipped.
         int statusRight = 0;
         for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
             View child = ((ViewGroup) bar).getChildAt(i);
@@ -1012,15 +1016,19 @@ public final class QuestHooks {
                 statusRight = Math.max(statusRight, child.getRight());
             }
         }
-        final int minLeft = Math.max(DOCK_STOCK_LEFT_PX, statusRight + 16);
+        final int contentWidth = desiredAppsWidth;
+        final int left0 = statusRight + DOCK_CENTER_GAP_PX;
+        final int baseWidth = contentWidth + 2 * left0;
         final int extra = configuredDockLengthExtra();
-        session.pendingWidth = Math.max(1, minLeft + desiredAppsWidth + extra);
+        final int minWidth = contentWidth + 2 * (statusRight + 8);
+        final int maxWidth = 3600;
+        session.pendingWidth = Math.max(minWidth, Math.min(maxWidth, baseWidth + extra));
         session.pendingHeight = (Integer) baseHeight;
         if (session.pendingWidth != session.lastWidth
                 || session.pendingHeight != session.lastHeight) {
-            LogGate.log(TAG + ": dock width plan content=" + desiredAppsWidth
-                    + " extra=" + extra + " left=" + minLeft + " statusRight=" + statusRight
-                    + " -> panel=" + session.pendingWidth);
+            LogGate.log(TAG + ": dock width plan content=" + contentWidth
+                    + " extra=" + extra + " statusRight=" + statusRight
+                    + " base=" + baseWidth + " -> panel=" + session.pendingWidth);
         }
         if (session.remote != null) applyPendingPanelResize(session);
     }
@@ -1170,12 +1178,19 @@ public final class QuestHooks {
         }
         if (slotWidth <= 0) return;
 
-        // The strip must be exactly as wide as its content: the manual "Dock length" slider
-        // is applied to the outer panel only, never inside this view. Adding it here made
-        // the right-aligned strip creep over the clock/battery area and left blank space
-        // after the last icon.
-        final int desiredAppsWidth = apps.getPaddingLeft() + apps.getPaddingRight()
-                + slotWidth * count;
+        // Measure the real visible content extent (in strip-local pixels, independent of the
+        // left padding we set). The strip must be wide enough for exactly this content: the
+        // manual "Dock length" slider is applied to the outer panel only.
+        int contentWidth = 0;
+        for (int i = 0; i < apps.getChildCount(); i++) {
+            View child = apps.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) continue;
+            contentWidth = Math.max(contentWidth, child.getRight() - apps.getPaddingLeft());
+        }
+        if (contentWidth <= 0) {
+            contentWidth = slotWidth * count;
+        }
+        final int contentPx = contentWidth;
         final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
         if (appsLp == null) return;
 
@@ -1185,31 +1200,37 @@ public final class QuestHooks {
             if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
         }
 
-        // Do not assign a new width to BarView. Horizon anchors the native BarView
-        // inside the volumetric panel; changing its explicit width moves the whole bar
-        // toward the trailing edge, clips the Library control and right-aligns the app row.
-        // Keep its native MATCH_PARENT/WRAP_CONTENT policy and let ResizeIPC resize the
-        // outer panel. Capture the original widths once for the panel delta calculation.
-        if (bar != apps && bar.getClass().getName().endsWith(".BarView")) {
-            if (!(bar.getTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH) instanceof Integer)) {
-                bar.setTag(TAG_ADAPTIVE_DOCK_BASE_WIDTH, bar.getWidth());
-            }
-            if (!(bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH) instanceof Integer)) {
-                bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, apps.getWidth());
+        // The strip is right-aligned inside the BarView, so the only way to centre its
+        // content is to let the strip span the whole bar and pad it equally on both sides.
+        // The padding is computed from the same panel width the ResizeIPC request uses.
+        int statusRight = 0;
+        for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
+            View child = ((ViewGroup) bar).getChildAt(i);
+            if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+                statusRight = Math.max(statusRight, child.getRight());
             }
         }
-
-        if (appsLp.width != desiredAppsWidth) {
-            appsLp.width = desiredAppsWidth;
+        final int left0 = statusRight + DOCK_CENTER_GAP_PX;
+        final int targetPanel = Math.max(contentPx + 2 * (statusRight + 8),
+                Math.min(3600, contentPx + 2 * left0 + configuredDockLengthExtra()));
+        final int sidePad = Math.max(0, (targetPanel - contentPx) / 2);
+        boolean changed = false;
+        if (appsLp.width != targetPanel) {
+            appsLp.width = targetPanel;
             apps.setLayoutParams(appsLp);
-            apps.requestLayout();
-            LogGate.log(TAG + ": adaptive Dock app strip=" + desiredAppsWidth
-                    + "px, dynamic items=" + count);
+            changed = true;
         }
-        LogGate.log(TAG + ": dock layout measured strip=" + apps.getWidth()
-                + " lpW=" + appsLp.width + " left=" + apps.getLeft()
-                + " barW=" + bar.getWidth() + " barLeft=" + bar.getLeft());
-        requestOuterPanelResize(apps, desiredAppsWidth);
+        if (apps.getPaddingLeft() != sidePad || apps.getPaddingRight() != sidePad) {
+            apps.setPadding(sidePad, apps.getPaddingTop(), sidePad, apps.getPaddingBottom());
+            changed = true;
+        }
+        if (changed) {
+            apps.requestLayout();
+            LogGate.log(TAG + ": adaptive Dock centred strip=" + targetPanel
+                    + "px content=" + contentPx + " pad=" + sidePad
+                    + " items=" + count);
+        }
+        requestOuterPanelResize(apps, contentPx);
     }
 
     /**

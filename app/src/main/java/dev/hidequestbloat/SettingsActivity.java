@@ -92,7 +92,7 @@ public class SettingsActivity extends Activity {
                 + "ОБЛАСТЬ LSPOSED\n"
                 + "Отметь оба пакета: com.oculus.systemux и com.oculus.vrshell. Первый отвечает за док и карточку паузы, второй — за домашнюю среду и Pathway. После первой активации или изменения Scope перезагрузи шлем.\n\n"
                 + "ДОК И ЗАКРЕПЛЁННЫЕ ПРИЛОЖЕНИЯ\n"
-                + "Скрытие профиля убирает аватар и освобождает его место. Процент батареи добавляет текущее значение с адаптивной шириной. Скрытие значка оставляет только процент и требует включённого отображения процентов. Скрытие уведомлений убирает всю кнопку, а скрытие счётчика — только бейдж. Скрытие passthrough убирает соответствующую кнопку. Скрытие плашки звонка убирает плавающую точку, но не кнопки управления звонком внутри окон. Переназначение «Библиотеки»: короткое нажатие открывает Lightning Launcher, удержание — штатную библиотеку. Прозрачная заглушка паузы убирает только фон карточки и тёмный слой; изображение, заголовок и кнопки остаются. Встроенные Browser, Store, Messenger и Share автоматически исключаются из динамического списка закреплённых. Лимит закреплённых приложений — от 3 до 10, недавних — от 3 до 5. Док автоматически расширяется по длине: хватает места закреплённым, недавним и кнопке «Библиотека», и он не перекрывает часы. Слайдер «Длина дока» добавляет или убирает длину вручную (авто = 0).\n\n"
+                + "Скрытие профиля убирает аватар и освобождает его место. Процент батареи добавляет текущее значение с адаптивной шириной. Скрытие значка оставляет только процент и требует включённого отображения процентов. Скрытие уведомлений убирает всю кнопку, а скрытие счётчика — только бейдж. Скрытие passthrough убирает соответствующую кнопку. Скрытие плашки звонка убирает плавающую точку, но не кнопки управления звонком внутри окон. Переназначение «Библиотеки»: короткое нажатие открывает Lightning Launcher, удержание — штатную библиотеку. Прозрачная заглушка паузы убирает только фон карточки и тёмный слой; изображение, заголовок и кнопки остаются. Встроенные Browser, Store, Messenger и Share автоматически исключаются из динамического списка закреплённых. Лимит закреплённых приложений — от 3 до 20, недавних — от 3 до 5. Док центрирует иконки и автоматически расширяется по длине: хватает места закреплённым, недавним и кнопке «Библиотека», и он не перекрывает часы. Слайдер «Длина дока» добавляет или убирает длину вручную (авто = 0, шаг 5 px).\n\n"
                 + "АНИМАЦИЯ И ЭФФЕКТЫ\n"
                 + "Патч читает FBCLAY-ресурс из APK VrShell или его split APK, меняет только выбранные данные в памяти и передаёт буфер нативному перехватчику. Исходный APK не переписывается. Нативный код ждёт загрузки libshell.so и перехватывает вызовы AAsset для открытия, чтения, получения длины, перемотки и закрытия ресурса. VrShell получает изменённый буфер как исходный ресурс. Перед патчем проверяются заголовок FBCLAY, номера блоков, размеры и маркеры сцены; при несовпадении патч отменяется, а не пытается угадать структуру. Цвет меняет пол Pathway. Переключатели независимы: «Отключить снежинки» удаляет снежинки; «Отключить облака сверху» — верхние облака; «Отключить потоки ветра» — боковые потоки. Если переключатель выключен, эффект сохраняется.\n\n"
                 + "КАК ПРИМЕНЯЮТСЯ ИЗМЕНЕНИЯ\n"
@@ -104,7 +104,7 @@ public class SettingsActivity extends Activity {
                 + "LSPOSED SCOPE\n"
                 + "Select both com.oculus.systemux and com.oculus.vrshell. System UX handles the dock and pause card; VrShell handles the home environment and Pathway. Reboot after first activation or changing the LSPosed scope.\n\n"
                 + "DOCK AND PINNED APPS\n"
-                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide call banner removes the floating call dot, not in-window call controls. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app slider allows 3–10 icons and the recent-apps slider allows 3–5; the dock grows automatically to fit pinned apps, recent apps and the Library button without overlapping the clock. The Dock length slider adds or removes length manually (Auto = 0).\n\n"
+                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide call banner removes the floating call dot, not in-window call controls. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app slider allows 3–20 icons and the recent-apps slider allows 3–5; the Dock centers the icons and grows automatically to fit pinned apps, recent apps and the Library button without overlapping the clock. The Dock length slider adds or removes length manually in 5 px steps (Auto = 0).\n\n"
                 + "ANIMATION AND EFFECTS\n"
                 + "The patch reads the FBCLAY asset from the VrShell APK or a split APK, edits selected data in memory and passes the buffer to the native interceptor. It never rewrites the installed APK. Native code waits for libshell.so and hooks AAsset open, read, length, seek and close calls so VrShell receives the patched buffer as its original asset. The patch validates the FBCLAY header, block indices, sizes and scene markers; on mismatch it aborts instead of guessing. The animation option changes the Pathway floor colour. Effects are independent: Disable snowflakes removes snowflakes; Disable upper clouds removes upper clouds; Disable wind streams removes side wind. An off switch keeps its effect visible.\n\n"
                 + "APPLYING CHANGES\n"
@@ -719,18 +719,18 @@ public class SettingsActivity extends Activity {
         root.addView(grantNote, lp(4));
     }
 
-    /** Dock pin (3–10) and recent (3–5) limits as Material sliders. */
+    /** Dock pin (3–20) and recent (3–5) limits as Material sliders. */
         private void addPinLimitControl(LinearLayout root) {
             addCountSlider(root,
                     t("Закреплённые приложения", "Pinned apps"),
-                    Keys.DOCK_PIN_LIMIT, 8, 3, 10);
+                    Keys.DOCK_PIN_LIMIT, 8, 3, 20);
             addCountSlider(root,
                     t("Недавние приложения", "Recent apps"),
                     Keys.DOCK_RECENT_LIMIT, 5, 3, 5);
             addDockLengthSlider(root);
         }
 
-        /** Manual extra Dock length (px): 0 = automatic only. */
+        /** Manual extra Dock length (px): 0 = automatic only, 5 px steps. */
         private void addDockLengthSlider(LinearLayout root) {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
@@ -738,7 +738,7 @@ public class SettingsActivity extends Activity {
             final int max = 600;
             slider.setValueFrom((float) min);
             slider.setValueTo((float) max);
-            slider.setStepSize(10f);
+            slider.setStepSize(5f);
             slider.setTickVisible(true);
             slider.setTrackStopIndicatorSize(0);
             slider.setLabelBehavior(
@@ -784,8 +784,8 @@ public class SettingsActivity extends Activity {
             });
 
             root.addView(text(t("Длина дока", "Dock length"), 15, true), lp(18));
-            root.addView(text(t("Авто — по количеству иконок. Слайдер добавляет или убирает длину.",
-                            "Auto follows the icon count. The slider adds or removes length."),
+            root.addView(text(t("Авто — иконки по центру дока. Слайдер добавляет или убирает длину шагом 5 px.",
+                            "Auto centers the icons in the Dock. The slider adds or removes length in 5 px steps."),
                     11, false), lp(2));
             root.addView(value, lp(2));
             root.addView(slider, lp(4));
