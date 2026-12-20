@@ -1,3 +1,9 @@
+## 1.4.41
+
+- Detect Library holds from the actual dock touch stream, with movement cancellation and duplicate-event protection; long press always replays the stock Horizon Library action.
+- Keep short tap and double tap separate; a completed hold cannot accidentally trigger the task switcher.
+- Build the task switcher from Android's live task list first, so cached-process filtering cannot hide background tasks; use foreground/service processes only as a fallback when task enumeration is unavailable.
+
 ## 1.4.40
 
 - Replay the current stock Library button click instead of relying on a stale listener reference; add a direct stock Library activity fallback.
