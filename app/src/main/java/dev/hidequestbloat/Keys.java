@@ -20,6 +20,8 @@ public final class Keys {
     public static final String DOCK_PIN_LIMIT = "questalpha_dock_pin_limit";
     /** Maximum number of recent (dynamic) dock apps (3–5, default 5). */
     public static final String DOCK_RECENT_LIMIT = "questalpha_dock_recent_limit";
+    /** Manual extra length of the Dock bar in pixels (−300…+600, 0 = automatic only). */
+    public static final String DOCK_LENGTH = "questalpha_dock_length";
     /** Hide the unread-count badge on the dock notifications button (1 = on). */
     public static final String HIDE_NOTIFICATION_BADGE = "questalpha_hide_notification_badge";
     /** Make the pause destination card surface and image overlay transparent (default on). */

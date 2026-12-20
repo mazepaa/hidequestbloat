@@ -1,3 +1,10 @@
+## 1.4.50
+
+- **Dock strip restored**: the recent-apps cap now applies only to the recent section returned by `DynamicAppsViewModel.A0V()`, so pinned apps, the recent apps and the stock Library item all stay in the Dock. Previously the whole list (pinned + divider + recent + Library) was cut to the recent limit, which hid the recent apps and the Library button.
+- **Auto Dock length** now uses the real adapter item count (pinned + divider + recent + Library); added a manual **Dock length** slider in settings (auto, or −300…+600 px extra).
+- **Док снова целиком**: ограничение недавних применяется только к секции недавних из `DynamicAppsViewModel.A0V()`, поэтому закреплённые, недавние и кнопка «Библиотека» остаются в доке. Раньше весь список (закреплённые + разделитель + недавние + «Библиотека») обрезался до лимита недавних, из-за чего пропадали недавние и кнопка «Библиотека».
+- **Автодлина дока** теперь считается по реальному числу элементов адаптера (закреплённые + разделитель + недавние + «Библиотека»); в настройках добавлен слайдер **«Длина дока»** (авто или −300…+600 px).
+
 ## 1.4.49
 
 - **Pinned apps** slider now spans 3–10 (was 5–10).

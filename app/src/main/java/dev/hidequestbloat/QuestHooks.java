@@ -479,32 +479,75 @@ public final class QuestHooks {
                         Object result = param.getResult();
                         if (!(result instanceof java.util.List)) return;
                         java.util.List<?> source = (java.util.List<?>) result;
+                        int limit = configuredDockRecentLimit();
+                        // A0V returns the whole Dock strip: pinned apps, then an optional
+                        // divider, then recent apps, then the Library item. Cap only the
+                        // recent section (items after the divider); never cut pinned apps
+                        // or the Library item, which is what 1.4.49 accidentally did.
                         java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
-                        int removed = 0;
+                        int removedHidden = 0;
+                        int hiddenRemaining = 0;
+                        boolean seenDivider = false;
+                        int recentKept = 0;
+                        int recentDropped = 0;
+                        int pinnedKept = 0;
                         for (Object item : source) {
-                            String packageName = dynamicAdapterItemPackage(item);
-                            if (HIDDEN_PINS.contains(packageName)) {
-                                removed++;
-                            } else {
+                            String kind = dockItemKind(item);
+                            if ("DIVIDER".equals(kind)) {
+                                seenDivider = true;
                                 filtered.add(item);
+                                continue;
+                            }
+                            if (!seenDivider && "LIBRARY".equals(kind)) {
+                                // No pinned part/divider present; Library still must survive.
+                                filtered.add(item);
+                                continue;
+                            }
+                            String packageName = dynamicAdapterItemPackage(item);
+                            if (packageName != null && HIDDEN_PINS.contains(packageName)) {
+                                removedHidden++;
+                                continue;
+                            }
+                            if (!seenDivider) {
+                                pinnedKept++;
+                                filtered.add(item);
+                                continue;
+                            }
+                            if ("LIBRARY".equals(kind)) {
+                                filtered.add(item);
+                                continue;
+                            }
+                            if (recentKept < limit) {
+                                recentKept++;
+                                filtered.add(item);
+                            } else {
+                                recentDropped++;
                             }
                         }
-                        int beforeLimit = filtered.size();
-                        int limit = configuredDockRecentLimit();
-                        if (filtered.size() > limit) {
-                            filtered = new java.util.ArrayList<>(filtered.subList(0, limit));
+                        if (recentKept == 0) {
+                            // Nothing recent to separate: the divider would be a stray line.
+                            for (int i = filtered.size() - 1; i >= 0; i--) {
+                                if ("DIVIDER".equals(dockItemKind(filtered.get(i)))) {
+                                    filtered.remove(i);
+                                }
+                            }
                         }
-                        dockRecentCount = filtered.size();
-                        if (removed > 0 || filtered.size() != source.size()) {
+                        dockRecentCount = recentKept;
+                        if (pinnedKept > 0) dockPinnedCount = pinnedKept;
+                        if (removedHidden > 0 || filtered.size() != source.size()) {
                             param.setResult(filtered);
                         }
-                        String message = TAG + ": DynamicAppsViewModel.A0V source="
-                                + source.size() + " hiddenRemoved=" + removed
-                                + " recentShown=" + filtered.size()
-                                + " recentLimit=" + limit
-                                + (beforeLimit > limit ? " capped=true" : "");
-                        LogGate.log(message);
-                        XposedBridge.log(message);
+                        if (recentDropped > 0 || removedHidden > 0 || pinnedKept > 0) {
+                            String message = TAG + ": DynamicAppsViewModel.A0V source="
+                                    + source.size() + " pinned=" + pinnedKept
+                                    + " recentShown=" + recentKept
+                                    + " recentDropped=" + recentDropped
+                                    + " hiddenRemoved=" + removedHidden
+                                    + " recentLimit=" + limit
+                                    + " out=" + filtered.size();
+                            LogGate.log(message);
+                            XposedBridge.log(message);
+                        }
                     } catch (Throwable t) {
                         XposedBridge.log(TAG + ": DynamicAppsViewModel.A0V filter failed: " + t);
                         LogGate.log(TAG + ": DynamicAppsViewModel.A0V filter failed: " + t);
@@ -605,6 +648,37 @@ public final class QuestHooks {
         return null;
     }
 
+    /**
+     * The Dock item kind from its obfuscated type enum: A0V returns X.0h3 items whose
+     * superclass field A00 is X.0oc with the values APP, LIBRARY, NAVIGATION_ITEM and DIVIDER.
+     * Returns null when the item does not expose such a field.
+     */
+    private static String dockItemKind(Object item) {
+        if (item == null) return null;
+        try {
+            for (Class<?> cls = item.getClass();
+                 cls != null && cls != Object.class;
+                 cls = cls.getSuperclass()) {
+                java.lang.reflect.Field field;
+                try {
+                    field = cls.getDeclaredField("A00");
+                } catch (NoSuchFieldException ignored) {
+                    continue;
+                }
+                if (field.getType() == int.class) continue;
+                field.setAccessible(true);
+                Object value = field.get(item);
+                if (value == null) continue;
+                String text = value instanceof Enum ? ((Enum<?>) value).name() : value.toString();
+                if ("APP".equals(text) || "LIBRARY".equals(text)
+                        || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
+                    return text;
+                }
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
     /** Writes an obfuscated field without relying on XposedHelpers.setObjectField,
      * which is absent from the compile-time Xposed API stub used by this project. */
     private static void setObjectFieldCompat(Object target, String fieldName, Object value)
@@ -699,6 +773,30 @@ public final class QuestHooks {
             LogGate.log(TAG + ": cannot read configured recent limit: " + t);
         }
         return cachedDockRecentLimit;
+    }
+
+    /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
+    private static volatile int cachedDockLengthExtra = 0;
+    private static volatile long dockLengthReadAt = 0;
+
+    private static int configuredDockLengthExtra() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (dockLengthReadAt != 0 && now - dockLengthReadAt < 300) return cachedDockLengthExtra;
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
+            current.setAccessible(true);
+            Object app = current.invoke(null);
+            if (app instanceof android.content.Context) {
+                int value = Prefs.read((android.content.Context) app, Keys.DOCK_LENGTH, 0);
+                cachedDockLengthExtra = Math.max(-300, Math.min(600, value));
+                dockLengthReadAt = now;
+                return cachedDockLengthExtra;
+            }
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": cannot read configured dock length: " + t);
+        }
+        return cachedDockLengthExtra;
     }
 
     /**
@@ -968,18 +1066,46 @@ public final class QuestHooks {
 
     private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         int count = 0;
+        String adapterInfo = "none";
         try {
-            Object adapter = apps.getClass().getMethod("getAdapter").invoke(apps);
-            if (adapter != null) {
-                Object result = adapter.getClass().getMethod("getItemCount").invoke(adapter);
-                if (result instanceof Integer) count = (Integer) result;
+            Object adapter = null;
+            try {
+                adapter = apps.getClass().getMethod("getAdapter").invoke(apps);
+            } catch (Throwable ignored) { }
+            if (adapter == null) {
+                // RecyclerView.mAdapter is the private backing field.
+                for (Class<?> c = apps.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    try {
+                        java.lang.reflect.Field f = c.getDeclaredField("mAdapter");
+                        f.setAccessible(true);
+                        adapter = f.get(apps);
+                        break;
+                    } catch (NoSuchFieldException ignored) { }
+                }
             }
-        } catch (Throwable ignored) { }
+            if (adapter != null) {
+                adapterInfo = adapter.getClass().getName();
+                for (Class<?> c = adapter.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    try {
+                        java.lang.reflect.Method m = c.getDeclaredMethod("getItemCount");
+                        m.setAccessible(true);
+                        Object result = m.invoke(adapter);
+                        if (result instanceof Integer) count = (Integer) result;
+                        adapterInfo += " items=" + count;
+                        break;
+                    } catch (NoSuchMethodException ignored) { }
+                }
+            }
+        } catch (Throwable t) {
+            adapterInfo = "error:" + t;
+        }
         int adapterCount = count;
         int modelCount = dockPinnedCount + dockRecentCount;
+        // Adapter count is the authoritative slot count (it includes the divider and the
+        // Library item). Fall back to the model count only when the adapter is not readable.
         if (modelCount > count) count = modelCount;
         LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
-                + " pinned=" + dockPinnedCount + " recent=" + dockRecentCount
+                + " (" + adapterInfo + ") pinned=" + dockPinnedCount + " recent=" + dockRecentCount
                 + " widthSlots=" + count);
         if (count < 1) return;
 
@@ -1010,7 +1136,7 @@ public final class QuestHooks {
         if (slotWidth <= 0) return;
 
         final int desiredAppsWidth = apps.getPaddingLeft() + apps.getPaddingRight()
-                + slotWidth * count;
+                + slotWidth * count + configuredDockLengthExtra();
         final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
         if (appsLp == null) return;
 
