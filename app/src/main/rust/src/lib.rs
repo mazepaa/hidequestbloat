@@ -424,93 +424,6 @@ pub extern "C" fn hqb_compute_dock_layout(
 }
 
 
-#[derive(Clone, Copy)]
-struct HoldState {
-    down_x: f32,
-    down_y: f32,
-    down_ms: u64,
-}
-
-static LIBRARY_HOLDS: OnceLock<Mutex<HashMap<u64, HoldState>>> = OnceLock::new();
-static LIBRARY_LAST_HOLDS: OnceLock<Mutex<HashMap<u64, u64>>> = OnceLock::new();
-
-fn library_holds() -> &'static Mutex<HashMap<u64, HoldState>> {
-    LIBRARY_HOLDS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn library_last_holds() -> &'static Mutex<HashMap<u64, u64>> {
-    LIBRARY_LAST_HOLDS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-#[no_mangle]
-pub extern "C" fn hqb_library_hold_begin(root: u64, x: f32, y: f32, now_ms: u64) -> i32 {
-    if root == 0 { return -1; }
-    let Ok(mut holds) = library_holds().lock() else { return -2; };
-    holds.insert(root, HoldState { down_x: x, down_y: y, down_ms: now_ms });
-    1
-}
-
-/// Returns 1 when movement exceeds the configured controller-ray slop and cancels the hold.
-#[no_mangle]
-pub extern "C" fn hqb_library_hold_move(root: u64, x: f32, y: f32, slop: f32) -> i32 {
-    let Ok(mut holds) = library_holds().lock() else { return -2; };
-    let Some(state) = holds.get(&root).copied() else { return 0; };
-    let dx = x - state.down_x;
-    let dy = y - state.down_y;
-    if dx.mul_add(dx, dy * dy) > slop.max(0.0) * slop.max(0.0) {
-        holds.remove(&root);
-        1
-    } else {
-        0
-    }
-}
-
-/// Returns 1 once the hold timeout has elapsed, consuming the pending hold.
-#[no_mangle]
-pub extern "C" fn hqb_library_hold_expired(root: u64, now_ms: u64, timeout_ms: u64) -> i32 {
-    let Ok(mut holds) = library_holds().lock() else { return -2; };
-    let Some(state) = holds.get(&root).copied() else { return 0; };
-    if now_ms.saturating_sub(state.down_ms) < timeout_ms {
-        return 0;
-    }
-    holds.remove(&root);
-    1
-}
-
-#[no_mangle]
-pub extern "C" fn hqb_library_hold_end(root: u64) {
-    if let Ok(mut holds) = library_holds().lock() {
-        holds.remove(&root);
-    }
-}
-
-/// Returns 0 for a duplicate long-click event, 1 when it should launch Library.
-#[no_mangle]
-pub extern "C" fn hqb_library_long_click_decision(
-    root: u64, now_ms: u64, debounce_ms: u64,
-) -> i32 {
-    if root == 0 { return -1; }
-    let Ok(mut holds) = library_last_holds().lock() else { return -2; };
-    if let Some(previous) = holds.get(&root).copied() {
-        if now_ms.saturating_sub(previous) < debounce_ms {
-            return 0;
-        }
-    }
-    holds.insert(root, now_ms);
-    1
-}
-
-#[no_mangle]
-pub extern "C" fn hqb_library_was_recently_held(
-    root: u64, now_ms: u64, debounce_ms: u64,
-) -> i32 {
-    let Ok(holds) = library_last_holds().lock() else { return -2; };
-    match holds.get(&root) {
-        Some(previous) if now_ms.saturating_sub(*previous) < debounce_ms => 1,
-        _ => 0,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -519,28 +432,6 @@ mod tests {
 
     fn sv(value: &[u8]) -> HqbStringView {
         HqbStringView { data: value.as_ptr(), len: value.len() }
-    }
-
-
-    #[test]
-    fn library_hold_state_machine_cancels_drag_and_triggers_timeout_once() {
-        assert_eq!(hqb_library_hold_begin(88, 10.0, 20.0, 100), 1);
-        assert_eq!(hqb_library_hold_move(88, 15.0, 25.0, 10.0), 0);
-        assert_eq!(hqb_library_hold_expired(88, 500, 560), 0);
-        assert_eq!(hqb_library_hold_expired(88, 660, 560), 1);
-        assert_eq!(hqb_library_hold_expired(88, 700, 560), 0);
-
-        assert_eq!(hqb_library_hold_begin(88, 10.0, 20.0, 1000), 1);
-        assert_eq!(hqb_library_hold_move(88, 50.0, 20.0, 20.0), 1);
-        assert_eq!(hqb_library_hold_expired(88, 2000, 560), 0);
-    }
-
-    #[test]
-    fn library_long_click_debounce_is_centralized_in_rust() {
-        assert_eq!(hqb_library_long_click_decision(89, 1000, 450), 1);
-        assert_eq!(hqb_library_long_click_decision(89, 1200, 450), 0);
-        assert_eq!(hqb_library_was_recently_held(89, 1300, 450), 1);
-        assert_eq!(hqb_library_long_click_decision(89, 1500, 450), 1);
     }
 
 
