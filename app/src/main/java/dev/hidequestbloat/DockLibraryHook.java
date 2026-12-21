@@ -31,9 +31,6 @@ final class DockLibraryHook {
     private static final String ID_LIBRARY = "navigation_button_library";
     private static final String LIGHTNING_SIDELOAD_PKG = "com.threethan.launcher";
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
-    private static final int STATUS_INSET_DP = 10;
-    private static final int TAG_HIDDEN = 0x7ffa0201;
-    private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_LIBRARY_ANCHOR = 0x7ffa0205;
     private static final int TAG_LIBRARY_PARENT_ANCHOR = 0x7ffa0206;
     private static final int TAG_LIBRARY_TARGET_TRANSLATION = 0x7ffa0207;
@@ -564,21 +561,9 @@ private static int configuredDockLengthExtra() {
  * Navigator UI. The first laid-out app tile supplies the real slot width (including margins),
  * so the strip grows and shrinks with pinned + recent items without hard-coding dp values.
  */
-private static final int TAG_ADAPTIVE_DOCK_BASE_WIDTH = 0x7ffa0210;
 private static final int TAG_ADAPTIVE_APPS_BASE_WIDTH = 0x7ffa0211;
 private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0212;
 private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
-/**
- * Stock left edge of the DynamicAppsView inside the AnytimeUI bar (px): stock bar is
- * 1083 px with the apps strip 315 px wide, so the strip starts at 768 px. Auto width
- * keeps this same left offset and lets the bar grow to the right.
- */
-/**
- * Gap between the status pill and the centred icon row in the AnytimeUI bar (px).
- * The auto Dock width is {@code content + 2 * (statusRight + gap)}, so the row sits at
- * the same distance from both bar edges.
- */
-private static final int DOCK_CENTER_GAP_PX = 24;
 private static final String STATUS_VIEW_CLASS =
         "com.oculus.panelapp.anytimeui.bar.status.SystemStatusView";
 private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
