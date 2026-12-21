@@ -1,3 +1,9 @@
+## 1.4.68
+
+- Re-run initial Dock layout after `DynamicAppsView` attaches, including a delayed pass after SystemUX has time to populate its first model snapshot.
+- Keep the entire native Library button subtree visible during hover/focus transitions, not only the outer button View.
+- Preserve unlimited recent apps; no recent-app cap or slider.
+
 ## 1.4.67
 
 - Rebuild the Dock list from Horizon’s actual item types: pinned apps, the complete recent queue, fixed navigation entries, and Library at the far right.
