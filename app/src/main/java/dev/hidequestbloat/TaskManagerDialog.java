@@ -27,17 +27,16 @@ import android.widget.TextView;
 import java.util.concurrent.TimeUnit;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
  * In-SystemUX task switcher opened by double-tapping the Library dock button.
  *
- * Uses only ActivityManager's live task list. UsageStats and process-list fallbacks are
- * intentionally not used: they include apps that were used earlier but are not running.
- * The close action requests a background-process kill and removes the Recents task.
+ * Prefers ActivityManager's live task list and uses only foreground/visible/perceptible/service
+ * processes as a fallback when Horizon denies task enumeration. Rust owns package exclusion,
+ * grouping and duplicate task-ID policy. The close action requests a background-process kill
+ * and removes the Recents task.
  */
 final class TaskManagerDialog {
     private TaskManagerDialog() {}
