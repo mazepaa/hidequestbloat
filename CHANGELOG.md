@@ -1,3 +1,8 @@
+## 1.4.90
+- Disable animations applied directly to the stock Library button while preserving the outer Dock resize animation.
+- Disable intermediate Dock child clipping so measured icon centring does not crop icons at the app-strip viewport edge.
+- Keep the Library button independently anchored to the BarView edge.
+
 ## 1.4.89
 - Restore full-panel DynamicAppsView sizing and centre the measured app-icon group only after the live BarView has completed its ResizeIPC resize.
 - Re-run icon centring when BarView bounds change, so the first layout cannot leave the app row at a stale offset.
