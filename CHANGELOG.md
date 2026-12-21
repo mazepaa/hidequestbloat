@@ -1,3 +1,8 @@
+## 1.4.83
+
+- Lock the stock Library button to BarView's measured right edge after layout; cancel stale SystemUX translation animations instead of competing with them or caching an obsolete translation.
+- Move the app icon row a further 16 px left relative to 1.4.82; keep the Dock length slider at 25 px steps and −100…+200 px.
+
 ## 1.4.82
 - Use Rust's calculated Library slot shift and animate it with Dock resizing; stop fighting the stock edge/translation animation from layout callbacks.
 - Move the app row a further 4 px left within its safe area.
