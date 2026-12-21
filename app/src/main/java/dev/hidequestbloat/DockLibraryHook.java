@@ -57,7 +57,6 @@ final class DockLibraryHook {
     private static native void nativeLibraryHoldEnd(long root);
     private static native int nativeLibraryHoldExpired(long root, long nowMs);
     private static native boolean nativeLibraryWasRecentlyHeld(long root, long nowMs);
-    private static native boolean nativeLibraryLongClickDecision(long root, long nowMs);
     private static native boolean nativeIsLibraryHiddenId(String value);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
