@@ -669,26 +669,27 @@ public final class QuestHooks {
      */
     private static String dockItemKind(Object item) {
         if (item == null) return null;
-        for (Class<?> cls = item.getClass();
-             cls != null && cls != Object.class;
-             cls = cls.getSuperclass()) {
-            for (String fieldName : new String[]{"A00", "A08"}) {
+        try {
+            for (Class<?> cls = item.getClass();
+                 cls != null && cls != Object.class;
+                 cls = cls.getSuperclass()) {
+                java.lang.reflect.Field field;
                 try {
-                    java.lang.reflect.Field field = cls.getDeclaredField(fieldName);
-                    if (!field.getType().isEnum()) continue;
-                    field.setAccessible(true);
-                    Object value = field.get(item);
-                    if (value == null) continue;
-                    String text = ((Enum<?>) value).name();
-                    if ("APP".equals(text) || "LIBRARY".equals(text)
-                            || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
-                        return text;
-                    }
+                    field = cls.getDeclaredField("A00");
                 } catch (NoSuchFieldException ignored) {
-                    // This item class stores the enum in the other known field.
-                } catch (Throwable ignored) { }
+                    continue;
+                }
+                if (field.getType() == int.class) continue;
+                field.setAccessible(true);
+                Object value = field.get(item);
+                if (value == null) continue;
+                String text = value instanceof Enum ? ((Enum<?>) value).name() : value.toString();
+                if ("APP".equals(text) || "LIBRARY".equals(text)
+                        || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
+                    return text;
+                }
             }
-        }
+        } catch (Throwable ignored) { }
         return null;
     }
 
