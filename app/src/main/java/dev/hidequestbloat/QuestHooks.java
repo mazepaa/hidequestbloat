@@ -91,8 +91,6 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_BG = 0x7ffa0209;
     private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
-    private static final int TAG_LIBRARY_OBSERVER = 0x7ffa020d;
-    private static final int TAG_LIBRARY_LAYOUT_LISTENER = 0x7ffa020c;
     private static final java.util.Map<Object, WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, WeakReference<ViewGroup>>());
     // A module classloader may be shared across more than one target package. Track each
@@ -188,7 +186,6 @@ public final class QuestHooks {
             installDynamicAppsAdapterFilter(lpparam.classLoader);
             installDynamicAppsDataSourceFilter(lpparam.classLoader);
             installDynamicAppsViewModelFilter(lpparam.classLoader);
-            installLibraryDockLifecycleHook(lpparam.classLoader);
             installAdaptiveDockWidth(lpparam.classLoader);
             installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
@@ -482,143 +479,70 @@ public final class QuestHooks {
                         Object result = param.getResult();
                         if (!(result instanceof java.util.List)) return;
                         java.util.List<?> source = (java.util.List<?>) result;
-
-                        java.util.ArrayList<Object> pinnedItems = new java.util.ArrayList<>();
-                        java.util.ArrayList<Object> sourceRecentItems = new java.util.ArrayList<>();
-                        java.util.ArrayList<Object> libraryItems = new java.util.ArrayList<>();
-                        java.util.ArrayList<Object> navigationItems = new java.util.ArrayList<>();
-                        java.util.ArrayList<Object> dividerItems = new java.util.ArrayList<>();
-                        boolean afterLibraryBoundary = false;
+                        int limit = Integer.MAX_VALUE;
+                        // A0V returns the Dock's native item order. Preserve Library and navigation entries
+                        // exactly where SystemUX placed them; only remove hidden app entries.
+                        java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
                         int removedHidden = 0;
-
-                        // A0V places its LIBRARY item before the visible recent subset.
-                        // Split the snapshot at that boundary instead of treating everything
-                        // after it as pinned or inserting a second recent list around it.
+                        int hiddenRemaining = 0;
+                        boolean seenDivider = false;
+                        int recentKept = 0;
+                        int recentDropped = 0;
+                        int pinnedKept = 0;
                         for (Object item : source) {
                             String kind = dockItemKind(item);
+                            if ("DIVIDER".equals(kind)) {
+                                seenDivider = true;
+                                filtered.add(item);
+                                continue;
+                            }
+                            if (!seenDivider && "LIBRARY".equals(kind)) {
+                                // No pinned part/divider present; Library still must survive.
+                                filtered.add(item);
+                                continue;
+                            }
                             String packageName = dynamicAdapterItemPackage(item);
                             if (packageName != null && HIDDEN_PINS.contains(packageName)) {
                                 removedHidden++;
                                 continue;
                             }
+                            if (!seenDivider) {
+                                pinnedKept++;
+                                filtered.add(item);
+                                continue;
+                            }
                             if ("LIBRARY".equals(kind)) {
-                                libraryItems.add(item);
-                                afterLibraryBoundary = true;
-                            } else if ("NAVIGATION_ITEM".equals(kind)) {
-                                navigationItems.add(item);
-                            } else if ("DIVIDER".equals(kind)) {
-                                dividerItems.add(item);
-                                afterLibraryBoundary = true;
-                            } else if (afterLibraryBoundary) {
-                                sourceRecentItems.add(item);
+                                filtered.add(item);
+                                continue;
+                            }
+                            if (recentKept < limit) {
+                                recentKept++;
+                                filtered.add(item);
                             } else {
-                                pinnedItems.add(item);
+                                recentDropped++;
                             }
                         }
-
-                        // A09() is a read-only snapshot builder in this SystemUX build:
-                        // it copies A0B (visible recents) and A0A (overflow queue) into a
-                        // fresh ArrayList. It does not mutate the model or adapter.
-                        java.util.ArrayList<Object> allRecentItems = new java.util.ArrayList<>();
-                        java.util.HashSet<String> recentPackages = new java.util.HashSet<>();
-                        java.util.HashSet<String> pinnedPackages = new java.util.HashSet<>();
-                        for (Object pinned : pinnedItems) {
-                            String packageName = dynamicAdapterItemPackage(pinned);
-                            if (packageName != null) pinnedPackages.add(packageName);
-                        }
-                        java.util.Set<Object> recentIdentities =
-                                java.util.Collections.newSetFromMap(
-                                        new java.util.IdentityHashMap<Object, Boolean>());
-                        boolean fullQueueRead = false;
-                        try {
-                            Object dynamicModel =
-                                    XposedHelpers.getObjectField(param.thisObject, "A02");
-                            java.lang.reflect.Method allRecentMethod =
-                                    dynamicModel.getClass().getDeclaredMethod("A09");
-                            allRecentMethod.setAccessible(true);
-                            Object allRecentResult = allRecentMethod.invoke(dynamicModel);
-                            if (allRecentResult instanceof java.util.List) {
-                                fullQueueRead = true;
-                                for (Object candidate : (java.util.List<?>) allRecentResult) {
-                                    if (!"APP".equals(dockItemKind(candidate))) continue;
-                                    String candidatePackage =
-                                            dynamicAdapterItemPackage(candidate);
-                                    if (candidatePackage != null
-                                            && (HIDDEN_PINS.contains(candidatePackage)
-                                            || pinnedPackages.contains(candidatePackage))) continue;
-                                    if (candidatePackage != null) {
-                                        if (!recentPackages.add(candidatePackage)) continue;
-                                    } else if (!recentIdentities.add(candidate)) {
-                                        continue;
-                                    }
-                                    allRecentItems.add(candidate);
-                                }
-                            }
-                        } catch (Throwable t) {
-                            LogGate.log(TAG + ": full recent queue snapshot unavailable: " + t);
-                        }
-
-                        // If A09 is unavailable on a Horizon variant, retain the visible
-                        // recent subset from A0V rather than dropping the whole section.
-                        java.util.ArrayList<Object> recentItems =
-                                fullQueueRead && (!allRecentItems.isEmpty()
-                                        || sourceRecentItems.isEmpty())
-                                        ? allRecentItems : sourceRecentItems;
-                        if (!fullQueueRead) {
-                            for (Object item : recentItems) {
-                                String packageName = dynamicAdapterItemPackage(item);
-                                if (packageName != null && HIDDEN_PINS.contains(packageName)) {
-                                    removedHidden++;
+                        if (recentKept == 0) {
+                            // Nothing recent to separate: the divider would be a stray line.
+                            for (int i = filtered.size() - 1; i >= 0; i--) {
+                                if ("DIVIDER".equals(dockItemKind(filtered.get(i)))) {
+                                    filtered.remove(i);
                                 }
                             }
                         }
-
-                        java.util.ArrayList<Object> filtered =
-                                new java.util.ArrayList<>(pinnedItems.size()
-                                        + dividerItems.size() + recentItems.size()
-                                        + navigationItems.size() + libraryItems.size());
-                        filtered.addAll(pinnedItems);
-                        if (!recentItems.isEmpty()) filtered.addAll(dividerItems);
-                        filtered.addAll(recentItems);
-                        // The NAVIGATION_ITEM is Horizon's library_system_app entry
-                        // (AUI_BAR_LIBRARY). Keep it after the LIBRARY marker and all recents
-                        // so the actual Library button is the final Dock item.
-                        filtered.addAll(libraryItems);
-                        filtered.addAll(navigationItems);
-
-                        int pinnedKept = pinnedItems.size();
-                        int recentKept = recentItems.size();
-                        dockPinnedCount = pinnedKept;
                         dockRecentCount = recentKept;
-                        dockFixedCount = navigationItems.size() + libraryItems.size();
-                        dockDividerCount = recentKept > 0 ? dividerItems.size() : 0;
-
-                        boolean changed = filtered.size() != source.size();
-                        if (!changed) {
-                            for (int i = 0; i < filtered.size(); i++) {
-                                if (filtered.get(i) != source.get(i)) {
-                                    changed = true;
-                                    break;
-                                }
-                            }
+                        if (pinnedKept > 0) dockPinnedCount = pinnedKept;
+                        if (removedHidden > 0 || filtered.size() != source.size()) {
+                            param.setResult(filtered);
                         }
-                        if (changed) param.setResult(filtered);
-
-                        if (removedHidden > 0 || changed || pinnedKept > 0 || recentKept > 0) {
-                            java.util.ArrayList<String> itemKinds = new java.util.ArrayList<>();
-                            for (Object entry : filtered) {
-                                itemKinds.add(dockItemKind(entry) + ":"
-                                        + String.valueOf(dynamicAdapterItemPackage(entry)));
-                            }
+                        if (recentDropped > 0 || removedHidden > 0 || pinnedKept > 0) {
                             String message = TAG + ": DynamicAppsViewModel.A0V source="
                                     + source.size() + " pinned=" + pinnedKept
-                                    + " recent=" + recentKept
-                                    + " fixed=" + dockFixedCount
-                                    + " divider=" + dockDividerCount
+                                    + " recentShown=" + recentKept
+                                    + " recentDropped=" + recentDropped
                                     + " hiddenRemoved=" + removedHidden
-                                    + " fullQueue=" + fullQueueRead
-                                    + " out=" + filtered.size()
-                                    + " order=" + itemKinds;
+                                    + " recentLimit=unlimited
+                                    + " out=" + filtered.size();
                             LogGate.log(message);
                             XposedBridge.log(message);
                         }
@@ -911,134 +835,6 @@ public final class QuestHooks {
      * DynamicAppsView.onLayout is not a reliable first-inflation signal: on some Horizon builds
      * it runs only after a pin/history update. Observe the actual BarView lifecycle instead.
      */
-    /**
-     * Follow the native BarView lifecycle like the clock/status row: arm and position the
-     * Library control on attach/layout, but leave all visibility decisions to SystemUX.
-     */
-    private static void installLibraryDockLifecycleHook(ClassLoader cl) {
-        try {
-            final Class<?> barClass = Class.forName(
-                    "com.oculus.panelapp.anytimeui.bar.BarView", false, cl);
-            java.util.Set<XC_MethodHook.Unhook> attached =
-                    XposedBridge.hookAllMethods(barClass, "onAttachedToWindow", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof View) {
-                        ensureLibraryButton((View) param.thisObject);
-                    }
-                }
-            });
-            java.util.Set<XC_MethodHook.Unhook> layouts =
-                    XposedBridge.hookAllMethods(barClass, "onLayout", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof View) {
-                        ensureLibraryButton((View) param.thisObject);
-                    }
-                }
-            });
-            java.util.Set<XC_MethodHook.Unhook> detached =
-                    XposedBridge.hookAllMethods(barClass, "onDetachedFromWindow", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) {
-                    if (param.thisObject instanceof View) {
-                        clearLibraryLayoutObserver((View) param.thisObject);
-                    }
-                }
-            });
-            // Horizon can replace a BarView's ViewTreeObserver after detach/reattach. Keep
-            // the native Library control visible even if SystemUX tries to hide it later.
-            java.util.Set<XC_MethodHook.Unhook> visibility =
-                    XposedBridge.hookAllMethods(View.class, "setVisibility", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        if (!(param.thisObject instanceof View) || param.args == null
-                                || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
-                        View target = (View) param.thisObject;
-                        // Horizon may toggle a child inside the native Library control
-                        // during pointer hover/focus transitions. Protect the whole subtree,
-                        // not only the outer navigation_button_library view.
-                        if (isLibraryTarget(target) && Prefs.libraryRemap(target.getContext())
-                                && ((Integer) param.args[0]) != View.VISIBLE) {
-                            param.args[0] = View.VISIBLE;
-                            LogGate.log(TAG + ": blocked Library subtree visibility hide"
-                                    + " target=" + target.getClass().getName()
-                                    + " id=" + target.getId());
-                        }
-                    } catch (Throwable t) {
-                        LogGate.log(TAG + ": Library visibility guard failed: " + t);
-                    }
-                }
-            });
-            LogGate.log(TAG + ": Library BarView lifecycle hooks attached="
-                    + (attached == null ? 0 : attached.size()) + " layout="
-                    + (layouts == null ? 0 : layouts.size()) + " detached="
-                    + (detached == null ? 0 : detached.size()) + " visibility="
-                    + (visibility == null ? 0 : visibility.size()));
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": Library BarView lifecycle hook failed: " + t);
-        }
-    }
-
-    /** Keep the native Library control present and aligned as soon as the BarView is laid out. */
-    private static void ensureLibraryButton(final View bar) {
-        if (!(bar instanceof ViewGroup)) return;
-        try {
-            ViewTreeObserver observer = bar.getViewTreeObserver();
-            Object previousObserver = bar.getTag(TAG_LIBRARY_LAYOUT_LISTENER);
-            Object previousListener = bar.getTag(TAG_LIBRARY_OBSERVER);
-            if (observer.isAlive() && previousObserver != observer) {
-                if (previousObserver instanceof ViewTreeObserver
-                        && previousListener instanceof ViewTreeObserver.OnGlobalLayoutListener) {
-                    try {
-                        ViewTreeObserver old = (ViewTreeObserver) previousObserver;
-                        if (old.isAlive()) old.removeOnGlobalLayoutListener(
-                                (ViewTreeObserver.OnGlobalLayoutListener) previousListener);
-                    } catch (Throwable ignored) { }
-                }
-                ViewTreeObserver.OnGlobalLayoutListener listener =
-                        new ViewTreeObserver.OnGlobalLayoutListener() {
-                    @Override public void onGlobalLayout() {
-                        applyLibraryButtonLayout(bar);
-                    }
-                };
-                observer.addOnGlobalLayoutListener(listener);
-                bar.setTag(TAG_LIBRARY_LAYOUT_LISTENER, observer);
-                bar.setTag(TAG_LIBRARY_OBSERVER, listener);
-            }
-            applyLibraryButtonLayout(bar);
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": Library layout observer failed: " + t);
-        }
-    }
-
-    private static void clearLibraryLayoutObserver(View bar) {
-        if (bar == null) return;
-        try {
-            Object observer = bar.getTag(TAG_LIBRARY_LAYOUT_LISTENER);
-            Object listener = bar.getTag(TAG_LIBRARY_OBSERVER);
-            if (observer instanceof ViewTreeObserver
-                    && listener instanceof ViewTreeObserver.OnGlobalLayoutListener) {
-                ViewTreeObserver tree = (ViewTreeObserver) observer;
-                if (tree.isAlive()) tree.removeOnGlobalLayoutListener(
-                        (ViewTreeObserver.OnGlobalLayoutListener) listener);
-            }
-        } catch (Throwable ignored) { }
-        bar.setTag(TAG_LIBRARY_LAYOUT_LISTENER, null);
-        bar.setTag(TAG_LIBRARY_OBSERVER, null);
-    }
-
-    private static void applyLibraryButtonLayout(View bar) {
-        if (bar == null || bar.getWidth() <= 0) return;
-        View lib = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
-        if (lib == null) return;
-        try {
-            armLibraryButton(bar, PKG_SYSTEMUX);
-            if (lib.getVisibility() != View.VISIBLE) lib.setVisibility(View.VISIBLE);
-            if (lib.getAlpha() < 0.99f) lib.setAlpha(1f);
-            alignLibraryButtonRight(bar);
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": Library visibility/alignment failed: " + t);
-        }
-    }
-
     private static void installAdaptiveDockWidth(ClassLoader cl) {
         try {
             final Class<?> activityClass = Class.forName(
@@ -1433,7 +1229,7 @@ public final class QuestHooks {
         // are only a fallback when RecyclerView/its adapter is not available; taking max()
         // here can preserve stale slots after the adapter has removed items.
         int modelCount = dockPinnedCount + dockRecentCount
-                + dockDividerCount + dockFixedCount;
+                + (dockRecentCount > 0 ? 1 : 0) + 1;
         if (!adapterCountKnown) count = modelCount;
         LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
                 + " (" + adapterInfo + ") pinned=" + dockPinnedCount + " recent=" + dockRecentCount
@@ -1488,11 +1284,6 @@ public final class QuestHooks {
             bar = (View) bar.getParent();
             if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
         }
-
-        // Resolve the stock Library control from the actual AnytimeUI BarView root.
-        // Activity decor alone may not contain the dock's independently hosted view tree.
-        armLibraryButton(bar, PKG_SYSTEMUX);
-        alignLibraryButtonRight(bar);
 
         // The strip is right-aligned inside the BarView (its right edge is the bar's right
         // edge). Give it exactly the content width and shift it left by half of the spare
@@ -1660,8 +1451,6 @@ public final class QuestHooks {
     // Counts are captured from the actual SystemUX pin store and recent-app model.
     private static volatile int dockPinnedCount;
     private static volatile int dockRecentCount;
-    private static volatile int dockFixedCount;
-    private static volatile int dockDividerCount;
     private static final java.util.Set<Class<?>> PIN_HOOKED =
             java.util.Collections.synchronizedSet(new java.util.HashSet<Class<?>>());
 
@@ -2971,31 +2760,26 @@ public final class QuestHooks {
         // Keep the root eligible for a long press. Child views are armed by their own
         // onAttachedToWindow callback so whichever child receives the touch can trigger it.
         lib.setLongClickable(true);
-    }
 
-    /** Align the Library control to the BarView's right edge using the same dp inset
-     * as the clock/status pill on the left. The app strip remains independently centred. */
-    private static void alignLibraryButtonRight(View bar) {
-        if (bar == null || bar.getWidth() <= 0) return;
-        View lib = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
-        if (lib == null || lib.getWidth() <= 0) return;
-        try {
+        // The app icons stay centred as a group, but Library is an independent right-edge
+        // control. Match its outer inset to the status/clock pill on the left.
+        View bar = lib;
+        while (bar.getParent() instanceof View) {
+            bar = (View) bar.getParent();
+            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
+        }
+        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())
+                && bar.getWidth() > 0 && lib.getWidth() > 0) {
+            int dp = Prefs.dockInset(decor.getContext());
+            if (dp <= 0) dp = STATUS_INSET_DP;
+            float inset = dp * decor.getResources().getDisplayMetrics().density;
             int[] barLocation = new int[2];
             int[] libraryLocation = new int[2];
             bar.getLocationOnScreen(barLocation);
             lib.getLocationOnScreen(libraryLocation);
-            int insetDp = Prefs.dockInset(bar.getContext());
-            if (insetDp <= 0) insetDp = STATUS_INSET_DP;
-            float insetPx = insetDp * bar.getResources().getDisplayMetrics().density;
-            float currentRight = libraryLocation[0] - barLocation[0] + lib.getWidth();
-            float delta = bar.getWidth() - insetPx - currentRight;
-            if (Math.abs(delta) > 0.75f) {
-                lib.setTranslationX(lib.getTranslationX() + delta);
-                LogGate.log(TAG + ": Library right aligned; inset=" + insetDp
-                        + "dp delta=" + Math.round(delta) + "px");
-            }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": Library right alignment failed: " + t);
+            float desiredRight = barLocation[0] + bar.getWidth() - inset;
+            float delta = desiredRight - (libraryLocation[0] + lib.getWidth());
+            if (Math.abs(delta) > 0.5f) lib.setTranslationX(lib.getTranslationX() + delta);
         }
     }
 
