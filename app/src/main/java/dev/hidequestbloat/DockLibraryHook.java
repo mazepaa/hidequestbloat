@@ -1064,13 +1064,9 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     if (id == 0) return;
     View library = ((ViewGroup) bar).findViewById(id);
     if (library == null || library.getWidth() <= 0 || !library.isAttachedToWindow()) return;
-    View panel = bar.getRootView();
-    Activity activity = findActivity(bar.getContext());
-    if (activity != null && activity.getWindow() != null) {
-        View decor = activity.getWindow().getDecorView();
-        if (decor != null && decor.getWidth() > 0) panel = decor;
-    }
-    if (panel == null || panel.getWidth() <= 0) panel = bar;
+    // The Library belongs to BarView. Anchor it to that exact stock container,
+    // never to an Activity decor root that may represent a different window extent.
+    View panel = bar;
     int[] panelLocation = new int[2];
     int[] libraryLocation = new int[2];
     panel.getLocationOnScreen(panelLocation);
@@ -1221,11 +1217,12 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
-    // Rust returns the exact symmetric safe-span origin; Java applies no visual bias.
-    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
+    // Rust determines the required panel width, but not the final icon position.
+    // Horizon may apply different insets to the Activity window and BarView, so centre
+    // the actually laid-out app tiles between the live status and Library controls.
     boolean changed = false;
-    if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
-        apps.setPadding(appStart, apps.getPaddingTop(), 0, apps.getPaddingBottom());
+    if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
+        apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
         changed = true;
     }
     if (appsLp.width != targetPanel) {
@@ -1233,24 +1230,59 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         apps.setLayoutParams(appsLp);
         changed = true;
     }
-    if (Math.abs(apps.getTranslationX()) > 0.5f) {
-        apps.setTranslationX(0);
-        changed = true;
-    }
-    if (changed) {
-        apps.requestLayout();
-        LogGate.log(TAG + ": adaptive Dock centred app strip appContent="
-                + (contentPx - libraryWidth) + " combinedContent=" + contentPx
-                + " panel=" + targetPanel + " stripShift=" + stripShift
-                + " libraryWidth=" + libraryWidth + " clockWidth=" + statusWidth
-                + " pitch=" + pitch
-                + " edgeInset=" + edgeInset + " items=" + count
-                + " padLeft=" + apps.getPaddingLeft()
-                + " stripTx=" + apps.getTranslationX()
-                + " davW=" + apps.getWidth());
-    }
-    // Keep the stock Library control aligned to the stable outer panel edge.
+    if (changed) apps.requestLayout();
+
+    // Keep the stock Library at the same measured edge inset as the clock before
+    // calculating the free span for the icon group.
     positionLibraryAtDockEdge(bar, edgeInset);
+    int[] barLocation = new int[2];
+    bar.getLocationOnScreen(barLocation);
+    int safeLeft = barLocation[0] + DOCK_CENTER_GAP_PX;
+    int safeRight = barLocation[0] + bar.getWidth() - edgeInset - DOCK_CENTER_GAP_PX;
+    if (bar instanceof ViewGroup) {
+        for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
+            View child = ((ViewGroup) bar).getChildAt(i);
+            if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+                int[] location = new int[2];
+                child.getLocationOnScreen(location);
+                safeLeft = location[0] + child.getWidth() + DOCK_CENTER_GAP_PX;
+                break;
+            }
+        }
+        if (libraryView != null && libraryView.getVisibility() == View.VISIBLE
+                && libraryView.getWidth() > 0) {
+            int[] location = new int[2];
+            libraryView.getLocationOnScreen(location);
+            safeRight = location[0] - DOCK_CENTER_GAP_PX;
+        }
+    }
+
+    int appLeft = Integer.MAX_VALUE;
+    int appRight = Integer.MIN_VALUE;
+    for (View tile : tileCandidates) {
+        if (tile == null || tile.getVisibility() != View.VISIBLE || tile.getWidth() <= 0
+                || tile.getWidth() * 4 < tileWidth * 3) continue;
+        int[] location = new int[2];
+        tile.getLocationOnScreen(location);
+        appLeft = Math.min(appLeft, location[0]);
+        appRight = Math.max(appRight, location[0] + tile.getWidth());
+    }
+    if (appLeft < appRight && safeRight > safeLeft) {
+        float groupCenter = (appLeft + appRight) / 2f;
+        float freeCenter = (safeLeft + safeRight) / 2f;
+        float targetTranslation = apps.getTranslationX() + freeCenter - groupCenter;
+        if (Math.abs(apps.getTranslationX() - targetTranslation) > 0.5f) {
+            apps.setTranslationX(targetTranslation);
+        }
+        LogGate.log(TAG + ": measured Dock centring apps=" + appLeft + ".." + appRight
+                + " safe=" + safeLeft + ".." + safeRight
+                + " delta=" + Math.round(freeCenter - groupCenter)
+                + " tx=" + Math.round(targetTranslation)
+                + " panel=" + targetPanel + " items=" + count);
+    } else {
+        LogGate.log(TAG + ": measured Dock centring deferred appBounds="
+                + appLeft + ".." + appRight + " safe=" + safeLeft + ".." + safeRight);
+    }
     requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
 }
 
