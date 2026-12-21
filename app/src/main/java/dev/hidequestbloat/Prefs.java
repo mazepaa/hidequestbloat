@@ -133,7 +133,12 @@ final class Prefs {
 
     static int read(Context c, String key, int def) {
         try {
-            return Settings.System.getInt(c.getContentResolver(), key, def);
+            String value = Settings.System.getString(c.getContentResolver(), key);
+            if (value == null && key != null && key.startsWith("hqb_")) {
+                value = Settings.System.getString(c.getContentResolver(),
+                        "questalpha_" + key.substring(4));
+            }
+            return value == null ? def : Integer.parseInt(value);
         } catch (Throwable t) {
             return def;
         }
