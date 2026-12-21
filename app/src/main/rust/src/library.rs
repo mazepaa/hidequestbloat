@@ -15,7 +15,7 @@ fn library_taps() -> &'static Mutex<HashMap<u64, TapState>> {
 
 const LIBRARY_DUPLICATE_GUARD_MS: u64 = 85;
 const LIBRARY_DOUBLE_TAP_WINDOW_MS: u64 = 360;
-const LIBRARY_HOLD_TIMEOUT_MS: u64 = 560;
+const LIBRARY_HOLD_TIMEOUT_MS: u64 = 500;
 const LIBRARY_HOLD_DEBOUNCE_MS: u64 = 450;
 const LIBRARY_TOUCH_SLOP_MULTIPLIER: f32 = 2.5;
 // Generous tolerance for controller-ray drift while holding the Library button: a small
@@ -188,8 +188,8 @@ mod tests {
         hqb_library_hold_end(root);
         assert_eq!(hqb_library_hold_begin(root, 1000, 10.0, 20.0), 1);
         assert_eq!(hqb_library_hold_move(root, 12.0, 22.0, 28.0), 1);
-        assert_eq!(hqb_library_hold_expired(root, 1559), 0);
-        assert_eq!(hqb_library_hold_expired(root, 1560), 1);
+        assert_eq!(hqb_library_hold_expired(root, 1499), 0);
+        assert_eq!(hqb_library_hold_expired(root, 1500), 1);
         assert_eq!(hqb_library_was_recently_held(root, 1600), 1);
         assert_eq!(hqb_library_tap_decision(root, 1600), 1);
         assert_eq!(hqb_library_hold_begin(root, 2000, 10.0, 20.0), 1);
