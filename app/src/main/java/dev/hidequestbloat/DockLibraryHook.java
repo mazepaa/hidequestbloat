@@ -34,6 +34,7 @@ final class DockLibraryHook {
     private static final int STATUS_INSET_DP = 10;
     private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
+    private static final int TAG_LIBRARY_ANCHOR = 0x7ffa0205;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
@@ -994,12 +995,70 @@ private static Activity findActivity(Context context) {
 private static final float LIBRARY_SYMMETRY_SHIFT_DP = 5.0f;
 
 /** Keep the standalone stock Library control at a fixed inset from BarView's right edge. */
+private static View findBarView(View view) {
+    View current = view;
+    while (current != null) {
+        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(current.getClass().getName())) {
+            return current;
+        }
+        android.view.ViewParent parent = current.getParent();
+        current = parent instanceof View ? (View) parent : null;
+    }
+    return null;
+}
+
 private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     if (!(bar instanceof ViewGroup) || bar.getWidth() <= 0) return;
     int id = libraryIdFor(bar.getContext());
     if (id == 0) return;
     View library = ((ViewGroup) bar).findViewById(id);
     if (library == null || library.getWidth() <= 0 || !library.isAttachedToWindow()) return;
+
+    // Re-anchor after every BarView/Library layout. A RecyclerView relayout or a
+    // change in the number of app tiles must never become the Library's position source.
+    if (bar.getTag(TAG_LIBRARY_ANCHOR) == null) {
+        bar.setTag(TAG_LIBRARY_ANCHOR, Boolean.TRUE);
+        bar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View view, int left, int top, int right,
+                    int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                if (view instanceof ViewGroup) {
+                    int currentInset = 0;
+                    ViewGroup group = (ViewGroup) view;
+                    for (int i = 0; i < group.getChildCount(); i++) {
+                        View child = group.getChildAt(i);
+                        if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+                            currentInset = Math.round(child.getTranslationX());
+                            break;
+                        }
+                    }
+                    positionLibraryAtDockEdge(view, currentInset);
+                }
+            }
+        });
+    }
+    if (library.getTag(TAG_LIBRARY_ANCHOR) == null) {
+        library.setTag(TAG_LIBRARY_ANCHOR, Boolean.TRUE);
+        library.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View view, int left, int top, int right,
+                    int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                View parent = findBarView(view);
+                if (parent != null) {
+                    int currentInset = 0;
+                    if (parent instanceof ViewGroup) {
+                        ViewGroup group = (ViewGroup) parent;
+                        for (int i = 0; i < group.getChildCount(); i++) {
+                            View child = group.getChildAt(i);
+                            if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+                                currentInset = Math.round(child.getTranslationX());
+                                break;
+                            }
+                        }
+                    }
+                    positionLibraryAtDockEdge(parent, currentInset);
+                }
+            }
+        });
+    }
 
     int[] barLocation = new int[2];
     int[] libraryLocation = new int[2];
@@ -1011,12 +1070,13 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
             * bar.getResources().getDisplayMetrics().density);
     int rightInset = Math.max(0, clockInset - symmetryShift);
     float targetRight = barLocation[0] + bar.getWidth() - rightInset;
-    float currentRight = libraryLocation[0] + library.getWidth();
-    float delta = targetRight - currentRight;
-    if (Math.abs(delta) > 0.5f) {
-        library.setTranslationX(library.getTranslationX() + delta);
-        LogGate.log(TAG + ": Library anchored to BarView right edge delta="
-                + Math.round(delta) + " inset=" + rightInset
+    float untransformedRight = libraryLocation[0] + library.getWidth()
+            - library.getTranslationX();
+    float targetTranslation = library.getTranslationX() + targetRight - untransformedRight;
+    if (Math.abs(targetTranslation - library.getTranslationX()) > 0.5f) {
+        library.setTranslationX(targetTranslation);
+        LogGate.log(TAG + ": Library fixed to BarView right edge tx="
+                + Math.round(targetTranslation) + " inset=" + rightInset
                 + " barWidth=" + bar.getWidth());
     }
 }
