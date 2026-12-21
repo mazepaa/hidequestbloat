@@ -65,6 +65,7 @@ final class DockLibraryHook {
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames, String[] hiddenNames);
+    private static native String[] nativeNormalizeNavigatorHidden(String[] hiddenItems);
     private static native int[] nativeFilterDockItems(String[] packageNames, int[] itemKinds,
             String[] hiddenNames);
 
@@ -124,6 +125,23 @@ private static void installDynamicPinFilter(ClassLoader cl) {
 }
 
 
+
+private static java.util.ArrayList<String> normalizeNavigatorHidden(
+        java.util.Collection<?> source) {
+    java.util.ArrayList<String> input = new java.util.ArrayList<>();
+    if (source != null) {
+        for (Object value : source) {
+            if (value instanceof String) input.add((String) value);
+        }
+    }
+    String[] normalized = nativeNormalizeNavigatorHidden(input.toArray(new String[0]));
+    if (normalized == null) {
+        LogGate.log(TAG + ": Rust navigator visibility policy failed; preserving stock result");
+        return null;
+    }
+    return new java.util.ArrayList<>(java.util.Arrays.asList(normalized));
+}
+
 /**
  * SystemUX keeps explicitly hidden navigator items in
  * shared_prefs/navigator_hidden_preferences.xml under the "hide_items_4navigator" string-set key.
@@ -147,20 +165,14 @@ private static void installNavigatorHiddenFilter(ClassLoader cl) {
                                 + (result == null ? "null" : result.getClass().getName()));
                         return;
                     }
-                    java.util.ArrayList<Object> hidden =
-                            new java.util.ArrayList<>((java.util.List<?>) result);
-                    boolean changed = false;
-                    if (!hidden.contains(LIGHTNING_SIDELOAD_PKG)) {
-                        hidden.add(LIGHTNING_SIDELOAD_PKG);
-                        changed = true;
-                    }
-                    if (!hidden.contains(LIGHTNING_METASTORE_PKG)) {
-                        hidden.add(LIGHTNING_METASTORE_PKG);
-                        changed = true;
-                    }
+                    java.util.ArrayList<String> hidden =
+                            normalizeNavigatorHidden((java.util.Collection<?>) result);
+                    if (hidden == null) return;
+                    boolean changed = !hidden.equals(result);
                     if (changed) param.setResult(hidden);
-                    String message = TAG + ": NavigatorItemHidingDataStorageManager.A00"
-                            + " count=" + hidden.size() + " lightningAdded=" + changed;
+                    String message = TAG + ": Rust NavigatorItemHidingDataStorageManager.A00"
+                            + " count=" + hidden.size() + " normalized=" + changed
+                            + " stockLibraryUnhidden=true";
                     LogGate.log(message);
                     XposedBridge.log(message);
                 } catch (Throwable t) {
@@ -190,17 +202,17 @@ private static void installNavigatorHiddenFilter(ClassLoader cl) {
                     if (param.args == null || param.args.length < 1
                             || !"hide_items_4navigator".equals(param.args[0])) return;
                     Object result = param.getResult();
-                    java.util.Set<String> hidden = new java.util.HashSet<>();
-                    if (result instanceof java.util.Set) {
-                        for (Object value : (java.util.Set<?>) result) {
-                            if (value instanceof String) hidden.add((String) value);
-                        }
-                    }
-                    boolean changed = hidden.add(LIGHTNING_SIDELOAD_PKG);
-                    changed |= hidden.add(LIGHTNING_METASTORE_PKG);
+                    java.util.Collection<?> source = result instanceof java.util.Collection
+                            ? (java.util.Collection<?>) result : java.util.Collections.emptySet();
+                    java.util.ArrayList<String> normalized = normalizeNavigatorHidden(source);
+                    if (normalized == null) return;
+                    java.util.Set<String> hidden = new java.util.HashSet<>(normalized);
+                    boolean changed = !(result instanceof java.util.Set)
+                            || !hidden.equals(result);
                     if (changed) param.setResult(hidden);
-                    String message = TAG + ": navigator prefs fallback hit; injected="
-                            + changed + " count=" + hidden.size();
+                    String message = TAG + ": Rust navigator prefs fallback hit; normalized="
+                            + changed + " count=" + hidden.size()
+                            + " stockLibraryUnhidden=true";
                     LogGate.log(message);
                     XposedBridge.log(message);
                 } catch (Throwable t) {
