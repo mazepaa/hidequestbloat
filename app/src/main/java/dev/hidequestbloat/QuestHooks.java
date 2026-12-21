@@ -241,9 +241,7 @@ public final class QuestHooks {
      * inside VrShell, where this hook already runs; only our package is allowed through.
      */
 
-    private static void hideIds(View decor, String pkg, String[] ids) {
-        for (String id : ids) setVisibilityById(decor, pkg, id, View.GONE);
-    }
+
 
     /**
      * Makes the call banner transparent instead of hiding it.
@@ -304,17 +302,7 @@ public final class QuestHooks {
      */
 
 
-    private static void setWidth(View v, int width) {
-        try {
-            ViewGroup.LayoutParams lp = v.getLayoutParams();
-            if (lp != null && lp.width != width) {
-                lp.width = width;
-                v.setLayoutParams(lp);
-            }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": width pin failed: " + t);
-        }
-    }
+
 
     /** The pill must not touch the rounded left edge of the dock bar. */
 
@@ -325,76 +313,14 @@ public final class QuestHooks {
      */
 
 
-    private static final class ClickAction {
-        final View view;
-        final View.OnClickListener listener;
 
-        ClickAction(View view, View.OnClickListener listener) {
-            this.view = view;
-            this.listener = listener;
-        }
-    }
 
-    private static View findLibraryRoot(View v) {
-        int id = libraryIdFor(v == null ? null : v.getContext());
-        View current = v;
-        for (int i = 0; i < 12 && current != null; i++) {
-            if (id != 0 && current.getId() == id) return current;
-            android.view.ViewParent parent = current.getParent();
-            current = parent instanceof View ? (View) parent : null;
-        }
-        return null;
-    }
+
 
     /** Returns both the original listener and the exact child it was attached to. */
-    private static ClickAction findClickAction(View v) {
-        try {
-            Object info = XposedHelpers.getObjectField(v, "mListenerInfo");
-            if (info != null) {
-                Object listener = XposedHelpers.getObjectField(info, "mOnClickListener");
-                if (listener instanceof View.OnClickListener) {
-                    return new ClickAction(v, (View.OnClickListener) listener);
-                }
-            }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": listener read failed on " + v.getClass().getName() + ": " + t);
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                ClickAction found = findClickAction(g.getChildAt(i));
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
 
-    private static void launchLightning(Context ctx) {
-        // Prefer the regular sideloaded build. The Meta Store build uses the
-        // ".metastore" applicationId suffix; both share the same launcher code.
-        final String[] packages = {
-                LIGHTNING_SIDELOAD_PKG,
-                LIGHTNING_METASTORE_PKG
-        };
-        android.content.pm.PackageManager pm = ctx.getPackageManager();
-        for (String packageName : packages) {
-            try {
-                Intent intent = pm.getLaunchIntentForPackage(packageName);
-                if (intent == null) continue;
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(intent);
-                LogGate.log(TAG + ": Lightning launched (" + packageName + ")");
-                return;
-            } catch (Throwable t) {
-                LogGate.log(TAG + ": Lightning launch failed for "
-                        + packageName + ": " + t);
-            }
-        }
-        // The remap must never leave the Library button dead when Lightning is absent,
-        // hidden by the package manager, or cannot be started.
-        LogGate.log(TAG + ": Lightning unavailable; opening stock Horizon Library");
-        launchStockLibrary(ctx);
-    }
+
+
 
     /**
      * Prefer the stable resource id, but do not depend on it being present on every Horizon
@@ -411,24 +337,9 @@ public final class QuestHooks {
 
 
 
-    private static void setVisibilityById(View root, String pkg, String idName, int visibility) {
-        View v = findById(root, pkg, idName);
-        if (v != null) setVisibility(v, visibility, idName);
-    }
 
-    private static void setVisibility(View v, int visibility, String label) {
-        try {
-            if (v == null || v.getVisibility() == visibility) return;
-            v.setVisibility(visibility);
-            if (v.getTag(TAG_HIDDEN) == null) {
-                v.setTag(TAG_HIDDEN, Boolean.TRUE);
-                LogGate.log(TAG + ": " + (visibility == View.GONE ? "gone " : "invisible ")
-                        + label + " (" + v.getClass().getName() + ")");
-            }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": hide " + label + " failed: " + t);
-        }
-    }
+
+
 
 
 
