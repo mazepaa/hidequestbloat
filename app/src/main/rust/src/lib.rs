@@ -524,6 +524,79 @@ pub unsafe extern "C" fn hqb_filter_dock_items(
     0
 }
 
+
+/// Group task candidates by package while filtering framework/system UI packages.
+/// Output: -1 excluded, -2 duplicate task ID, >=0 stable package-group index.
+#[no_mangle]
+pub unsafe extern "C" fn hqb_group_task_candidates(
+    packages: *const HqbStringView,
+    task_ids: *const i32,
+    count: usize,
+    group_out: *mut i32,
+    group_count_out: *mut u32,
+) -> i32 {
+    if count > 0 && (packages.is_null() || task_ids.is_null() || group_out.is_null())
+        || group_count_out.is_null() {
+        return -1;
+    }
+    let packages = if count == 0 { &[] } else {
+        // SAFETY: caller provides count readable HqbStringView entries.
+        unsafe { slice::from_raw_parts(packages, count) }
+    };
+    let task_ids = if count == 0 { &[] } else {
+        // SAFETY: caller provides count readable task IDs.
+        unsafe { slice::from_raw_parts(task_ids, count) }
+    };
+    let output = if count == 0 { &mut [] } else {
+        // SAFETY: caller provides count writable output entries.
+        unsafe { slice::from_raw_parts_mut(group_out, count) }
+    };
+
+    let excluded: [&[u8]; 5] = [
+        b"android",
+        b"com.android.systemui",
+        b"com.oculus.systemux",
+        b"com.oculus.vrshell",
+        b"dev.hidequestbloat",
+    ];
+    let mut group_packages: Vec<&[u8]> = Vec::new();
+    let mut group_task_ids: Vec<Vec<i32>> = Vec::new();
+
+    for index in 0..count {
+        let view = &packages[index];
+        if view.data.is_null() || view.len == 0 {
+            output[index] = -1;
+            continue;
+        }
+        // SAFETY: each view references a readable UTF-8 byte sequence for this call.
+        let name = unsafe { slice::from_raw_parts(view.data, view.len) };
+        if excluded.iter().any(|blocked| *blocked == name) {
+            output[index] = -1;
+            continue;
+        }
+
+        let group = match group_packages.iter().position(|existing| *existing == name) {
+            Some(group) => group,
+            None => {
+                group_packages.push(name);
+                group_task_ids.push(Vec::new());
+                group_packages.len() - 1
+            }
+        };
+        let task_id = task_ids[index];
+        if group_task_ids[group].contains(&task_id) {
+            output[index] = -2;
+        } else {
+            group_task_ids[group].push(task_id);
+            output[index] = group as i32;
+        }
+    }
+
+    // SAFETY: output pointer was checked and points to writable u32.
+    unsafe { *group_count_out = group_packages.len().min(u32::MAX as usize) as u32; }
+    0
+}
+
 #[repr(C)]
 pub struct HqbDockLayout {
     pub content_width: i32,
@@ -614,6 +687,32 @@ mod tests {
         assert_eq!(keep, [1, 1, 1, 1, 1, 1]);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 3);
+    }
+
+
+    #[test]
+    fn task_candidates_filter_excluded_packages_and_group_duplicate_tasks() {
+        let packages = [
+            sv(b"com.example.alpha"),
+            sv(b"android"),
+            sv(b"com.example.beta"),
+            sv(b"com.example.alpha"),
+            sv(b"com.example.alpha"),
+            sv(b"dev.hidequestbloat"),
+            sv(b"com.example.beta"),
+        ];
+        let task_ids = [10, 1, 20, 11, 10, 2, -1];
+        let mut groups = [0i32; 7];
+        let mut group_count = 0u32;
+        let result = unsafe {
+            hqb_group_task_candidates(
+                packages.as_ptr(), task_ids.as_ptr(), packages.len(),
+                groups.as_mut_ptr(), &mut group_count,
+            )
+        };
+        assert_eq!(result, 0);
+        assert_eq!(group_count, 2);
+        assert_eq!(groups, [0, -1, 1, 0, -2, -1, 1]);
     }
 
     #[test]
