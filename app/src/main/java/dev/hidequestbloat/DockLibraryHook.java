@@ -38,6 +38,7 @@ final class DockLibraryHook {
     private static final int TAG_LIBRARY_PARENT_ANCHOR = 0x7ffa0206;
     private static final int TAG_LIBRARY_TARGET_TRANSLATION = 0x7ffa0207;
     private static final int TAG_LIBRARY_REANCHOR_PENDING = 0x7ffa0208;
+    private static final int TAG_LIBRARY_WINDOW_LAYOUT_OBSERVER = 0x7ffa0209;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
@@ -624,9 +625,12 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
                     prepareResizeSession(activity);
                     if (activity.getWindow() != null) {
                         final View decor = activity.getWindow().getDecorView();
-                        if (decor != null) decor.post(new Runnable() {
-                            @Override public void run() { apply(decor, PKG_SYSTEMUX); }
-                        });
+                        if (decor != null) {
+                            observeLibraryWindowLayout(decor);
+                            decor.post(new Runnable() {
+                                @Override public void run() { apply(decor, PKG_SYSTEMUX); }
+                            });
+                        }
                     }
                 }
             }
@@ -1154,6 +1158,24 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
  * sibling Library control has received the new coordinates. A one-shot pre-draw callback
  * observes the final geometry without polling or correcting the position every frame.
  */
+/**
+ * Track real outer-window width changes. ResizeIPC can resize the AnytimeUI Activity
+ * independently of BarView, so this catches expansions caused by newly opened recent apps.
+ */
+private static void observeLibraryWindowLayout(final View decor) {
+    if (decor == null || Boolean.TRUE.equals(
+            decor.getTag(TAG_LIBRARY_WINDOW_LAYOUT_OBSERVER))) return;
+    decor.setTag(TAG_LIBRARY_WINDOW_LAYOUT_OBSERVER, Boolean.TRUE);
+    decor.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        @Override public void onLayoutChange(View view, int left, int top, int right,
+                int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+            if (right - left != oldRight - oldLeft) {
+                scheduleLibraryReanchorAfterLayout(view);
+            }
+        }
+    });
+}
+
 private static void scheduleLibraryReanchorAfterLayout(final View anchor) {
     if (anchor == null || !anchor.isAttachedToWindow()
             || Boolean.TRUE.equals(anchor.getTag(TAG_LIBRARY_REANCHOR_PENDING))) return;
