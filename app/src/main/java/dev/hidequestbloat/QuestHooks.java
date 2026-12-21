@@ -465,9 +465,10 @@ public final class QuestHooks {
     }
 
     /**
-     * DynamicAppsViewModel.A0V() builds the live recent/dynamic dock list.
-     * Filter its returned copy before DynamicAppsContentAdapter receives the entries.
-     * In this SystemUX build each navigator item is an X.0h3 whose A03() returns its package id.
+     * DynamicAppsViewModel.A0V() builds the Dock list in stock order:
+     * pinned apps, Library marker, visible recent apps, then a navigation item.
+     * A09() returns a defensive snapshot of both recent queues (visible + overflow).
+     * Rebuild the result in the requested order so every recent app stays before Library.
      */
     private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
         try {
@@ -479,131 +480,134 @@ public final class QuestHooks {
                         Object result = param.getResult();
                         if (!(result instanceof java.util.List)) return;
                         java.util.List<?> source = (java.util.List<?>) result;
-                        // Keep every recent item returned by Horizon's live model. The
-                        // adapter and outer AnytimeUI panel are resized from this actual count.
-                        // There is deliberately no user-configurable recent-app ceiling.
-                        java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+
+                        java.util.ArrayList<Object> pinnedItems = new java.util.ArrayList<>();
+                        java.util.ArrayList<Object> sourceRecentItems = new java.util.ArrayList<>();
+                        java.util.ArrayList<Object> libraryItems = new java.util.ArrayList<>();
+                        java.util.ArrayList<Object> navigationItems = new java.util.ArrayList<>();
+                        java.util.ArrayList<Object> dividerItems = new java.util.ArrayList<>();
+                        boolean afterLibraryBoundary = false;
                         int removedHidden = 0;
-                        boolean seenDivider = false;
-                        int recentKept = 0;
-                        int pinnedKept = 0;
+
+                        // A0V places its LIBRARY item before the visible recent subset.
+                        // Split the snapshot at that boundary instead of treating everything
+                        // after it as pinned or inserting a second recent list around it.
                         for (Object item : source) {
                             String kind = dockItemKind(item);
-                            if ("DIVIDER".equals(kind)) {
-                                seenDivider = true;
-                                filtered.add(item);
-                                continue;
-                            }
-                            if (!seenDivider && "LIBRARY".equals(kind)) {
-                                // No pinned part/divider present; Library still must survive.
-                                filtered.add(item);
-                                continue;
-                            }
                             String packageName = dynamicAdapterItemPackage(item);
                             if (packageName != null && HIDDEN_PINS.contains(packageName)) {
                                 removedHidden++;
                                 continue;
                             }
-                            if (!seenDivider) {
-                                pinnedKept++;
-                                filtered.add(item);
-                                continue;
-                            }
                             if ("LIBRARY".equals(kind)) {
-                                filtered.add(item);
-                                continue;
+                                libraryItems.add(item);
+                                afterLibraryBoundary = true;
+                            } else if ("NAVIGATION_ITEM".equals(kind)) {
+                                navigationItems.add(item);
+                            } else if ("DIVIDER".equals(kind)) {
+                                dividerItems.add(item);
+                                afterLibraryBoundary = true;
+                            } else if (afterLibraryBoundary) {
+                                sourceRecentItems.add(item);
+                            } else {
+                                pinnedItems.add(item);
                             }
-                            recentKept++;
-                            filtered.add(item);
                         }
-                        // Horizon stores overflow recent apps in DynamicAppsModel.A0A.
-                        // A0V() only includes A0B (the small visible subset), while A09()
-                        // combines A0B with the queued apps. Use that complete model list so
-                        // the Dock can grow with the actual recent/running-app set.
+
+                        // A09() is a read-only snapshot builder in this SystemUX build:
+                        // it copies A0B (visible recents) and A0A (overflow queue) into a
+                        // fresh ArrayList. It does not mutate the model or adapter.
+                        java.util.ArrayList<Object> allRecentItems = new java.util.ArrayList<>();
+                        java.util.HashSet<String> recentPackages = new java.util.HashSet<>();
+                        java.util.Set<Object> recentIdentities =
+                                java.util.Collections.newSetFromMap(
+                                        new java.util.IdentityHashMap<Object, Boolean>());
+                        boolean fullQueueRead = false;
                         try {
-                            Object dynamicModel = XposedHelpers.getObjectField(param.thisObject, "A02");
+                            Object dynamicModel =
+                                    XposedHelpers.getObjectField(param.thisObject, "A02");
                             java.lang.reflect.Method allRecentMethod =
                                     dynamicModel.getClass().getDeclaredMethod("A09");
                             allRecentMethod.setAccessible(true);
                             Object allRecentResult = allRecentMethod.invoke(dynamicModel);
                             if (allRecentResult instanceof java.util.List) {
-                                java.util.List<?> allRecent = (java.util.List<?>) allRecentResult;
-                                int addedRecent = 0;
-                                int insertAt = filtered.size();
-                                for (int i = 0; i < filtered.size(); i++) {
-                                    if ("LIBRARY".equals(dockItemKind(filtered.get(i)))) {
-                                        insertAt = i;
-                                        break;
-                                    }
-                                }
-                                if (recentKept == 0 && pinnedKept > 0) {
-                                    Object divider = XposedHelpers.getObjectField(param.thisObject, "A0F");
-                                    if (divider != null) {
-                                        filtered.add(insertAt++, divider);
-                                        seenDivider = true;
-                                    }
-                                }
-                                for (Object candidate : allRecent) {
+                                fullQueueRead = true;
+                                for (Object candidate : (java.util.List<?>) allRecentResult) {
                                     if (!"APP".equals(dockItemKind(candidate))) continue;
-                                    String candidatePackage = dynamicAdapterItemPackage(candidate);
-                                    if (candidatePackage != null && HIDDEN_PINS.contains(candidatePackage)) {
+                                    String candidatePackage =
+                                            dynamicAdapterItemPackage(candidate);
+                                    if (candidatePackage != null
+                                            && HIDDEN_PINS.contains(candidatePackage)) continue;
+                                    if (candidatePackage != null) {
+                                        if (!recentPackages.add(candidatePackage)) continue;
+                                    } else if (!recentIdentities.add(candidate)) {
                                         continue;
                                     }
-                                    boolean duplicate = false;
-                                    for (Object existing : filtered) {
-                                        if (existing == candidate) {
-                                            duplicate = true;
-                                            break;
-                                        }
-                                        String existingPackage = dynamicAdapterItemPackage(existing);
-                                        if (candidatePackage != null
-                                                && candidatePackage.equals(existingPackage)) {
-                                            duplicate = true;
-                                            break;
-                                        }
-                                    }
-                                    if (!duplicate) {
-                                        filtered.add(insertAt++, candidate);
-                                        recentKept++;
-                                        addedRecent++;
-                                    }
-                                }
-                                if (addedRecent > 0) {
-                                    LogGate.log(TAG + ": DynamicAppsViewModel expanded recent queue="
-                                            + allRecent.size() + " added=" + addedRecent);
+                                    allRecentItems.add(candidate);
                                 }
                             }
                         } catch (Throwable t) {
-                            LogGate.log(TAG + ": full recent queue lookup failed: " + t);
+                            LogGate.log(TAG + ": full recent queue snapshot unavailable: " + t);
                         }
-                        if (recentKept == 0) {
-                            // Nothing recent to separate: the divider would be a stray line.
-                            for (int i = filtered.size() - 1; i >= 0; i--) {
-                                if ("DIVIDER".equals(dockItemKind(filtered.get(i)))) {
-                                    filtered.remove(i);
+
+                        // If A09 is unavailable on a Horizon variant, retain the visible
+                        // recent subset from A0V rather than dropping the whole section.
+                        java.util.ArrayList<Object> recentItems =
+                                fullQueueRead ? allRecentItems : sourceRecentItems;
+                        if (!fullQueueRead) {
+                            for (Object item : recentItems) {
+                                String packageName = dynamicAdapterItemPackage(item);
+                                if (packageName != null && HIDDEN_PINS.contains(packageName)) {
+                                    removedHidden++;
                                 }
                             }
                         }
-                        // Counts describe the latest complete model snapshot, including
-                        // an empty pinned/recent section. Keeping an old non-zero value here
-                        // makes the width fallback resurrect stale slots after model refresh.
-                        dockRecentCount = recentKept;
+
+                        java.util.ArrayList<Object> filtered =
+                                new java.util.ArrayList<>(pinnedItems.size()
+                                        + dividerItems.size() + recentItems.size()
+                                        + navigationItems.size() + libraryItems.size());
+                        filtered.addAll(pinnedItems);
+                        if (!recentItems.isEmpty()) filtered.addAll(dividerItems);
+                        filtered.addAll(recentItems);
+                        // Other fixed navigation entries stay before Library. Library is
+                        // always the final Dock item, so it cannot be interleaved with recents.
+                        filtered.addAll(navigationItems);
+                        filtered.addAll(libraryItems);
+
+                        int pinnedKept = pinnedItems.size();
+                        int recentKept = recentItems.size();
                         dockPinnedCount = pinnedKept;
-                        if (removedHidden > 0 || filtered.size() != source.size()) {
-                            param.setResult(filtered);
+                        dockRecentCount = recentKept;
+                        dockFixedCount = navigationItems.size() + libraryItems.size();
+                        dockDividerCount = recentKept > 0 ? dividerItems.size() : 0;
+
+                        boolean changed = filtered.size() != source.size();
+                        if (!changed) {
+                            for (int i = 0; i < filtered.size(); i++) {
+                                if (filtered.get(i) != source.get(i)) {
+                                    changed = true;
+                                    break;
+                                }
+                            }
                         }
-                        if (removedHidden > 0 || pinnedKept > 0 || recentKept > 0) {
+                        if (changed) param.setResult(filtered);
+
+                        if (removedHidden > 0 || changed || pinnedKept > 0 || recentKept > 0) {
                             java.util.ArrayList<String> itemKinds = new java.util.ArrayList<>();
-                            for (Object entry : source) {
+                            for (Object entry : filtered) {
                                 itemKinds.add(dockItemKind(entry) + ":"
                                         + String.valueOf(dynamicAdapterItemPackage(entry)));
                             }
                             String message = TAG + ": DynamicAppsViewModel.A0V source="
                                     + source.size() + " pinned=" + pinnedKept
-                                    + " recentShown=" + recentKept
+                                    + " recent=" + recentKept
+                                    + " fixed=" + dockFixedCount
+                                    + " divider=" + dockDividerCount
                                     + " hiddenRemoved=" + removedHidden
-                                    + " recentLimit=auto out=" + filtered.size()
-                                    + " items=" + itemKinds;
+                                    + " fullQueue=" + fullQueueRead
+                                    + " out=" + filtered.size()
+                                    + " order=" + itemKinds;
                             LogGate.log(message);
                             XposedBridge.log(message);
                         }
@@ -725,33 +729,31 @@ public final class QuestHooks {
     }
 
     /**
-     * The Dock item kind from its obfuscated type enum: A0V returns X.0h3 items whose
-     * superclass field A00 is X.0oc with the values APP, LIBRARY, NAVIGATION_ITEM and DIVIDER.
-     * Returns null when the item does not expose such a field.
+     * Dock item kinds use different enum fields in the supplied SystemUX build:
+     * X.0h3 stores the kind in A00, while X.0h2 stores it in A08.
      */
     private static String dockItemKind(Object item) {
         if (item == null) return null;
-        try {
-            for (Class<?> cls = item.getClass();
-                 cls != null && cls != Object.class;
-                 cls = cls.getSuperclass()) {
-                java.lang.reflect.Field field;
+        for (Class<?> cls = item.getClass();
+             cls != null && cls != Object.class;
+             cls = cls.getSuperclass()) {
+            for (String fieldName : new String[]{"A00", "A08"}) {
                 try {
-                    field = cls.getDeclaredField("A00");
+                    java.lang.reflect.Field field = cls.getDeclaredField(fieldName);
+                    if (!field.getType().isEnum()) continue;
+                    field.setAccessible(true);
+                    Object value = field.get(item);
+                    if (value == null) continue;
+                    String text = ((Enum<?>) value).name();
+                    if ("APP".equals(text) || "LIBRARY".equals(text)
+                            || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
+                        return text;
+                    }
                 } catch (NoSuchFieldException ignored) {
-                    continue;
-                }
-                if (field.getType() == int.class) continue;
-                field.setAccessible(true);
-                Object value = field.get(item);
-                if (value == null) continue;
-                String text = value instanceof Enum ? ((Enum<?>) value).name() : value.toString();
-                if ("APP".equals(text) || "LIBRARY".equals(text)
-                        || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
-                    return text;
-                }
+                    // This item class stores the enum in the other known field.
+                } catch (Throwable ignored) { }
             }
-        } catch (Throwable ignored) { }
+        }
         return null;
     }
 
@@ -1320,7 +1322,7 @@ public final class QuestHooks {
         // Library item). Fall back to the model count when the adapter is not readable:
         // pinned tiles + divider (only when there are recent apps) + recent tiles + Library.
         int modelCount = dockPinnedCount + dockRecentCount
-                + (dockRecentCount > 0 ? 1 : 0) + 1;
+                + dockDividerCount + dockFixedCount;
         if (modelCount > count) count = modelCount;
         LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
                 + " (" + adapterInfo + ") pinned=" + dockPinnedCount + " recent=" + dockRecentCount
@@ -1547,6 +1549,8 @@ public final class QuestHooks {
     // Counts are captured from the actual SystemUX pin store and recent-app model.
     private static volatile int dockPinnedCount;
     private static volatile int dockRecentCount;
+    private static volatile int dockFixedCount;
+    private static volatile int dockDividerCount;
     private static final java.util.Set<Class<?>> PIN_HOOKED =
             java.util.Collections.synchronizedSet(new java.util.HashSet<Class<?>>());
 
