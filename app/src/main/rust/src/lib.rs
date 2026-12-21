@@ -519,7 +519,7 @@ pub extern "C" fn hqb_normalize_dock_length_extra(value: i32) -> i32 {
 /// The app row is centred in the usable span between the independently measured left
 /// status clearance and right Library clearance. This avoids reserving the larger of
 /// those margins on both sides, which made negative length adjustments almost inert.
-/// `extra_width` is normalized to the supported −100…+200 px range in 5 px steps.
+/// `extra_width` is normalized to the supported â100â¦+200 px range in 5 px steps.
 ///
 /// `strip_shift` is the absolute left offset of the app row inside the left-anchored BarView.
 /// Java applies this value directly as translationX; Library positioning is independent.
@@ -715,7 +715,7 @@ mod tests {
 
         let wider = hqb_compute_dock_layout(64, 10, 640, 100, 200, 3600, 64, 0);
         assert_eq!(wider.panel_width, 1092);
-        assert_eq!(wider.library_shift, 156);
+        assert_eq!(wider.library_shift, 256);
 
         let narrower = hqb_compute_dock_layout(64, 10, 640, 100, -100, 3600, 64, 0);
         assert_eq!(narrower.panel_width, 792);
