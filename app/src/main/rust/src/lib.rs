@@ -91,3 +91,49 @@ pub unsafe extern "C" fn hqb_recolour_mesh(
     }
     0
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_valid_fbclay_header() {
+        let mut bytes = [0u8; 32];
+        bytes[..16].copy_from_slice(FBCLAY_MAGIC);
+        bytes[16..20].copy_from_slice(&24u32.to_le_bytes());
+        let mut index = 0;
+        let result = unsafe {
+            hqb_validate_fbclay_header(bytes.as_ptr(), bytes.len(), &mut index)
+        };
+        assert_eq!(result, 0);
+        assert_eq!(index, 24);
+    }
+
+    #[test]
+    fn rejects_invalid_mesh_without_partial_changes() {
+        let mut bytes = vec![0u8; 28];
+        bytes[4..8].copy_from_slice(b"MESH");
+        bytes[8..12].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]);
+        bytes[20..24].copy_from_slice(&[0x00, 0xff, 0xff, 0xff]);
+        let original = bytes.clone();
+        let result = unsafe {
+            hqb_recolour_mesh(bytes.as_mut_ptr(), bytes.len(), 28, 8, 2, 12, 0x12, 0x12, 0x14)
+        };
+        assert_eq!(result, -4);
+        assert_eq!(bytes, original);
+    }
+
+    #[test]
+    fn recolours_only_after_full_layout_validation() {
+        let mut bytes = vec![0u8; 28];
+        bytes[4..8].copy_from_slice(b"MESH");
+        bytes[8..12].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]);
+        bytes[20..24].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]);
+        let result = unsafe {
+            hqb_recolour_mesh(bytes.as_mut_ptr(), bytes.len(), 28, 8, 2, 12, 0x12, 0x12, 0x14)
+        };
+        assert_eq!(result, 0);
+        assert_eq!(&bytes[8..12], &[0x12, 0x12, 0x14, 0xff]);
+        assert_eq!(&bytes[20..24], &[0x12, 0x12, 0x14, 0xff]);
+    }
+}
