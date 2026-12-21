@@ -63,7 +63,7 @@ final class DockLibraryHook {
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames, String[] hiddenNames);
-    private static native int[] nativeFilterDockItems(String[] packageNames, int[] itemKinds,
+    private static native int[] nativeFilterDockItems(String[] packageNames, String[] itemKinds,
             String[] hiddenNames);
 
     private static void loadNativeCore() {
@@ -242,16 +242,14 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     if (!(result instanceof java.util.List)) return;
                     java.util.List<?> source = (java.util.List<?>) result;
                     String[] packages = new String[source.size()];
-                    int[] kinds = new int[source.size()];
+                    String[] kinds = new String[source.size()];
                     for (int i = 0; i < source.size(); i++) {
                         Object item = source.get(i);
                         packages[i] = dynamicAdapterItemPackage(item);
-                        String kind = dockItemKind(item);
-                        kinds[i] = "LIBRARY".equals(kind) ? 1
-                                : "DIVIDER".equals(kind) ? 2
-                                : "NAVIGATION_ITEM".equals(kind) ? 3 : 0;
+                        kinds[i] = dockItemKind(item);
                     }
 
+                    // Rust owns the policy mapping for APP/LIBRARY/DIVIDER/NAVIGATION_ITEM.
                     int[] decision = nativeFilterDockItems(
                             packages, kinds, HIDDEN_PINS.toArray(new String[0]));
                     if (decision == null || decision.length != source.size() + 2) {
