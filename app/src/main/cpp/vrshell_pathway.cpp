@@ -35,6 +35,10 @@ extern "C" int32_t hqb_validate_fbclay_header(const uint8_t* data, size_t len, u
 extern "C" int32_t hqb_recolour_mesh(uint8_t* data, size_t len, size_t expected_len,
         size_t colour_offset, size_t vertex_count, size_t stride,
         uint8_t red, uint8_t green, uint8_t blue);
+extern "C" int32_t hqb_patch_entry_scene(uint8_t* data, size_t len);
+extern "C" int32_t hqb_patch_transition_scene(uint8_t* data, size_t len);
+extern "C" int32_t hqb_patch_particle_effects(uint8_t* data, size_t len,
+        uint8_t snowflakes_disabled, uint8_t wind_disabled);
 
 namespace {
 
@@ -128,40 +132,7 @@ bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
 }
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Apply the selected transition tint and recolour all three known
-    // Pathway_1p meshes. Any purple left visible points to a texture/material path.
-    std::string source(raw.begin(), raw.end());
-    const std::string original =
-            R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
-    const std::string replacement =
-            R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
-    if (original.size() != replacement.size()) return false;
-    const size_t found = source.find(original);
-    if (found == std::string::npos ||
-        source.find(original, found + 1) != std::string::npos) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
-
-    // Normalize only pathway_light_sky's near-1 scale (visually identical).
-    // This creates enough room in the original frame for the optional lower-sky
-    // collapse plus a valid 8-byte-or-larger Zstd skippable padding frame.
-    source.assign(raw.begin(), raw.end());
-    const std::string sky_marker = R"("name":"pathway_light_sky")";
-    const size_t sky_entity = source.find(sky_marker);
-    if (sky_entity == std::string::npos ||
-        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos)
-        return false;
-    const std::string original_scale =
-            R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string normalized_scale =
-            R"("localScale":{"x":1.0000000000000000,"y":1.0,"z":1.0000000000000000})";
-    if (original_scale.size() != normalized_scale.size()) return false;
-    const size_t scale_at = source.find(original_scale, sky_entity);
-    const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
-    if (scale_at == std::string::npos ||
-        (next_entity != std::string::npos && scale_at > next_entity)) return false;
-    std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
-
-    return true;
+    return hqb_patch_entry_scene(raw.data(), raw.size()) == 0;
 }
 
 bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
@@ -193,25 +164,7 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
 }
 
 bool patch_transition_scene(std::vector<uint8_t>& raw) {
-    // Pathway_3p contains Three_Dots and splashlogo. Hide only its white dome.
-    if (raw.size() != 24377) return false;
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = R"("name":"sky_paint_dark")";
-    const size_t entity = source.find(marker);
-    if (entity == std::string::npos ||
-        source.find(marker, entity + marker.size()) != std::string::npos) return false;
-    const std::string original =
-            R"("localScale":{"x":1.0,"y":0.9999999403953552,"z":1.0})";
-    const std::string hidden =
-            R"("localScale":{"x":0.0,"y":0.0000000000000000,"z":0.0})";
-    if (original.size() != hidden.size()) return false;
-    const size_t scale = source.find(original, entity);
-    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-    if (scale == std::string::npos ||
-        (next_entity != std::string::npos && scale > next_entity) ||
-        source.find(original, scale + original.size()) != std::string::npos) return false;
-    std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
-    return true;
+    return hqb_patch_transition_scene(raw.data(), raw.size()) == 0;
 }
 
 bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
@@ -228,60 +181,10 @@ bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
             g_target_rgb[2]) == 0;
 }
 
-bool patch_named_group_scale(std::vector<uint8_t>& raw, const char* group_name) {
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = std::string("\"name\":\"") + group_name + "\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos ||
-        source.find(marker, group + marker.size()) != std::string::npos) return false;
-    const size_t next_entity = source.find(R"({"id":)", group + marker.size());
-    const size_t entity_end = next_entity == std::string::npos ? source.size() : next_entity;
-
-    const std::string original = R"("localScale":{"x":1.0,"y":1.0,"z":1.0})";
-    const std::string hidden = R"("localScale":{"x":0.0,"y":0.0,"z":0.0})";
-    const size_t scale = source.find(original, group);
-    if (scale == std::string::npos || scale >= entity_end ||
-        source.find(original, scale + original.size()) < entity_end ||
-        original.size() != hidden.size()) return false;
-
-    // Zeroing the hidden root's position as well improves compression without
-    // changing the rendered result; retain every numeric token's exact byte length.
-    const size_t position = source.find(R"("localPosition":{"x":)", group);
-    if (position == std::string::npos || position >= entity_end) return false;
-    const size_t position_end = source.find('}', position);
-    if (position_end == std::string::npos || position_end >= entity_end) return false;
-    std::string position_json = source.substr(position, position_end - position + 1);
-    for (const char* axis : {"x", "y", "z"}) {
-        const std::string key = std::string("\"") + axis + "\":";
-        const size_t key_at = position_json.find(key);
-        if (key_at == std::string::npos) return false;
-        const size_t value_at = key_at + key.size();
-        const size_t value_end = position_json.find_first_of(",}", value_at);
-        if (value_end == std::string::npos) return false;
-        const std::string number = position_json.substr(value_at, value_end - value_at);
-        if (number.empty()) return false;
-        const std::string zero = number.find('.') != std::string::npos
-                ? (number.size() >= 2 ? "0." + std::string(number.size() - 2, '0') : std::string())
-                : std::string(number.size(), '0');
-        if (zero.size() != number.size()) return false;
-        position_json.replace(value_at, value_end - value_at, zero);
-    }
-    if (position_json.size() != position_end - position + 1) return false;
-
-    std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
-    std::memcpy(raw.data() + position, position_json.data(), position_json.size());
-    return true;
-}
-
 bool patch_particle_effects(std::vector<uint8_t>& raw,
                            bool snowflakes_disabled, bool wind_disabled) {
-    // Two separate snowflake roots and one side-wind root; leave all meshes/materials intact.
-    if (raw.size() != 21583) return false;
-    if (snowflakes_disabled &&
-        (!patch_named_group_scale(raw, "particles_group1") ||
-         !patch_named_group_scale(raw, "particles_group2"))) return false;
-    if (wind_disabled && !patch_named_group_scale(raw, "wind_group")) return false;
-    return snowflakes_disabled || wind_disabled;
+    return hqb_patch_particle_effects(raw.data(), raw.size(),
+            snowflakes_disabled ? 1 : 0, wind_disabled ? 1 : 0) == 0;
 }
 
 bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t capacity,
