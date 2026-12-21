@@ -18,7 +18,10 @@ const LIBRARY_DOUBLE_TAP_WINDOW_MS: u64 = 360;
 const LIBRARY_HOLD_TIMEOUT_MS: u64 = 560;
 const LIBRARY_HOLD_DEBOUNCE_MS: u64 = 450;
 const LIBRARY_TOUCH_SLOP_MULTIPLIER: f32 = 2.5;
-const LIBRARY_TOUCH_SLOP_MIN_DP: f32 = 28.0;
+// Generous tolerance for controller-ray drift while holding the Library button: a small
+// accidental ray movement (a couple of centimetres on the panel) must not cancel the
+// hold. 120 dp is roughly four tile widths on the Dock.
+const LIBRARY_TOUCH_SLOP_MIN_DP: f32 = 120.0;
 
 #[no_mangle]
 pub extern "C" fn hqb_library_double_tap_timeout_ms() -> u64 {

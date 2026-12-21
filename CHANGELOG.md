@@ -1,3 +1,12 @@
+## 1.4.72
+
+- **Symmetric Dock**: the app row (pinned + divider + recent) is centred in the bar, the Library button sits at the right edge with the same inset as the clock pill on the left (both use the dock inset), so left and right margins match.
+- **Library gestures as in 1.4.55**: tap opens Lightning, double tap opens the task switcher, long press opens the stock Library; the remap switch is honoured again (off = stock click). Click interception is restored at `View.performClick` / `View.performLongClick`, not only at the listener.
+- **Ray drift tolerance**: holding the Library no longer cancels when the ray moves a couple of centimetres (slop raised from 28 dp to 120 dp) and an `ACTION_CANCEL` hand-off no longer drops the pending hold.
+- **Симметричный док**: ряд приложений (закреплённые + разделитель + недавние) по центру, кнопка «Библиотека» у правого края с тем же отступом, что и часы слева (общий dock inset).
+- **Жесты «Библиотеки» как в 1.4.55**: тап — Lightning, двойной тап — диспетчер задач, удержание — стоковая библиотека; переключатель ремапа снова работает (выкл = сток). Перехват возвращён на `View.performClick` / `View.performLongClick`, а не только на listener.
+- **Допуск увода луча**: удержание «Библиотеки» больше не сбрасывается при уводе луча на пару см (slop поднят с 28 dp до 120 dp), а `ACTION_CANCEL` (передача жеста дочернему view) не отменяет ожидание.
+
 ## 1.4.71
 
 - Restore stock Library visibility by filtering only stale Library identifiers at SystemUX's navigator-hidden storage boundary.

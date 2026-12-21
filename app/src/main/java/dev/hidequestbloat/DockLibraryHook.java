@@ -61,7 +61,8 @@ final class DockLibraryHook {
     private static native boolean nativeLibraryWasRecentlyHeld(long root, long nowMs);
     private static native boolean nativeIsLibraryHiddenId(String value);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
-            int visibleContentWidth, int statusRight, int extraWidth);
+            int visibleContentWidth, int statusRight, int extraWidth, int libraryWidth,
+            int edgeInset);
     private static native boolean[] nativeFilterPackages(String[] packageNames);
     private static native int[] nativeFilterDockItems(String[] packageNames, String[] itemKinds);
     private static native int[] nativeOrderDockItems(String[] itemKinds);
@@ -110,6 +111,7 @@ final class DockLibraryHook {
         View library = decor.findViewById(id);
         if (library == null) return;
         hookLibraryTouchLifecycle(library);
+        library.setLongClickable(true);
         android.view.ViewParent parentObject = library.getParent();
         if (parentObject instanceof ViewGroup) {
             ViewGroup parent = (ViewGroup) parentObject;
@@ -852,7 +854,8 @@ private static void releaseResizeSession(Activity activity) {
     }
 }
 
-private static void requestOuterPanelResize(android.view.ViewGroup apps, int desiredAppsWidth) {
+private static void requestOuterPanelResize(android.view.ViewGroup apps, int desiredAppsWidth,
+        int libraryWidth, int edgeInset) {
     Activity activity = findActivity(apps.getContext());
     if (activity == null || activity.getWindow() == null) return;
     ResizeSession session;
@@ -911,15 +914,17 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int des
     }
     final int contentWidth = desiredAppsWidth;
     final int extra = configuredDockLengthExtra();
-    int[] geometry = nativeComputeDockLayout(0, 0, contentWidth, statusRight, extra);
-    if (geometry == null || geometry.length < 3) return;
+    int[] geometry = nativeComputeDockLayout(0, 0, contentWidth, statusRight, extra,
+            libraryWidth, edgeInset);
+    if (geometry == null || geometry.length < 4) return;
     session.pendingWidth = geometry[1];
     session.pendingHeight = (Integer) baseHeight;
     if (session.pendingWidth != session.lastWidth
             || session.pendingHeight != session.lastHeight) {
         LogGate.log(TAG + ": Rust dock panel plan content=" + contentWidth
                 + " requestedExtra=" + extra + " panel=" + session.pendingWidth
-                + " statusRight=" + statusRight);
+                + " statusRight=" + statusRight + " libraryWidth=" + libraryWidth
+                + " edgeInset=" + edgeInset);
     }
     if (session.remote != null) applyPendingPanelResize(session);
 }
@@ -1096,22 +1101,49 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
 
     int statusRight = 0;
+    int edgeInset = 0;
     for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
         View child = ((ViewGroup) bar).getChildAt(i);
         if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
             statusRight = Math.max(statusRight, child.getRight());
+            // The clock pill is translated by the dock inset; the Library must use the
+            // same inset from the right bar edge.
+            edgeInset = Math.round(child.getTranslationX());
         }
     }
 
-    // The width policy is pure Rust. Java only measures Android views and applies
-    // the returned dimensions; negative adjustment now shrinks outer padding instead
-    // of being swallowed by the old status-inset minimum.
+    // The Library is the last slot of the strip. Measure its slot so Rust can centre the
+    // app row separately and pin the Library to the right edge.
+    int libraryWidth = 0;
+    View libraryChild = null;
+    try {
+        int libId = libraryIdFor(apps.getContext());
+        if (libId != 0) {
+            for (int i = 0; i < apps.getChildCount(); i++) {
+                View c = apps.getChildAt(i);
+                if (c != null && c.getId() == libId) { libraryChild = c; break; }
+            }
+        }
+        if (libraryChild != null) {
+            libraryWidth = Math.max(0, contentRight - libraryChild.getLeft());
+        }
+    } catch (Throwable t) {
+        LogGate.log(TAG + ": library slot measurement failed: " + t);
+    }
+    if (libraryWidth <= 0 || libraryChild == null) {
+        // Fall back to one normal slot when the Library child is not attached.
+        libraryWidth = slotWidth;
+    }
+
+    // The width/inset policy is pure Rust. Java only measures Android views and applies
+    // the returned dimensions and shifts.
     int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
-            statusRight, configuredDockLengthExtra());
-    if (geometry == null || geometry.length < 3) return;
+            statusRight, configuredDockLengthExtra(), libraryWidth, edgeInset);
+    if (geometry == null || geometry.length < 4) return;
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
-    final float centerShift = geometry[2];
+    final int stripShift = geometry[2];
+    final int libraryShift = geometry[3];
     boolean changed = false;
     if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
         apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
@@ -1122,17 +1154,23 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         apps.setLayoutParams(appsLp);
         changed = true;
     }
-    if (Math.abs(apps.getTranslationX() + centerShift) > 0.5f) {
-        apps.setTranslationX(-centerShift);
+    if (Math.abs(apps.getTranslationX() + stripShift) > 0.5f) {
+        apps.setTranslationX(-stripShift);
+        changed = true;
+    }
+    if (libraryChild != null
+            && Math.abs(libraryChild.getTranslationX() - libraryShift) > 0.5f) {
+        libraryChild.setTranslationX(libraryShift);
         changed = true;
     }
     if (changed) {
         apps.requestLayout();
-        LogGate.log(TAG + ": adaptive Dock centred strip content=" + contentPx
-                + " panel=" + targetPanel + " shift=" + centerShift
-                + " items=" + count);
+        LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
+                + " panel=" + targetPanel + " stripShift=" + stripShift
+                + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth
+                + " edgeInset=" + edgeInset + " items=" + count);
     }
-    requestOuterPanelResize(apps, contentPx);
+    requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
 }
 
 /**
@@ -1615,8 +1653,12 @@ private static void hookPinMax(Class<?> impl) {
 }
 
 /**
- * Wrap only the stock Library button's own click listener. Other SystemUX views and
- * the global View event pipeline remain untouched.
+ * Wrap the Library button's click and long-click entry points. The original stock
+ * listener is kept for the remap-disabled case and as the Lightning fallback.
+ *
+ * View.performClick is the authoritative interception point (the stock listener may be
+ * replaced by SystemUX between layout and click); the setOnClickListener wrapper remains
+ * for code paths that invoke the listener directly.
  */
 private static void hookLibraryClickListener() {
     try {
@@ -1631,16 +1673,68 @@ private static void hookLibraryClickListener() {
                 param.args[0] = new LibraryClickListener((View.OnClickListener) listener);
             }
         });
+        XposedBridge.hookAllMethods(View.class, "performClick", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                View v = param.thisObject instanceof View ? (View) param.thisObject : null;
+                if (!isLibraryTarget(v)) return;
+                if (!Prefs.libraryRemap(v.getContext())) return;
+                View root = findLibraryRoot(v);
+                if (root == null) root = v;
+                final long key = Integer.toUnsignedLong(System.identityHashCode(root));
+                if (nativeLibraryWasRecentlyHeld(key, android.os.SystemClock.uptimeMillis())) {
+                    LogGate.log(TAG + ": click suppressed after Library hold");
+                    param.setResult(Boolean.TRUE);
+                    return;
+                }
+                handleLibraryTap(root, v, v.getContext(), null);
+                param.setResult(Boolean.TRUE);
+            }
+        });
+        XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                View v = param.thisObject instanceof View ? (View) param.thisObject : null;
+                if (!isLibraryTarget(v)) return;
+                if (!Prefs.libraryRemap(v.getContext())) return;
+                View root = findLibraryRoot(v);
+                if (root == null) root = v;
+                final long key = Integer.toUnsignedLong(System.identityHashCode(root));
+                final long now = android.os.SystemClock.uptimeMillis();
+                cancelPendingLibraryTap(root);
+                if (nativeLibraryHoldExpired(key, now) > 0) {
+                    cancelPendingLibraryHold(root);
+                    LogGate.log(TAG + ": Library long click -> stock Library");
+                    launchStockLibrary(root.getContext());
+                }
+                param.setResult(Boolean.TRUE);
+            }
+        });
         LogGate.log(TAG + ": targeted Library click listener hook installed");
     } catch (Throwable t) {
         LogGate.log(TAG + ": targeted Library click listener hook failed: " + t);
     }
 }
 
+private static boolean isLibraryTarget(View v) {
+    if (v == null) return false;
+    int id = libraryIdFor(v.getContext());
+    if (id == 0) return false;
+    View p = v;
+    for (int i = 0; i < 12 && p != null; i++) {
+        if (p.getId() == id) return true;
+        android.view.ViewParent parent = p.getParent();
+        p = parent instanceof View ? (View) parent : null;
+    }
+    return false;
+}
+
 private static final class LibraryClickListener implements View.OnClickListener {
     final View.OnClickListener stock;
     LibraryClickListener(View.OnClickListener stock) { this.stock = stock; }
     @Override public void onClick(View view) {
+        if (!Prefs.libraryRemap(view.getContext())) {
+            if (stock != null) stock.onClick(view);
+            return;
+        }
         handleLibraryTap(view, view, view.getContext(), stock);
     }
 }
@@ -1841,8 +1935,18 @@ private static void handleLibraryTouchEvent(final View root, MotionEvent event) 
                 cancelPendingLibraryHold(root);
             }
             break;
-        case MotionEvent.ACTION_UP:
         case MotionEvent.ACTION_CANCEL:
+            // XR dock targets can transfer the ray gesture between nested views. Treat
+            // CANCEL as a possible hand-off: only real ray movement beyond the
+            // (deliberately generous) slop cancels the pending hold.
+            float cancelDensity = root.getResources().getDisplayMetrics().density;
+            float cancelSlop = nativeLibraryTouchSlop(
+                    ViewConfiguration.get(root.getContext()).getScaledTouchSlop(), cancelDensity);
+            if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), cancelSlop) == 0) {
+                cancelPendingLibraryHold(root);
+            }
+            break;
+        case MotionEvent.ACTION_UP:
             nativeLibraryHoldEnd(key);
             cancelPendingLibraryHold(root);
             break;

@@ -53,7 +53,8 @@ extern "C" int32_t hqb_is_library_hidden_id(const uint8_t* data, size_t len);
 struct HqbDockLayout {
     int32_t content_width;
     int32_t panel_width;
-    int32_t center_shift;
+    int32_t strip_shift;
+    int32_t library_shift;
 };
 struct HqbStringView {
     const uint8_t* data;
@@ -70,7 +71,7 @@ extern "C" int32_t hqb_filter_dock_items(const HqbStringView* packages, const Hq
 extern "C" int32_t hqb_order_dock_items(const HqbStringView* kinds, size_t count, int32_t* order_out);
 extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t item_count,
         int32_t visible_content_width, int32_t status_right, int32_t extra_width,
-        int32_t max_panel_width);
+        int32_t max_panel_width, int32_t library_width, int32_t edge_inset);
 
 namespace {
 
@@ -1222,17 +1223,20 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeIsLibraryHiddenId(
     return hidden ? JNI_TRUE : JNI_FALSE;
 }
 
-/** Returns [contentWidth, panelWidth, centerShift], calculated entirely in Rust. */
+/** Returns [contentWidth, panelWidth, stripShift, libraryShift], calculated in Rust. */
 extern "C" JNIEXPORT jintArray JNICALL
 Java_dev_hidequestbloat_DockLibraryHook_nativeComputeDockLayout(
         JNIEnv* env, jclass, jint slot_width, jint item_count,
-        jint visible_content_width, jint status_right, jint extra_width) {
+        jint visible_content_width, jint status_right, jint extra_width,
+        jint library_width, jint edge_inset) {
     const HqbDockLayout layout = hqb_compute_dock_layout(
-            slot_width, item_count, visible_content_width, status_right, extra_width, 3600);
-    jint values[3] = {layout.content_width, layout.panel_width, layout.center_shift};
-    jintArray result = env->NewIntArray(3);
+            slot_width, item_count, visible_content_width, status_right, extra_width, 3600,
+            library_width, edge_inset);
+    jint values[4] = {layout.content_width, layout.panel_width,
+                      layout.strip_shift, layout.library_shift};
+    jintArray result = env->NewIntArray(4);
     if (result == nullptr) return nullptr;
-    env->SetIntArrayRegion(result, 0, 3, values);
+    env->SetIntArrayRegion(result, 0, 4, values);
     return env->ExceptionCheck() ? nullptr : result;
 }
 

@@ -487,10 +487,20 @@ pub unsafe extern "C" fn hqb_group_task_candidates(
 pub struct HqbDockLayout {
     pub content_width: i32,
     pub panel_width: i32,
-    pub center_shift: i32,
+    pub strip_shift: i32,
+    pub library_shift: i32,
 }
 
-/// Compute the full-width dock strip and centered panel geometry.
+/// Compute the symmetric Dock geometry.
+///
+/// The app row (every slot except the Library slot) is centred in the bar, while the
+/// Library slot sits at the right edge with the same inset as the clock has on the left.
+/// The automatic panel width is `apps + 2 * (status_right + edge_inset + gap)`; the
+/// signed `extra_width` (settings slider) modifies it, clamped so the row never overlaps
+/// the status pill.
+///
+/// Java applies `strip_shift` as the strip translation (the strip is right-aligned by the
+/// native layout) and `library_shift` to the Library child so it leaves the centred row.
 #[no_mangle]
 pub extern "C" fn hqb_compute_dock_layout(
     slot_width: i32,
@@ -499,28 +509,35 @@ pub extern "C" fn hqb_compute_dock_layout(
     status_right: i32,
     extra_width: i32,
     max_panel_width: i32,
+    library_width: i32,
+    edge_inset: i32,
 ) -> HqbDockLayout {
     let slot = slot_width.max(0) as i64;
     let count = item_count.max(0) as i64;
     let visible = visible_content_width.max(0) as i64;
     let content = visible.max(slot.saturating_mul(count));
+    let library = (library_width.max(0) as i64).min(content);
+    let apps = content - library;
     let status = status_right.max(0) as i64;
+    let inset = edge_inset.max(0) as i64;
     let extra = extra_width as i64;
-    let max_panel = max_panel_width.max(0) as i64;
-    let left = status.saturating_add(24);
-    // Keep the app strip clear of the status/clock view. When the requested
-    // panel becomes narrower than a centered strip allows, anchor the strip at
-    // the minimum safe left inset and consume only the right-side margin.
-    let minimum_left = status.saturating_add(8);
-    let minimum_panel = content.saturating_add(minimum_left).saturating_add(8);
-    let requested_panel = content.saturating_add(2 * left).saturating_add(extra);
-    let panel = minimum_panel.max(requested_panel.min(max_panel.max(minimum_panel)));
-    let actual_left = minimum_left.max((panel - content) / 2);
-    let shift = (panel - content).saturating_sub(actual_left);
+    let max_panel = (max_panel_width.max(0) as i64).max(content);
+    const GAP: i64 = 24;
+    let base_start = status.saturating_add(inset).saturating_add(GAP);
+    let min_start = status.saturating_add(inset).saturating_add(8);
+    let min_panel = apps.saturating_add(2 * min_start);
+    let requested = apps.saturating_add(2 * base_start).saturating_add(extra);
+    let panel = requested.max(min_panel).min(max_panel.max(min_panel));
+    let app_start = (panel - apps) / 2;
+    // The strip is right-aligned by the bar (left = panel - content). Move it to app_start.
+    let strip_shift = (panel - content) - app_start;
+    // The Library child starts right after the app row; push it to the right inset.
+    let library_shift = (panel - inset - library) - (app_start + apps);
     HqbDockLayout {
         content_width: content.min(i32::MAX as i64) as i32,
         panel_width: panel.min(i32::MAX as i64) as i32,
-        center_shift: shift.min(i32::MAX as i64) as i32,
+        strip_shift: strip_shift.min(i32::MAX as i64) as i32,
+        library_shift: library_shift.max(0).min(i32::MAX as i64) as i32,
     }
 }
 
@@ -648,17 +665,33 @@ mod tests {
     }
 
     #[test]
-    fn dock_layout_centres_unbounded_item_count_and_applies_signed_extra_width() {
-        let base = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600);
+    fn dock_layout_centres_apps_and_places_library_at_the_right_inset() {
+        // content = 640 (10 slots), library = 64, apps = 576.
+        let base = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600, 64, 0);
         assert_eq!(base.content_width, 640);
-        assert_eq!(base.panel_width, 888);
-        assert_eq!(base.center_shift, 124);
+        assert_eq!(base.panel_width, 824); // 576 + 2 * (100 + 0 + 24)
+        assert_eq!(base.strip_shift, 60); // strip left = 824 - 640 - 60 = 124
+        assert_eq!(base.library_shift, 60);
+        // The app row is centred: 124 + 576 = 700, bar centre 412 ...
+        assert_eq!(124 + 576 / 2, 824 / 2);
+        // Library right edge = panel - inset (0): 124 + 576 + 60 + 64 = 824.
+        assert_eq!(base.panel_width - 0, 124 + 576 + base.library_shift + 64);
 
-        let wider = hqb_compute_dock_layout(64, 10, 0, 100, 200, 3600);
-        assert_eq!(wider.panel_width, 1088);
-        let narrower = hqb_compute_dock_layout(64, 10, 0, 100, -200, 3600);
-        assert_eq!(narrower.panel_width, 756);
-        assert_eq!(narrower.center_shift, 8);
+        let wider = hqb_compute_dock_layout(64, 10, 0, 100, 200, 3600, 64, 0);
+        assert_eq!(wider.panel_width, 1024);
+        assert_eq!(wider.library_shift, 160);
+        assert_eq!(wider.panel_width - wider.content_width - wider.strip_shift, 224);
+        let narrower = hqb_compute_dock_layout(64, 10, 0, 100, -200, 3600, 64, 0);
+        assert_eq!(narrower.panel_width, 792);
+        assert_eq!(narrower.strip_shift, 44);
+        assert_eq!(narrower.library_shift, 44);
+
+        // The Library inset equals the clock inset (20 px on both sides).
+        let inset = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600, 64, 20);
+        assert_eq!(inset.panel_width, 864); // 576 + 2 * (100 + 20 + 24)
+        assert_eq!(inset.panel_width - 640 - inset.strip_shift, 144); // app row left
+        assert_eq!(144 + 576 / 2, 864 / 2);
+        assert_eq!(144 + 576 + inset.library_shift + 64, 864 - 20); // right inset
     }
 
     #[test]
