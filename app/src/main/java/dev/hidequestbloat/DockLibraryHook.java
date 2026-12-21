@@ -37,6 +37,7 @@ final class DockLibraryHook {
     private static final int TAG_LIBRARY_ANCHOR = 0x7ffa0205;
     private static final int TAG_LIBRARY_PARENT_ANCHOR = 0x7ffa0206;
     private static final int TAG_LIBRARY_TARGET_TRANSLATION = 0x7ffa0207;
+    private static final int TAG_LIBRARY_REANCHOR_PENDING = 0x7ffa0208;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
@@ -545,7 +546,7 @@ private static int configuredDockLengthExtra() {
         Object app = current.invoke(null);
         if (app instanceof android.content.Context) {
             int value = Prefs.read((android.content.Context) app, Keys.DOCK_LENGTH, 0);
-            cachedDockLengthExtra = Math.max(-200, Math.min(200, value));
+            cachedDockLengthExtra = Math.max(-100, Math.min(200, value));
             dockLengthReadAt = now;
             return cachedDockLengthExtra;
         }
@@ -954,6 +955,9 @@ private static void applyPendingPanelResize(ResizeSession session) {
                 + session.lastWidth + "x" + session.lastHeight + "px");
         final int expectedWidth = session.lastWidth;
         final Activity activity = session.activity;
+        if (activity.getWindow() != null) {
+            scheduleLibraryReanchorAfterLayout(activity.getWindow().getDecorView());
+        }
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override public void run() {
                 try {
@@ -1144,6 +1148,39 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     }
 }
 
+/**
+ * Re-anchor the stock Library after the next completed layout traversal. Resizing the
+ * outer AnytimeUI window is asynchronous; a BarView layout callback can run before its
+ * sibling Library control has received the new coordinates. A one-shot pre-draw callback
+ * observes the final geometry without polling or correcting the position every frame.
+ */
+private static void scheduleLibraryReanchorAfterLayout(final View anchor) {
+    if (anchor == null || !anchor.isAttachedToWindow()
+            || Boolean.TRUE.equals(anchor.getTag(TAG_LIBRARY_REANCHOR_PENDING))) return;
+    final android.view.ViewTreeObserver observer = anchor.getViewTreeObserver();
+    if (!observer.isAlive()) return;
+    anchor.setTag(TAG_LIBRARY_REANCHOR_PENDING, Boolean.TRUE);
+    observer.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+        @Override public boolean onPreDraw() {
+            if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+            anchor.setTag(TAG_LIBRARY_REANCHOR_PENDING, null);
+
+            View bar = findBarView(anchor);
+            if (bar == null && anchor instanceof ViewGroup) {
+                int id = libraryIdFor(anchor.getContext());
+                View library = id == 0 ? null : ((ViewGroup) anchor).findViewById(id);
+                if (library != null) bar = findBarView(library);
+            }
+            if (bar != null) {
+                positionLibraryAtDockEdge(bar, clockTranslationForBar(bar));
+                LogGate.log(TAG + ": Library re-anchored after completed Dock layout"
+                        + " barWidth=" + bar.getWidth());
+            }
+            return true;
+        }
+    });
+}
+
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     int count = 0;
     boolean adapterCountKnown = false;
@@ -1277,11 +1314,9 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
-    // Centre the app row in the free span between the wider clock and the Library
-    // control. The clock pill is typically wider, so shift the icons right by half
-    // the measured width difference instead of centring against the whole BarView.
-    final int appBias = Math.max(0, Math.min(48, (statusWidth - libraryWidth) / 2));
-    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift + appBias);
+    // Rust centres the app row in the usable span between the clock and Library.
+    // Avoid a second Java-side bias, which would consume the safe clearance computed there.
+    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
         apps.setPadding(appStart, apps.getPaddingTop(), 0, apps.getPaddingBottom());
@@ -1298,11 +1333,12 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
     if (changed) {
         apps.requestLayout();
+        scheduleLibraryReanchorAfterLayout(apps);
         LogGate.log(TAG + ": adaptive Dock centred app strip appContent="
                 + (contentPx - libraryWidth) + " combinedContent=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
                 + " libraryWidth=" + libraryWidth + " clockWidth=" + statusWidth
-                + " appBias=" + appBias + " pitch=" + pitch
+                + " pitch=" + pitch
                 + " edgeInset=" + edgeInset + " items=" + count
                 + " padLeft=" + apps.getPaddingLeft()
                 + " stripTx=" + apps.getTranslationX()
