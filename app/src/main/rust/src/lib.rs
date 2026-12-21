@@ -280,6 +280,122 @@ pub extern "C" fn hqb_library_tap_reset(root: u64) {
 }
 
 
+
+#[derive(Clone, Copy)]
+struct LibraryHoldState {
+    started_ms: u64,
+    down_x: f32,
+    down_y: f32,
+    active: bool,
+    last_hold_ms: u64,
+    last_long_click_ms: u64,
+}
+
+static LIBRARY_HOLDS: OnceLock<Mutex<HashMap<u64, LibraryHoldState>>> = OnceLock::new();
+
+fn library_holds() -> &'static Mutex<HashMap<u64, LibraryHoldState>> {
+    LIBRARY_HOLDS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Begin tracking a Library press. Coordinates are raw screen coordinates from MotionEvent.
+#[no_mangle]
+pub extern "C" fn hqb_library_hold_begin(root: u64, now_ms: u64, x: f32, y: f32) -> i32 {
+    if root == 0 || !x.is_finite() || !y.is_finite() { return -1; }
+    let Ok(mut holds) = library_holds().lock() else { return -2; };
+    let state = holds.entry(root).or_insert(LibraryHoldState {
+        started_ms: 0, down_x: 0.0, down_y: 0.0, active: false,
+        last_hold_ms: 0, last_long_click_ms: 0,
+    });
+    state.started_ms = now_ms;
+    state.down_x = x;
+    state.down_y = y;
+    state.active = true;
+    1
+}
+
+/// Cancel a hold when controller-ray movement exceeds the supplied slop.
+#[no_mangle]
+pub extern "C" fn hqb_library_hold_move(root: u64, x: f32, y: f32, slop: f32) -> i32 {
+    if root == 0 || !x.is_finite() || !y.is_finite() || !slop.is_finite() || slop < 0.0 {
+        return -1;
+    }
+    let Ok(mut holds) = library_holds().lock() else { return -2; };
+    let Some(state) = holds.get_mut(&root) else { return 0; };
+    if !state.active { return 0; }
+    let dx = x - state.down_x;
+    let dy = y - state.down_y;
+    if dx * dx + dy * dy > slop * slop {
+        state.active = false;
+        return 0;
+    }
+    1
+}
+
+/// Finish a touch stream without changing the remembered long-press debounce.
+#[no_mangle]
+pub extern "C" fn hqb_library_hold_end(root: u64) {
+    if let Ok(mut holds) = library_holds().lock() {
+        if let Some(state) = holds.get_mut(&root) { state.active = false; }
+    }
+}
+
+/// Return 1 once when the press reaches timeout; subsequent calls return 0.
+#[no_mangle]
+pub extern "C" fn hqb_library_hold_expired(
+    root: u64, now_ms: u64, timeout_ms: u64, debounce_ms: u64,
+) -> i32 {
+    if root == 0 { return -1; }
+    let Ok(mut holds) = library_holds().lock() else { return -2; };
+    let Some(state) = holds.get_mut(&root) else { return 0; };
+    if !state.active || now_ms.saturating_sub(state.started_ms) < timeout_ms { return 0; }
+    state.active = false;
+    if state.last_hold_ms != 0 && now_ms.saturating_sub(state.last_hold_ms) < debounce_ms {
+        return 0;
+    }
+    state.last_hold_ms = now_ms;
+    if let Ok(mut taps) = library_taps().lock() { taps.remove(&root); }
+    1
+}
+
+/// Suppress the synthetic click Android may emit immediately after a long press.
+#[no_mangle]
+pub extern "C" fn hqb_library_was_recently_held(root: u64, now_ms: u64, debounce_ms: u64) -> i32 {
+    if root == 0 { return 0; }
+    let Ok(holds) = library_holds().lock() else { return 0; };
+    holds.get(&root).map_or(0, |state|
+        if state.last_hold_ms != 0 && now_ms.saturating_sub(state.last_hold_ms) < debounce_ms { 1 } else { 0 })
+}
+
+/// Deduplicate View.performLongClick calls from the Library icon and its parent.
+#[no_mangle]
+pub extern "C" fn hqb_library_long_click_decision(root: u64, now_ms: u64, debounce_ms: u64) -> i32 {
+    if root == 0 { return -1; }
+    let Ok(mut holds) = library_holds().lock() else { return -2; };
+    let state = holds.entry(root).or_insert(LibraryHoldState {
+        started_ms: 0, down_x: 0.0, down_y: 0.0, active: false,
+        last_hold_ms: 0, last_long_click_ms: 0,
+    });
+    if state.last_long_click_ms != 0
+        && now_ms.saturating_sub(state.last_long_click_ms) < debounce_ms {
+        return 0;
+    }
+    state.last_long_click_ms = now_ms;
+    state.last_hold_ms = now_ms;
+    state.active = false;
+    if let Ok(mut taps) = library_taps().lock() { taps.remove(&root); }
+    1
+}
+
+/// Library visibility identifiers that must never remain in SystemUX's hidden-item set.
+#[no_mangle]
+pub unsafe extern "C" fn hqb_is_library_hidden_id(data: *const u8, len: usize) -> i32 {
+    if data.is_null() || len == 0 { return 0; }
+    let value = unsafe { slice::from_raw_parts(data, len) };
+    if value == b"aui_bar_library"
+        || value == b"AUI_BAR_LIBRARY"
+        || value == b"navigation_button_library" { 1 } else { 0 }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct HqbStringView {
