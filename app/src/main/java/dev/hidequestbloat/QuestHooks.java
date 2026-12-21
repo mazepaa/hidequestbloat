@@ -178,18 +178,28 @@ public final class QuestHooks {
         } catch (Throwable t) {
             LogGate.log(TAG + ": activity hook failed for " + pkg + ": " + t);
         }
-        hookLibraryClicks();
         if (PKG_SYSTEMUX.equals(pkg)) {
-            installPinLimit(lpparam);
-            installDynamicPinFilter(lpparam.classLoader);
-            installDockHistoryFilter(lpparam.classLoader);
-            installDynamicAppsAdapterFilter(lpparam.classLoader);
-            installDynamicAppsDataSourceFilter(lpparam.classLoader);
-            installDynamicAppsViewModelFilter(lpparam.classLoader);
-            installAdaptiveDockWidth(lpparam.classLoader);
-            installNavigatorHiddenFilter(lpparam.classLoader);
+            DockLibraryHook.install(lpparam);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
+    }
+
+    /** Single package-level installation boundary for the combined Dock + Library feature. */
+    static void installDockLibraryFeature(XC_LoadPackage.LoadPackageParam lpparam) {
+        hookLibraryClicks();
+        installPinLimit(lpparam);
+        installDynamicPinFilter(lpparam.classLoader);
+        installDockHistoryFilter(lpparam.classLoader);
+        installDynamicAppsAdapterFilter(lpparam.classLoader);
+        installDynamicAppsDataSourceFilter(lpparam.classLoader);
+        installDynamicAppsViewModelFilter(lpparam.classLoader);
+        installAdaptiveDockWidth(lpparam.classLoader);
+        installNavigatorHiddenFilter(lpparam.classLoader);
+    }
+
+    /** Applies the Library action as part of the shared Dock + Library feature. */
+    static void applyDockLibraryFeature(View decor, String pkg) {
+        if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
     }
 
     /** Toggles only the pause destination card placeholder; image, title and actions stay intact. */
@@ -2245,7 +2255,7 @@ public final class QuestHooks {
 
         if (hideProfile) concealProfile(decor, pkg);
         if (hideCallBar) clearCallBarBackground(decor, pkg);
-        if (Prefs.libraryRemap(decor.getContext())) armLibraryButton(decor, pkg);
+        DockLibraryHook.apply(decor, pkg);
         if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
         if (Prefs.hideNotificationBadge(decor.getContext())) hideNotificationBadge(decor, pkg);
         if (Prefs.hidePassthrough(decor.getContext())) hideIds(decor, pkg, IDS_PASSTHROUGH);
@@ -2287,7 +2297,7 @@ public final class QuestHooks {
                                     clearCallBarBackground(decor, pkg);
                                 }
                                 if (Prefs.libraryRemap(decor.getContext())) {
-                                    armLibraryButton(decor, pkg);
+                                    DockLibraryHook.apply(decor, pkg);
                                 }
                                 if (Prefs.hideNotifications(decor.getContext())) {
                                     hideIds(decor, pkg, IDS_NOTIFICATIONS);
