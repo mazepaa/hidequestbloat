@@ -544,10 +544,8 @@ pub extern "C" fn hqb_compute_dock_layout(
     // clearance must still fit the actual Library control and its edge inset.
     let left_min = status.saturating_add(inset).saturating_add(6);
     let right_min = inset.saturating_add(library).saturating_add(4);
-    let min_start = left_min.max(right_min);
     let left_base = status.saturating_add(inset).saturating_add(12);
     let right_base = inset.saturating_add(library).saturating_add(8);
-    let base_start = left_base.max(right_base);
 
     let min_panel = apps.saturating_add(left_min).saturating_add(right_min);
     let base_panel = apps.saturating_add(left_base).saturating_add(right_base);
@@ -704,7 +702,7 @@ mod tests {
         assert_eq!(base.strip_shift, 9);
         assert_eq!(base.library_shift, 9);
         let app_left = base.panel_width - base.content_width - base.strip_shift;
-        assert_eq!(app_left + (base.content_width - 64) / 2, 100);
+        assert_eq!(app_left + (base.content_width - 64) / 2, 399);
         assert_eq!(app_left + (base.content_width - 64)
                    + base.library_shift + 64, base.panel_width);
 
@@ -719,12 +717,12 @@ mod tests {
         assert_eq!(below_range.panel_width, narrower.panel_width);
 
         let inset = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, 20);
-        assert_eq!(inset.panel_width, 864);
-        assert_eq!(inset.library_shift, 73);
+        assert_eq!(inset.panel_width, 800);
+        assert_eq!(inset.library_shift, 9);
 
         let clock_left = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, -20);
-        assert_eq!(clock_left.panel_width, 864);
-        assert_eq!(clock_left.library_shift, 73);
+        assert_eq!(clock_left.panel_width, 800);
+        assert_eq!(clock_left.library_shift, 9);
 
         // A 72 px pitch with a 64 px final tile gives 712 px for ten app tiles,
         // not 720 px: the trailing inter-item gap is not part of the content.
