@@ -1,3 +1,10 @@
+## 1.4.85
+
+- Remove fixed-pixel Library offsets and duplicate parent/root layout observers; use the resized AnytimeUI window as the single Library edge reference.
+- Reconcile Library placement from measured window and view bounds after Dock layout and adapter updates without cancelling the stock animation.
+- Use identical left/right minimum and base clearances so the app row is centred in a genuinely symmetric safe span.
+- Update Rust geometry expectations for the symmetric clearances.
+
 ## 1.4.84
 
 - Anchor the stock Library button to the resized AnytimeUI Activity panel edge, not BarView's transient width during app/history refreshes.
