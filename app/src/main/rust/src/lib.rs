@@ -321,13 +321,13 @@ pub unsafe extern "C" fn hqb_filter_packages(
         return -1;
     }
     // SAFETY: pointer/length pairs are supplied by the JNI bridge for this call.
-    let packages = unsafe { slice::from_raw_parts(packages, count) };
+    let packages = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(packages, count) } };
     let hidden = if hidden_count == 0 {
         &[]
     } else {
         unsafe { slice::from_raw_parts(hidden, hidden_count) }
     };
-    let keep = unsafe { slice::from_raw_parts_mut(keep_out, count) };
+    let keep = if count == 0 { &mut [] } else { unsafe { slice::from_raw_parts_mut(keep_out, count) } };
     for (index, package) in packages.iter().enumerate() {
         keep[index] = if package_is_hidden(package, hidden) { 0 } else { 1 };
     }
@@ -353,14 +353,14 @@ pub unsafe extern "C" fn hqb_filter_dock_items(
         return -1;
     }
     // SAFETY: the JNI bridge owns all buffers for the duration of this call.
-    let packages = unsafe { slice::from_raw_parts(packages, count) };
-    let kinds = unsafe { slice::from_raw_parts(kinds, count) };
+    let packages = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(packages, count) } };
+    let kinds = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(kinds, count) } };
     let hidden = if hidden_count == 0 {
         &[]
     } else {
         unsafe { slice::from_raw_parts(hidden, hidden_count) }
     };
-    let keep = unsafe { slice::from_raw_parts_mut(keep_out, count) };
+    let keep = if count == 0 { &mut [] } else { unsafe { slice::from_raw_parts_mut(keep_out, count) } };
     let mut seen_divider = false;
     let mut pinned = 0u32;
     let mut recent = 0u32;
