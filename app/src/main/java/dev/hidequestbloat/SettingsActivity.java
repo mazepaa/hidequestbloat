@@ -719,16 +719,13 @@ public class SettingsActivity extends Activity {
         root.addView(grantNote, lp(4));
     }
 
-    /** Dock pin (3–10) and recent (3–5) limits as Material sliders. */
-        private void addPinLimitControl(LinearLayout root) {
-            addCountSlider(root,
-                    t("Закреплённые приложения", "Pinned apps"),
-                    Keys.DOCK_PIN_LIMIT, 8, 3, 10);
-            addCountSlider(root,
-                    t("Недавние приложения", "Recent apps"),
-                    Keys.DOCK_RECENT_LIMIT, 5, 3, 5);
-            addDockLengthSlider(root);
-        }
+    /** Pinned-app limit; recent apps are included automatically as they become active. */
+    private void addPinLimitControl(LinearLayout root) {
+        addCountSlider(root,
+                t("Закреплённые приложения", "Pinned apps"),
+                Keys.DOCK_PIN_LIMIT, 8, 3, 10);
+        addDockLengthSlider(root);
+    }
 
         /** Manual extra Dock length (px): 0 = automatic only, 5 px steps. */
         private void addDockLengthSlider(LinearLayout root) {
