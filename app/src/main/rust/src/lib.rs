@@ -110,20 +110,20 @@ fn find_unique(data: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 fn patch_named_group_scale(data: &mut [u8], group_name: &str) -> bool {
-    let marker = format!("\\"name\\":\\"{}\\"", group_name);
+    let marker = format!("\"name\":\"{}\"", group_name);
     let Some(group) = find_unique(data, marker.as_bytes()) else { return false; };
     let entity_start = group + marker.len();
-    let entity_end = find_bytes(data, b"{\\"id\\":", entity_start).unwrap_or(data.len());
+    let entity_end = find_bytes(data, b"{\"id\":", entity_start).unwrap_or(data.len());
 
-    let original_scale = b"\\"localScale\\":{\\"x\\":1.0,\\"y\\":1.0,\\"z\\":1.0}";
-    let hidden_scale = b"\\"localScale\\":{\\"x\\":0.0,\\"y\\":0.0,\\"z\\":0.0}";
+    let original_scale = b"\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
+    let hidden_scale = b"\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
     let Some(scale) = find_bytes(data, original_scale, group) else { return false; };
     if scale >= entity_end || find_bytes(data, original_scale, scale + original_scale.len())
         .is_some_and(|next| next < entity_end) || original_scale.len() != hidden_scale.len() {
         return false;
     }
 
-    let position_marker = b"\\"localPosition\\":{\\"x\\":";
+    let position_marker = b"\"localPosition\":{\"x\":";
     let Some(position) = find_bytes(data, position_marker, group) else { return false; };
     if position >= entity_end { return false; }
     let Some(relative_end) = find_bytes(data, b"}", position) else { return false; };
@@ -135,7 +135,7 @@ fn patch_named_group_scale(data: &mut [u8], group_name: &str) -> bool {
         let mut key = Vec::with_capacity(3);
         key.push(b'"');
         key.extend_from_slice(axis);
-        key.extend_from_slice(b"\\":");
+        key.extend_from_slice(b"\":");
         let Some(key_at) = find_bytes(&position_json, &key, 0) else { return false; };
         let value_at = key_at + key.len();
         let Some(value_end_rel) = position_json[value_at..].iter().position(|b| *b == b',' || *b == b'}') else {
@@ -163,18 +163,18 @@ pub unsafe extern "C" fn hqb_patch_entry_scene(data: *mut u8, len: usize) -> i32
     let bytes = unsafe { slice::from_raw_parts_mut(data, len) };
     let mut working = bytes.to_vec();
 
-    let original_tint = b"\\"x\\":0.4000000059604645,\\"y\\":0.10000000149011612,\\"z\\":0.5,\\"w\\":0.0";
-    let replacement_tint = b"\\"x\\":1.0000000000000000,\\"y\\":0.0000000000000000,\\"z\\":0.00,\\"w\\":0.0";
+    let original_tint = b"\"x\":0.4000000059604645,\"y\":0.10000000149011612,\"z\":0.5,\"w\":0.0";
+    let replacement_tint = b"\"x\":1.0000000000000000,\"y\":0.0000000000000000,\"z\":0.00,\"w\":0.0";
     if original_tint.len() != replacement_tint.len() { return -2; }
     let Some(tint) = find_unique(&working, original_tint) else { return -3; };
     working[tint..tint + replacement_tint.len()].copy_from_slice(replacement_tint);
 
-    let sky_marker = b"\\"name\\":\\"pathway_light_sky\\"";
+    let sky_marker = b"\"name\":\"pathway_light_sky\"";
     let Some(sky) = find_unique(&working, sky_marker) else { return -4; };
-    let original_scale = b"\\"localScale\\":{\\"x\\":1.0000001192092896,\\"y\\":1.0,\\"z\\":1.0000001192092896}";
-    let normalized_scale = b"\\"localScale\\":{\\"x\\":1.0000000000000000,\\"y\\":1.0,\\"z\\":1.0000000000000000}";
+    let original_scale = b"\"localScale\":{\"x\":1.0000001192092896,\"y\":1.0,\"z\":1.0000001192092896}";
+    let normalized_scale = b"\"localScale\":{\"x\":1.0000000000000000,\"y\":1.0,\"z\":1.0000000000000000}";
     if original_scale.len() != normalized_scale.len() { return -5; }
-    let entity_end = find_bytes(&working, b"{\\"id\\":", sky + sky_marker.len()).unwrap_or(working.len());
+    let entity_end = find_bytes(&working, b"{\"id\":", sky + sky_marker.len()).unwrap_or(working.len());
     let Some(scale) = find_bytes(&working, original_scale, sky) else { return -6; };
     if scale >= entity_end { return -7; }
     working[scale..scale + normalized_scale.len()].copy_from_slice(normalized_scale);
@@ -188,13 +188,13 @@ pub unsafe extern "C" fn hqb_patch_transition_scene(data: *mut u8, len: usize) -
     if data.is_null() || len != 24377 { return -1; }
     let bytes = unsafe { slice::from_raw_parts_mut(data, len) };
     let mut working = bytes.to_vec();
-    let marker = b"\\"name\\":\\"sky_paint_dark\\"";
+    let marker = b"\"name\":\"sky_paint_dark\"";
     let Some(entity) = find_unique(&working, marker) else { return -2; };
-    let original = b"\\"localScale\\":{\\"x\\":1.0,\\"y\\":0.9999999403953552,\\"z\\":1.0}";
-    let hidden = b"\\"localScale\\":{\\"x\\":0.0,\\"y\\":0.0000000000000000,\\"z\\":0.0}";
+    let original = b"\"localScale\":{\"x\":1.0,\"y\":0.9999999403953552,\"z\":1.0}";
+    let hidden = b"\"localScale\":{\"x\":0.0,\"y\":0.0000000000000000,\"z\":0.0}";
     if original.len() != hidden.len() { return -3; }
     let Some(scale) = find_bytes(&working, original, entity) else { return -4; };
-    let entity_end = find_bytes(&working, b"{\\"id\\":", entity + marker.len()).unwrap_or(working.len());
+    let entity_end = find_bytes(&working, b"{\"id\":", entity + marker.len()).unwrap_or(working.len());
     if scale >= entity_end || find_bytes(&working, original, scale + original.len()).is_some() {
         return -5;
     }
