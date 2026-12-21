@@ -515,7 +515,7 @@ pub unsafe extern "C" fn hqb_filter_dock_items(
 
     if recent == 0 {
         for index in 0..count {
-            if kinds[index] == 2 {
+            if view_matches(&kinds[index], b"DIVIDER") {
                 keep[index] = 0;
             }
         }
