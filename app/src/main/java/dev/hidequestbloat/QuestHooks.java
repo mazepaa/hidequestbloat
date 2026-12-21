@@ -92,6 +92,7 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
     private static final int TAG_LIBRARY_LAYOUT_LISTENER = 0x7ffa020c;
+    private static final int TAG_LIBRARY_OBSERVER = 0x7ffa020d;
     // A module classloader may be shared across more than one target package. Track each
     // package independently so loading VrShell cannot suppress SystemUX hook installation.
     private static final java.util.Set<String> INSTALLED_PACKAGES =
