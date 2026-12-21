@@ -125,117 +125,11 @@ final class DockLibraryHook {
         // a separate AnytimeUI window that Activity decor cannot reach.
         if (library.getVisibility() != View.VISIBLE) library.setVisibility(View.VISIBLE);
         if (library.getAlpha() != 1f) library.setAlpha(1f);
-        restoreLibraryIconOpacity(library);
         hookLibraryActionMethod(library, "performClick", LIBRARY_CLICK_HOOKED_CLASSES);
         // Long press is owned by the Activity touch stream below. Do not intercept
         // performLongClick: that bypasses SystemUX's stock Library navigation path.
         LogGate.log(TAG + ": stock Library view armed id=" + id);
     }
-
-    /**
-     * Horizon can leave the Library button visible while its nested icon ImageView
-     * or drawable retains a zero alpha from a transient state animation. Restore
-     * opacity on the icon itself without changing Library positioning or its parent.
-     */
-    private static void restoreLibraryIconOpacity(View view) {
-        if (view == null) return;
-
-        // A hidden child or a transparent tint can make the stock Library control
-        // look empty even while the outer button itself is visible.
-        if (view.getVisibility() != View.VISIBLE) view.setVisibility(View.VISIBLE);
-        if (view.getAlpha() != 1f) view.setAlpha(1f);
-
-        if (view instanceof android.widget.ImageView) {
-            android.widget.ImageView image = (android.widget.ImageView) view;
-            image.setImageAlpha(255);
-            image.setImageTintList(null);
-            image.setColorFilter((android.graphics.ColorFilter) null);
-            android.graphics.drawable.Drawable drawable = image.getDrawable();
-            if (drawable != null) {
-                android.graphics.drawable.Drawable mutable = drawable.mutate();
-                if (mutable != drawable) image.setImageDrawable(mutable);
-                mutable.clearColorFilter();
-                mutable.setAlpha(255);
-                mutable.setVisible(true, false);
-            }
-        } else if (view instanceof TextView) {
-            TextView text = (TextView) view;
-            for (android.graphics.drawable.Drawable drawable : text.getCompoundDrawables()) {
-                if (drawable != null) {
-                    drawable.mutate().clearColorFilter();
-                    drawable.setAlpha(255);
-                    drawable.setVisible(true, false);
-                }
-            }
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                restoreLibraryIconOpacity(group.getChildAt(i));
-            }
-        }
-    }
-/**
- * Disable animations applied directly to the stock Library button. The outer BarView
- * resize is performed by ResizeIPC and remains untouched, so the dock still animates
- * when its width expands or contracts.
- */
-private static void installLibraryAnimationPolicy(ClassLoader cl) {
-    if (libraryAnimationPolicyInstalled) return;
-    synchronized (DockLibraryHook.class) {
-        if (libraryAnimationPolicyInstalled) return;
-        try {
-            Class<?> animatorClass = Class.forName(
-                    "android.view.ViewPropertyAnimator", false, cl);
-            java.lang.reflect.Field targetField = null;
-            for (Class<?> c = animatorClass; c != null && c != Object.class; c = c.getSuperclass()) {
-                try {
-                    targetField = c.getDeclaredField("mView");
-                    targetField.setAccessible(true);
-                    break;
-                } catch (NoSuchFieldException ignored) { }
-            }
-            libraryAnimatorTargetField = targetField;
-            XposedBridge.hookAllMethods(animatorClass, "start", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        java.lang.reflect.Field field = libraryAnimatorTargetField;
-                        Object target = field == null ? null : field.get(param.thisObject);
-                        if (!(target instanceof View)) return;
-                        View view = (View) target;
-                        int id = libraryIdFor(view.getContext());
-                        if (id != 0 && view.getId() == id) {
-                            // Make only the button's own property animation instantaneous.
-                            // Parent BarView resizing remains animated by ResizeIPC.
-                            ((android.view.ViewPropertyAnimator) param.thisObject).setDuration(0);
-                        }
-                    } catch (Throwable t) {
-                        LogGate.log(TAG + ": Library animator policy failed: " + t);
-                    }
-                }
-            });
-            XposedBridge.hookAllMethods(View.class, "startAnimation", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        View view = (View) param.thisObject;
-                        int id = libraryIdFor(view.getContext());
-                        if (id != 0 && view.getId() == id
-                                && param.args != null && param.args.length > 0
-                                && param.args[0] instanceof android.view.animation.Animation) {
-                            ((android.view.animation.Animation) param.args[0]).setDuration(0);
-                        }
-                    } catch (Throwable t) {
-                        LogGate.log(TAG + ": Library legacy animation policy failed: " + t);
-                    }
-                }
-            });
-            libraryAnimationPolicyInstalled = true;
-            LogGate.log(TAG + ": Library own animations disabled; panel resize animation retained");
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": Library animation policy install failed: " + t);
-        }
-    }
-}
 
 private static void installDynamicPinFilter(ClassLoader cl) {
     try {
@@ -719,7 +613,6 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
         final Class<?> activityClass = Class.forName(
                 "com.oculus.panelapp.anytimeui.AnytimeUIActivity", false, cl);
         hookLibraryActivityTouch(activityClass);
-        installLibraryAnimationPolicy(cl);
         XposedBridge.hookAllMethods(activityClass, "onCreate", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Activity) {
