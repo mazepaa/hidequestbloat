@@ -65,7 +65,6 @@ final class DockLibraryHook {
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames, String[] hiddenNames);
-    private static native String[] nativeNormalizeNavigatorHidden(String[] hiddenItems);
     private static native int[] nativeFilterDockItems(String[] packageNames, int[] itemKinds,
             String[] hiddenNames);
 
@@ -92,7 +91,6 @@ final class DockLibraryHook {
             installDynamicAppsDataSourceFilter(lpparam.classLoader);
             installDynamicAppsViewModelFilter(lpparam.classLoader);
             installAdaptiveDockWidth(lpparam.classLoader);
-            installNavigatorHiddenFilter(lpparam.classLoader);
             LogGate.log("DockLibraryHook installed");
         } catch (Throwable t) { LogGate.log("DockLibraryHook install failed: " + t); }
     }
@@ -124,110 +122,6 @@ private static void installDynamicPinFilter(ClassLoader cl) {
     }
 }
 
-
-
-private static java.util.ArrayList<String> normalizeNavigatorHidden(
-        java.util.Collection<?> source) {
-    java.util.ArrayList<String> input = new java.util.ArrayList<>();
-    if (source != null) {
-        for (Object value : source) {
-            if (value instanceof String) input.add((String) value);
-        }
-    }
-    String[] normalized = nativeNormalizeNavigatorHidden(input.toArray(new String[0]));
-    if (normalized == null) {
-        LogGate.log(TAG + ": Rust navigator visibility policy failed; preserving stock result");
-        return null;
-    }
-    return new java.util.ArrayList<>(java.util.Arrays.asList(normalized));
-}
-
-/**
- * SystemUX keeps explicitly hidden navigator items in
- * shared_prefs/navigator_hidden_preferences.xml under the "hide_items_4navigator" string-set key.
- * Add Lightning Launcher there so it is excluded even while it is running; pin filtering
- * alone only affects the saved pins list.
- */
-private static void installNavigatorHiddenFilter(ClassLoader cl) {
-    // Horizon OS build from the supplied SystemUX.apk uses the obfuscated
-    // NavigatorItemHidingDataStorageManager class X.1IS:
-    // A00() reads hide_items_4navigator and returns an ArrayList<String>;
-    // A01(List) persists it. Hook the read boundary, not an incidental prefs call.
-    try {
-        Class<?> storage = Class.forName("X.1IS", false, cl);
-        java.util.Set<XC_MethodHook.Unhook> hooks =
-                XposedBridge.hookAllMethods(storage, "A00", new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam param) {
-                try {
-                    Object result = param.getResult();
-                    if (!(result instanceof java.util.List)) {
-                        XposedBridge.log(TAG + ": navigator storage A00 returned "
-                                + (result == null ? "null" : result.getClass().getName()));
-                        return;
-                    }
-                    java.util.ArrayList<String> hidden =
-                            normalizeNavigatorHidden((java.util.Collection<?>) result);
-                    if (hidden == null) return;
-                    boolean changed = !hidden.equals(result);
-                    if (changed) param.setResult(hidden);
-                    String message = TAG + ": Rust NavigatorItemHidingDataStorageManager.A00"
-                            + " count=" + hidden.size() + " normalized=" + changed
-                            + " stockLibraryUnhidden=true";
-                    LogGate.log(message);
-                    XposedBridge.log(message);
-                } catch (Throwable t) {
-                    XposedBridge.log(TAG + ": navigator storage A00 hook failed: " + t);
-                }
-            }
-        });
-        if (hooks != null && !hooks.isEmpty()) {
-            String message = TAG + ": direct navigator storage hook installed on "
-                    + storage.getName() + " methods=" + hooks.size();
-            LogGate.log(message);
-            XposedBridge.log(message);
-            return;
-        }
-        XposedBridge.log(TAG + ": direct navigator storage method A00 not found; using prefs fallback");
-    } catch (Throwable t) {
-        XposedBridge.log(TAG + ": direct navigator storage hook unavailable: " + t);
-    }
-
-    // Compatibility fallback for a Horizon build where the manager class was renamed.
-    try {
-        Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
-        java.util.Set<XC_MethodHook.Unhook> hooks =
-                XposedBridge.hookAllMethods(sp, "getStringSet", new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam param) {
-                try {
-                    if (param.args == null || param.args.length < 1
-                            || !"hide_items_4navigator".equals(param.args[0])) return;
-                    Object result = param.getResult();
-                    java.util.Collection<?> source = result instanceof java.util.Collection
-                            ? (java.util.Collection<?>) result : java.util.Collections.emptySet();
-                    java.util.ArrayList<String> normalized = normalizeNavigatorHidden(source);
-                    if (normalized == null) return;
-                    java.util.Set<String> hidden = new java.util.HashSet<>(normalized);
-                    boolean changed = !(result instanceof java.util.Set)
-                            || !hidden.equals(result);
-                    if (changed) param.setResult(hidden);
-                    String message = TAG + ": Rust navigator prefs fallback hit; normalized="
-                            + changed + " count=" + hidden.size()
-                            + " stockLibraryUnhidden=true";
-                    LogGate.log(message);
-                    XposedBridge.log(message);
-                } catch (Throwable t) {
-                    XposedBridge.log(TAG + ": navigator prefs fallback failed: " + t);
-                }
-            }
-        });
-        LogGate.log(TAG + ": navigator prefs fallback hooks="
-                + (hooks == null ? 0 : hooks.size()));
-        XposedBridge.log(TAG + ": navigator prefs fallback installed");
-    } catch (Throwable t) {
-        LogGate.log(TAG + ": navigator hidden filter install failed: " + t);
-        XposedBridge.log(TAG + ": navigator hidden filter install failed: " + t);
-    }
-}
 
 
 /**
