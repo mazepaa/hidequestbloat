@@ -1254,9 +1254,8 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
-    // Centre the app row in the free span between the wider clock and the Library
-    // control. The clock pill is typically wider, so shift the icons right by half
-    // the measured width difference instead of centring against the whole BarView.
+    // Rust centres the app row inside the measured safe span and applies a bounded
+    // left bias there, so Java does not add a second clock-width correction.
     final int appBias = 0;
     final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift + appBias);
     boolean changed = false;
