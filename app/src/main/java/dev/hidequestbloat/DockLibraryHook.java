@@ -1167,6 +1167,31 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
 }
 
 private static final int TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER = 0x7ffa0215;
+private static final int TAG_LIBRARY_FRAME_OBSERVER = 0x7ffa0216;
+
+/** Keep the stock Library button pinned to the live BarView edge after Horizon animations. */
+private static void observeLibraryFramePosition(final View bar) {
+    if (bar == null) return;
+    final android.view.ViewTreeObserver observer = bar.getViewTreeObserver();
+    if (observer == null || !observer.isAlive()) return;
+    Object previous = bar.getTag(TAG_LIBRARY_FRAME_OBSERVER);
+    if (previous instanceof WeakReference
+            && ((WeakReference<?>) previous).get() == observer) return;
+
+    observer.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+        @Override public boolean onPreDraw() {
+            if (!bar.isAttachedToWindow()) return true;
+            try {
+                positionLibraryAtDockEdge(bar, clockTranslationForBar(bar));
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": Library per-frame alignment failed: " + t);
+            }
+            return true;
+        }
+    });
+    bar.setTag(TAG_LIBRARY_FRAME_OBSERVER, new WeakReference<android.view.ViewTreeObserver>(observer));
+    LogGate.log(TAG + ": Library per-frame edge observer installed");
+}
 
 private static void observeAdaptiveBarLayout(final View bar, final ViewGroup apps) {
     if (bar == null || apps == null || bar == apps) return;
@@ -1252,6 +1277,7 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     if (bar == null) bar = apps;
     armLibraryButton(bar);
     observeAdaptiveBarLayout(bar, apps);
+    observeLibraryFramePosition(bar);
 
     int statusRight = 0;
     int edgeInset = 0;
@@ -1355,53 +1381,17 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
         return;
     }
 
-    // Centre the real icon group inside the live free span between the clock and
-    // the independently anchored stock Library button. Re-run this after BarView
-    // bounds change, not just before the asynchronous ResizeIPC resize completes.
-    int[] barLocation = new int[2];
-    bar.getLocationOnScreen(barLocation);
-    int safeLeft = barLocation[0] + DOCK_CENTER_GAP_PX;
-    int safeRight = barLocation[0] + bar.getWidth() - Math.abs(edgeInset) - DOCK_CENTER_GAP_PX;
+    // Rust computes the exact safe-span offset. Apply it as an absolute translation:
+    // accumulating a measured delta on every adapter/layout callback causes drift,
+    // while leaving it unapplied keeps the app row at the stock left edge.
+    float targetStripTranslation = -geometry[2];
+    if (Math.abs(apps.getTranslationX() - targetStripTranslation) > 0.5f) {
+        apps.setTranslationX(targetStripTranslation);
+    }
+    LogGate.log(TAG + ": Rust Dock strip shift=" + geometry[2]
+            + " appliedTx=" + Math.round(targetStripTranslation)
+            + " panel=" + targetPanel + " items=" + count);
 
-    if (statusView != null) {
-        int[] location = new int[2];
-        statusView.getLocationOnScreen(location);
-        safeLeft = location[0] + statusView.getWidth() + DOCK_CENTER_GAP_PX;
-    }
-    if (libraryView != null && libraryView.getVisibility() == View.VISIBLE
-            && libraryView.getWidth() > 0) {
-        int[] location = new int[2];
-        libraryView.getLocationOnScreen(location);
-        safeRight = location[0] - DOCK_CENTER_GAP_PX;
-    }
-
-    int appLeft = Integer.MAX_VALUE;
-    int appRight = Integer.MIN_VALUE;
-    for (View tile : tileCandidates) {
-        if (tile == null || tile.getVisibility() != View.VISIBLE || tile.getWidth() <= 0
-                || tile.getWidth() * 4 < tileWidth * 3) continue;
-        int[] location = new int[2];
-        tile.getLocationOnScreen(location);
-        appLeft = Math.min(appLeft, location[0]);
-        appRight = Math.max(appRight, location[0] + tile.getWidth());
-    }
-
-    if (appLeft < appRight && safeRight > safeLeft) {
-        float groupCenter = (appLeft + appRight) / 2f;
-        float freeCenter = (safeLeft + safeRight) / 2f;
-        float delta = freeCenter - groupCenter;
-        if (Math.abs(delta) > 0.5f) {
-            apps.setTranslationX(apps.getTranslationX() + delta);
-            LogGate.log(TAG + ": measured Dock centring apps=" + appLeft + ".." + appRight
-                    + " safe=" + safeLeft + ".." + safeRight
-                    + " delta=" + Math.round(delta)
-                    + " tx=" + Math.round(apps.getTranslationX())
-                    + " panel=" + targetPanel + " items=" + count);
-        }
-    } else {
-        LogGate.log(TAG + ": measured Dock centring deferred appBounds="
-                + appLeft + ".." + appRight + " safe=" + safeLeft + ".." + safeRight);
-    }
 }
 /**
  * Drops Lightning from the dock's own "recently used" list.
