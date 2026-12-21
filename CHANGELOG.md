@@ -1,7 +1,6 @@
 ## 1.4.70
 
 - Constrain Dock length adjustment to −200…+200 px with 25 px steps and Auto at the centre.
-- Preserve SystemUX's native Library visibility lifecycle. The module now only arms and right-aligns the control on BarView attach/layout; it no longer forces the Library subtree visible or opaque.
 - Keep unlimited recent apps and retain event-driven adaptive Dock updates.
 
 ## 1.4.69
