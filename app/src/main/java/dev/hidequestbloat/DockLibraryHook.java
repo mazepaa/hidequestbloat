@@ -109,6 +109,26 @@ final class DockLibraryHook {
         }
         View library = decor.findViewById(id);
         if (library == null) return;
+        ViewParent parentObject = library.getParent();
+        if (parentObject instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) parentObject;
+            int before = parent.indexOfChild(library);
+            int count = parent.getChildCount();
+            if (before >= 0 && before < count - 1) {
+                parent.bringChildToFront(library);
+                parent.requestLayout();
+                LogGate.log(TAG + ": Library moved to last child in "
+                        + parent.getClass().getName() + " (" + before + " -> "
+                        + parent.indexOfChild(library) + ", children=" + count + ")");
+            } else {
+                LogGate.log(TAG + ": Library parent order already last/unknown parent="
+                        + parent.getClass().getName() + " index=" + before
+                        + " children=" + count);
+            }
+        } else {
+            LogGate.log(TAG + ": Library has no ViewGroup parent: "
+                    + (parentObject == null ? "null" : parentObject.getClass().getName()));
+        }
         library.setLongClickable(true);
         library.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View view) {
@@ -1684,7 +1704,10 @@ private static void performSingleLibraryAction(
         View clicked, Context context, View.OnClickListener stockListener) {
     // Single tap is permanently mapped to Lightning. Keep the stock listener only
     // as a recovery path if the launcher is not installed or cannot be started.
-    if (!launchLightning(context) && stockListener != null) stockListener.onClick(clicked);
+    if (!launchLightning(context)) {
+        if (stockListener != null) stockListener.onClick(clicked);
+        else launchStockLibrary(context);
+    }
 }
 
 private static int libraryIdFor(Context c) {
@@ -1755,6 +1778,18 @@ private static void hookLibraryTouchLifecycle() {
                 if (!isLibraryTarget(touched) || param.args == null || param.args.length == 0
                         || !(param.args[0] instanceof MotionEvent)) return;
                 handleLibraryTouchEvent(touched, (MotionEvent) param.args[0]);
+            }
+        });
+        XposedBridge.hookAllMethods(View.class, "performClick", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
+                if (!isLibraryTarget(touched)) return;
+                View root = findLibraryRoot(touched);
+                if (root == null) return;
+                LogGate.log(TAG + ": Library performClick intercepted view="
+                        + touched.getClass().getName() + " id=" + touched.getId());
+                handleLibraryTap(root, touched, touched.getContext(), null);
+                param.setResult(Boolean.TRUE);
             }
         });
         XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
