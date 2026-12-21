@@ -32,7 +32,7 @@ The module lets you customize the dock, battery display, pinned apps and Library
 
 - **Pinned-app limit** — choose a maximum of 3 to 20 pinned apps. The default is 8. The dock grows automatically to fit the icons without covering the clock.
 - **Recent-app limit** — choose how many recent (dynamic) apps the dock shows, from 3 to 5. The default is 5.
-- **Dock length** — auto centers the icons and grows to fit pinned apps, recent apps and the Library button; the slider adds or removes up to 600 px (or −300 px) manually in 5 px steps.
+- **Dock length** — auto centers the icons and grows to fit pinned apps, recent apps and the Library button; the slider adjusts the width from −100 to +200 px relative to Auto (0), in 25 px steps; shrinking is limited by the minimum safe clearance from the clock and Library button.
 - **Built-in app filtering** — removes Browser, Store, Messenger, and Share entries from the dynamic pinned-app list.
 - **Library button remapping** — a short tap opens Lightning Launcher; a long press opens the stock Horizon OS Library.
 
@@ -124,7 +124,7 @@ The app displays a status message after attempting to save a setting or restart 
 | Show launcher in dock | Keeps the Lightning tile after it is opened from the Library | Off |
 | Pinned-app limit | Sets the maximum to 3–20 pinned apps | 8 |
 | Recent-app limit | Sets how many recent (dynamic) apps the dock shows, 3–5 | 5 |
-| Dock length | Extra Dock length in px (−300…+600, 5 px steps, 0 = auto) | Auto (0) |
+| Dock length | Dock width adjustment from −100 to +200 px (25 px steps, 0 = auto; negative values stop at safe minimum clearances) | Auto (0) |
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
 | Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
 | Transition colour | Sets the transition floor colour | `#000000` |
@@ -236,7 +236,7 @@ HideQuestBloat modifies the Horizon OS system interface through root access and 
 
 - **Лимит закреплённых приложений** — позволяет выбрать максимум от 3 до 20 приложений. По умолчанию установлено 8. Док автоматически расширяется по числу иконок и не перекрывает часы.
 - **Лимит недавних приложений** — сколько недавних (динамических) приложений показывает док: от 3 до 5. По умолчанию 5.
-- **Длина дока** — авто центрирует иконки и подстраивается под закреплённые, недавние и кнопку «Библиотека»; слайдер добавляет или убирает до 600 px (или −300 px) вручную шагом 5 px.
+- **Длина дока** — авто центрирует иконки и подстраивается под закреплённые, недавние и кнопку «Библиотека»; слайдер меняет ширину от −100 до +200 px относительно авто (0), шаг 25 px; уменьшение ограничивается безопасными отступами от часов и кнопки «Библиотека».
 - **Фильтрация встроенных приложений** — убирает Browser, Store, Messenger и Share из динамического списка закреплённых приложений.
 - **Переназначение кнопки «Библиотека»** — короткое нажатие открывает Lightning Launcher, долгое нажатие — штатную библиотеку Horizon OS.
 
@@ -324,7 +324,7 @@ HideQuestBloat состоит из приложения с настройкам�
 | Показывать лаунчер в доке | Оставляет иконку Lightning после запуска из «Библиотеки» | Выкл. |
 | Лимит закреплённых приложений | Максимум от 3 до 20 приложений в доке | 8 |
 | Лимит недавних приложений | Сколько недавних приложений показывает док, от 3 до 5 | 5 |
-| Длина дока | Добавка к длине дока в px (−300…+600, шаг 5 px, 0 = авто) | Авто (0) |
+| Длина дока | Изменение ширины от −100 до +200 px (шаг 25 px, 0 = авто; уменьшение ограничено безопасными отступами) | Авто (0) |
 | Прозрачная заглушка паузы | Убирает фон и затемнение карточки паузы | Вкл. |
 | Изменить анимацию перехода | Скрывает белый купол, сохраняя снежинки, точки и логотип | Вкл. |
 | Отключить снежинки | Убирает снежинки перехода | Выкл. |
