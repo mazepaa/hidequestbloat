@@ -91,6 +91,8 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_BG = 0x7ffa0209;
     private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
+    private static final int TAG_LIBRARY_OBSERVER = 0x7ffa020d;
+    private static final int TAG_LIBRARY_LAYOUT_LISTENER = 0x7ffa020c;
     private static final java.util.Map<Object, WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, WeakReference<ViewGroup>>());
     // A module classloader may be shared across more than one target package. Track each
@@ -933,23 +935,107 @@ public final class QuestHooks {
                     }
                 }
             });
+            java.util.Set<XC_MethodHook.Unhook> detached =
+                    XposedBridge.hookAllMethods(barClass, "onDetachedFromWindow", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof View) {
+                        clearLibraryLayoutObserver((View) param.thisObject);
+                    }
+                }
+            });
+            // Horizon can replace a BarView's ViewTreeObserver after detach/reattach. Keep
+            // the native Library control visible even if SystemUX tries to hide it later.
+            java.util.Set<XC_MethodHook.Unhook> visibility =
+                    XposedBridge.hookAllMethods(View.class, "setVisibility", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View) || param.args == null
+                                || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
+                        View target = (View) param.thisObject;
+                        // Horizon may toggle a child inside the native Library control
+                        // during pointer hover/focus transitions. Protect the whole subtree,
+                        // not only the outer navigation_button_library view.
+                        if (isLibraryTarget(target) && Prefs.libraryRemap(target.getContext())
+                                && ((Integer) param.args[0]) != View.VISIBLE) {
+                            param.args[0] = View.VISIBLE;
+                            LogGate.log(TAG + ": blocked Library subtree visibility hide"
+                                    + " target=" + target.getClass().getName()
+                                    + " id=" + target.getId());
+                        }
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": Library visibility guard failed: " + t);
+                    }
+                }
+            });
             LogGate.log(TAG + ": Library BarView lifecycle hooks attached="
-                    + (attached == null ? 0 : attached.size())
-                    + " layout=" + (layouts == null ? 0 : layouts.size())
-                    + " (native visibility preserved)");
+                    + (attached == null ? 0 : attached.size()) + " layout="
+                    + (layouts == null ? 0 : layouts.size()) + " detached="
+                    + (detached == null ? 0 : detached.size()) + " visibility="
+                    + (visibility == null ? 0 : visibility.size()));
         } catch (Throwable t) {
             LogGate.log(TAG + ": Library BarView lifecycle hook failed: " + t);
         }
     }
 
-    /** Arm and right-align Library without forcing its visibility or alpha. */
-    private static void ensureLibraryButton(View bar) {
+    /** Keep the native Library control present and aligned as soon as the BarView is laid out. */
+    private static void ensureLibraryButton(final View bar) {
         if (!(bar instanceof ViewGroup)) return;
         try {
+            ViewTreeObserver observer = bar.getViewTreeObserver();
+            Object previousObserver = bar.getTag(TAG_LIBRARY_LAYOUT_LISTENER);
+            Object previousListener = bar.getTag(TAG_LIBRARY_OBSERVER);
+            if (observer.isAlive() && previousObserver != observer) {
+                if (previousObserver instanceof ViewTreeObserver
+                        && previousListener instanceof ViewTreeObserver.OnGlobalLayoutListener) {
+                    try {
+                        ViewTreeObserver old = (ViewTreeObserver) previousObserver;
+                        if (old.isAlive()) old.removeOnGlobalLayoutListener(
+                                (ViewTreeObserver.OnGlobalLayoutListener) previousListener);
+                    } catch (Throwable ignored) { }
+                }
+                ViewTreeObserver.OnGlobalLayoutListener listener =
+                        new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        applyLibraryButtonLayout(bar);
+                    }
+                };
+                observer.addOnGlobalLayoutListener(listener);
+                bar.setTag(TAG_LIBRARY_LAYOUT_LISTENER, observer);
+                bar.setTag(TAG_LIBRARY_OBSERVER, listener);
+            }
+            applyLibraryButtonLayout(bar);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Library layout observer failed: " + t);
+        }
+    }
+
+    private static void clearLibraryLayoutObserver(View bar) {
+        if (bar == null) return;
+        try {
+            Object observer = bar.getTag(TAG_LIBRARY_LAYOUT_LISTENER);
+            Object listener = bar.getTag(TAG_LIBRARY_OBSERVER);
+            if (observer instanceof ViewTreeObserver
+                    && listener instanceof ViewTreeObserver.OnGlobalLayoutListener) {
+                ViewTreeObserver tree = (ViewTreeObserver) observer;
+                if (tree.isAlive()) tree.removeOnGlobalLayoutListener(
+                        (ViewTreeObserver.OnGlobalLayoutListener) listener);
+            }
+        } catch (Throwable ignored) { }
+        bar.setTag(TAG_LIBRARY_LAYOUT_LISTENER, null);
+        bar.setTag(TAG_LIBRARY_OBSERVER, null);
+    }
+
+    private static void applyLibraryButtonLayout(View bar) {
+        if (bar == null || bar.getWidth() <= 0) return;
+        View lib = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
+        if (lib == null) return;
+        try {
             armLibraryButton(bar, PKG_SYSTEMUX);
+            if (lib.getVisibility() != View.VISIBLE) lib.setVisibility(View.VISIBLE);
+            if (lib.getAlpha() < 0.99f) lib.setAlpha(1f);
             alignLibraryButtonRight(bar);
         } catch (Throwable t) {
-            LogGate.log(TAG + ": Library lifecycle update failed: " + t);
+            LogGate.log(TAG + ": Library visibility/alignment failed: " + t);
         }
     }
 
