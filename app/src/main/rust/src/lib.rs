@@ -207,20 +207,20 @@ pub unsafe extern "C" fn hqb_patch_transition_scene(data: *mut u8, len: usize) -
 pub unsafe extern "C" fn hqb_patch_particle_effects(
     data: *mut u8,
     len: usize,
-    snowflakes_disabled: bool,
-    wind_disabled: bool,
+    snowflakes_disabled: u8,
+    wind_disabled: u8,
 ) -> i32 {
     if data.is_null() || len != 21583 { return -1; }
-    if !snowflakes_disabled && !wind_disabled { return -2; }
+    if snowflakes_disabled == 0 && wind_disabled == 0 { return -2; }
     let bytes = unsafe { slice::from_raw_parts_mut(data, len) };
     let mut working = bytes.to_vec();
 
-    if snowflakes_disabled
+    if snowflakes_disabled != 0
         && (!patch_named_group_scale(&mut working, "particles_group1")
             || !patch_named_group_scale(&mut working, "particles_group2")) {
         return -3;
     }
-    if wind_disabled && !patch_named_group_scale(&mut working, "wind_group") {
+    if wind_disabled != 0 && !patch_named_group_scale(&mut working, "wind_group") {
         return -4;
     }
 
