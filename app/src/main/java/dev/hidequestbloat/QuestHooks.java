@@ -802,7 +802,6 @@ public final class QuestHooks {
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
     /** Default pin limit; the user can tune it from 3 to 10 in the settings screen. */
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
-    private static final int DEFAULT_DOCK_RECENT_LIMIT = 5;
     private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
     private static volatile long pinLimitReadAt = 0;
 
