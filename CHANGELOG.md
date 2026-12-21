@@ -2,6 +2,7 @@
 
 - Replace the fixed 700 ms Dock retry with RecyclerView adapter lifecycle and data-change notifications.
 - Recalculate adaptive Dock width when the live adapter is installed or reports inserted, removed, moved, or changed items.
+- Treat a readable adapter item count as authoritative, including zero; use model counters only when the adapter count is unavailable, preventing stale slots from keeping the Dock oversized.
 - Keep the existing unlimited recent-app behavior; no recent-app cap or slider.
 
 ## 1.4.68
