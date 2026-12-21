@@ -1215,8 +1215,9 @@ public final class QuestHooks {
         }
         if (slotWidth <= 0) return;
 
-        // Measure the real visible content extent: the strip must be exactly as wide as its
-        // content. The manual "Dock length" slider is applied to the outer panel only.
+        // The RecyclerView may attach only the currently visible tiles. Use the adapter/model
+        // count as the minimum full-content width so additional recent apps expand the panel
+        // instead of being clipped to the old viewport. Keep a larger measured extent if present.
         int contentLeft = Integer.MAX_VALUE;
         int contentRight = 0;
         for (int i = 0; i < apps.getChildCount(); i++) {
@@ -1225,8 +1226,9 @@ public final class QuestHooks {
             contentLeft = Math.min(contentLeft, child.getLeft());
             contentRight = Math.max(contentRight, child.getRight());
         }
-        final int contentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
-                ? contentRight - contentLeft : slotWidth * count;
+        final int visibleContentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
+                ? contentRight - contentLeft : 0;
+        final int contentPx = Math.max(visibleContentPx, slotWidth * count);
         final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
         if (appsLp == null) return;
 
