@@ -64,6 +64,8 @@ extern "C" int32_t hqb_filter_packages(const HqbStringView* packages, size_t cou
 extern "C" int32_t hqb_filter_dock_items(const HqbStringView* packages, const uint8_t* kinds,
         size_t count, const HqbStringView* hidden, size_t hidden_count, uint8_t* keep_out,
         uint32_t* pinned_count_out, uint32_t* recent_count_out);
+extern "C" int32_t hqb_normalize_navigator_hidden(const HqbStringView* items,
+        size_t count, HqbStringView* output, size_t capacity, size_t* output_count);
 extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t item_count,
         int32_t visible_content_width, int32_t status_right, int32_t extra_width,
         int32_t max_panel_width);
@@ -1303,4 +1305,44 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryWasRecentlyHeld(
         JNIEnv*, jclass, jlong root, jlong now_ms, jlong debounce_ms) {
     return hqb_library_was_recently_held(static_cast<uint64_t>(root),
             static_cast<uint64_t>(now_ms), static_cast<uint64_t>(debounce_ms));
+}
+
+extern "C" JNIEXPORT jobjectArray JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeNormalizeNavigatorHidden(
+        JNIEnv* env, jclass, jobjectArray hidden_items) {
+    std::vector<std::string> input_storage;
+    std::vector<std::string> unused_hidden_storage;
+    std::vector<HqbStringView> input;
+    std::vector<HqbStringView> unused_hidden;
+    if (!read_java_strings(env, hidden_items, input_storage, input)) return nullptr;
+
+    const size_t capacity = input.size() + 2;
+    std::vector<HqbStringView> output(capacity);
+    size_t output_count = 0;
+    const int32_t status = hqb_normalize_navigator_hidden(
+            input.data(), input.size(), output.data(), output.size(), &output_count);
+    if (status != 0 || output_count > output.size()) return nullptr;
+
+    std::vector<std::string> normalized;
+    normalized.reserve(output_count);
+    for (size_t i = 0; i < output_count; ++i) {
+        if (output[i].data == nullptr && output[i].len != 0) return nullptr;
+        normalized.emplace_back(
+                output[i].data == nullptr ? "" : reinterpret_cast<const char*>(output[i].data),
+                output[i].len);
+    }
+
+    jclass string_class = env->FindClass("java/lang/String");
+    if (string_class == nullptr) return nullptr;
+    jobjectArray result = env->NewObjectArray(
+            static_cast<jsize>(normalized.size()), string_class, nullptr);
+    if (result == nullptr) return nullptr;
+    for (size_t i = 0; i < normalized.size(); ++i) {
+        jstring value = env->NewStringUTF(normalized[i].c_str());
+        if (value == nullptr) return nullptr;
+        env->SetObjectArrayElement(result, static_cast<jsize>(i), value);
+        env->DeleteLocalRef(value);
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    return result;
 }
