@@ -1,6 +1,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use core::slice;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 const FBCLAY_MAGIC: &[u8; 16] = b"FBCLAYPACKAGE01\0";
 
@@ -577,6 +578,39 @@ pub extern "C" fn hqb_compute_dock_layout(
     }
 }
 
+
+
+/// Persistent correction shared by the per-frame Dock synchronizer.
+/// Android supplies measured screen coordinates; all alignment arithmetic lives here.
+static DOCK_SYNC_CORRECTION_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
+
+#[no_mangle]
+pub extern "C" fn hqb_dock_sync_translation(
+    target_translation: f32,
+    app_left: i32,
+    app_right: i32,
+    status_right: i32,
+    library_parent_left: i32,
+) -> f32 {
+    let mut correction = f32::from_bits(DOCK_SYNC_CORRECTION_BITS.load(Ordering::Relaxed));
+    let valid = app_left != i32::MIN
+        && app_right != i32::MIN
+        && status_right != i32::MIN
+        && library_parent_left != i32::MIN
+        && app_right >= app_left;
+
+    if valid {
+        let left_gap = (app_left as i64 - status_right as i64) as f32;
+        let right_gap = (library_parent_left as i64 - app_right as i64) as f32;
+        let delta = (right_gap - left_gap) * 0.5;
+        if delta.is_finite() && delta.abs() > 0.5 {
+            correction = (correction + delta).clamp(-500.0, 500.0);
+            DOCK_SYNC_CORRECTION_BITS.store(correction.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    target_translation + correction
+}
 
 #[cfg(test)]
 mod tests {
