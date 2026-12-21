@@ -404,18 +404,15 @@ public final class QuestHooks {
                 }
             });
 
-            // The adapter's A0C list is often populated or replaced asynchronously AFTER
-            // construction. A06() is RecyclerView.Adapter.getItemCount(); filter immediately
-            // before the count is read so the next layout never sees Lightning as an item.
-            java.util.Set<XC_MethodHook.Unhook> countHooks =
-                    XposedBridge.hookAllMethods(adapter, "A06", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) {
-                    filterDynamicAppsAdapterItems(param.thisObject);
-                }
-            });
-            String message = TAG + ": DynamicAppsContentAdapter hooks constructors="
+            // Do not mutate A0C from getItemCount (A06). RecyclerView can call that
+            // method while calculating layout positions; replacing the backing list there
+            // changes the count without a matching adapter notification and can invalidate
+            // the active layout pass. DynamicAppsViewModel and the data-source boundary are
+            // filtered before the adapter is notified; the constructor filter is a safe
+            // initial-data fallback only.
+            String message = TAG + ": DynamicAppsContentAdapter constructor hooks="
                     + (constructorHooks == null ? 0 : constructorHooks.size())
-                    + " itemCount=" + (countHooks == null ? 0 : countHooks.size());
+                    + " (live count hook intentionally disabled)";
             LogGate.log(message);
             XposedBridge.log(message);
         } catch (Throwable t) {
@@ -587,8 +584,11 @@ public final class QuestHooks {
                                 }
                             }
                         }
+                        // Counts describe the latest complete model snapshot, including
+                        // an empty pinned/recent section. Keeping an old non-zero value here
+                        // makes the width fallback resurrect stale slots after model refresh.
                         dockRecentCount = recentKept;
-                        if (pinnedKept > 0) dockPinnedCount = pinnedKept;
+                        dockPinnedCount = pinnedKept;
                         if (removedHidden > 0 || filtered.size() != source.size()) {
                             param.setResult(filtered);
                         }
