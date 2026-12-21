@@ -522,7 +522,7 @@ pub extern "C" fn hqb_compute_dock_layout(
     let apps = content - library;
     let status = status_right.max(0) as i64;
     let inset = (edge_inset as i64).saturating_abs();
-    let extra = extra_width as i64;
+    let extra = (extra_width as i64).clamp(-100, 200);
     let max_panel = (max_panel_width.max(0) as i64).max(content);
 
     // Keep the icon row centred, but reserve only a compact outer gap. The right
@@ -715,6 +715,8 @@ mod tests {
         let narrower = hqb_compute_dock_layout(64, 10, 640, 100, -100, 3600, 64, 0);
         assert_eq!(narrower.panel_width, 750);
         assert_eq!(narrower.library_shift, 4);
+        let below_range = hqb_compute_dock_layout(64, 10, 640, 100, -200, 3600, 64, 0);
+        assert_eq!(below_range.panel_width, narrower.panel_width);
         let narrow_app_left = narrower.panel_width - narrower.content_width
             - narrower.strip_shift;
         assert_eq!(narrow_app_left, 106);
