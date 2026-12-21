@@ -1386,6 +1386,7 @@ public final class QuestHooks {
 
     private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         int count = 0;
+        boolean adapterCountKnown = false;
         String adapterInfo = "none";
         try {
             Object adapter = null;
@@ -1410,7 +1411,10 @@ public final class QuestHooks {
                         java.lang.reflect.Method m = c.getDeclaredMethod("getItemCount");
                         m.setAccessible(true);
                         Object result = m.invoke(adapter);
-                        if (result instanceof Integer) count = (Integer) result;
+                        if (result instanceof Integer) {
+                            count = (Integer) result;
+                            adapterCountKnown = true;
+                        }
                         adapterInfo += " items=" + count;
                         break;
                     } catch (NoSuchMethodException ignored) { }
@@ -1420,12 +1424,12 @@ public final class QuestHooks {
             adapterInfo = "error:" + t;
         }
         int adapterCount = count;
-        // Adapter count is the authoritative slot count (it includes the divider and the
-        // Library item). Fall back to the model count when the adapter is not readable:
-        // pinned tiles + divider (only when there are recent apps) + recent tiles + Library.
+        // A successfully read adapter count is authoritative, including zero. Model counts
+        // are only a fallback when RecyclerView/its adapter is not available; taking max()
+        // here can preserve stale slots after the adapter has removed items.
         int modelCount = dockPinnedCount + dockRecentCount
                 + dockDividerCount + dockFixedCount;
-        if (modelCount > count) count = modelCount;
+        if (!adapterCountKnown) count = modelCount;
         LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
                 + " (" + adapterInfo + ") pinned=" + dockPinnedCount + " recent=" + dockRecentCount
                 + " widthSlots=" + count);
