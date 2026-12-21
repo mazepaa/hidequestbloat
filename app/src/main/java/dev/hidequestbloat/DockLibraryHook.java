@@ -1606,15 +1606,14 @@ private static final class LibraryClickListener implements View.OnClickListener 
 
 private static void handleLibraryTap(final View root, final View clicked, final Context context,
         final View.OnClickListener stockListener) {
-            long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
+        final long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
         if (nativeLibraryWasRecentlyHeld(rootKey, android.os.SystemClock.uptimeMillis(),
                 LIBRARY_HOLD_DEBOUNCE_MS)) return;
-if (!Prefs.libraryRemap(context)) {
+        if (!Prefs.libraryRemap(context)) {
         if (stockListener != null) stockListener.onClick(clicked);
         return;
     }
     final long now = android.os.SystemClock.uptimeMillis();
-    final long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
     final int decision = nativeLibraryTapDecision(rootKey, now);
     if (decision == 0) return; // Nested views reported the same physical tap.
     if (decision < 0) {
