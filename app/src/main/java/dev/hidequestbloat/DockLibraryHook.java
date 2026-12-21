@@ -1086,8 +1086,37 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
             + " panelWidth=" + panel.getWidth() + " barWidth=" + bar.getWidth());
 }
 
-private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
-    int count = 0;
+private static final int TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER = 0x7ffa0215;
+
+private static void observeAdaptiveBarLayout(final View bar, final ViewGroup apps) {
+    if (bar == null || apps == null || bar == apps) return;
+    Object existing = bar.getTag(TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER);
+    if (existing instanceof WeakReference) {
+        Object current = ((WeakReference<?>) existing).get();
+        if (current == apps) return;
+    }
+    bar.setTag(TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER, new WeakReference<ViewGroup>(apps));
+    if (existing != null) return;
+    bar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        @Override public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                int oldLeft, int oldTop, int oldRight, int oldBottom) {
+            if (left == oldLeft && top == oldTop && right == oldRight && bottom == oldBottom) return;
+            Object tag = view.getTag(TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER);
+            if (!(tag instanceof WeakReference)) return;
+            Object target = ((WeakReference<?>) tag).get();
+            if (!(target instanceof ViewGroup)) return;
+            final ViewGroup currentApps = (ViewGroup) target;
+            currentApps.post(new Runnable() {
+                @Override public void run() {
+                    if (currentApps.isAttachedToWindow()) resizeAdaptiveDock(currentApps);
+                }
+            });
+        }
+    });
+}
+
+private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
+    int adapterCount = 0;
     boolean adapterCountKnown = false;
     String adapterInfo = "none";
     try {
@@ -1096,7 +1125,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             adapter = apps.getClass().getMethod("getAdapter").invoke(apps);
         } catch (Throwable ignored) { }
         if (adapter == null) {
-            // RecyclerView.mAdapter is the private backing field.
             for (Class<?> c = apps.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
                 try {
                     java.lang.reflect.Field f = c.getDeclaredField("mAdapter");
@@ -1114,10 +1142,10 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                     m.setAccessible(true);
                     Object result = m.invoke(adapter);
                     if (result instanceof Integer) {
-                        count = (Integer) result;
+                        adapterCount = (Integer) result;
                         adapterCountKnown = true;
                     }
-                    adapterInfo += " items=" + count;
+                    adapterInfo += " items=" + adapterCount;
                     break;
                 } catch (NoSuchMethodException ignored) { }
             }
@@ -1125,13 +1153,12 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     } catch (Throwable t) {
         adapterInfo = "error:" + t;
     }
-    int adapterCount = count;
-    // The ViewModel's Rust policy counts only real app entries. RecyclerView's item
-    // count also contains divider, Library and navigation rows, which are not icon slots.
+
+    int count;
     if (dockModelCountsKnown) {
         count = Math.max(0, dockPinnedCount + dockRecentCount);
     } else if (adapterCountKnown) {
-        int structuralRows = 2 + (dockRecentCount > 0 ? 1 : 0); // Library, navigation, divider
+        int structuralRows = 2 + (dockRecentCount > 0 ? 1 : 0);
         count = Math.max(0, adapterCount - structuralRows);
     } else {
         count = 0;
@@ -1143,36 +1170,36 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
 
     View bar = findBarView(apps);
     if (bar == null) bar = apps;
-    // DynamicAppsView can live in a separate window root; always arm Library
-    // from the actual BarView subtree, not only from Activity decor.
     armLibraryButton(bar);
+    observeAdaptiveBarLayout(bar, apps);
+
     int statusRight = 0;
-    int statusWidth = 0;
     int edgeInset = 0;
+    View statusView = null;
     if (bar instanceof ViewGroup) {
-        for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
-            View child = ((ViewGroup) bar).getChildAt(i);
+        ViewGroup group = (ViewGroup) bar;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
             if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+                statusView = child;
                 statusRight = Math.max(statusRight, child.getRight());
-                statusWidth = Math.max(statusWidth, child.getWidth());
                 edgeInset = Math.round(child.getTranslationX());
             }
         }
     }
-    final int libraryId = libraryIdFor(apps.getContext());
+
+    int libraryId = libraryIdFor(apps.getContext());
     View libraryView = libraryId != 0 && bar instanceof ViewGroup
             ? ((ViewGroup) bar).findViewById(libraryId) : null;
-    final int libraryWidth = libraryView != null && libraryView.getVisibility() == View.VISIBLE
+    int libraryWidth = libraryView != null && libraryView.getVisibility() == View.VISIBLE
             ? Math.max(0, libraryView.getWidth()) : 0;
     if (count < 1) {
         positionLibraryAtDockEdge(bar, edgeInset);
         return;
     }
 
-    // Determine tile width and pitch from app-sized children. Narrow divider views
-    // are excluded; the final tile contributes its width, not another full pitch.
     int tileWidth = 0;
-    java.util.ArrayList<View> tileCandidates = new java.util.ArrayList<>();
+    ArrayList<View> tileCandidates = new ArrayList<>();
     for (int i = 0; i < apps.getChildCount(); i++) {
         View child = apps.getChildAt(i);
         if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0
@@ -1207,47 +1234,99 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
 
     long appContentLong = (long) tileWidth + (long) Math.max(0, count - 1) * pitch;
     long combinedContentLong = appContentLong + libraryWidth;
-    final int combinedContentWidth = (int) Math.min(Integer.MAX_VALUE, combinedContentLong);
-    final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
+    int combinedContentWidth = (int) Math.min(Integer.MAX_VALUE, combinedContentLong);
+    ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
     if (appsLp == null) {
         positionLibraryAtDockEdge(bar, edgeInset);
         return;
     }
 
-    // Keep the app strip at its measured content width. The outer panel gets
-    // the wider targetPanel; the app strip itself is centred inside that panel.
-    // Do not apply Rust stripShift as a View translation: DynamicAppsView is
-    // already right-aligned by Horizon and that offset clips the first icons.
     int[] geometry = nativeComputeDockLayout(pitch, count, combinedContentWidth,
             statusRight, configuredDockLengthExtra(), libraryWidth, edgeInset);
     if (geometry == null || geometry.length < 4) return;
-    final int contentPx = geometry[0];
-    final int targetPanel = geometry[1];
-    final ViewGroup.LayoutParams currentLp = apps.getLayoutParams();
-    if (currentLp == null) {
-        positionLibraryAtDockEdge(bar, edgeInset);
+    int contentPx = geometry[0];
+    int targetPanel = geometry[1];
+
+    // The app strip must occupy the resized panel, not only its content width.
+    // Otherwise its right-aligned origin is based on the old viewport and every
+    // calculated centring offset is wrong after ResizeIPC changes the BarView.
+    boolean relayout = false;
+    if (appsLp.width != targetPanel) {
+        appsLp.width = targetPanel;
+        apps.setLayoutParams(appsLp);
+        relayout = true;
+    }
+    if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
+        apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
+        relayout = true;
+    }
+    if (Math.abs(apps.getTranslationX()) > 0.5f && relayout) {
+        apps.setTranslationX(0f);
+    }
+
+    positionLibraryAtDockEdge(bar, edgeInset);
+    requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
+
+    if (relayout || apps.getWidth() != targetPanel) {
+        apps.requestLayout();
+        apps.post(new Runnable() {
+            @Override public void run() {
+                if (apps.isAttachedToWindow()) resizeAdaptiveDock(apps);
+            }
+        });
+        LogGate.log(TAG + ": Dock panel layout queued content=" + contentPx
+                + " panel=" + targetPanel + " measured=" + apps.getWidth());
         return;
     }
-    if (currentLp.width != contentPx) {
-        currentLp.width = contentPx;
-        apps.setLayoutParams(currentLp);
-        apps.requestLayout();
+
+    // Centre the real icon group inside the live free span between the clock and
+    // the independently anchored stock Library button. Re-run this after BarView
+    // bounds change, not just before the asynchronous ResizeIPC resize completes.
+    int[] barLocation = new int[2];
+    bar.getLocationOnScreen(barLocation);
+    int safeLeft = barLocation[0] + DOCK_CENTER_GAP_PX;
+    int safeRight = barLocation[0] + bar.getWidth() - Math.abs(edgeInset) - DOCK_CENTER_GAP_PX;
+
+    if (statusView != null) {
+        int[] location = new int[2];
+        statusView.getLocationOnScreen(location);
+        safeLeft = location[0] + statusView.getWidth() + DOCK_CENTER_GAP_PX;
     }
-    final float centerShift = (targetPanel - contentPx) / 2f;
-    if (Math.abs(apps.getTranslationX() + centerShift) > 0.5f) {
-        apps.setTranslationX(-centerShift);
-        apps.requestLayout();
+    if (libraryView != null && libraryView.getVisibility() == View.VISIBLE
+            && libraryView.getWidth() > 0) {
+        int[] location = new int[2];
+        libraryView.getLocationOnScreen(location);
+        safeRight = location[0] - DOCK_CENTER_GAP_PX;
     }
 
-    // Library is a separate stock BarView child. Restore and position it
-    // independently, using the same inset as the clock/status pill.
-    positionLibraryAtDockEdge(bar, edgeInset);
-    LogGate.log(TAG + ": restored Dock strip content=" + contentPx
-            + " panel=" + targetPanel + " centerShift=" + Math.round(centerShift)
-            + " items=" + count);
-    requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
+    int appLeft = Integer.MAX_VALUE;
+    int appRight = Integer.MIN_VALUE;
+    for (View tile : tileCandidates) {
+        if (tile == null || tile.getVisibility() != View.VISIBLE || tile.getWidth() <= 0
+                || tile.getWidth() * 4 < tileWidth * 3) continue;
+        int[] location = new int[2];
+        tile.getLocationOnScreen(location);
+        appLeft = Math.min(appLeft, location[0]);
+        appRight = Math.max(appRight, location[0] + tile.getWidth());
+    }
+
+    if (appLeft < appRight && safeRight > safeLeft) {
+        float groupCenter = (appLeft + appRight) / 2f;
+        float freeCenter = (safeLeft + safeRight) / 2f;
+        float delta = freeCenter - groupCenter;
+        if (Math.abs(delta) > 0.5f) {
+            apps.setTranslationX(apps.getTranslationX() + delta);
+            LogGate.log(TAG + ": measured Dock centring apps=" + appLeft + ".." + appRight
+                    + " safe=" + safeLeft + ".." + safeRight
+                    + " delta=" + Math.round(delta)
+                    + " tx=" + Math.round(apps.getTranslationX())
+                    + " panel=" + targetPanel + " items=" + count);
+        }
+    } else {
+        LogGate.log(TAG + ": measured Dock centring deferred appBounds="
+                + appLeft + ".." + appRight + " safe=" + safeLeft + ".." + safeRight);
+    }
 }
-
 /**
  * Drops Lightning from the dock's own "recently used" list.
  *
