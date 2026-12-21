@@ -1105,7 +1105,13 @@ private static void observeAdaptiveBarLayout(final View bar, final ViewGroup app
             final ViewGroup currentApps = (ViewGroup) target;
             currentApps.post(new Runnable() {
                 @Override public void run() {
-                    if (currentApps.isAttachedToWindow()) resizeAdaptiveDock(currentApps);
+                    if (!currentApps.isAttachedToWindow()) return;
+                    resizeAdaptiveDock(currentApps);
+                    // The outer volumetric panel can finish resizing after the app strip's
+                    // layout pass. Re-anchor Library against the final BarView bounds here.
+                    if (view.isAttachedToWindow()) {
+                        positionLibraryAtDockEdge(view, clockTranslationForBar(view));
+                    }
                 }
             });
         }
@@ -1254,6 +1260,11 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     // Leave Library position and appearance entirely to stock SystemUX.
     // Only resize the outer panel and apply the independent app-row translation.
     requestOuterPanelResize(apps, combinedContentWidth, libraryWidth, edgeInset);
+    // Keep Library independent from the translated app RecyclerView. This initial
+    // alignment is corrected again by the BarView layout observer after ResizeIPC.
+    if (bar.isAttachedToWindow()) {
+        positionLibraryAtDockEdge(bar, clockTranslationForBar(bar));
+    }
     LogGate.log(TAG + ": Dock app row left to stock SystemUX layout; content="
             + combinedContentWidth + " items=" + count);
 
