@@ -1,3 +1,9 @@
+## 1.4.86
+
+- Restore measured-bounds Dock centring: centre the actual visible app tiles in the live free span between the status pill and the stock Library control.
+- Keep the stock Library anchored to its owning AnytimeUI BarView rather than the Activity decor root.
+- Remove calculated padding-based centring; Rust remains responsible for required panel width, while live view bounds determine icon placement.
+
 ## 1.4.85
 
 - Remove fixed-pixel Library offsets and duplicate parent/root layout observers; use the resized AnytimeUI window as the single Library edge reference.
