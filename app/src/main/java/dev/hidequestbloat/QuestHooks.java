@@ -578,10 +578,11 @@ public final class QuestHooks {
                         filtered.addAll(pinnedItems);
                         if (!recentItems.isEmpty()) filtered.addAll(dividerItems);
                         filtered.addAll(recentItems);
-                        // Other fixed navigation entries stay before Library. Library is
-                        // always the final Dock item, so it cannot be interleaved with recents.
-                        filtered.addAll(navigationItems);
+                        // The NAVIGATION_ITEM is Horizon's library_system_app entry
+                        // (AUI_BAR_LIBRARY). Keep it after the LIBRARY marker and all recents
+                        // so the actual Library button is the final Dock item.
                         filtered.addAll(libraryItems);
+                        filtered.addAll(navigationItems);
 
                         int pinnedKept = pinnedItems.size();
                         int recentKept = recentItems.size();
