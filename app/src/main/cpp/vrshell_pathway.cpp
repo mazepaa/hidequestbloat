@@ -31,6 +31,11 @@ static std::atomic<bool> g_logging{false};
 #define LOGW(...) do { if (g_logging.load()) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__); } while (0)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
+extern "C" int32_t hqb_validate_fbclay_header(const uint8_t* data, size_t len, uint32_t* index_out);
+extern "C" int32_t hqb_recolour_mesh(uint8_t* data, size_t len, size_t expected_len,
+        size_t colour_offset, size_t vertex_count, size_t stride,
+        uint8_t red, uint8_t green, uint8_t blue);
+
 namespace {
 
 // RGB written into every recoloured vertex; set from the module setting before patching.
@@ -117,33 +122,9 @@ void write_u32(uint8_t* p, uint32_t v) {
 }
 
 bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
-    // Exact layout verified against the supplied Quest 3S VrShell build:
-    // MESH block 179, 1,529 vertices, 20-byte stride, RGBA8 at byte 17,616.
-    // Fail closed on any firmware/layout change; never guess a stream offset.
-    if (raw.size() != 48192 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-
-    for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
-        const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-
-    // The selected transition colour is written into this mesh; compression
-    // this build's original Zstd frame length; the original FBCLAY index stays put.
-    for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
-        const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = g_target_rgb[0];
-        raw[offset + 1] = g_target_rgb[1];
-        raw[offset + 2] = g_target_rgb[2];
-        raw[offset + 3] = 0xff;
-    }
-    return true;
+    return hqb_recolour_mesh(raw.data(), raw.size(), 48192,
+            kSkyPaintColorOffset, kSkyPaintVertexCount, kSkyPaintVertexStride,
+            g_target_rgb[0], g_target_rgb[1], g_target_rgb[2]) == 0;
 }
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
@@ -234,57 +215,17 @@ bool patch_transition_scene(std::vector<uint8_t>& raw) {
 }
 
 bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
-    // The pathway_light_sky.fbx mesh is a separate dome from sky_paint.fbx.
-    // In this Quest 3S build it is MESH block 226: 1,558 vertices, 20-byte
-    // stride, RGBA8 at byte 17,648. Validate every original color before edit.
-    if (raw.size() != 48800 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
-        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
-        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = g_target_rgb[0];
-        raw[offset + 1] = g_target_rgb[1];
-        raw[offset + 2] = g_target_rgb[2];
-        raw[offset + 3] = 0xff;
-    }
-    return true;
+    return hqb_recolour_mesh(raw.data(), raw.size(), 48800,
+            kPathwayLightSkyColorOffset, kPathwayLightSkyVertexCount,
+            kSkyPaintVertexStride, g_target_rgb[0], g_target_rgb[1],
+            g_target_rgb[2]) == 0;
 }
 
 bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
-    // Pathway_1p entity pathway_light_floor resolves to the flat floor mesh:
-    // FBCLAY block 157, 1,090 vertices, 20-byte stride, RGBA8 at byte 12,240.
-    // Validate the supplied Quest 3S layout before changing any vertex colors.
-    if (raw.size() != 34032 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
-        const size_t offset = kPathwayLightFloorColorOffset + i * kMeshVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-    // The selected transition colour recompresses to this block's
-    // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
-    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
-        const size_t offset = kPathwayLightFloorColorOffset + i * kMeshVertexStride;
-        raw[offset] = g_target_rgb[0];
-        raw[offset + 1] = g_target_rgb[1];
-        raw[offset + 2] = g_target_rgb[2];
-        raw[offset + 3] = 0xff;
-    }
-    return true;
+    return hqb_recolour_mesh(raw.data(), raw.size(), 34032,
+            kPathwayLightFloorColorOffset, kPathwayLightFloorVertexCount,
+            kMeshVertexStride, g_target_rgb[0], g_target_rgb[1],
+            g_target_rgb[2]) == 0;
 }
 
 bool patch_named_group_scale(std::vector<uint8_t>& raw, const char* group_name) {
@@ -394,15 +335,10 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, bool animation_enabled, bool snowflakes_disabled,
                    bool upper_clouds_disabled, bool wind_disabled) {
-    static const char magic[] = "FBCLAYPACKAGE01";
-    if (!input || input_size < kHeaderSize ||
-        std::memcmp(input, magic, sizeof(magic)) != 0) {
-        error = "Invalid FBCLAY header";
-        return false;
-    }
-    const uint32_t old_index = read_u32(input + 16);
-    if (old_index < kHeaderSize || old_index >= input_size) {
-        error = "Invalid FBCLAY index offset";
+    uint32_t old_index = 0;
+    const int32_t header_status = hqb_validate_fbclay_header(input, input_size, &old_index);
+    if (header_status != 0) {
+        error = "Invalid FBCLAY header (Rust validation " + std::to_string(header_status) + ")";
         return false;
     }
 
