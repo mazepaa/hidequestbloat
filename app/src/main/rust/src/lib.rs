@@ -626,6 +626,33 @@ mod tests {
     }
 
     #[test]
+    fn library_hold_state_machine_handles_jitter_timeout_and_click_suppression() {
+        let root = 7701;
+        hqb_library_hold_end(root);
+        assert_eq!(hqb_library_hold_begin(root, 1000, 10.0, 20.0), 1);
+        assert_eq!(hqb_library_hold_move(root, 12.0, 22.0, 28.0), 1);
+        assert_eq!(hqb_library_hold_expired(root, 1559, 560, 450), 0);
+        assert_eq!(hqb_library_hold_expired(root, 1560, 560, 450), 1);
+        assert_eq!(hqb_library_was_recently_held(root, 1600, 450), 1);
+        assert_eq!(hqb_library_tap_decision(root, 1600, 85, 360), 1);
+        assert_eq!(hqb_library_hold_begin(root, 2000, 10.0, 20.0), 1);
+        assert_eq!(hqb_library_hold_move(root, 50.0, 20.0, 28.0), 0);
+        assert_eq!(hqb_library_hold_expired(root, 2600, 560, 450), 0);
+        assert_eq!(hqb_library_was_recently_held(root, 2600, 450), 0);
+    }
+
+    #[test]
+    fn library_hidden_identifier_match_is_exact() {
+        for value in [b"aui_bar_library".as_slice(),
+                      b"AUI_BAR_LIBRARY".as_slice(),
+                      b"navigation_button_library".as_slice()] {
+            assert_eq!(unsafe { hqb_is_library_hidden_id(value.as_ptr(), value.len()) }, 1);
+        }
+        let other = b"com.threethan.launcher";
+        assert_eq!(unsafe { hqb_is_library_hidden_id(other.as_ptr(), other.len()) }, 0);
+    }
+
+    #[test]
     fn dock_layout_centres_unbounded_item_count_and_applies_signed_extra_width() {
         let base = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600);
         assert_eq!(base.content_width, 640);
