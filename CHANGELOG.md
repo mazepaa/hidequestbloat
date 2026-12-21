@@ -1,3 +1,11 @@
+## 1.4.79
+
+- Pin the stock Library translation to its measured BarView anchor so SystemUX dock animations cannot slide it into the app row.
+- Re-anchor after the Library's direct parent relayout, not only after BarView changes.
+- Calculate app slots from pinned + recent app counts; exclude divider, Library and navigation rows from icon width.
+- Calculate content from tile width plus actual inter-tile pitch, without adding a trailing gap.
+- Include the measured Library width in the safe panel geometry and reduce the automatic outer gap while preventing overlap.
+
 ## 1.4.78
 
 - Keep Library positioning tied to the BarView layout lifecycle; remove the second listener on the Library child to avoid competing position updates.
