@@ -884,10 +884,6 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int des
         decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
         baseHeight = currentHeight;
     }
-    // Centred layout: the content row is placed at the same distance from the left bar
-    // edge as from the right edge, so the icons look centred in the Dock. The manual
-    // "Dock length" slider adds to the panel width (split symmetrically between both
-    // margins) and can never make the row overlap the status view or get clipped.
     int statusRight = 0;
     for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
         View child = ((ViewGroup) bar).getChildAt(i);
@@ -896,19 +892,16 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int des
         }
     }
     final int contentWidth = desiredAppsWidth;
-    final int left0 = statusRight + DOCK_CENTER_GAP_PX;
-    final int centeredBase = contentWidth + 2 * left0;
     final int extra = configuredDockLengthExtra();
-    final int minWidth = contentWidth + 2 * (statusRight + 8);
-    final int maxWidth = 3600;
-    session.pendingWidth = Math.max(minWidth, Math.min(maxWidth, centeredBase + extra));
+    int[] geometry = nativeComputeDockLayout(0, 0, contentWidth, statusRight, extra);
+    if (geometry == null || geometry.length < 3) return;
+    session.pendingWidth = geometry[1];
     session.pendingHeight = (Integer) baseHeight;
     if (session.pendingWidth != session.lastWidth
             || session.pendingHeight != session.lastHeight) {
-        LogGate.log(TAG + ": dock width plan content=" + contentWidth
-                + " requestedExtra=" + extra + " appliedExtra=" + (session.pendingWidth - centeredBase)
-                + " min=" + minWidth + " statusRight=" + statusRight
-                + " base=" + centeredBase + " -> panel=" + session.pendingWidth);
+        LogGate.log(TAG + ": Rust dock panel plan content=" + contentWidth
+                + " requestedExtra=" + extra + " panel=" + session.pendingWidth
+                + " statusRight=" + statusRight);
     }
     if (session.remote != null) applyPendingPanelResize(session);
 }
