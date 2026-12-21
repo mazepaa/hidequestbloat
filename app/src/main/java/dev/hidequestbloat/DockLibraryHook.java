@@ -62,9 +62,11 @@ final class DockLibraryHook {
     private static native boolean nativeIsLibraryHiddenId(String value);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
-    private static native boolean[] nativeFilterPackages(String[] packageNames, String[] hiddenNames);
-    private static native int[] nativeFilterDockItems(String[] packageNames, String[] itemKinds,
-            String[] hiddenNames);
+    private static native boolean[] nativeFilterPackages(String[] packageNames);
+    private static native int[] nativeFilterDockItems(String[] packageNames, String[] itemKinds);
+    private static native boolean nativeIsHiddenPackage(String packageName);
+    private static native boolean nativeContainsHiddenPackage(String text);
+    private static native boolean nativeIsLightningPackage(String packageName);
 
     private static void loadNativeCore() {
         if (nativeCoreLoaded) return;
@@ -250,7 +252,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
 
                     // Rust owns the policy mapping for APP/LIBRARY/DIVIDER/NAVIGATION_ITEM.
                     int[] decision = nativeFilterDockItems(
-                            packages, kinds, HIDDEN_PINS.toArray(new String[0]));
+                            packages, kinds);
                     if (decision == null || decision.length != source.size() + 2) {
                         LogGate.log(TAG + ": Rust Dock filter returned an invalid result; source kept");
                         return;
@@ -296,7 +298,7 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
         for (int i = 0; i < source.size(); i++) {
             packages[i] = dynamicAdapterItemPackage(source.get(i));
         }
-        boolean[] keep = nativeFilterPackages(packages, HIDDEN_PINS.toArray(new String[0]));
+        boolean[] keep = nativeFilterPackages(packages);
         if (keep == null || keep.length != source.size()) return;
         java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
         for (int i = 0; i < source.size(); i++) {
@@ -329,7 +331,7 @@ private static void filterDynamicAppsAdapterItems(Object adapter) {
         for (int i = 0; i < source.size(); i++) {
             packages[i] = dynamicAdapterItemPackage(source.get(i));
         }
-        boolean[] keep = nativeFilterPackages(packages, HIDDEN_PINS.toArray(new String[0]));
+        boolean[] keep = nativeFilterPackages(packages);
         if (keep == null || keep.length != source.size()) return;
         java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
         for (int i = 0; i < source.size(); i++) {
@@ -448,7 +450,7 @@ private static String filterPinnedJson(String json) {
                 continue;
             }
             String pkg = o.optString("appPackageName", o.optString("packageName", ""));
-            if (HIDDEN_PINS.contains(pkg)) {
+            if (nativeIsHiddenPackage(pkg)) {
                 removed++;
             } else {
                 out.put(o);
@@ -1174,7 +1176,7 @@ private static String filterDockHistoryJson(String json) {
 
 private static boolean isLightningPackage(String pkg) {
     if (pkg == null) return false;
-    return LIGHTNING_SIDELOAD_PKG.equals(pkg) || LIGHTNING_METASTORE_PKG.equals(pkg);
+    return nativeIsLightningPackage(pkg);
 }
 
 /**
@@ -1208,10 +1210,6 @@ private static volatile Class<?> pinStoreIface;
 private static volatile String pinMaxMethod;
 private static volatile String pinListMethod;
 private static volatile boolean pinListLogged;
-private static final java.util.Set<String> HIDDEN_PINS = new java.util.HashSet<>(
-        java.util.Arrays.asList("com.oculus.browser", "com.oculus.store",
-                "com.oculus.socialplatform", "messenger_system_app",
-                LIGHTNING_SIDELOAD_PKG, LIGHTNING_METASTORE_PKG));
 private static volatile boolean pinStoreHooked;
 private static volatile boolean pinLimitLogged;
 // Counts are captured from the actual SystemUX pin store and recent-app model.
@@ -1334,16 +1332,14 @@ private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
 private static boolean isHiddenPin(Object item) {
     if (item == null) return false;
     String text = String.valueOf(item);
-    for (String pkg : HIDDEN_PINS) {
-        if (text.contains(pkg)) return true;
-    }
+    if (nativeContainsHiddenPackage(text)) return true;
     for (Class<?> c = item.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
         for (java.lang.reflect.Field f : c.getDeclaredFields()) {
             try {
                 if (f.getType() != String.class) continue;
                 f.setAccessible(true);
                 Object v = f.get(item);
-                if (v instanceof String && HIDDEN_PINS.contains(v)) return true;
+                if (v instanceof String && nativeIsHiddenPackage((String) v)) return true;
             } catch (Throwable ignored) { }
         }
     }

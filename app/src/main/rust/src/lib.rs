@@ -413,20 +413,53 @@ fn view_matches(view: &HqbStringView, candidate: &[u8]) -> bool {
     unsafe { slice::from_raw_parts(view.data, view.len) == candidate }
 }
 
-fn package_is_hidden(package: &HqbStringView, hidden: &[HqbStringView]) -> bool {
-    if package.data.is_null() {
-        return false;
-    }
-    hidden.iter().any(|entry| {
-        if entry.data.is_null() || entry.len != package.len {
-            return false;
-        }
-        // SAFETY: both views are valid spans owned by the caller for this invocation.
-        unsafe {
-            slice::from_raw_parts(package.data, package.len)
-                == slice::from_raw_parts(entry.data, entry.len)
-        }
-    })
+const HIDDEN_PACKAGES: [&[u8]; 6] = [
+    b"com.oculus.browser",
+    b"com.oculus.store",
+    b"com.oculus.socialplatform",
+    b"messenger_system_app",
+    b"com.threethan.launcher",
+    b"com.threethan.launcher.metastore",
+];
+const LIGHTNING_PACKAGES: [&[u8]; 2] = [
+    b"com.threethan.launcher",
+    b"com.threethan.launcher.metastore",
+];
+
+fn package_is_hidden(package: &HqbStringView) -> bool {
+    if package.data.is_null() { return false; }
+    // SAFETY: JNI owns this readable byte span for this call.
+    let value = unsafe { slice::from_raw_parts(package.data, package.len) };
+    HIDDEN_PACKAGES.iter().any(|entry| value == *entry)
+}
+
+fn text_contains_hidden_package(text: &HqbStringView) -> bool {
+    if text.data.is_null() || text.len == 0 { return false; }
+    // SAFETY: JNI owns this readable byte span for this call.
+    let value = unsafe { slice::from_raw_parts(text.data, text.len) };
+    HIDDEN_PACKAGES.iter().any(|entry| value.windows(entry.len()).any(|part| part == *entry))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn hqb_is_hidden_package(value: *const u8, len: usize) -> u8 {
+    if value.is_null() { return 0; }
+    let view = HqbStringView { data: value, len };
+    u8::from(package_is_hidden(&view))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn hqb_contains_hidden_package(value: *const u8, len: usize) -> u8 {
+    if value.is_null() { return 0; }
+    let view = HqbStringView { data: value, len };
+    u8::from(text_contains_hidden_package(&view))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn hqb_is_lightning_package(value: *const u8, len: usize) -> u8 {
+    if value.is_null() { return 0; }
+    // SAFETY: JNI owns this readable byte span for this call.
+    let value = unsafe { slice::from_raw_parts(value, len) };
+    u8::from(LIGHTNING_PACKAGES.iter().any(|entry| value == *entry))
 }
 
 /// Filter package arrays without changing order. Output byte 1 means retained.
@@ -434,24 +467,14 @@ fn package_is_hidden(package: &HqbStringView, hidden: &[HqbStringView]) -> bool 
 pub unsafe extern "C" fn hqb_filter_packages(
     packages: *const HqbStringView,
     count: usize,
-    hidden: *const HqbStringView,
-    hidden_count: usize,
     keep_out: *mut u8,
 ) -> i32 {
-    if (count > 0 && (packages.is_null() || keep_out.is_null()))
-        || (hidden_count > 0 && hidden.is_null()) {
-        return -1;
-    }
-    // SAFETY: pointer/length pairs are supplied by the JNI bridge for this call.
+    if count > 0 && (packages.is_null() || keep_out.is_null()) { return -1; }
+    // SAFETY: JNI supplies valid pointer/length pairs for this call.
     let packages = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(packages, count) } };
-    let hidden = if hidden_count == 0 {
-        &[]
-    } else {
-        unsafe { slice::from_raw_parts(hidden, hidden_count) }
-    };
     let keep = if count == 0 { &mut [] } else { unsafe { slice::from_raw_parts_mut(keep_out, count) } };
     for (index, package) in packages.iter().enumerate() {
-        keep[index] = if package_is_hidden(package, hidden) { 0 } else { 1 };
+        keep[index] = if package_is_hidden(package) { 0 } else { 1 };
     }
     0
 }
@@ -463,25 +486,17 @@ pub unsafe extern "C" fn hqb_filter_dock_items(
     packages: *const HqbStringView,
     kinds: *const HqbStringView,
     count: usize,
-    hidden: *const HqbStringView,
-    hidden_count: usize,
     keep_out: *mut u8,
     pinned_count_out: *mut u32,
     recent_count_out: *mut u32,
 ) -> i32 {
     if (count > 0 && (packages.is_null() || kinds.is_null() || keep_out.is_null()))
-        || (hidden_count > 0 && hidden.is_null())
         || pinned_count_out.is_null() || recent_count_out.is_null() {
         return -1;
     }
     // SAFETY: the JNI bridge owns all buffers for the duration of this call.
     let packages = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(packages, count) } };
     let kinds = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(kinds, count) } };
-    let hidden = if hidden_count == 0 {
-        &[]
-    } else {
-        unsafe { slice::from_raw_parts(hidden, hidden_count) }
-    };
     let keep = if count == 0 { &mut [] } else { unsafe { slice::from_raw_parts_mut(keep_out, count) } };
     let mut seen_divider = false;
     let mut pinned = 0u32;
@@ -501,7 +516,7 @@ pub unsafe extern "C" fn hqb_filter_dock_items(
             keep[index] = 1;
             continue;
         }
-        if package_is_hidden(&packages[index], hidden) {
+        if package_is_hidden(&packages[index]) {
             keep[index] = 0;
             continue;
         }
@@ -654,12 +669,37 @@ mod tests {
 
 
     #[test]
+    fn hidden_package_policy_is_exact_and_covers_all_configured_packages() {
+        let hidden: [&[u8]; 6] = [
+            b"com.oculus.browser", b"com.oculus.store", b"com.oculus.socialplatform",
+            b"messenger_system_app", b"com.threethan.launcher",
+            b"com.threethan.launcher.metastore",
+        ];
+        for package in hidden { assert!(package_is_hidden(&sv(package))); }
+        assert!(!package_is_hidden(&sv(b"com.oculus.browser.extra")));
+        assert!(!package_is_hidden(&sv(b"com.example.visible")));
+    }
+
+    #[test]
+    fn hidden_item_text_uses_substring_matching() {
+        assert!(text_contains_hidden_package(&sv(b"DockItem{package=com.oculus.browser}")));
+        assert!(!text_contains_hidden_package(&sv(b"com.example.visible")));
+        assert!(!text_contains_hidden_package(&sv(b"")));
+    }
+
+    #[test]
+    fn lightning_policy_contains_only_both_launcher_variants() {
+        assert!(LIGHTNING_PACKAGES.iter().any(|p| *p == b"com.threethan.launcher"));
+        assert!(LIGHTNING_PACKAGES.iter().any(|p| *p == b"com.threethan.launcher.metastore"));
+        assert!(!LIGHTNING_PACKAGES.iter().any(|p| *p == b"com.oculus.browser"));
+    }
+
+    #[test]
     fn package_filter_preserves_visible_apps_and_removes_hidden_packages() {
         let packages = [sv(b"com.example.visible"), sv(b"com.oculus.browser")];
-        let hidden = [sv(b"com.oculus.browser")];
         let mut keep = [0u8; 2];
         let result = unsafe {
-            hqb_filter_packages(packages.as_ptr(), 2, hidden.as_ptr(), 1, keep.as_mut_ptr())
+            hqb_filter_packages(packages.as_ptr(), 2, keep.as_mut_ptr())
         };
         assert_eq!(result, 0);
         assert_eq!(keep, [1, 0]);
@@ -679,13 +719,12 @@ mod tests {
             sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"),
             sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
         ];
-        let hidden: [HqbStringView; 0] = [];
         let mut keep = [0u8; 6];
         let mut pinned = 0u32;
         let mut recent = 0u32;
         let result = unsafe {
             hqb_filter_dock_items(
-                packages.as_ptr(), kinds.as_ptr(), 6, hidden.as_ptr(), 0,
+                packages.as_ptr(), kinds.as_ptr(), 6,
                 keep.as_mut_ptr(), &mut pinned, &mut recent,
             )
         };

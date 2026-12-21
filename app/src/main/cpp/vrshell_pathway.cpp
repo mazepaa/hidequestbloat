@@ -63,11 +63,12 @@ struct HqbStringView {
 };
 extern "C" int32_t hqb_group_task_candidates(const HqbStringView* packages,
         const int32_t* task_ids, size_t count, int32_t* group_out, uint32_t* group_count_out);
-extern "C" int32_t hqb_filter_packages(const HqbStringView* packages, size_t count,
-        const HqbStringView* hidden, size_t hidden_count, uint8_t* keep_out);
+extern "C" uint8_t hqb_is_hidden_package(const uint8_t* value, size_t len);
+extern "C" uint8_t hqb_contains_hidden_package(const uint8_t* value, size_t len);
+extern "C" uint8_t hqb_is_lightning_package(const uint8_t* value, size_t len);
+extern "C" int32_t hqb_filter_packages(const HqbStringView* packages, size_t count, uint8_t* keep_out);
 extern "C" int32_t hqb_filter_dock_items(const HqbStringView* packages, const HqbStringView* kinds,
-        size_t count, const HqbStringView* hidden, size_t hidden_count, uint8_t* keep_out,
-        uint32_t* pinned_count_out, uint32_t* recent_count_out);
+        size_t count, uint8_t* keep_out, uint32_t* pinned_count_out, uint32_t* recent_count_out);
 extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t item_count,
         int32_t visible_content_width, int32_t status_right, int32_t extra_width,
         int32_t max_panel_width);
@@ -1263,18 +1264,47 @@ bool read_java_strings(JNIEnv* env, jobjectArray array,
 }
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeIsHiddenPackage(JNIEnv* env, jclass, jstring input) {
+    if (input == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(input, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const std::string value(chars);
+    env->ReleaseStringUTFChars(input, chars);
+    return hqb_is_hidden_package(reinterpret_cast<const uint8_t*>(value.data()), value.size())
+            ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeContainsHiddenPackage(JNIEnv* env, jclass, jstring input) {
+    if (input == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(input, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const std::string value(chars);
+    env->ReleaseStringUTFChars(input, chars);
+    return hqb_contains_hidden_package(reinterpret_cast<const uint8_t*>(value.data()), value.size())
+            ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeIsLightningPackage(JNIEnv* env, jclass, jstring input) {
+    if (input == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(input, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const std::string value(chars);
+    env->ReleaseStringUTFChars(input, chars);
+    return hqb_is_lightning_package(reinterpret_cast<const uint8_t*>(value.data()), value.size())
+            ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jbooleanArray JNICALL
 Java_dev_hidequestbloat_DockLibraryHook_nativeFilterPackages(
-        JNIEnv* env, jclass, jobjectArray package_names, jobjectArray hidden_names) {
+        JNIEnv* env, jclass, jobjectArray package_names) {
     std::vector<std::string> package_storage;
-    std::vector<std::string> hidden_storage;
     std::vector<HqbStringView> packages;
-    std::vector<HqbStringView> hidden;
-    if (!read_java_strings(env, package_names, package_storage, packages)
-            || !read_java_strings(env, hidden_names, hidden_storage, hidden)) return nullptr;
+    if (!read_java_strings(env, package_names, package_storage, packages)) return nullptr;
     std::vector<uint8_t> keep(packages.size(), 0);
-    const int32_t status = hqb_filter_packages(packages.data(), packages.size(),
-            hidden.data(), hidden.size(), keep.data());
+    const int32_t status = hqb_filter_packages(packages.data(), packages.size(), keep.data());
     if (status != 0) return nullptr;
     std::vector<jboolean> values(keep.size());
     for (size_t i = 0; i < keep.size(); ++i) values[i] = keep[i] ? JNI_TRUE : JNI_FALSE;
@@ -1287,23 +1317,19 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeFilterPackages(
 
 extern "C" JNIEXPORT jintArray JNICALL
 Java_dev_hidequestbloat_DockLibraryHook_nativeFilterDockItems(
-        JNIEnv* env, jclass, jobjectArray package_names, jobjectArray item_kind_names,
-        jobjectArray hidden_names) {
+        JNIEnv* env, jclass, jobjectArray package_names, jobjectArray item_kind_names) {
     std::vector<std::string> package_storage;
     std::vector<std::string> kind_storage;
-    std::vector<std::string> hidden_storage;
     std::vector<HqbStringView> packages;
     std::vector<HqbStringView> kinds;
-    std::vector<HqbStringView> hidden;
     if (!read_java_strings(env, package_names, package_storage, packages)
-            || !read_java_strings(env, item_kind_names, kind_storage, kinds)
-            || !read_java_strings(env, hidden_names, hidden_storage, hidden)) return nullptr;
+            || !read_java_strings(env, item_kind_names, kind_storage, kinds)) return nullptr;
     if (kinds.size() != packages.size()) return nullptr;
     std::vector<uint8_t> keep(packages.size(), 0);
     uint32_t pinned = 0;
     uint32_t recent = 0;
     const int32_t status = hqb_filter_dock_items(packages.data(), kinds.data(),
-            packages.size(), hidden.data(), hidden.size(), keep.data(), &pinned, &recent);
+            packages.size(), keep.data(), &pinned, &recent);
     if (status != 0) return nullptr;
     std::vector<jint> values(packages.size() + 2);
     values[0] = static_cast<jint>(pinned);
