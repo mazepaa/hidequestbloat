@@ -1,4 +1,4 @@
-## 1.4.56
+## 1.4.62
 
 - Resolve the stock Library button from the live SystemUX AnytimeUI BarView root, not only the Activity decor tree.
 - Rename Settings.System keys from `questalpha_*` to `hqb_*`; existing QuestAlpha values remain readable as a compatibility fallback.
