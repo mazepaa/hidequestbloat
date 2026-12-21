@@ -44,10 +44,22 @@ final class DockLibraryHook {
     private static final Handler LIBRARY_TAP_HANDLER = new Handler(Looper.getMainLooper());
     private static View pendingLibraryTapRoot;
     private static Runnable pendingLibraryTap;
+    private static final long LIBRARY_HOLD_TIMEOUT_MS = 560L;
+    private static final long LIBRARY_HOLD_DEBOUNCE_MS = 450L;
+    private static View pendingLibraryHoldRoot;
+    private static Runnable pendingLibraryHold;
 
     private static volatile boolean nativeCoreLoaded;
     private static native int nativeLibraryTapDecision(long root, long nowMs);
     private static native void nativeLibraryTapReset(long root);
+    private static native int nativeLibraryHoldBegin(long root, long nowMs, float x, float y);
+    private static native int nativeLibraryHoldMove(long root, float x, float y, float slop);
+    private static native void nativeLibraryHoldEnd(long root);
+    private static native int nativeLibraryHoldExpired(long root, long nowMs,
+            long timeoutMs, long debounceMs);
+    private static native boolean nativeLibraryWasRecentlyHeld(long root, long nowMs, long debounceMs);
+    private static native boolean nativeLibraryLongClickDecision(long root, long nowMs, long debounceMs);
+    private static native boolean nativeIsLibraryHiddenId(String value);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames, String[] hiddenNames);
@@ -70,6 +82,8 @@ final class DockLibraryHook {
         try {
             loadNativeCore();
             hookLibraryClickListener();
+            hookLibraryTouchLifecycle();
+            installNavigatorLibraryVisibilityFilter(lpparam.classLoader);
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
             installDockHistoryFilter(lpparam.classLoader);
@@ -81,8 +95,31 @@ final class DockLibraryHook {
         } catch (Throwable t) { LogGate.log("DockLibraryHook install failed: " + t); }
     }
     static void apply(View decor, String pkg) {
-        if (decor == null || !PKG_SYSTEMUX.equals(pkg) || !Prefs.libraryRemap(decor.getContext())) return;
-        // The stock Library view owns its layout and lifecycle; no view mutation is needed.
+        if (decor == null || !PKG_SYSTEMUX.equals(pkg)) return;
+        armLibraryButton(decor);
+    }
+
+    private static void armLibraryButton(View decor) {
+        int id = libraryIdFor(decor.getContext());
+        if (id == 0) {
+            LogGate.log(TAG + ": Library resource id unavailable");
+            return;
+        }
+        View library = decor.findViewById(id);
+        if (library == null) return;
+        libraryView = new WeakReference<View>(library);
+        library.setLongClickable(true);
+        library.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View view) {
+                long root = Integer.toUnsignedLong(System.identityHashCode(view));
+                if (!nativeLibraryLongClickDecision(root,
+                        android.os.SystemClock.uptimeMillis(), LIBRARY_HOLD_DEBOUNCE_MS)) return true;
+                cancelPendingLibraryTap(view);
+                launchStockLibrary(view.getContext());
+                return true;
+            }
+        });
+        LogGate.log(TAG + ": stock Library view armed id=" + id);
     }
 
 private static void installDynamicPinFilter(ClassLoader cl) {
@@ -539,7 +576,14 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
         XposedBridge.hookAllMethods(activityClass, "onResume", new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Activity) {
-                    prepareResizeSession((Activity) param.thisObject);
+                    final Activity activity = (Activity) param.thisObject;
+                    prepareResizeSession(activity);
+                    if (activity.getWindow() != null) {
+                        final View decor = activity.getWindow().getDecorView();
+                        if (decor != null) decor.post(new Runnable() {
+                            @Override public void run() { apply(decor, PKG_SYSTEMUX); }
+                        });
+                    }
                 }
             }
         });
@@ -1562,7 +1606,10 @@ private static final class LibraryClickListener implements View.OnClickListener 
 
 private static void handleLibraryTap(final View root, final View clicked, final Context context,
         final View.OnClickListener stockListener) {
-    if (!Prefs.libraryRemap(context)) {
+            long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
+        if (nativeLibraryWasRecentlyHeld(rootKey, android.os.SystemClock.uptimeMillis(),
+                LIBRARY_HOLD_DEBOUNCE_MS)) return;
+if (!Prefs.libraryRemap(context)) {
         if (stockListener != null) stockListener.onClick(clicked);
         return;
     }
@@ -1644,6 +1691,165 @@ private static int libraryIdFor(Context c) {
 private static boolean isLibraryView(View v) {
     int id = libraryIdFor(v.getContext());
     return id != 0 && v.getId() == id;
+}
+
+
+/** Remove only stale Library identifiers at SystemUX's navigator-hidden storage boundary. */
+private static void installNavigatorLibraryVisibilityFilter(ClassLoader cl) {
+    try {
+        final Class<?> storage = Class.forName("X.1IS", false, cl);
+        java.util.Set<XC_MethodHook.Unhook> hooks =
+                XposedBridge.hookAllMethods(storage, "A00", new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                Object result = param.getResult();
+                if (!(result instanceof java.util.List)) return;
+                java.util.List<?> source = (java.util.List<?>) result;
+                java.util.ArrayList<Object> visible = new java.util.ArrayList<>(source.size());
+                int removed = 0;
+                for (Object value : source) {
+                    if (value instanceof String && nativeIsLibraryHiddenId((String) value)) removed++;
+                    else visible.add(value);
+                }
+                if (removed > 0) {
+                    param.setResult(visible);
+                    LogGate.log(TAG + ": Rust Library visibility filter removed " + removed
+                            + " stale hidden identifier(s)");
+                }
+            }
+        });
+        LogGate.log(TAG + ": Library visibility storage hook="
+                + (hooks == null ? 0 : hooks.size()));
+    } catch (Throwable t) {
+        LogGate.log(TAG + ": Library visibility storage hook unavailable: " + t);
+    }
+}
+
+/** Android captures XR touch input; Rust owns gesture timing, slop and de-duplication. */
+private static void hookLibraryTouchLifecycle() {
+    try {
+        XposedBridge.hookAllMethods(View.class, "dispatchTouchEvent", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
+                if (!isLibraryTarget(touched) || param.args == null || param.args.length == 0
+                        || !(param.args[0] instanceof MotionEvent)) return;
+                handleLibraryTouchEvent(touched, (MotionEvent) param.args[0]);
+            }
+        });
+        XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
+                if (!isLibraryTarget(touched)) return;
+                View root = findLibraryRoot(touched);
+                if (root == null) return;
+                long key = Integer.toUnsignedLong(System.identityHashCode(root));
+                if (nativeLibraryLongClickDecision(key, android.os.SystemClock.uptimeMillis(),
+                        LIBRARY_HOLD_DEBOUNCE_MS)) {
+                    cancelPendingLibraryTap(root);
+                    launchStockLibrary(root.getContext());
+                }
+                param.setResult(Boolean.TRUE);
+            }
+        });
+        XposedBridge.hookAllMethods(View.class, "onAttachedToWindow", new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                View view = param.thisObject instanceof View ? (View) param.thisObject : null;
+                if (view == null || !isLibraryView(view)) return;
+                libraryView = new WeakReference<View>(view);
+                view.setLongClickable(true);
+                LogGate.log(TAG + ": stock Library root attached");
+            }
+        });
+        LogGate.log(TAG + ": Rust Library touch lifecycle hooks installed");
+    } catch (Throwable t) {
+        LogGate.log(TAG + ": Library touch lifecycle hook failed: " + t);
+    }
+}
+
+private static void handleLibraryTouchEvent(final View touched, MotionEvent event) {
+    final View root = findLibraryRoot(touched);
+    if (root == null) return;
+    final long key = Integer.toUnsignedLong(System.identityHashCode(root));
+    switch (event.getActionMasked()) {
+        case MotionEvent.ACTION_DOWN:
+            nativeLibraryHoldBegin(key, android.os.SystemClock.uptimeMillis(),
+                    event.getRawX(), event.getRawY());
+            if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+            pendingLibraryHoldRoot = root;
+            pendingLibraryHold = new Runnable() {
+                @Override public void run() {
+                    if (pendingLibraryHoldRoot != root || pendingLibraryHold != this) return;
+                    pendingLibraryHold = null;
+                    pendingLibraryHoldRoot = null;
+                    if (nativeLibraryHoldExpired(key, android.os.SystemClock.uptimeMillis(),
+                            LIBRARY_HOLD_TIMEOUT_MS, LIBRARY_HOLD_DEBOUNCE_MS) > 0) {
+                        cancelPendingLibraryTap(root);
+                        launchStockLibrary(root.getContext());
+                    }
+                }
+            };
+            LIBRARY_TAP_HANDLER.postDelayed(pendingLibraryHold, LIBRARY_HOLD_TIMEOUT_MS);
+            break;
+        case MotionEvent.ACTION_MOVE:
+        case MotionEvent.ACTION_CANCEL:
+            float density = touched.getResources().getDisplayMetrics().density;
+            float slop = Math.max(ViewConfiguration.get(touched.getContext()).getScaledTouchSlop() * 2.5f,
+                    28f * density);
+            if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), slop) == 0) {
+                if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+                pendingLibraryHold = null;
+                pendingLibraryHoldRoot = null;
+            }
+            break;
+        case MotionEvent.ACTION_UP:
+            nativeLibraryHoldEnd(key);
+            if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+            pendingLibraryHold = null;
+            pendingLibraryHoldRoot = null;
+            break;
+        default:
+            break;
+    }
+}
+
+private static boolean isLibraryTarget(View view) {
+    return findLibraryRoot(view) != null;
+}
+
+private static View findLibraryRoot(View view) {
+    int id = view == null ? 0 : libraryIdFor(view.getContext());
+    View current = view;
+    for (int depth = 0; id != 0 && current != null && depth < 12; depth++) {
+        if (current.getId() == id) return current;
+        android.view.ViewParent parent = current.getParent();
+        current = parent instanceof View ? (View) parent : null;
+    }
+    return null;
+}
+
+private static void cancelPendingLibraryTap(View root) {
+    synchronized (LIBRARY_TAP_LOCK) {
+        if (pendingLibraryTap != null && (root == null || pendingLibraryTapRoot == root)) {
+            LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+            pendingLibraryTap = null;
+            pendingLibraryTapRoot = null;
+        }
+    }
+}
+
+private static void launchStockLibrary(Context context) {
+    if (context == null) return;
+    try {
+        Intent intent = new Intent();
+        intent.setComponent(new ComponentName(PKG_SYSTEMUX,
+                "com.oculus.panelapp.library.LibraryActivity"));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        context.startActivity(intent);
+        LogGate.log(TAG + ": stock Library launched");
+    } catch (Throwable t) {
+        LogGate.log(TAG + ": stock Library launch failed: " + t);
+    }
 }
 
 private static boolean launchLightning(Context ctx) {
