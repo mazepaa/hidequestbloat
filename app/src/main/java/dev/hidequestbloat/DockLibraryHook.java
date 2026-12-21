@@ -441,20 +441,23 @@ private static void setObjectFieldCompat(Object target, String fieldName, Object
 private static String filterPinnedJson(String json) {
     try {
         org.json.JSONArray arr = new org.json.JSONArray(json);
+        String[] packages = new String[arr.length()];
+        for (int i = 0; i < arr.length(); i++) {
+            org.json.JSONObject item = arr.optJSONObject(i);
+            packages[i] = item == null ? null
+                    : item.optString("appPackageName", item.optString("packageName", ""));
+        }
+
+        // JSON parsing and object preservation stay in Java; Rust applies the
+        // package visibility policy in one batch, matching the other dock filters.
+        boolean[] keep = nativeFilterPackages(packages);
+        if (keep == null || keep.length != arr.length()) return null;
+
         org.json.JSONArray out = new org.json.JSONArray();
         int removed = 0;
         for (int i = 0; i < arr.length(); i++) {
-            org.json.JSONObject o = arr.optJSONObject(i);
-            if (o == null) {
-                out.put(arr.get(i));
-                continue;
-            }
-            String pkg = o.optString("appPackageName", o.optString("packageName", ""));
-            if (nativeIsHiddenPackage(pkg)) {
-                removed++;
-            } else {
-                out.put(o);
-            }
+            if (keep[i]) out.put(arr.get(i));
+            else removed++;
         }
         return removed > 0 ? out.toString() : json;
     } catch (Throwable t) {
