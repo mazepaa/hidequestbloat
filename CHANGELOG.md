@@ -1,3 +1,10 @@
+## 1.4.81
+
+- Re-anchor the stock Library button on the next pre-draw after asynchronous AnytimeUI window resizing, so it follows the expanded Dock before the frame is shown.
+- Move the app-row centring calculation fully into Rust and centre it in the usable span between the clock and Library.
+- Apply negative Dock width adjustments down to the minimum safe clock/Library clearances instead of clipping them at the old symmetric-margin floor.
+- Set the Dock width slider range to −100…+200 px in 25 px steps and correct the in-app help and README descriptions.
+
 ## 1.4.80
 
 - Block the stock Library's horizontal ViewPropertyAnimator targets as well as direct translation writes, preventing the open/close animation from sliding the button into the app row.
