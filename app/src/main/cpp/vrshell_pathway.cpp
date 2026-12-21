@@ -69,6 +69,7 @@ extern "C" uint8_t hqb_is_lightning_package(const uint8_t* value, size_t len);
 extern "C" int32_t hqb_filter_packages(const HqbStringView* packages, size_t count, uint8_t* keep_out);
 extern "C" int32_t hqb_filter_dock_items(const HqbStringView* packages, const HqbStringView* kinds,
         size_t count, uint8_t* keep_out, uint32_t* pinned_count_out, uint32_t* recent_count_out);
+extern "C" int32_t hqb_order_dock_items(const HqbStringView* kinds, size_t count, int32_t* order_out);
 extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t item_count,
         int32_t visible_content_width, int32_t status_right, int32_t extra_width,
         int32_t max_panel_width);
@@ -1340,6 +1341,24 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeFilterDockItems(
     jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
     if (result == nullptr) return nullptr;
     env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeOrderDockItems(
+        JNIEnv* env, jclass, jobjectArray item_kind_names) {
+    std::vector<std::string> kind_storage;
+    std::vector<HqbStringView> kinds;
+    if (!read_java_strings(env, item_kind_names, kind_storage, kinds)) return nullptr;
+    std::vector<int32_t> order(kinds.size(), -1);
+    const int32_t status = hqb_order_dock_items(
+            kinds.data(), kinds.size(), order.data());
+    if (status != 0) return nullptr;
+    std::vector<jint> values(order.begin(), order.end());
+    jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
+    if (result == nullptr) return nullptr;
+    if (!values.empty()) env->SetIntArrayRegion(result, 0,
+            static_cast<jsize>(values.size()), values.data());
     return env->ExceptionCheck() ? nullptr : result;
 }
 
