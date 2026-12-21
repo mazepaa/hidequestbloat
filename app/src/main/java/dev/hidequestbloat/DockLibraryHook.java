@@ -37,6 +37,7 @@ final class DockLibraryHook {
 
 
     private static final int TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER = 0x7ffa0214;
+    private static final int TAG_DOCK_STRIP_TARGET_TRANSLATION = 0x7ffa0217;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
@@ -1183,8 +1184,23 @@ private static void observeLibraryFramePosition(final View bar) {
             if (!bar.isAttachedToWindow()) return true;
             try {
                 positionLibraryAtDockEdge(bar, clockTranslationForBar(bar));
+                // Horizon can rewrite the DynamicAppsView translation during its own
+                // per-frame animations. Re-apply the last geometry-derived target in
+                // the same pre-draw pass that keeps the Library control at the edge.
+                Object appsRef = bar.getTag(TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER);
+                ViewGroup apps = appsRef instanceof WeakReference
+                        ? (ViewGroup) ((WeakReference<?>) appsRef).get() : null;
+                if (apps != null && apps.isAttachedToWindow()) {
+                    Object target = apps.getTag(TAG_DOCK_STRIP_TARGET_TRANSLATION);
+                    if (target instanceof Number) {
+                        float tx = ((Number) target).floatValue();
+                        if (Math.abs(apps.getTranslationX() - tx) > 0.5f) {
+                            apps.setTranslationX(tx);
+                        }
+                    }
+                }
             } catch (Throwable t) {
-                LogGate.log(TAG + ": Library per-frame alignment failed: " + t);
+                LogGate.log(TAG + ": Dock per-frame alignment failed: " + t);
             }
             return true;
         }
@@ -1381,16 +1397,18 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
         return;
     }
 
-    // Rust computes the exact safe-span offset. Apply it as an absolute translation:
-    // accumulating a measured delta on every adapter/layout callback causes drift,
-    // while leaving it unapplied keeps the app row at the stock left edge.
-    float targetStripTranslation = -geometry[2];
+    // The native third value is the remaining safe-span offset. Convert it to
+    // the actual left translation inside the full-width panel; using only -geometry[2]
+    // omits the panel/content difference and leaves the strip at the wrong edge.
+    float targetStripTranslation = targetPanel - contentPx - geometry[2];
+    apps.setTag(TAG_DOCK_STRIP_TARGET_TRANSLATION, Float.valueOf(targetStripTranslation));
     if (Math.abs(apps.getTranslationX() - targetStripTranslation) > 0.5f) {
         apps.setTranslationX(targetStripTranslation);
     }
-    LogGate.log(TAG + ": Rust Dock strip shift=" + geometry[2]
+    LogGate.log(TAG + ": Rust Dock strip shift panel=" + targetPanel
+            + " content=" + contentPx + " nativeOffset=" + geometry[2]
             + " appliedTx=" + Math.round(targetStripTranslation)
-            + " panel=" + targetPanel + " items=" + count);
+            + " items=" + count);
 
 }
 /**
