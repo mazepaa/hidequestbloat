@@ -1,3 +1,8 @@
+## 1.4.78
+
+- Keep Library positioning tied to the BarView layout lifecycle; remove the second listener on the Library child to avoid competing position updates.
+- Apply the requested 4 px symmetry offset directly in pixels, independent of display density.
+
 ## 1.4.77
 - Capture the complete Library touch stream so long press opens stock Library and dragging cannot move the control.
 - Keep the Library anchored to the BarView right edge after layout changes; reduce symmetry offset from 8 dp to 5 dp.
