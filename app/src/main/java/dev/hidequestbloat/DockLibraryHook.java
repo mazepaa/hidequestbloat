@@ -38,7 +38,7 @@ final class DockLibraryHook {
 
     private static final int TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER = 0x7ffa0214;
     private static final int TAG_APP_ROW_SHIFT_OBSERVER = 0x7ffa0217;
-    private static final float APP_ROW_LEFT_SHIFT_PX = -125f;
+    private static final float APP_ROW_LEFT_SHIFT_PX = -150f;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
