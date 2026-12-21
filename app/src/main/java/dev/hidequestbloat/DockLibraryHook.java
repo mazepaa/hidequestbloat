@@ -1005,6 +1005,21 @@ private static Activity findActivity(Context context) {
  * doing so freezes the transition at the pre-resize coordinate. The BarView and window
  * layout listeners below keep its right edge synchronized as the volumetric panel changes.
  */
+private static final int TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER = 0x7ffa0215;
+
+/** Find the stock AnytimeUI BarView containing the app RecyclerView. */
+private static View findBarView(View view) {
+    View current = view;
+    while (current != null) {
+        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(current.getClass().getName())) {
+            return current;
+        }
+        android.view.ViewParent parent = current.getParent();
+        current = parent instanceof View ? (View) parent : null;
+    }
+    return null;
+}
+
 private static void observeAdaptiveBarLayout(final View bar, final ViewGroup apps) {
     if (bar == null || apps == null || bar == apps) return;
     Object existing = bar.getTag(TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER);
@@ -1171,9 +1186,8 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     long appContentLong = (long) tileWidth + (long) Math.max(0, count - 1) * pitch;
     long combinedContentLong = appContentLong + libraryWidth;
     int combinedContentWidth = (int) Math.min(Integer.MAX_VALUE, combinedContentLong);
-    // Leave the app strip's width, padding, clipping and translation to stock
-    // SystemUX. Keep only the existing outer-panel resize and independent Library
-    // edge alignment; no custom icon-row positioning is applied here.
+    // Leave Library position and appearance entirely to stock SystemUX.
+    // Only resize the outer panel and apply the independent app-row translation.
     requestOuterPanelResize(apps, combinedContentWidth, libraryWidth, edgeInset);
     LogGate.log(TAG + ": Dock app row left to stock SystemUX layout; content="
             + combinedContentWidth + " items=" + count);
