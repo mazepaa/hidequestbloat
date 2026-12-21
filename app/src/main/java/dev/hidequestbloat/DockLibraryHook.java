@@ -51,6 +51,7 @@ final class DockLibraryHook {
     private static Runnable pendingLibraryTap;
     private static View pendingLibraryHoldRoot;
     private static Runnable pendingLibraryHold;
+    private static volatile boolean libraryTouchCaptured;
 
     private static volatile boolean nativeCoreLoaded;
     private static native int nativeLibraryTapDecision(long root, long nowMs);
@@ -117,8 +118,8 @@ final class DockLibraryHook {
         // The button remains in its stock BarView hierarchy. Never reparent it or
         // insert it into the dynamic app adapter: its position is anchored by layout.
         hookLibraryActionMethod(library, "performClick", LIBRARY_CLICK_HOOKED_CLASSES);
-        hookLibraryActionMethod(library, "performLongClick", LIBRARY_LONG_CLICK_HOOKED_CLASSES);
-        library.setLongClickable(true);
+        // Long press is owned by the Activity touch stream below. Do not intercept
+        // performLongClick: that bypasses SystemUX's stock Library navigation path.
         LogGate.log(TAG + ": stock Library view armed id=" + id);
     }
 
@@ -990,7 +991,7 @@ private static Activity findActivity(Context context) {
     return null;
 }
 
-private static final float LIBRARY_SYMMETRY_SHIFT_DP = 8.0f;
+private static final float LIBRARY_SYMMETRY_SHIFT_DP = 5.0f;
 
 /** Keep the standalone stock Library control at a fixed inset from BarView's right edge. */
 private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
@@ -1828,8 +1829,12 @@ private static void hookLibraryActivityTouch(Class<?> activityClass) {
                         || !targetActivity.isInstance(param.thisObject)
                         || param.args == null || param.args.length == 0
                         || !(param.args[0] instanceof MotionEvent)) return;
-                handleLibraryActivityTouch((Activity) param.thisObject,
-                        (MotionEvent) param.args[0]);
+                if (handleLibraryActivityTouch((Activity) param.thisObject,
+                        (MotionEvent) param.args[0])) {
+                    // Consume the Library pointer stream so the system drag/reorder
+                    // recognizer cannot pull the fixed navigation control into the app row.
+                    param.setResult(Boolean.TRUE);
+                }
             }
         });
         LogGate.log(TAG + ": Library activity touch pipeline owner="
@@ -1841,19 +1846,19 @@ private static void hookLibraryActivityTouch(Class<?> activityClass) {
     }
 }
 
-private static void handleLibraryActivityTouch(Activity activity, MotionEvent event) {
-    if (activity == null || event == null || activity.getWindow() == null) return;
+private static boolean handleLibraryActivityTouch(Activity activity, MotionEvent event) {
+    if (activity == null || event == null || activity.getWindow() == null) return false;
     final int action = event.getActionMasked();
     if (action == MotionEvent.ACTION_DOWN) {
         View decor = activity.getWindow().getDecorView();
         int id = libraryIdFor(activity);
         View library = id == 0 ? null : decor.findViewById(id);
-        if (library == null || !Prefs.libraryRemap(activity)) return;
+        if (library == null || !Prefs.libraryRemap(activity)) return false;
         int[] location = new int[2];
         library.getLocationOnScreen(location);
         float x = event.getRawX(), y = event.getRawY();
         if (x < location[0] || x >= location[0] + library.getWidth()
-                || y < location[1] || y >= location[1] + library.getHeight()) return;
+                || y < location[1] || y >= location[1] + library.getHeight()) return false;
 
         View previous = pendingLibraryHoldRoot;
         if (previous != null) {
@@ -1865,6 +1870,7 @@ private static void handleLibraryActivityTouch(Activity activity, MotionEvent ev
         final long key = Integer.toUnsignedLong(System.identityHashCode(root));
         nativeLibraryHoldBegin(key, android.os.SystemClock.uptimeMillis(), x, y);
         pendingLibraryHoldRoot = root;
+        libraryTouchCaptured = true;
         pendingLibraryHold = new Runnable() {
             @Override public void run() {
                 if (pendingLibraryHoldRoot != root || pendingLibraryHold != this) return;
@@ -1872,41 +1878,50 @@ private static void handleLibraryActivityTouch(Activity activity, MotionEvent ev
                 pendingLibraryHoldRoot = null;
                 if (nativeLibraryHoldExpired(key, android.os.SystemClock.uptimeMillis()) > 0) {
                     cancelPendingLibraryTap(root);
-                    LogGate.log(TAG + ": Library hold confirmed by activity stream");
+                    LogGate.log(TAG + ": Library hold confirmed by Activity stream");
                     launchStockLibrary(root.getContext());
                 }
             }
         };
         LIBRARY_TAP_HANDLER.postDelayed(pendingLibraryHold, nativeLibraryHoldTimeoutMs());
-        return;
+        return true;
     }
 
+    if (!libraryTouchCaptured) return false;
     View root = pendingLibraryHoldRoot;
-    if (root == null) return;
-    long key = Integer.toUnsignedLong(System.identityHashCode(root));
-    long now = android.os.SystemClock.uptimeMillis();
     if (action == MotionEvent.ACTION_MOVE) {
-        float density = root.getResources().getDisplayMetrics().density;
-        float slop = nativeLibraryTouchSlop(
-                ViewConfiguration.get(root.getContext()).getScaledTouchSlop(), density);
-        if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), slop) == 0) {
-            cancelPendingLibraryHold(root);
-            LogGate.log(TAG + ": Library hold cancelled by pointer movement");
-        }
-    } else if (action == MotionEvent.ACTION_UP) {
-        if (nativeLibraryHoldExpired(key, now) > 0) {
-            cancelPendingLibraryTap(root);
-            LogGate.log(TAG + ": Library hold confirmed on release");
-            launchStockLibrary(root.getContext());
-        } else {
-            nativeLibraryHoldEnd(key);
-        }
-        cancelPendingLibraryHold(root);
-    } else if (action == MotionEvent.ACTION_CANCEL) {
-        nativeLibraryHoldEnd(key);
-        cancelPendingLibraryHold(root);
-        LogGate.log(TAG + ": Library hold cancelled by activity stream");
+        // A Library press is not a drag gesture. Keep ownership of the complete
+        // pointer stream even if the controller ray moves outside the icon bounds.
+        return true;
     }
+    if (action == MotionEvent.ACTION_UP) {
+        libraryTouchCaptured = false;
+        if (root != null) {
+            long key = Integer.toUnsignedLong(System.identityHashCode(root));
+            long now = android.os.SystemClock.uptimeMillis();
+            if (nativeLibraryHoldExpired(key, now) > 0) {
+                cancelPendingLibraryTap(root);
+                LogGate.log(TAG + ": Library hold confirmed on release");
+                launchStockLibrary(root.getContext());
+            } else {
+                nativeLibraryHoldEnd(key);
+                cancelPendingLibraryHold(root);
+                handleLibraryTap(root, root, root.getContext(), null);
+            }
+        }
+        return true;
+    }
+    if (action == MotionEvent.ACTION_CANCEL) {
+        libraryTouchCaptured = false;
+        if (root != null) {
+            long key = Integer.toUnsignedLong(System.identityHashCode(root));
+            nativeLibraryHoldEnd(key);
+            cancelPendingLibraryHold(root);
+        }
+        LogGate.log(TAG + ": Library pointer stream cancelled");
+        return true;
+    }
+    return true;
 }
 
 private static void cancelPendingLibraryHold(View root) {
