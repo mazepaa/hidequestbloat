@@ -1,3 +1,10 @@
+## 1.4.76
+
+- Treat the stock Library control as a standalone BarView element, not an extra app slot. The app row is centred independently and its width no longer changes when Library is reparented or adapter data changes.
+- Anchor Library to the BarView right edge on every layout pass, mirroring the clock inset and shifting it 8 dp right for visual symmetry.
+- Track the full AnytimeUI Activity touch stream for long-press. This survives child View touch-target handoffs, cancels on real movement/release/cancel, and opens stock Library exactly once after the hold threshold.
+- Keep the single/double-tap action pipeline and suppress the synthetic click following a successful hold.
+
 ## 1.4.75
 
 - Mirror the clock's signed horizontal offset on the Library button; a left-shifted clock now moves Library slightly right by the matching amount.
