@@ -427,12 +427,15 @@ pub extern "C" fn hqb_compute_dock_layout(
     let extra = extra_width as i64;
     let max_panel = max_panel_width.max(0) as i64;
     let left = status.saturating_add(24);
-    // Keep a small safety margin around the actual app strip, but do not impose
-    // the old status-pill-derived floor: that made negative width adjustments inert.
-    let minimum_panel = content.saturating_add(16);
+    // Keep the app strip clear of the status/clock view. When the requested
+    // panel becomes narrower than a centered strip allows, anchor the strip at
+    // the minimum safe left inset and consume only the right-side margin.
+    let minimum_left = status.saturating_add(8);
+    let minimum_panel = content.saturating_add(minimum_left).saturating_add(8);
     let requested_panel = content.saturating_add(2 * left).saturating_add(extra);
     let panel = minimum_panel.max(requested_panel.min(max_panel.max(minimum_panel)));
-    let shift = (panel - content) / 2;
+    let actual_left = minimum_left.max((panel - content) / 2);
+    let shift = (panel - content).saturating_sub(actual_left);
     HqbDockLayout {
         content_width: content.min(i32::MAX as i64) as i32,
         panel_width: panel.min(i32::MAX as i64) as i32,
@@ -620,7 +623,8 @@ mod tests {
         let wider = hqb_compute_dock_layout(64, 10, 0, 100, 200, 3600);
         assert_eq!(wider.panel_width, 1088);
         let narrower = hqb_compute_dock_layout(64, 10, 0, 100, -200, 3600);
-        assert_eq!(narrower.panel_width, 688);
+        assert_eq!(narrower.panel_width, 756);
+        assert_eq!(narrower.center_shift, 8);
     }
 
     #[test]
