@@ -244,15 +244,36 @@ fn library_taps() -> &'static Mutex<HashMap<u64, TapState>> {
     LIBRARY_TAPS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+const LIBRARY_DUPLICATE_GUARD_MS: u64 = 85;
+const LIBRARY_DOUBLE_TAP_WINDOW_MS: u64 = 360;
+const LIBRARY_HOLD_TIMEOUT_MS: u64 = 560;
+const LIBRARY_HOLD_DEBOUNCE_MS: u64 = 450;
+const LIBRARY_TOUCH_SLOP_MULTIPLIER: f32 = 2.5;
+const LIBRARY_TOUCH_SLOP_MIN_DP: f32 = 28.0;
+
+#[no_mangle]
+pub extern "C" fn hqb_library_double_tap_timeout_ms() -> u64 {
+    LIBRARY_DOUBLE_TAP_WINDOW_MS
+}
+
+#[no_mangle]
+pub extern "C" fn hqb_library_hold_timeout_ms() -> u64 {
+    LIBRARY_HOLD_TIMEOUT_MS
+}
+
+#[no_mangle]
+pub extern "C" fn hqb_library_touch_slop(platform_slop: f32, density: f32) -> f32 {
+    if !platform_slop.is_finite() || !density.is_finite() || density <= 0.0 {
+        return LIBRARY_TOUCH_SLOP_MIN_DP;
+    }
+    (platform_slop * LIBRARY_TOUCH_SLOP_MULTIPLIER)
+        .max(LIBRARY_TOUCH_SLOP_MIN_DP * density)
+}
+
 /// Returns 0 for a duplicate event, 1 for a first tap, 2 for a double tap.
 #[no_mangle]
-pub extern "C" fn hqb_library_tap_decision(
-    root: u64,
-    now_ms: u64,
-    duplicate_guard_ms: u64,
-    double_tap_ms: u64,
-) -> i32 {
-    if root == 0 || double_tap_ms < duplicate_guard_ms {
+pub extern "C" fn hqb_library_tap_decision(root: u64, now_ms: u64) -> i32 {
+    if root == 0 {
         return -1;
     }
     let Ok(mut taps) = library_taps().lock() else {
@@ -260,10 +281,10 @@ pub extern "C" fn hqb_library_tap_decision(
     };
     if let Some(previous) = taps.get(&root).copied() {
         let elapsed = now_ms.saturating_sub(previous.last_tap_ms);
-        if elapsed < duplicate_guard_ms {
+        if elapsed < LIBRARY_DUPLICATE_GUARD_MS {
             return 0;
         }
-        if elapsed <= double_tap_ms {
+        if elapsed <= LIBRARY_DOUBLE_TAP_WINDOW_MS {
             taps.remove(&root);
             return 2;
         }
@@ -341,15 +362,13 @@ pub extern "C" fn hqb_library_hold_end(root: u64) {
 
 /// Return 1 once when the press reaches timeout; subsequent calls return 0.
 #[no_mangle]
-pub extern "C" fn hqb_library_hold_expired(
-    root: u64, now_ms: u64, timeout_ms: u64, debounce_ms: u64,
-) -> i32 {
+pub extern "C" fn hqb_library_hold_expired(root: u64, now_ms: u64) -> i32 {
     if root == 0 { return -1; }
     let Ok(mut holds) = library_holds().lock() else { return -2; };
     let Some(state) = holds.get_mut(&root) else { return 0; };
-    if !state.active || now_ms.saturating_sub(state.started_ms) < timeout_ms { return 0; }
+    if !state.active || now_ms.saturating_sub(state.started_ms) < LIBRARY_HOLD_TIMEOUT_MS { return 0; }
     state.active = false;
-    if state.last_hold_ms != 0 && now_ms.saturating_sub(state.last_hold_ms) < debounce_ms {
+    if state.last_hold_ms != 0 && now_ms.saturating_sub(state.last_hold_ms) < LIBRARY_HOLD_DEBOUNCE_MS {
         return 0;
     }
     state.last_hold_ms = now_ms;
@@ -359,16 +378,16 @@ pub extern "C" fn hqb_library_hold_expired(
 
 /// Suppress the synthetic click Android may emit immediately after a long press.
 #[no_mangle]
-pub extern "C" fn hqb_library_was_recently_held(root: u64, now_ms: u64, debounce_ms: u64) -> i32 {
+pub extern "C" fn hqb_library_was_recently_held(root: u64, now_ms: u64) -> i32 {
     if root == 0 { return 0; }
     let Ok(holds) = library_holds().lock() else { return 0; };
     holds.get(&root).map_or(0, |state|
-        if state.last_hold_ms != 0 && now_ms.saturating_sub(state.last_hold_ms) < debounce_ms { 1 } else { 0 })
+        if state.last_hold_ms != 0 && now_ms.saturating_sub(state.last_hold_ms) < LIBRARY_HOLD_DEBOUNCE_MS { 1 } else { 0 })
 }
 
 /// Deduplicate View.performLongClick calls from the Library icon and its parent.
 #[no_mangle]
-pub extern "C" fn hqb_library_long_click_decision(root: u64, now_ms: u64, debounce_ms: u64) -> i32 {
+pub extern "C" fn hqb_library_long_click_decision(root: u64, now_ms: u64) -> i32 {
     if root == 0 { return -1; }
     let Ok(mut holds) = library_holds().lock() else { return -2; };
     let state = holds.entry(root).or_insert(LibraryHoldState {
@@ -376,9 +395,9 @@ pub extern "C" fn hqb_library_long_click_decision(root: u64, now_ms: u64, deboun
         last_hold_ms: 0, last_long_click_ms: 0,
     });
     if (state.last_hold_ms != 0
-            && now_ms.saturating_sub(state.last_hold_ms) < debounce_ms)
+            && now_ms.saturating_sub(state.last_hold_ms) < LIBRARY_HOLD_DEBOUNCE_MS)
         || (state.last_long_click_ms != 0
-            && now_ms.saturating_sub(state.last_long_click_ms) < debounce_ms) {
+            && now_ms.saturating_sub(state.last_long_click_ms) < LIBRARY_HOLD_DEBOUNCE_MS) {
         return 0;
     }
     state.last_long_click_ms = now_ms;
@@ -816,11 +835,11 @@ mod tests {
     #[test]
     fn library_tap_state_machine_distinguishes_single_double_and_duplicate() {
         hqb_library_tap_reset(77);
-        assert_eq!(hqb_library_tap_decision(77, 1000, 85, 360), 1);
-        assert_eq!(hqb_library_tap_decision(77, 1050, 85, 360), 0);
-        assert_eq!(hqb_library_tap_decision(77, 1200, 85, 360), 2);
-        assert_eq!(hqb_library_tap_decision(77, 1300, 85, 360), 1);
-        assert_eq!(hqb_library_tap_decision(77, 1700, 85, 360), 1);
+        assert_eq!(hqb_library_tap_decision(77, 1000), 1);
+        assert_eq!(hqb_library_tap_decision(77, 1050), 0);
+        assert_eq!(hqb_library_tap_decision(77, 1200), 2);
+        assert_eq!(hqb_library_tap_decision(77, 1300), 1);
+        assert_eq!(hqb_library_tap_decision(77, 1700), 1);
         hqb_library_tap_reset(77);
     }
 
@@ -830,15 +849,15 @@ mod tests {
         hqb_library_hold_end(root);
         assert_eq!(hqb_library_hold_begin(root, 1000, 10.0, 20.0), 1);
         assert_eq!(hqb_library_hold_move(root, 12.0, 22.0, 28.0), 1);
-        assert_eq!(hqb_library_hold_expired(root, 1559, 560, 450), 0);
-        assert_eq!(hqb_library_hold_expired(root, 1560, 560, 450), 1);
-        assert_eq!(hqb_library_was_recently_held(root, 1600, 450), 1);
-        assert_eq!(hqb_library_long_click_decision(root, 1600, 450), 0);
-        assert_eq!(hqb_library_tap_decision(root, 1600, 85, 360), 1);
+        assert_eq!(hqb_library_hold_expired(root, 1559), 0);
+        assert_eq!(hqb_library_hold_expired(root, 1560), 1);
+        assert_eq!(hqb_library_was_recently_held(root, 1600), 1);
+        assert_eq!(hqb_library_long_click_decision(root, 1600), 0);
+        assert_eq!(hqb_library_tap_decision(root, 1600), 1);
         assert_eq!(hqb_library_hold_begin(root, 2000, 10.0, 20.0), 1);
         assert_eq!(hqb_library_hold_move(root, 50.0, 20.0, 28.0), 0);
-        assert_eq!(hqb_library_hold_expired(root, 2600, 560, 450), 0);
-        assert_eq!(hqb_library_was_recently_held(root, 2600, 450), 0);
+        assert_eq!(hqb_library_hold_expired(root, 2600), 0);
+        assert_eq!(hqb_library_was_recently_held(root, 2600), 0);
     }
 
     #[test]
