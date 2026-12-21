@@ -375,8 +375,10 @@ pub extern "C" fn hqb_library_long_click_decision(root: u64, now_ms: u64, deboun
         started_ms: 0, down_x: 0.0, down_y: 0.0, active: false,
         last_hold_ms: 0, last_long_click_ms: 0,
     });
-    if state.last_long_click_ms != 0
-        && now_ms.saturating_sub(state.last_long_click_ms) < debounce_ms {
+    if (state.last_hold_ms != 0
+            && now_ms.saturating_sub(state.last_hold_ms) < debounce_ms)
+        || (state.last_long_click_ms != 0
+            && now_ms.saturating_sub(state.last_long_click_ms) < debounce_ms) {
         return 0;
     }
     state.last_long_click_ms = now_ms;
@@ -634,6 +636,7 @@ mod tests {
         assert_eq!(hqb_library_hold_expired(root, 1559, 560, 450), 0);
         assert_eq!(hqb_library_hold_expired(root, 1560, 560, 450), 1);
         assert_eq!(hqb_library_was_recently_held(root, 1600, 450), 1);
+        assert_eq!(hqb_library_long_click_decision(root, 1600, 450), 0);
         assert_eq!(hqb_library_tap_decision(root, 1600, 85, 360), 1);
         assert_eq!(hqb_library_hold_begin(root, 2000, 10.0, 20.0), 1);
         assert_eq!(hqb_library_hold_move(root, 50.0, 20.0, 28.0), 0);
