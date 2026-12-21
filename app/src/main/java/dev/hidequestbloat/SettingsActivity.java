@@ -727,22 +727,22 @@ public class SettingsActivity extends Activity {
         addDockLengthSlider(root);
     }
 
-        /** Manual extra Dock length (px): 0 = automatic only, 5 px steps. */
+        /** Manual extra Dock length (px): 0 = Auto, 25 px steps. */
         private void addDockLengthSlider(LinearLayout root) {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
-            final int min = -300;
-            final int max = 600;
+            final int min = -200;
+            final int max = 200;
             slider.setValueFrom((float) min);
             slider.setValueTo((float) max);
-            slider.setStepSize(5f);
+            slider.setStepSize(25f);
             slider.setTickVisible(true);
             slider.setTrackStopIndicatorSize(0);
             slider.setLabelBehavior(
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, Keys.DOCK_LENGTH, 0);
-            current = Math.max(min, Math.min(max, current));
+            current = Math.max(min, Math.min(max, Math.round(current / 25f) * 25));
             slider.setValue((float) current);
             value.setText(dockLengthLabel(current));
             final int initial = current;
@@ -781,8 +781,8 @@ public class SettingsActivity extends Activity {
             });
 
             root.addView(text(t("Длина дока", "Dock length"), 15, true), lp(18));
-            root.addView(text(t("Авто — иконки по центру дока. Слайдер добавляет или убирает длину шагом 5 px.",
-                            "Auto centers the icons in the Dock. The slider adds or removes length in 5 px steps."),
+            root.addView(text(t("Авто — положение по центру. Слайдер меняет длину на ±200 px с шагом 25 px.",
+                            "Auto is centred. The slider adjusts Dock length by up to ±200 px in 25 px steps."),
                     11, false), lp(2));
             root.addView(value, lp(2));
             root.addView(slider, lp(4));
