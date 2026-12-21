@@ -493,7 +493,7 @@ pub struct HqbDockLayout {
 
 const DOCK_LENGTH_EXTRA_MIN: i32 = -100;
 const DOCK_LENGTH_EXTRA_MAX: i32 = 200;
-const DOCK_LENGTH_EXTRA_STEP: i32 = 5;
+const DOCK_LENGTH_EXTRA_STEP: i32 = 25;
 const DOCK_MIN_LEFT_GAP_PX: i64 = 6;
 const DOCK_MIN_RIGHT_GAP_PX: i64 = 4;
 // Keep 100 px of adjustable reserve in Auto mode so the full negative slider travel
@@ -561,7 +561,7 @@ pub extern "C" fn hqb_compute_dock_layout(
         .saturating_sub(right_min).max(0);
     // Keep equal visual breathing room inside the safe span, not across the whole panel.
     let centered_start = left_min.saturating_add(free_span / 2);
-    let left_bias = (free_span / 2).min(8);
+    let left_bias = (free_span / 2).min(12);
     let app_start = centered_start.saturating_sub(left_bias);
     // The app strip is right-aligned by BarView; convert its natural origin to
     // the safe-span app origin while retaining the Library extent.

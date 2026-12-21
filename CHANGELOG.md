@@ -1,3 +1,8 @@
+## 1.4.82
+- Use Rust's calculated Library slot shift and animate it with Dock resizing; stop fighting the stock edge/translation animation from layout callbacks.
+- Move the app row a further 4 px left within its safe area.
+- Restore the Dock-length slider to 25 px increments and update both language descriptions.
+
 ## 1.4.81
 - Restore the stock Library ViewPropertyAnimator instead of clamping its translation, which caused the button to snap or move without the Dock animation.
 - Re-align the Library when the AnytimeUI window/BarView geometry changes so it follows panel expansion, including when launching an unpinned app.

@@ -36,6 +36,7 @@ final class DockLibraryHook {
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_LIBRARY_ANCHOR = 0x7ffa0205;
     private static final int TAG_LIBRARY_PARENT_ANCHOR = 0x7ffa0206;
+    private static final int TAG_LIBRARY_TARGET_TRANSLATION = 0x7ffa0207;
     private static final int TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER = 0x7ffa0214;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
@@ -1109,16 +1110,25 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
             - library.getTranslationX();
     float targetTranslation = targetRight - untransformedRight;
 
-    // Keep the Library aligned to the live BarView edge. Its stock animator remains
-    // untouched; this correction runs only when the parent/window geometry changes.
-    if (Math.abs(targetTranslation - library.getTranslationX()) > 0.5f) {
-        library.setTranslationX(targetTranslation);
-        LogGate.log(TAG + ": Library aligned to BarView right edge tx="
-                + Math.round(targetTranslation) + " inset=" + rightInset
-                + " barWidth=" + bar.getWidth()
-                + " parent=" + (library.getParent() == null ? "none"
-                    : library.getParent().getClass().getName()));
-    }
+    // Do not write translationX from layout callbacks. SystemUX itself animates
+    // this property while the Dock expands; a competing correction makes Library
+    // drift toward the app row. The measured edge is diagnostic only.
+    LogGate.log(TAG + ": Library edge measured targetTx="
+            + Math.round(targetTranslation) + " inset=" + rightInset
+            + " barWidth=" + bar.getWidth());
+}
+
+private static void applyLibraryDockShift(final View library, final int targetShift) {
+    if (library == null || !library.isAttachedToWindow()) return;
+    Object previous = library.getTag(TAG_LIBRARY_TARGET_TRANSLATION);
+    if (previous instanceof Integer && ((Integer) previous) == targetShift) return;
+    library.setTag(TAG_LIBRARY_TARGET_TRANSLATION, targetShift);
+    library.animate().cancel();
+    library.animate().translationX((float) targetShift)
+            .setDuration(180L)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+            .start();
+    LogGate.log(TAG + ": Library Rust slot shift=" + targetShift);
 }
 
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
@@ -1283,6 +1293,12 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " padLeft=" + apps.getPaddingLeft()
                 + " stripTx=" + apps.getTranslationX()
                 + " davW=" + apps.getWidth());
+    }
+    // Rust computes the Library slot relative to the app row. Move it in the
+    // same layout pass as the Dock expansion instead of pinning it to BarView's
+    // stale outer width.
+    if (libraryView != null && geometry.length >= 4) {
+        applyLibraryDockShift(libraryView, geometry[3]);
     }
     positionLibraryAtDockEdge(bar, edgeInset);
     requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
