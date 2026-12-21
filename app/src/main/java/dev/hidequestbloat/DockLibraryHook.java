@@ -129,6 +129,83 @@ final class DockLibraryHook {
         LogGate.log(TAG + ": stock Library view armed id=" + id);
     }
 
+/**
+ * Disable animations applied directly to the stock Library button. The outer BarView
+ * resize is performed by ResizeIPC and remains untouched, so the dock still animates
+ * when its width expands or contracts.
+ */
+private static void installLibraryAnimationPolicy(ClassLoader cl) {
+    if (libraryAnimationPolicyInstalled) return;
+    synchronized (DockLibraryHook.class) {
+        if (libraryAnimationPolicyInstalled) return;
+        try {
+            Class<?> animatorClass = Class.forName(
+                    "android.view.ViewPropertyAnimator", false, cl);
+            java.lang.reflect.Field targetField = null;
+            for (Class<?> c = animatorClass; c != null && c != Object.class; c = c.getSuperclass()) {
+                try {
+                    targetField = c.getDeclaredField("mView");
+                    targetField.setAccessible(true);
+                    break;
+                } catch (NoSuchFieldException ignored) { }
+            }
+            libraryAnimatorTargetField = targetField;
+            XposedBridge.hookAllMethods(animatorClass, "start", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        java.lang.reflect.Field field = libraryAnimatorTargetField;
+                        Object target = field == null ? null : field.get(param.thisObject);
+                        if (!(target instanceof View)) return;
+                        View view = (View) target;
+                        int id = libraryIdFor(view.getContext());
+                        if (id != 0 && view.getId() == id) {
+                            // Make only the button's own property animation instantaneous.
+                            // Parent BarView resizing remains animated by ResizeIPC.
+                            ((android.view.ViewPropertyAnimator) param.thisObject).setDuration(0);
+                        }
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": Library animator policy failed: " + t);
+                    }
+                }
+            });
+            XposedBridge.hookAllMethods(View.class, "startAnimation", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        View view = (View) param.thisObject;
+                        int id = libraryIdFor(view.getContext());
+                        if (id != 0 && view.getId() == id
+                                && param.args != null && param.args.length > 0
+                                && param.args[0] instanceof android.view.animation.Animation) {
+                            ((android.view.animation.Animation) param.args[0]).setDuration(0);
+                        }
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": Library legacy animation policy failed: " + t);
+                    }
+                }
+            });
+            libraryAnimationPolicyInstalled = true;
+            LogGate.log(TAG + ": Library own animations disabled; panel resize animation retained");
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Library animation policy install failed: " + t);
+        }
+    }
+}
+
+/** Prevent the translated app strip from being clipped by the Dock's intermediate containers. */
+private static void allowDockIconOverflow(View apps, View bar) {
+    View current = apps;
+    while (current instanceof View) {
+        if (current instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) current;
+            group.setClipChildren(false);
+            group.setClipToPadding(false);
+        }
+        if (current == bar) break;
+        android.view.ViewParent parent = current.getParent();
+        current = parent instanceof View ? (View) parent : null;
+    }
+}
+
 private static void installDynamicPinFilter(ClassLoader cl) {
     try {
         Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
@@ -578,6 +655,8 @@ private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
  * the same distance from both bar edges.
  */
 private static final int DOCK_CENTER_GAP_PX = 24;
+private static volatile boolean libraryAnimationPolicyInstalled;
+private static volatile java.lang.reflect.Field libraryAnimatorTargetField;
 private static final String STATUS_VIEW_CLASS =
         "com.oculus.panelapp.anytimeui.bar.status.SystemStatusView";
 private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
@@ -609,6 +688,7 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
         final Class<?> activityClass = Class.forName(
                 "com.oculus.panelapp.anytimeui.AnytimeUIActivity", false, cl);
         hookLibraryActivityTouch(activityClass);
+        installLibraryAnimationPolicy(cl);
         XposedBridge.hookAllMethods(activityClass, "onCreate", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Activity) {
@@ -1264,6 +1344,7 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
         apps.setTranslationX(0f);
     }
 
+    allowDockIconOverflow(apps, bar);
     positionLibraryAtDockEdge(bar, edgeInset);
     requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
 
