@@ -946,10 +946,15 @@ public final class QuestHooks {
                         if (!(param.thisObject instanceof View) || param.args == null
                                 || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
                         View target = (View) param.thisObject;
-                        if (isLibraryView(target) && Prefs.libraryRemap(target.getContext())
+                        // Horizon may toggle a child inside the native Library control
+                        // during pointer hover/focus transitions. Protect the whole subtree,
+                        // not only the outer navigation_button_library view.
+                        if (isLibraryTarget(target) && Prefs.libraryRemap(target.getContext())
                                 && ((Integer) param.args[0]) != View.VISIBLE) {
                             param.args[0] = View.VISIBLE;
-                            LogGate.log(TAG + ": blocked Library visibility hide");
+                            LogGate.log(TAG + ": blocked Library subtree visibility hide"
+                                    + " target=" + target.getClass().getName()
+                                    + " id=" + target.getId());
                         }
                     } catch (Throwable t) {
                         LogGate.log(TAG + ": Library visibility guard failed: " + t);
@@ -1065,8 +1070,45 @@ public final class QuestHooks {
                     }
                 }
             });
+            java.util.Set<XC_MethodHook.Unhook> attached =
+                    XposedBridge.hookAllMethods(appsView, "onAttachedToWindow", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof View)) return;
+                    final View attachedView = (View) param.thisObject;
+                    // The initial SystemUX attach can happen before the model's first
+                    // asynchronous snapshot. Re-run layout after attachment settles so
+                    // the strip and its outer volumetric panel are not left at width zero.
+                    attachedView.post(new Runnable() {
+                        @Override public void run() {
+                            attachedView.requestLayout();
+                            if (attachedView instanceof ViewGroup) {
+                                try {
+                                    resizeAdaptiveDock((ViewGroup) attachedView);
+                                } catch (Throwable t) {
+                                    LogGate.log(TAG + ": initial Dock attach resize failed: " + t);
+                                }
+                            }
+                        }
+                    });
+                    attachedView.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            if (!attachedView.isAttachedToWindow()) return;
+                            attachedView.requestLayout();
+                            if (attachedView instanceof ViewGroup) {
+                                try {
+                                    resizeAdaptiveDock((ViewGroup) attachedView);
+                                } catch (Throwable t) {
+                                    LogGate.log(TAG + ": delayed Dock attach resize failed: " + t);
+                                }
+                            }
+                        }
+                    }, 700L);
+                    LogGate.log(TAG + ": DynamicAppsView attached; initial Dock refresh scheduled");
+                }
+            });
             LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook="
-                    + (hooks == null ? 0 : hooks.size()));
+                    + (hooks == null ? 0 : hooks.size()) + " attach="
+                    + (attached == null ? 0 : attached.size()));
         } catch (Throwable t) {
             LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook failed: " + t);
         }
