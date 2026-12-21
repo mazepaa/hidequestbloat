@@ -42,6 +42,14 @@ import java.util.Map;
 final class TaskManagerDialog {
     private TaskManagerDialog() {}
 
+    private static native int[] nativeGroupTaskCandidates(String[] packageNames, int[] taskIds);
+
+    private static final class TaskGroup {
+        final String packageName;
+        final List<Integer> taskIds = new ArrayList<>();
+        TaskGroup(String packageName) { this.packageName = packageName; }
+    }
+
     private static final int WIDTH_DP = 520;
     private static final int HEIGHT_DP = 400;
 
@@ -327,56 +335,39 @@ final class TaskManagerDialog {
         return empty;
     }
 
-    private static boolean isExcluded(String pkg) {
-        return pkg == null || pkg.length() == 0
-                || "android".equals(pkg)
-                || "com.android.systemui".equals(pkg)
-                || "com.oculus.systemux".equals(pkg)
-                || "com.oculus.vrshell".equals(pkg)
-                || "dev.hidequestbloat".equals(pkg);
-    }
-
     /**
-     * getRunningTasks() is a recent-task list on modern Android, not a live-process list.
-     * Intersect it with getRunningAppProcesses() so stale Recents entries are never shown.
-     */
-    /**
-     * Prefer ActivityManager's live task list. Process enumeration is not a reliable filter on
-     * Horizon: SystemUX may see only its own UID, and background tasks may have cached processes.
-     * Use process enumeration only as a fallback when no live task could be obtained.
+     * Android supplies the live task/process records; Rust owns package exclusion,
+     * stable grouping and duplicate task-ID policy. This keeps framework access here
+     * while keeping the task-selection rules in the native core.
      */
     private static List<TaskEntry> collectTasks(ActivityManager manager, PackageManager pm) {
-        Map<String, List<Integer>> taskIds = new LinkedHashMap<>();
         if (manager == null) return new ArrayList<>();
-
+        List<String> packages = new ArrayList<>();
+        List<Integer> ids = new ArrayList<>();
         try {
             List<ActivityManager.RunningTaskInfo> running = manager.getRunningTasks(100);
             LogGate.log("getRunningTasks returned " + (running == null ? "null" : running.size()));
             if (running != null) {
                 for (ActivityManager.RunningTaskInfo task : running) {
-                    if (task == null || task.id < 0 || task.numActivities <= 0 || !task.isRunning) {
+                    if (task == null || task.id < 0 || task.numActivities <= 0 || !task.isRunning)
                         continue;
-                    }
                     ComponentName component = task.topActivity != null
                             ? task.topActivity : task.baseActivity;
                     if (component == null) continue;
-                    String pkg = component.getPackageName();
-                    if (isExcluded(pkg)) continue;
-                    List<Integer> ids = taskIds.get(pkg);
-                    if (ids == null) {
-                        ids = new ArrayList<>();
-                        taskIds.put(pkg, ids);
-                    }
-                    if (!ids.contains(task.id)) ids.add(task.id);
+                    packages.add(component.getPackageName());
+                    ids.add(task.id);
                 }
             }
         } catch (Throwable t) {
             LogGate.log("getRunningTasks failed: " + t);
         }
 
-        // If Horizon denies task enumeration, use only foreground/visible/perceptible/service
-        // processes. Do not list cached processes as active apps.
-        if (taskIds.isEmpty()) {
+        List<TaskGroup> groups = groupTaskCandidates(packages, ids);
+        if (groups.isEmpty()) {
+            // Horizon may deny task enumeration. Only foreground/visible/perceptible/service
+            // processes are considered; cached processes are deliberately excluded.
+            packages.clear();
+            ids.clear();
             try {
                 List<ActivityManager.RunningAppProcessInfo> processes =
                         manager.getRunningAppProcesses();
@@ -384,40 +375,79 @@ final class TaskManagerDialog {
                     for (ActivityManager.RunningAppProcessInfo process : processes) {
                         if (process == null || process.pkgList == null
                                 || process.importance
-                                > ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE) {
+                                > ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE)
                             continue;
-                        }
                         for (String pkg : process.pkgList) {
-                            if (!isExcluded(pkg) && !taskIds.containsKey(pkg)) {
-                                taskIds.put(pkg, new ArrayList<Integer>());
-                            }
+                            packages.add(pkg);
+                            ids.add(-1);
                         }
                     }
                 }
-                LogGate.log("Process fallback produced " + taskIds.size() + " packages");
+                groups = groupTaskCandidates(packages, ids);
+                LogGate.log("Rust process fallback produced " + groups.size() + " packages");
             } catch (Throwable t) {
                 LogGate.log("getRunningAppProcesses fallback failed: " + t);
             }
         }
 
-        Map<String, TaskEntry> unique = new LinkedHashMap<>();
-        for (Map.Entry<String, List<Integer>> item : taskIds.entrySet()) {
-            String pkg = item.getKey();
+        List<TaskEntry> result = new ArrayList<>();
+        for (TaskGroup group : groups) {
+            String pkg = group.packageName;
             try {
                 // Do not filter FLAG_SYSTEM: Quest's user-facing Library apps are often system apps.
                 if (pm.getLaunchIntentForPackage(pkg) == null) continue;
                 ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
                 TaskEntry entry = new TaskEntry(pkg,
                         String.valueOf(pm.getApplicationLabel(info)), pm.getApplicationIcon(info));
-                entry.taskIds.addAll(item.getValue());
-                unique.put(pkg, entry);
+                entry.taskIds.addAll(group.taskIds);
+                result.add(entry);
             } catch (Throwable ignored) {
                 // Package disappeared or is not visible to PackageManager.
             }
         }
-        LogGate.log("Task switcher collected " + unique.size()
-                + " active apps (task-list-first; process fallback only)");
-        return new ArrayList<>(unique.values());
+        LogGate.log("Task switcher collected " + result.size()
+                + " active apps (Rust grouped; task-list-first)");
+        return result;
+    }
+
+    private static List<TaskGroup> groupTaskCandidates(List<String> packages, List<Integer> taskIds) {
+        if (packages == null || taskIds == null || packages.size() != taskIds.size())
+            return new ArrayList<>();
+        String[] packageArray = packages.toArray(new String[0]);
+        int[] idArray = new int[taskIds.size()];
+        for (int i = 0; i < taskIds.size(); i++) {
+            Integer id = taskIds.get(i);
+            idArray[i] = id == null ? -1 : id;
+        }
+        final int[] plan;
+        try {
+            plan = nativeGroupTaskCandidates(packageArray, idArray);
+        } catch (Throwable t) {
+            LogGate.log("Rust task grouping failed: " + t);
+            return new ArrayList<>();
+        }
+        if (plan == null || plan.length != packageArray.length + 1 || plan[0] < 0
+                || plan[0] > packageArray.length) {
+            LogGate.log("Rust task grouping returned invalid plan");
+            return new ArrayList<>();
+        }
+
+        List<TaskGroup> groups = new ArrayList<>(plan[0]);
+        for (int i = 0; i < plan[0]; i++) groups.add(null);
+        for (int i = 0; i < packageArray.length; i++) {
+            int groupIndex = plan[i + 1];
+            if (groupIndex < 0 || groupIndex >= groups.size()) continue;
+            TaskGroup group = groups.get(groupIndex);
+            if (group == null) {
+                group = new TaskGroup(packageArray[i]);
+                groups.set(groupIndex, group);
+            }
+            if (idArray[i] >= 0 && !group.taskIds.contains(idArray[i]))
+                group.taskIds.add(idArray[i]);
+        }
+        List<TaskGroup> compact = new ArrayList<>();
+        for (TaskGroup group : groups) if (group != null) compact.add(group);
+        return compact;
     }
 
     /**
