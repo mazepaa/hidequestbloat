@@ -1,10 +1,15 @@
 package dev.hidequestbloat;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.res.Resources;
 import android.os.Handler;
+import android.os.IBinder;
+import android.os.Parcel;
+import android.os.Parcelable;
 import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
@@ -22,6 +27,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 final class DockLibraryHook {
     private static final String TAG = "HideQuestBloat";
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
+    private static final String PKG_VRSHELL = "com.oculus.vrshell";
     private static final String ID_LIBRARY = "navigation_button_library";
     private static final String LIGHTNING_SIDELOAD_PKG = "com.threethan.launcher";
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
