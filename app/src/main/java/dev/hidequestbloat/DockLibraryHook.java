@@ -1144,18 +1144,22 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
     final int libraryShift = geometry[3];
+    // Give the strip the whole panel width and centre the app row with paddingLeft.
+    // The Library child is then translated INSIDE the strip bounds (no clipChildren
+    // tricks), to its right-edge position.
+    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
     boolean changed = false;
-    if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
-        apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
+    if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
+        apps.setPadding(appStart, apps.getPaddingTop(), 0, apps.getPaddingBottom());
         changed = true;
     }
-    if (appsLp.width != contentPx) {
-        appsLp.width = contentPx;
+    if (appsLp.width != targetPanel) {
+        appsLp.width = targetPanel;
         apps.setLayoutParams(appsLp);
         changed = true;
     }
-    if (Math.abs(apps.getTranslationX() + stripShift) > 0.5f) {
-        apps.setTranslationX(-stripShift);
+    if (Math.abs(apps.getTranslationX()) > 0.5f) {
+        apps.setTranslationX(0);
         changed = true;
     }
     if (libraryChild != null
@@ -1163,23 +1167,16 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         libraryChild.setTranslationX(libraryShift);
         changed = true;
     }
-    // The Library child is translated outside the strip bounds; the default
-    // clipChildren would clip it away.
-    if (libraryShift > 0 && apps.getClipChildren()) {
-        apps.setClipChildren(false);
-        apps.setClipToPadding(false);
-    }
     if (changed) {
         apps.requestLayout();
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
                 + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth
                 + " edgeInset=" + edgeInset + " items=" + count
-                + " clip=" + apps.getClipChildren()
+                + " padLeft=" + apps.getPaddingLeft()
                 + " stripTx=" + apps.getTranslationX()
                 + " libTx=" + (libraryChild == null ? -1 : libraryChild.getTranslationX())
                 + " libLeft=" + (libraryChild == null ? -1 : libraryChild.getLeft())
-                + " libVis=" + (libraryChild == null ? -1 : libraryChild.getVisibility())
                 + " davW=" + apps.getWidth());
     }
     requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);

@@ -1,3 +1,7 @@
+## 1.4.74
+
+- Fix missing Library button: the strip now spans the whole panel and centres the app row with `paddingLeft`; the Library child is translated inside the strip bounds (the previous build translated it outside the RecyclerView, which clipped it away). `clipChildren` tricks removed.
+
 ## 1.4.73
 
 - Diagnostic: log `clipChildren`, strip translation, Library child translation/left/width/visibility right after the symmetric geometry is applied (Library button missing in 1.4.72).
