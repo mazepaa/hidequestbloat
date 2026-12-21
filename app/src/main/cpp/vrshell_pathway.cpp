@@ -1311,9 +1311,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL
 Java_dev_hidequestbloat_DockLibraryHook_nativeNormalizeNavigatorHidden(
         JNIEnv* env, jclass, jobjectArray hidden_items) {
     std::vector<std::string> input_storage;
-    std::vector<std::string> unused_hidden_storage;
     std::vector<HqbStringView> input;
-    std::vector<HqbStringView> unused_hidden;
     if (!read_java_strings(env, hidden_items, input_storage, input)) return nullptr;
 
     const size_t capacity = input.size() + 2;
