@@ -70,6 +70,7 @@ final class DockLibraryHook {
     private static native int nativeLibraryHoldExpired(long root, long nowMs);
     private static native boolean nativeLibraryWasRecentlyHeld(long root, long nowMs);
     private static native boolean nativeIsLibraryHiddenId(String value);
+    private static native float nativeDockSyncPrepareTranslation(float targetTranslation);
     private static native float nativeDockSyncTranslation(float targetTranslation,
             int appLeft, int appRight, int statusRight, int libraryParentLeft);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
@@ -1212,6 +1213,10 @@ private static void observeLibraryFramePosition(final View bar) {
 /** Collect Android view bounds; Rust owns the correction and clamping policy. */
 private static void applyRustDockSync(View bar, ViewGroup apps, float targetTranslation) {
     final int missing = Integer.MIN_VALUE;
+    float preparedTranslation = nativeDockSyncPrepareTranslation(targetTranslation);
+    if (Math.abs(apps.getTranslationX() - preparedTranslation) > 0.5f) {
+        apps.setTranslationX(preparedTranslation);
+    }
     int appLeft = Integer.MAX_VALUE;
     int appRight = Integer.MIN_VALUE;
     int[] location = new int[2];
