@@ -529,7 +529,6 @@ pub extern "C" fn hqb_compute_dock_layout(
     // clearance must still fit the actual Library control and its edge inset.
     let left_min = status.saturating_add(inset).saturating_add(6);
     let right_min = inset.saturating_add(library).saturating_add(4);
-    let min_start = left_min.max(right_min);
     let left_base = status.saturating_add(inset).saturating_add(12);
     let right_base = inset.saturating_add(library).saturating_add(8);
     let base_start = left_base.max(right_base);
