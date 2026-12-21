@@ -853,7 +853,7 @@ public final class QuestHooks {
             Object app = current.invoke(null);
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_LENGTH, 0);
-                cachedDockLengthExtra = Math.max(-300, Math.min(600, value));
+                cachedDockLengthExtra = Math.max(-200, Math.min(200, value));
                 dockLengthReadAt = now;
                 return cachedDockLengthExtra;
             }
@@ -1306,7 +1306,8 @@ public final class QuestHooks {
         if (session.pendingWidth != session.lastWidth
                 || session.pendingHeight != session.lastHeight) {
             LogGate.log(TAG + ": dock width plan content=" + contentWidth
-                    + " extra=" + extra + " statusRight=" + statusRight
+                    + " requestedExtra=" + extra + " appliedExtra=" + (session.pendingWidth - centeredBase)
+                    + " min=" + minWidth + " statusRight=" + statusRight
                     + " base=" + centeredBase + " -> panel=" + session.pendingWidth);
         }
         if (session.remote != null) applyPendingPanelResize(session);
