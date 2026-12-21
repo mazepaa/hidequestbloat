@@ -87,10 +87,6 @@ public final class QuestHooks {
     private static final int TAG_LAYOUT = 0x7ffa0203;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_BATTERY_TEXT = 0x7ffa0207;
-    private static final int TAG_DESTINATION_BG_SAVED = 0x7ffa0208;
-    private static final int TAG_DESTINATION_BG = 0x7ffa0209;
-    private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
-    private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
     private static final java.util.Map<Object, WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, WeakReference<ViewGroup>>());
     // A module classloader may be shared across more than one target package. Track each
