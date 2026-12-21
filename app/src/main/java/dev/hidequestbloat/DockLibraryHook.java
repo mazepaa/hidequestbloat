@@ -1072,7 +1072,7 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     float targetRight = barLocation[0] + bar.getWidth() - rightInset;
     float untransformedRight = libraryLocation[0] + library.getWidth()
             - library.getTranslationX();
-    float targetTranslation = library.getTranslationX() + targetRight - untransformedRight;
+    float targetTranslation = targetRight - untransformedRight;
     if (Math.abs(targetTranslation - library.getTranslationX()) > 0.5f) {
         library.setTranslationX(targetTranslation);
         LogGate.log(TAG + ": Library fixed to BarView right edge tx="
