@@ -121,10 +121,7 @@ final class DockLibraryHook {
         View library = decor.findViewById(id);
         if (library == null) return;
 
-        // Keep the stock Library control visible even when the dock is hosted in
-        // a separate AnytimeUI window that Activity decor cannot reach.
-        if (library.getVisibility() != View.VISIBLE) library.setVisibility(View.VISIBLE);
-        if (library.getAlpha() != 1f) library.setAlpha(1f);
+        // SystemUX owns Library visibility, alpha, translation and animation state.
         hookLibraryActionMethod(library, "performClick", LIBRARY_CLICK_HOOKED_CLASSES);
         // Long press is owned by the Activity touch stream below. Do not intercept
         // performLongClick: that bypasses SystemUX's stock Library navigation path.
@@ -628,20 +625,6 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
                     if (activity.getWindow() != null) {
                         final View decor = activity.getWindow().getDecorView();
                         if (decor != null) {
-                            if (decor.getTag(TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER) == null) {
-                                decor.setTag(TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER, Boolean.TRUE);
-                                decor.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-                                    @Override public void onLayoutChange(View view, int left, int top,
-                                            int right, int bottom, int oldLeft, int oldTop,
-                                            int oldRight, int oldBottom) {
-                                        View currentBar = findBarViewInTree(view);
-                                        if (currentBar != null) {
-                                            positionLibraryAtDockEdge(currentBar,
-                                                    clockTranslationForBar(currentBar));
-                                        }
-                                    }
-                                });
-                            }
                             decor.post(new Runnable() {
                                 @Override public void run() { apply(decor, PKG_SYSTEMUX); }
                             });
@@ -931,7 +914,6 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int des
     int[] geometry = nativeComputeDockLayout(0, 0, contentWidth, statusRight, extra,
             libraryWidth, edgeInset);
     if (geometry == null || geometry.length < 4) {
-        positionLibraryAtDockEdge(bar, edgeInset);
         return;
     }
     session.pendingWidth = geometry[1];
@@ -1023,100 +1005,6 @@ private static Activity findActivity(Context context) {
  * doing so freezes the transition at the pre-resize coordinate. The BarView and window
  * layout listeners below keep its right edge synchronized as the volumetric panel changes.
  */
-/** Locate the AnytimeUI BarView below an Activity decor root. */
-private static View findBarViewInTree(View root) {
-    if (root == null) return null;
-    if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(root.getClass().getName())) {
-        return root;
-    }
-    if (root instanceof ViewGroup) {
-        ViewGroup group = (ViewGroup) root;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View found = findBarViewInTree(group.getChildAt(i));
-            if (found != null) return found;
-        }
-    }
-    return null;
-}
-
-/** Keep the standalone stock Library control at a fixed inset from BarView's right edge. */
-private static View findBarView(View view) {
-    View current = view;
-    while (current != null) {
-        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(current.getClass().getName())) {
-            return current;
-        }
-        android.view.ViewParent parent = current.getParent();
-        current = parent instanceof View ? (View) parent : null;
-    }
-    return null;
-}
-
-private static int clockTranslationForBar(View bar) {
-    if (!(bar instanceof ViewGroup)) return 0;
-    ViewGroup group = (ViewGroup) bar;
-    for (int i = 0; i < group.getChildCount(); i++) {
-        View child = group.getChildAt(i);
-        if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
-            return Math.round(child.getTranslationX());
-        }
-    }
-    return 0;
-}
-
-private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
-    if (!(bar instanceof ViewGroup) || bar.getWidth() <= 0) return;
-    int id = libraryIdFor(bar.getContext());
-    if (id == 0) return;
-    View library = ((ViewGroup) bar).findViewById(id);
-    if (library == null || library.getWidth() <= 0 || !library.isAttachedToWindow()) return;
-    // The Library belongs to BarView. Anchor it to that exact stock container,
-    // never to an Activity decor root that may represent a different window extent.
-    View panel = bar;
-    int[] panelLocation = new int[2];
-    int[] libraryLocation = new int[2];
-    panel.getLocationOnScreen(panelLocation);
-    library.getLocationOnScreen(libraryLocation);
-    int edgeInset = Math.abs(clockTranslationX);
-    float targetRight = panelLocation[0] + panel.getWidth() - edgeInset;
-    float untransformedRight = libraryLocation[0] + library.getWidth()
-            - library.getTranslationX();
-    float targetTranslation = targetRight - untransformedRight;
-    if (Math.abs(library.getTranslationX() - targetTranslation) > 0.5f) {
-        library.setTranslationX(targetTranslation);
-    }
-    LogGate.log(TAG + ": Library aligned to AnytimeUI panel edge tx="
-            + Math.round(targetTranslation) + " inset=" + edgeInset
-            + " panelWidth=" + panel.getWidth() + " barWidth=" + bar.getWidth());
-}
-
-private static final int TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER = 0x7ffa0215;
-private static final int TAG_LIBRARY_FRAME_OBSERVER = 0x7ffa0216;
-
-/** Keep the stock Library button pinned to the live BarView edge after Horizon animations. */
-private static void observeLibraryFramePosition(final View bar) {
-    if (bar == null) return;
-    final android.view.ViewTreeObserver observer = bar.getViewTreeObserver();
-    if (observer == null || !observer.isAlive()) return;
-    Object previous = bar.getTag(TAG_LIBRARY_FRAME_OBSERVER);
-    if (previous instanceof WeakReference
-            && ((WeakReference<?>) previous).get() == observer) return;
-
-    observer.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-        @Override public boolean onPreDraw() {
-            if (!bar.isAttachedToWindow()) return true;
-            try {
-                positionLibraryAtDockEdge(bar, clockTranslationForBar(bar));
-            } catch (Throwable t) {
-                LogGate.log(TAG + ": Dock per-frame alignment failed: " + t);
-            }
-            return true;
-        }
-    });
-    bar.setTag(TAG_LIBRARY_FRAME_OBSERVER, new WeakReference<android.view.ViewTreeObserver>(observer));
-    LogGate.log(TAG + ": Library per-frame edge observer installed");
-}
-
 private static void observeAdaptiveBarLayout(final View bar, final ViewGroup apps) {
     if (bar == null || apps == null || bar == apps) return;
     Object existing = bar.getTag(TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER);
@@ -1221,7 +1109,6 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     if (bar == null) bar = apps;
     armLibraryButton(bar);
     observeAdaptiveBarLayout(bar, apps);
-    observeLibraryFramePosition(bar);
     applyAppRowLeftShift(apps);
 
     int statusRight = 0;
@@ -1245,7 +1132,6 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     int libraryWidth = libraryView != null && libraryView.getVisibility() == View.VISIBLE
             ? Math.max(0, libraryView.getWidth()) : 0;
     if (count < 1) {
-        positionLibraryAtDockEdge(bar, edgeInset);
         return;
     }
 
@@ -1265,7 +1151,6 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
         tileCandidates.add(child);
     }
     if (tileWidth <= 0) {
-        positionLibraryAtDockEdge(bar, edgeInset);
         return;
     }
 
@@ -1289,7 +1174,6 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     // Leave the app strip's width, padding, clipping and translation to stock
     // SystemUX. Keep only the existing outer-panel resize and independent Library
     // edge alignment; no custom icon-row positioning is applied here.
-    positionLibraryAtDockEdge(bar, edgeInset);
     requestOuterPanelResize(apps, combinedContentWidth, libraryWidth, edgeInset);
     LogGate.log(TAG + ": Dock app row left to stock SystemUX layout; content="
             + combinedContentWidth + " items=" + count);
