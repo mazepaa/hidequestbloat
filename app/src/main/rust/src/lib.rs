@@ -309,7 +309,6 @@ struct LibraryHoldState {
     down_y: f32,
     active: bool,
     last_hold_ms: u64,
-    last_long_click_ms: u64,
 }
 
 static LIBRARY_HOLDS: OnceLock<Mutex<HashMap<u64, LibraryHoldState>>> = OnceLock::new();
@@ -325,7 +324,7 @@ pub extern "C" fn hqb_library_hold_begin(root: u64, now_ms: u64, x: f32, y: f32)
     let Ok(mut holds) = library_holds().lock() else { return -2; };
     let state = holds.entry(root).or_insert(LibraryHoldState {
         started_ms: 0, down_x: 0.0, down_y: 0.0, active: false,
-        last_hold_ms: 0, last_long_click_ms: 0,
+        last_hold_ms: 0,
     });
     state.started_ms = now_ms;
     state.down_x = x;
@@ -383,28 +382,6 @@ pub extern "C" fn hqb_library_was_recently_held(root: u64, now_ms: u64) -> i32 {
     let Ok(holds) = library_holds().lock() else { return 0; };
     holds.get(&root).map_or(0, |state|
         if state.last_hold_ms != 0 && now_ms.saturating_sub(state.last_hold_ms) < LIBRARY_HOLD_DEBOUNCE_MS { 1 } else { 0 })
-}
-
-/// Deduplicate View.performLongClick calls from the Library icon and its parent.
-#[no_mangle]
-pub extern "C" fn hqb_library_long_click_decision(root: u64, now_ms: u64) -> i32 {
-    if root == 0 { return -1; }
-    let Ok(mut holds) = library_holds().lock() else { return -2; };
-    let state = holds.entry(root).or_insert(LibraryHoldState {
-        started_ms: 0, down_x: 0.0, down_y: 0.0, active: false,
-        last_hold_ms: 0, last_long_click_ms: 0,
-    });
-    if (state.last_hold_ms != 0
-            && now_ms.saturating_sub(state.last_hold_ms) < LIBRARY_HOLD_DEBOUNCE_MS)
-        || (state.last_long_click_ms != 0
-            && now_ms.saturating_sub(state.last_long_click_ms) < LIBRARY_HOLD_DEBOUNCE_MS) {
-        return 0;
-    }
-    state.last_long_click_ms = now_ms;
-    state.last_hold_ms = now_ms;
-    state.active = false;
-    if let Ok(mut taps) = library_taps().lock() { taps.remove(&root); }
-    1
 }
 
 /// Library visibility identifiers that must never remain in SystemUX's hidden-item set.
@@ -852,7 +829,6 @@ mod tests {
         assert_eq!(hqb_library_hold_expired(root, 1559), 0);
         assert_eq!(hqb_library_hold_expired(root, 1560), 1);
         assert_eq!(hqb_library_was_recently_held(root, 1600), 1);
-        assert_eq!(hqb_library_long_click_decision(root, 1600), 0);
         assert_eq!(hqb_library_tap_decision(root, 1600), 1);
         assert_eq!(hqb_library_hold_begin(root, 2000, 10.0, 20.0), 1);
         assert_eq!(hqb_library_hold_move(root, 50.0, 20.0, 28.0), 0);
