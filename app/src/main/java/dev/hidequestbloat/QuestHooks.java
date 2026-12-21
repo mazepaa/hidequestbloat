@@ -1199,6 +1199,10 @@ public final class QuestHooks {
             if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
         }
 
+        // Resolve the stock Library control from the actual AnytimeUI BarView root.
+        // Activity decor alone may not contain the dock's independently hosted view tree.
+        armLibraryButton(bar, PKG_SYSTEMUX);
+
         // The strip is right-aligned inside the BarView (its right edge is the bar's right
         // edge). Give it exactly the content width and shift it left by half of the spare
         // space so the icon row sits centred in the bar. The padding is reset in case an
