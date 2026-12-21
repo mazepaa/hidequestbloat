@@ -1,3 +1,8 @@
+## 1.4.87
+
+- Apply the Rust-computed `stripShift` directly to the right-aligned DynamicAppsView; remove the competing screen-coordinate centring pass that ignored the native geometry result.
+- Keep the stock Library independently anchored to the live BarView edge after Dock layout and panel resize.
+
 ## 1.4.86
 
 - Restore measured-bounds Dock centring: centre the actual visible app tiles in the live free span between the status pill and the stock Library control.
