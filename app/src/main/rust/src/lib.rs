@@ -799,6 +799,30 @@ mod tests {
     }
 
     #[test]
+    fn dock_sync_balances_live_left_and_right_gaps() {
+        DOCK_SYNC_CORRECTION_BITS.store(0.0f32.to_bits(), Ordering::Relaxed);
+        // Left gap 200, right gap 100: move the strip 50 px left.
+        let corrected = hqb_dock_sync_translation(20.0, 400, 900, 200, 1000);
+        assert!((corrected + 30.0).abs() < 0.001);
+        // The translated row now has equal 150 px gaps, so no further drift.
+        let stable = hqb_dock_sync_translation(20.0, 350, 850, 200, 1000);
+        assert!((stable + 30.0).abs() < 0.001);
+        DOCK_SYNC_CORRECTION_BITS.store(0.0f32.to_bits(), Ordering::Relaxed);
+    }
+
+    #[test]
+    fn dock_sync_correction_is_bounded_and_ignores_missing_geometry() {
+        DOCK_SYNC_CORRECTION_BITS.store(0.0f32.to_bits(), Ordering::Relaxed);
+        let corrected = hqb_dock_sync_translation(0.0, 1000, 1200, 0, 2000);
+        assert!((corrected - 400.0).abs() < 0.001);
+        let bounded = hqb_dock_sync_translation(0.0, 10000, 10200, 0, 20000);
+        assert!((bounded - 500.0).abs() < 0.001);
+        let missing = hqb_dock_sync_translation(12.0, i32::MIN, 0, 0, 0);
+        assert!((missing - 512.0).abs() < 0.001);
+        DOCK_SYNC_CORRECTION_BITS.store(0.0f32.to_bits(), Ordering::Relaxed);
+    }
+
+    #[test]
     fn accepts_valid_fbclay_header() {
         let mut bytes = [0u8; 32];
         bytes[..16].copy_from_slice(FBCLAY_MAGIC);
