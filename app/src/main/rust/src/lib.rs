@@ -498,7 +498,7 @@ const DOCK_MIN_LEFT_GAP_PX: i64 = 6;
 const DOCK_MIN_RIGHT_GAP_PX: i64 = 6;
 // Keep 100 px of adjustable reserve in Auto mode so the full negative slider travel
 // can shorten the panel without pushing app tiles into the clock or Library.
-const DOCK_BASE_LEFT_GAP_PX: i64 = 56;
+const DOCK_BASE_LEFT_GAP_PX: i64 = 96;
 const DOCK_BASE_RIGHT_GAP_PX: i64 = 56;
 
 /// Clamp and quantize the manual Dock-length preference in Rust, the single source of truth.
@@ -560,8 +560,9 @@ pub extern "C" fn hqb_compute_dock_layout(
     let panel = requested.max(min_panel).min(max_panel.max(min_panel));
     let free_span = panel.saturating_sub(apps).saturating_sub(left_min)
         .saturating_sub(right_min).max(0);
-    // Keep equal visual breathing room inside the safe span, not across the whole panel.
-    let app_start = left_min.saturating_add(free_span / 2);
+    // Use a deterministic left inset instead of centring the row in a changing
+    // available span. This keeps the icons in place when the launcher collapses.
+    let app_start = status.saturating_add(inset).saturating_add(DOCK_BASE_LEFT_GAP_PX);
     // The app strip is right-aligned by BarView; convert its natural origin to
     // the safe-span app origin while retaining the Library extent.
     let strip_shift = app_start;
