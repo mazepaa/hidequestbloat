@@ -1020,6 +1020,66 @@ private static View findBarView(View view) {
     return null;
 }
 
+/** Align Library horizontally without changing its visibility, alpha or animation. */
+private static final int TAG_LIBRARY_FRAME_OBSERVER = 0x7ffa0216;
+
+private static int clockTranslationForBar(View bar) {
+    if (!(bar instanceof ViewGroup)) return 0;
+    ViewGroup group = (ViewGroup) bar;
+    for (int i = 0; i < group.getChildCount(); i++) {
+        View child = group.getChildAt(i);
+        if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+            return Math.round(child.getTranslationX());
+        }
+    }
+    return 0;
+}
+
+private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
+    if (!(bar instanceof ViewGroup) || bar.getWidth() <= 0) return;
+    int id = libraryIdFor(bar.getContext());
+    if (id == 0) return;
+    View library = ((ViewGroup) bar).findViewById(id);
+    if (library == null || library.getWidth() <= 0 || !library.isAttachedToWindow()) return;
+
+    int[] panelLocation = new int[2];
+    int[] libraryLocation = new int[2];
+    bar.getLocationOnScreen(panelLocation);
+    library.getLocationOnScreen(libraryLocation);
+    int edgeInset = Math.abs(clockTranslationX);
+    float targetRight = panelLocation[0] + bar.getWidth() - edgeInset;
+    float currentRightWithoutTranslation = libraryLocation[0] + library.getWidth()
+            - library.getTranslationX();
+    float targetTranslation = targetRight - currentRightWithoutTranslation;
+    if (Math.abs(library.getTranslationX() - targetTranslation) > 0.5f) {
+        library.setTranslationX(targetTranslation);
+    }
+}
+
+private static void observeLibraryFramePosition(final View bar) {
+    if (bar == null) return;
+    final android.view.ViewTreeObserver observer = bar.getViewTreeObserver();
+    if (observer == null || !observer.isAlive()) return;
+    Object previous = bar.getTag(TAG_LIBRARY_FRAME_OBSERVER);
+    if (previous instanceof WeakReference
+            && ((WeakReference<?>) previous).get() == observer) return;
+
+    observer.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+        @Override public boolean onPreDraw() {
+            if (!bar.isAttachedToWindow()) return true;
+            try {
+                positionLibraryAtDockEdge(bar, clockTranslationForBar(bar));
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": Library edge alignment failed: " + t);
+            }
+            return true;
+        }
+    });
+    bar.setTag(TAG_LIBRARY_FRAME_OBSERVER,
+            new WeakReference<android.view.ViewTreeObserver>(observer));
+    LogGate.log(TAG + ": Library edge alignment observer installed");
+}
+
 private static void observeAdaptiveBarLayout(final View bar, final ViewGroup apps) {
     if (bar == null || apps == null || bar == apps) return;
     Object existing = bar.getTag(TAG_ADAPTIVE_BAR_LAYOUT_OBSERVER);
@@ -1123,6 +1183,7 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     View bar = findBarView(apps);
     if (bar == null) bar = apps;
     armLibraryButton(bar);
+    observeLibraryFramePosition(bar);
     observeAdaptiveBarLayout(bar, apps);
     applyAppRowLeftShift(apps);
 
