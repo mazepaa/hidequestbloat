@@ -711,7 +711,13 @@ mod tests {
                    + clock_left.library_shift + 64, clock_left.panel_width - 20);
 
         // Adding icons expands the app row while keeping its centre fixed.
-        let more_icons = hqb_compute_dock_layout(64, 12, 0, 100, 0, 3600, 64, -20);
+        let standalone_library = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600, 0, -20);
+        assert_eq!(standalone_library.content_width, 640);
+        assert_eq!(standalone_library.library_shift, 0);
+        assert_eq!(standalone_library.panel_width, 864);
+        assert_eq!(standalone_library.strip_shift, 60);
+
+        let more_icons = hqb_compute_dock_layout(64, 12, 0, 100, 0, 3600, 0, -20);
         let more_app_left = more_icons.panel_width - more_icons.content_width
             - more_icons.strip_shift;
         assert_eq!(more_app_left + (more_icons.content_width - 64) / 2,
@@ -719,6 +725,7 @@ mod tests {
         assert_eq!(more_app_left + (more_icons.content_width - 64)
                    + more_icons.library_shift + 64, more_icons.panel_width - 20);
         assert!(more_icons.content_width > clock_left.content_width);
+        assert_eq!(more_icons.library_shift, 0);
     }
 
     #[test]
