@@ -109,7 +109,7 @@ final class DockLibraryHook {
         }
         View library = decor.findViewById(id);
         if (library == null) return;
-        ViewParent parentObject = library.getParent();
+        android.view.ViewParent parentObject = library.getParent();
         if (parentObject instanceof ViewGroup) {
             ViewGroup parent = (ViewGroup) parentObject;
             int before = parent.indexOfChild(library);
