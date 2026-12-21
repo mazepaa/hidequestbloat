@@ -60,10 +60,27 @@ final class DockLibraryHook {
     private static long pendingLibraryTapAt;
     private static final ThreadLocal<Boolean> LIBRARY_STOCK_CLICK_BYPASS = new ThreadLocal<>();
 
+    private static volatile boolean nativeCoreLoaded;
+    private static native int nativeLibraryTapDecision(long root, long nowMs);
+    private static native void nativeLibraryTapReset(long root);
+    private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
+            int visibleContentWidth, int statusRight, int extraWidth);
+
+    private static void loadNativeCore() {
+        if (nativeCoreLoaded) return;
+        synchronized (DockLibraryHook.class) {
+            if (nativeCoreLoaded) return;
+            System.loadLibrary("vrshell_pathway");
+            nativeCoreLoaded = true;
+            LogGate.log(TAG + ": Rust dock core loaded in SystemUX");
+        }
+    }
+
     private DockLibraryHook() {}
     static void install(XC_LoadPackage.LoadPackageParam lpparam) {
         if (lpparam == null || !PKG_SYSTEMUX.equals(lpparam.packageName)) return;
         try {
+            loadNativeCore();
             hookLibraryClicks();
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
@@ -1091,7 +1108,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
     final int visibleContentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
             ? contentRight - contentLeft : 0;
-    final int contentPx = Math.max(visibleContentPx, slotWidth * count);
     final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
     if (appsLp == null) return;
 
@@ -1101,10 +1117,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
     }
 
-    // The strip is right-aligned inside the BarView (its right edge is the bar's right
-    // edge). Give it exactly the content width and shift it left by half of the spare
-    // space so the icon row sits centred in the bar. The padding is reset in case an
-    // older build left one behind.
     int statusRight = 0;
     for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
         View child = ((ViewGroup) bar).getChildAt(i);
@@ -1112,10 +1124,16 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             statusRight = Math.max(statusRight, child.getRight());
         }
     }
-    final int left0 = statusRight + DOCK_CENTER_GAP_PX;
-    final int targetPanel = Math.max(contentPx + 2 * (statusRight + 8),
-            Math.min(3600, contentPx + 2 * left0 + configuredDockLengthExtra()));
-    final float centerShift = (targetPanel - contentPx) / 2f;
+
+    // The width policy is pure Rust. Java only measures Android views and applies
+    // the returned dimensions; negative adjustment now shrinks outer padding instead
+    // of being swallowed by the old status-inset minimum.
+    int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
+            statusRight, configuredDockLengthExtra());
+    if (geometry == null || geometry.length < 3) return;
+    final int contentPx = geometry[0];
+    final int targetPanel = geometry[1];
+    final float centerShift = geometry[2];
     boolean changed = false;
     if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
         apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
@@ -1795,50 +1813,47 @@ private static boolean wasRecentlyHeld(View root) {
 
 private static void handleLibraryTap(final View root, final View clicked, final Context context) {
     final long now = android.os.SystemClock.uptimeMillis();
-    boolean doubleTap = false;
-    synchronized (LIBRARY_TAP_LOCK) {
-        if (pendingLibraryTap != null && pendingLibraryTapRoot == root) {
-            long delta = now - pendingLibraryTapAt;
-            if (delta >= LIBRARY_DUPLICATE_CLICK_GUARD_MS && delta <= LIBRARY_DOUBLE_TAP_MS) {
-                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
-                pendingLibraryTap = null;
-                pendingLibraryTapRoot = null;
-                doubleTap = true;
-            } else if (delta < LIBRARY_DUPLICATE_CLICK_GUARD_MS) {
-                // The same physical tap can be reported by a nested dock view and its parent.
-                return;
-            } else {
-                LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
-                pendingLibraryTap = null;
-                pendingLibraryTapRoot = null;
-            }
-        } else if (pendingLibraryTap != null) {
-            LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+    final long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
+    final int decision = nativeLibraryTapDecision(rootKey, now);
+    if (decision == 0) return; // Nested views reported the same physical tap.
+    if (decision < 0) {
+        LogGate.log(TAG + ": Rust Library tap engine rejected event: " + decision);
+        return;
+    }
+
+    if (decision == 2) {
+        synchronized (LIBRARY_TAP_LOCK) {
+            if (pendingLibraryTap != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
             pendingLibraryTap = null;
             pendingLibraryTapRoot = null;
         }
-
-        if (!doubleTap) {
-            pendingLibraryTapRoot = root;
-            pendingLibraryTapAt = now;
-            final View clickedView = clicked;
-            final Runnable tap = new Runnable() {
-                @Override public void run() {
-                    synchronized (LIBRARY_TAP_LOCK) {
-                        if (pendingLibraryTap != this) return;
-                        pendingLibraryTap = null;
-                        pendingLibraryTapRoot = null;
-                    }
-                    performSingleLibraryAction(clickedView, root, context);
-                }
-            };
-            pendingLibraryTap = tap;
-            LIBRARY_TAP_HANDLER.postDelayed(tap, LIBRARY_DOUBLE_TAP_MS);
-        }
-    }
-    if (doubleTap) {
-        LogGate.log(TAG + ": library double tap -> task switcher");
+        LogGate.log(TAG + ": Rust Library tap engine -> task switcher");
         TaskManagerDialog.show(context);
+        return;
+    }
+
+    synchronized (LIBRARY_TAP_LOCK) {
+        if (pendingLibraryTap != null) {
+            LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+            nativeLibraryTapReset(Integer.toUnsignedLong(
+                    System.identityHashCode(pendingLibraryTapRoot)));
+        }
+        pendingLibraryTapRoot = root;
+        pendingLibraryTapAt = now;
+        final View clickedView = clicked;
+        final Runnable tap = new Runnable() {
+            @Override public void run() {
+                synchronized (LIBRARY_TAP_LOCK) {
+                    if (pendingLibraryTap != this) return;
+                    pendingLibraryTap = null;
+                    pendingLibraryTapRoot = null;
+                }
+                nativeLibraryTapReset(rootKey);
+                performSingleLibraryAction(clickedView, root, context);
+            }
+        };
+        pendingLibraryTap = tap;
+        LIBRARY_TAP_HANDLER.postDelayed(tap, LIBRARY_DOUBLE_TAP_MS);
     }
 }
 
@@ -1846,6 +1861,8 @@ private static void cancelPendingLibraryTap(View root) {
     synchronized (LIBRARY_TAP_LOCK) {
         if (pendingLibraryTap != null && (root == null || pendingLibraryTapRoot == root)) {
             LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
+            nativeLibraryTapReset(Integer.toUnsignedLong(
+                    System.identityHashCode(pendingLibraryTapRoot)));
             pendingLibraryTap = null;
             pendingLibraryTapRoot = null;
         }
