@@ -1,3 +1,8 @@
+## 1.4.88
+- Reverted the 1.4.87 app-strip translation that shifted and clipped icons.
+- Restored the known 1.4.59/1.4.61 layout: measured app-content width, centred strip inside the panel, and independent stock Library positioning.
+- Re-arm and restore stock Library visibility from the live BarView subtree.
+
 ## 1.4.87
 
 - Apply the Rust-computed `stripShift` directly to the right-aligned DynamicAppsView; remove the competing screen-coordinate centring pass that ignored the native geometry result.
