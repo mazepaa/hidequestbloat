@@ -287,6 +287,30 @@ pub struct HqbStringView {
     pub len: usize,
 }
 
+fn view_matches(view: &HqbStringView, candidate: &[u8]) -> bool {
+    if view.data.is_null() || view.len != candidate.len() {
+        return false;
+    }
+    // SAFETY: each view is a JNI-owned readable byte span for this call.
+    unsafe { slice::from_raw_parts(view.data, view.len) == candidate }
+}
+
+fn package_is_hidden(package: &HqbStringView, hidden: &[HqbStringView]) -> bool {
+    if package.data.is_null() {
+        return false;
+    }
+    hidden.iter().any(|entry| {
+        if entry.data.is_null() || entry.len != package.len {
+            return false;
+        }
+        // SAFETY: both views are valid spans owned by the caller for this invocation.
+        unsafe {
+            slice::from_raw_parts(package.data, package.len)
+                == slice::from_raw_parts(entry.data, entry.len)
+        }
+    })
+}
+
 /// Filter package arrays without changing order. Output byte 1 means retained.
 #[no_mangle]
 pub unsafe extern "C" fn hqb_filter_packages(
