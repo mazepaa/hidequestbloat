@@ -1,3 +1,7 @@
+## 1.4.93
+- Перенесена покадровая коррекция положения иконок Dock в Rust; Java оставлена только для измерения координат Android View.
+- Выравнивание рассчитывается по фактическим промежуткам между статусной областью, рядом приложений и контейнером библиотеки.
+
 ## 1.4.92
 
 - Apply the complete Dock strip translation: resized panel width minus content width minus the native safe-span offset.
