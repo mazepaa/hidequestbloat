@@ -693,6 +693,23 @@ public final class QuestHooks {
         String lightning = DockItemMatcher.lightningPackage(item);
         if (lightning != null) return lightning;
 
+        // X.0h3.A03() is the actual package-name accessor for model items returned
+        // by DynamicAppsViewModel. Read it for every package, not only Lightning.
+        for (Class<?> cls = item.getClass();
+             cls != null && cls != Object.class;
+             cls = cls.getSuperclass()) {
+            try {
+                java.lang.reflect.Method method = cls.getDeclaredMethod("A03");
+                method.setAccessible(true);
+                Object packageName = method.invoke(item);
+                if (packageName instanceof String) return (String) packageName;
+            } catch (NoSuchMethodException ignored) {
+                // Check the next superclass.
+            } catch (Throwable ignored) {
+                // Keep the field fallbacks below.
+            }
+        }
+
         try {
             Object direct = XposedHelpers.getObjectField(item, "packageName");
             if (direct instanceof String) return (String) direct;
