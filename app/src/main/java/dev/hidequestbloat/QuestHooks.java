@@ -91,6 +91,7 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_BG = 0x7ffa0209;
     private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
+    private static final int TAG_LIBRARY_LAYOUT_LISTENER = 0x7ffa020c;
     // A module classloader may be shared across more than one target package. Track each
     // package independently so loading VrShell cannot suppress SystemUX hook installation.
     private static final java.util.Set<String> INSTALLED_PACKAGES =
@@ -184,6 +185,7 @@ public final class QuestHooks {
             installDynamicAppsAdapterFilter(lpparam.classLoader);
             installDynamicAppsDataSourceFilter(lpparam.classLoader);
             installDynamicAppsViewModelFilter(lpparam.classLoader);
+            installLibraryDockLifecycleHook(lpparam.classLoader);
             installAdaptiveDockWidth(lpparam.classLoader);
             installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
@@ -479,17 +481,13 @@ public final class QuestHooks {
                         Object result = param.getResult();
                         if (!(result instanceof java.util.List)) return;
                         java.util.List<?> source = (java.util.List<?>) result;
-                        int limit = configuredDockRecentLimit();
-                        // A0V returns the whole Dock strip: pinned apps, then an optional
-                        // divider, then recent apps, then the Library item. Cap only the
-                        // recent section (items after the divider); never cut pinned apps
-                        // or the Library item, which is what 1.4.49 accidentally did.
+                        // Keep every recent item returned by Horizon's live model. The
+                        // adapter and outer AnytimeUI panel are resized from this actual count.
+                        // There is deliberately no user-configurable recent-app ceiling.
                         java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
                         int removedHidden = 0;
-                        int hiddenRemaining = 0;
                         boolean seenDivider = false;
                         int recentKept = 0;
-                        int recentDropped = 0;
                         int pinnedKept = 0;
                         for (Object item : source) {
                             String kind = dockItemKind(item);
@@ -517,12 +515,8 @@ public final class QuestHooks {
                                 filtered.add(item);
                                 continue;
                             }
-                            if (recentKept < limit) {
-                                recentKept++;
-                                filtered.add(item);
-                            } else {
-                                recentDropped++;
-                            }
+                            recentKept++;
+                            filtered.add(item);
                         }
                         if (recentKept == 0) {
                             // Nothing recent to separate: the divider would be a stray line.
@@ -537,13 +531,12 @@ public final class QuestHooks {
                         if (removedHidden > 0 || filtered.size() != source.size()) {
                             param.setResult(filtered);
                         }
-                        if (recentDropped > 0 || removedHidden > 0 || pinnedKept > 0) {
+                        if (removedHidden > 0 || pinnedKept > 0 || recentKept > 0) {
                             String message = TAG + ": DynamicAppsViewModel.A0V source="
                                     + source.size() + " pinned=" + pinnedKept
                                     + " recentShown=" + recentKept
-                                    + " recentDropped=" + recentDropped
                                     + " hiddenRemoved=" + removedHidden
-                                    + " recentLimit=" + limit
+                                    + " recentLimit=auto"
                                     + " out=" + filtered.size();
                             LogGate.log(message);
                             XposedBridge.log(message);
@@ -728,9 +721,7 @@ public final class QuestHooks {
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
     private static final int DEFAULT_DOCK_RECENT_LIMIT = 5;
     private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
-    private static volatile int cachedDockRecentLimit = DEFAULT_DOCK_RECENT_LIMIT;
     private static volatile long pinLimitReadAt = 0;
-    private static volatile long recentLimitReadAt = 0;
 
     private static int configuredDockPinLimit() {
         long now = android.os.SystemClock.uptimeMillis();
@@ -751,28 +742,6 @@ public final class QuestHooks {
             LogGate.log(TAG + ": cannot read configured pin limit: " + t);
         }
         return cachedDockPinLimit;
-    }
-
-    /** Recent (dynamic) apps shown in the dock: 3–5, configurable from the settings screen. */
-    private static int configuredDockRecentLimit() {
-        long now = android.os.SystemClock.uptimeMillis();
-        if (recentLimitReadAt != 0 && now - recentLimitReadAt < 300) return cachedDockRecentLimit;
-        try {
-            Class<?> thread = Class.forName("android.app.ActivityThread");
-            java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
-            current.setAccessible(true);
-            Object app = current.invoke(null);
-            if (app instanceof android.content.Context) {
-                int value = Prefs.read((android.content.Context) app, Keys.DOCK_RECENT_LIMIT,
-                        DEFAULT_DOCK_RECENT_LIMIT);
-                cachedDockRecentLimit = Math.max(3, Math.min(5, value));
-                recentLimitReadAt = now;
-                return cachedDockRecentLimit;
-            }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": cannot read configured recent limit: " + t);
-        }
-        return cachedDockRecentLimit;
     }
 
     /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
@@ -840,6 +809,74 @@ public final class QuestHooks {
         int lastWidth = -1;
         int lastHeight = -1;
         ResizeSession(Activity activity) { this.activity = activity; }
+    }
+
+    /**
+     * The Library control is created inside the independently hosted AnytimeUI BarView.
+     * DynamicAppsView.onLayout is not a reliable first-inflation signal: on some Horizon builds
+     * it runs only after a pin/history update. Observe the actual BarView lifecycle instead.
+     */
+    private static void installLibraryDockLifecycleHook(ClassLoader cl) {
+        try {
+            final Class<?> barClass = Class.forName(
+                    "com.oculus.panelapp.anytimeui.bar.BarView", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> attached =
+                    XposedBridge.hookAllMethods(barClass, "onAttachedToWindow", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof View) {
+                        ensureLibraryButton((View) param.thisObject);
+                    }
+                }
+            });
+            java.util.Set<XC_MethodHook.Unhook> layouts =
+                    XposedBridge.hookAllMethods(barClass, "onLayout", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof View) {
+                        ensureLibraryButton((View) param.thisObject);
+                    }
+                }
+            });
+            LogGate.log(TAG + ": Library BarView lifecycle hooks attached="
+                    + (attached == null ? 0 : attached.size()) + " layout="
+                    + (layouts == null ? 0 : layouts.size()));
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Library BarView lifecycle hook failed: " + t);
+        }
+    }
+
+    /** Keep the native Library control present and aligned as soon as the BarView is laid out. */
+    private static void ensureLibraryButton(final View bar) {
+        if (!(bar instanceof ViewGroup)) return;
+        try {
+            if (!Boolean.TRUE.equals(bar.getTag(TAG_LIBRARY_LAYOUT_LISTENER))) {
+                bar.setTag(TAG_LIBRARY_LAYOUT_LISTENER, Boolean.TRUE);
+                ViewTreeObserver observer = bar.getViewTreeObserver();
+                if (observer.isAlive()) {
+                    observer.addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                        @Override public void onGlobalLayout() {
+                            applyLibraryButtonLayout(bar);
+                        }
+                    });
+                }
+            }
+            applyLibraryButtonLayout(bar);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Library layout observer failed: " + t);
+        }
+    }
+
+    private static void applyLibraryButtonLayout(View bar) {
+        if (bar == null || bar.getWidth() <= 0) return;
+        View lib = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
+        if (lib == null) return;
+        try {
+            armLibraryButton(bar, PKG_SYSTEMUX);
+            if (lib.getVisibility() != View.VISIBLE) lib.setVisibility(View.VISIBLE);
+            if (lib.getAlpha() < 0.99f) lib.setAlpha(1f);
+            alignLibraryButtonRight(bar);
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Library visibility/alignment failed: " + t);
+        }
     }
 
     private static void installAdaptiveDockWidth(ClassLoader cl) {
