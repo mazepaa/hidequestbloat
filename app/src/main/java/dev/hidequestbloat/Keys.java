@@ -18,7 +18,7 @@ public final class Keys {
     public static final String HIDE_PASSTHROUGH = "hqb_hide_passthrough";
     /** Maximum number of pinned dock apps (3–10, default 8). */
     public static final String DOCK_PIN_LIMIT = "hqb_dock_pin_limit";
-    /** Manual extra length of the Dock bar in pixels (−300…+600, 0 = automatic only). */
+    /** Manual Dock length adjustment in pixels (−200…+200, 0 = Auto; 25 px steps). */
     public static final String DOCK_LENGTH = "hqb_dock_length";
     /** Hide the unread-count badge on the dock notifications button (1 = on). */
     public static final String HIDE_NOTIFICATION_BADGE = "hqb_hide_notification_badge";
