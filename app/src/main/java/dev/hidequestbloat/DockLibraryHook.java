@@ -129,17 +129,6 @@ final class DockLibraryHook {
             LogGate.log(TAG + ": Library has no ViewGroup parent: "
                     + (parentObject == null ? "null" : parentObject.getClass().getName()));
         }
-        library.setLongClickable(true);
-        library.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View view) {
-                long root = Integer.toUnsignedLong(System.identityHashCode(view));
-                if (!nativeLibraryLongClickDecision(root,
-                        android.os.SystemClock.uptimeMillis())) return true;
-                cancelPendingLibraryTap(view);
-                launchStockLibrary(view.getContext());
-                return true;
-            }
-        });
         LogGate.log(TAG + ": stock Library view armed id=" + id);
     }
 
@@ -1775,53 +1764,20 @@ private static void hookLibraryTouchLifecycle() {
         XposedBridge.hookAllMethods(View.class, "dispatchTouchEvent", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (!isLibraryTarget(touched) || param.args == null || param.args.length == 0
+                if (param.args == null || param.args.length == 0
                         || !(param.args[0] instanceof MotionEvent)) return;
-                handleLibraryTouchEvent(touched, (MotionEvent) param.args[0]);
-            }
-        });
-        XposedBridge.hookAllMethods(View.class, "performClick", new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam param) {
-                View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (!isLibraryTarget(touched)) return;
                 View root = findLibraryRoot(touched);
                 if (root == null) return;
-                LogGate.log(TAG + ": Library performClick intercepted view="
-                        + touched.getClass().getName() + " id=" + touched.getId());
-                handleLibraryTap(root, touched, touched.getContext(), null);
-                param.setResult(Boolean.TRUE);
+                handleLibraryTouchEvent(root, (MotionEvent) param.args[0]);
             }
         });
-        XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam param) {
-                View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (!isLibraryTarget(touched)) return;
-                View root = findLibraryRoot(touched);
-                if (root == null) return;
-                long key = Integer.toUnsignedLong(System.identityHashCode(root));
-                if (nativeLibraryLongClickDecision(key, android.os.SystemClock.uptimeMillis())) {
-                    cancelPendingLibraryTap(root);
-                    launchStockLibrary(root.getContext());
-                }
-                param.setResult(Boolean.TRUE);
-            }
-        });
-        XposedBridge.hookAllMethods(View.class, "onAttachedToWindow", new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam param) {
-                View view = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (view == null || !isLibraryView(view)) return;
-                view.setLongClickable(true);
-                LogGate.log(TAG + ": stock Library root attached");
-            }
-        });
-        LogGate.log(TAG + ": Rust Library touch lifecycle hooks installed");
+        LogGate.log(TAG + ": Library touch lifecycle hook installed");
     } catch (Throwable t) {
         LogGate.log(TAG + ": Library touch lifecycle hook failed: " + t);
     }
 }
 
-private static void handleLibraryTouchEvent(final View touched, MotionEvent event) {
-    final View root = findLibraryRoot(touched);
+private static void handleLibraryTouchEvent(final View root, MotionEvent event) {
     if (root == null) return;
     final long key = Integer.toUnsignedLong(System.identityHashCode(root));
     switch (event.getActionMasked()) {
@@ -1849,20 +1805,25 @@ private static void handleLibraryTouchEvent(final View touched, MotionEvent even
             float slop = nativeLibraryTouchSlop(
                     ViewConfiguration.get(touched.getContext()).getScaledTouchSlop(), density);
             if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), slop) == 0) {
-                if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
-                pendingLibraryHold = null;
-                pendingLibraryHoldRoot = null;
+                cancelPendingLibraryHold(root);
             }
             break;
         case MotionEvent.ACTION_UP:
+        case MotionEvent.ACTION_CANCEL:
             nativeLibraryHoldEnd(key);
-            if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
-            pendingLibraryHold = null;
-            pendingLibraryHoldRoot = null;
+            cancelPendingLibraryHold(root);
             break;
         default:
             break;
     }
+}
+
+private static void cancelPendingLibraryHold(View root) {
+    if (pendingLibraryHold == null
+            || (root != null && pendingLibraryHoldRoot != root)) return;
+    LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+    pendingLibraryHold = null;
+    pendingLibraryHoldRoot = null;
 }
 
 private static boolean isLibraryTarget(View view) {
