@@ -113,30 +113,12 @@ final class DockLibraryHook {
         }
         View library = decor.findViewById(id);
         if (library == null) return;
-        hookLibraryTouchLifecycle(library);
+
+        // The button remains in its stock BarView hierarchy. Never reparent it or
+        // insert it into the dynamic app adapter: its position is anchored by layout.
+        hookLibraryActionMethod(library, "performClick", LIBRARY_CLICK_HOOKED_CLASSES);
+        hookLibraryActionMethod(library, "performLongClick", LIBRARY_LONG_CLICK_HOOKED_CLASSES);
         library.setLongClickable(true);
-        android.view.ViewParent parentObject = library.getParent();
-        if (parentObject instanceof ViewGroup) {
-            ViewGroup parent = (ViewGroup) parentObject;
-            int before = parent.indexOfChild(library);
-            int count = parent.getChildCount();
-            if (before >= 0 && before < count - 1) {
-                ViewGroup.LayoutParams layoutParams = library.getLayoutParams();
-                parent.removeView(library);
-                parent.addView(library, parent.getChildCount(), layoutParams);
-                parent.requestLayout();
-                LogGate.log(TAG + ": Library moved to last child in "
-                        + parent.getClass().getName() + " (" + before + " -> "
-                        + parent.indexOfChild(library) + ", children=" + count + ")");
-            } else {
-                LogGate.log(TAG + ": Library parent order already last/unknown parent="
-                        + parent.getClass().getName() + " index=" + before
-                        + " children=" + count);
-            }
-        } else {
-            LogGate.log(TAG + ": Library has no ViewGroup parent: "
-                    + (parentObject == null ? "null" : parentObject.getClass().getName()));
-        }
         LogGate.log(TAG + ": stock Library view armed id=" + id);
     }
 
