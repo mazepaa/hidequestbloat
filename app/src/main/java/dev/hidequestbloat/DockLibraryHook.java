@@ -43,7 +43,6 @@ final class DockLibraryHook {
     private static final Handler LIBRARY_TAP_HANDLER = new Handler(Looper.getMainLooper());
     private static View pendingLibraryTapRoot;
     private static Runnable pendingLibraryTap;
-    private static long pendingLibraryTapAt;
 
     private static volatile boolean nativeCoreLoaded;
     private static native int nativeLibraryTapDecision(long root, long nowMs);
@@ -1552,7 +1551,6 @@ private static void handleLibraryTap(final View root, final View clicked, final 
                     System.identityHashCode(pendingLibraryTapRoot)));
         }
         pendingLibraryTapRoot = root;
-        pendingLibraryTapAt = now;
         final View clickedView = clicked;
         final Runnable tap = new Runnable() {
             @Override public void run() {
@@ -1567,18 +1565,6 @@ private static void handleLibraryTap(final View root, final View clicked, final 
         };
         pendingLibraryTap = tap;
         LIBRARY_TAP_HANDLER.postDelayed(tap, LIBRARY_DOUBLE_TAP_MS);
-    }
-}
-
-private static void cancelPendingLibraryTap(View root) {
-    synchronized (LIBRARY_TAP_LOCK) {
-        if (pendingLibraryTap != null && (root == null || pendingLibraryTapRoot == root)) {
-            LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryTap);
-            nativeLibraryTapReset(Integer.toUnsignedLong(
-                    System.identityHashCode(pendingLibraryTapRoot)));
-            pendingLibraryTap = null;
-            pendingLibraryTapRoot = null;
-        }
     }
 }
 
@@ -1616,31 +1602,6 @@ private static int libraryIdFor(Context c) {
 private static boolean isLibraryView(View v) {
     int id = libraryIdFor(v.getContext());
     return id != 0 && v.getId() == id;
-}
-
-private static boolean isLibraryTarget(View v) {
-    if (v == null) return false;
-    int id = libraryIdFor(v.getContext());
-    if (id == 0) return false;
-    View p = v;
-    for (int i = 0; i < 12 && p != null; i++) {
-        if (p.getId() == id) return true;
-        android.view.ViewParent parent = p.getParent();
-        p = parent instanceof View ? (View) parent : null;
-    }
-    return false;
-}
-
-
-
-private static String idName(View v) {
-    int id = v.getId();
-    if (id == View.NO_ID) return "(no-id)";
-    try {
-        return v.getResources().getResourceEntryName(id);
-    } catch (Throwable t) {
-        return "(unknown)";
-    }
 }
 
 private static boolean launchLightning(Context ctx) {
