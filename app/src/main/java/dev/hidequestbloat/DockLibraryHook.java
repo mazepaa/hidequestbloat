@@ -38,7 +38,7 @@ final class DockLibraryHook {
 
     private static final int TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER = 0x7ffa0214;
     private static final int TAG_APP_ROW_SHIFT_OBSERVER = 0x7ffa0217;
-    private static final float APP_ROW_LEFT_SHIFT_PX = -75f;
+    private static final float APP_ROW_LEFT_SHIFT_PX = -100f;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
@@ -125,10 +125,43 @@ final class DockLibraryHook {
         // a separate AnytimeUI window that Activity decor cannot reach.
         if (library.getVisibility() != View.VISIBLE) library.setVisibility(View.VISIBLE);
         if (library.getAlpha() != 1f) library.setAlpha(1f);
+        restoreLibraryIconOpacity(library);
         hookLibraryActionMethod(library, "performClick", LIBRARY_CLICK_HOOKED_CLASSES);
         // Long press is owned by the Activity touch stream below. Do not intercept
         // performLongClick: that bypasses SystemUX's stock Library navigation path.
         LogGate.log(TAG + ": stock Library view armed id=" + id);
+    }
+
+    /**
+     * Horizon can leave the Library button visible while its nested icon ImageView
+     * or drawable retains a zero alpha from a transient state animation. Restore
+     * opacity on the icon itself without changing Library positioning or its parent.
+     */
+    private static void restoreLibraryIconOpacity(View view) {
+        if (view == null) return;
+        if (view instanceof android.widget.ImageView) {
+            android.widget.ImageView image = (android.widget.ImageView) view;
+            if (image.getAlpha() != 1f) image.setAlpha(1f);
+            image.setImageAlpha(255);
+            android.graphics.drawable.Drawable drawable = image.getDrawable();
+            if (drawable != null) {
+                android.graphics.drawable.Drawable mutable = drawable.mutate();
+                if (mutable != drawable) image.setImageDrawable(mutable);
+                mutable.setAlpha(255);
+            }
+        } else if (view instanceof TextView) {
+            TextView text = (TextView) view;
+            android.graphics.drawable.Drawable[] drawables = text.getCompoundDrawables();
+            for (android.graphics.drawable.Drawable drawable : drawables) {
+                if (drawable != null) drawable.mutate().setAlpha(255);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                restoreLibraryIconOpacity(group.getChildAt(i));
+            }
+        }
     }
 
 /**
