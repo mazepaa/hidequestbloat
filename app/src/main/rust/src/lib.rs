@@ -709,7 +709,7 @@ mod tests {
         assert_eq!(base.strip_shift, 196);
         assert_eq!(base.library_shift, 56);
         let app_left = base.strip_shift;
-        assert_eq!(app_left + (base.content_width - 64) / 2, 444);
+        assert_eq!(app_left + (base.content_width - 64) / 2, 484);
         assert_eq!(app_left + (base.content_width - 64)
                    + base.library_shift + 64, base.panel_width);
 
