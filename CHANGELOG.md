@@ -1,3 +1,8 @@
+## 1.4.89
+- Restore full-panel DynamicAppsView sizing and centre the measured app-icon group only after the live BarView has completed its ResizeIPC resize.
+- Re-run icon centring when BarView bounds change, so the first layout cannot leave the app row at a stale offset.
+- Keep the stock Library control independently anchored to the live BarView edge; no Rust stripShift is applied as a blind View translation.
+
 ## 1.4.88
 - Reverted the 1.4.87 app-strip translation that shifted and clipped icons.
 - Restored the known 1.4.59/1.4.61 layout: measured app-content width, centred strip inside the panel, and independent stock Library positioning.
