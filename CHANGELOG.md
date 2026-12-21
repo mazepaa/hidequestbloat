@@ -1,3 +1,7 @@
+## 1.4.77
+- Capture the complete Library touch stream so long press opens stock Library and dragging cannot move the control.
+- Keep the Library anchored to the BarView right edge after layout changes; reduce symmetry offset from 8 dp to 5 dp.
+
 ## 1.4.76
 
 - Treat the stock Library control as a standalone BarView element, not an extra app slot. The app row is centred independently and its width no longer changes when Library is reparented or adapter data changes.
