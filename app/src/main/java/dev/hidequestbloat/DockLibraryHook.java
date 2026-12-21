@@ -1174,7 +1174,13 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
                 + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth
-                + " edgeInset=" + edgeInset + " items=" + count);
+                + " edgeInset=" + edgeInset + " items=" + count
+                + " clip=" + apps.getClipChildren()
+                + " stripTx=" + apps.getTranslationX()
+                + " libTx=" + (libraryChild == null ? -1 : libraryChild.getTranslationX())
+                + " libLeft=" + (libraryChild == null ? -1 : libraryChild.getLeft())
+                + " libVis=" + (libraryChild == null ? -1 : libraryChild.getVisibility())
+                + " davW=" + apps.getWidth());
     }
     requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
 }

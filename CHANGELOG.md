@@ -1,3 +1,7 @@
+## 1.4.73
+
+- Diagnostic: log `clipChildren`, strip translation, Library child translation/left/width/visibility right after the symmetric geometry is applied (Library button missing in 1.4.72).
+
 ## 1.4.72
 
 - **Symmetric Dock**: the app row (pinned + divider + recent) is centred in the bar, the Library button sits at the right edge with the same inset as the clock pill on the left (both use the dock inset), so left and right margins match.
