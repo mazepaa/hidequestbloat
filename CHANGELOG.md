@@ -1,3 +1,9 @@
+## 1.4.84
+
+- Anchor the stock Library button to the resized AnytimeUI Activity panel edge, not BarView's transient width during app/history refreshes.
+- Avoid restarting the Library animation when its edge target is already correct.
+- Remove the fixed 16 px app-row bias; centre the app row exactly in the available span between the clock and Library with equal clearances.
+
 ## 1.4.83
 
 - Lock the stock Library button to BarView's measured right edge after layout; cancel stale SystemUX translation animations instead of competing with them or caching an obsolete translation.

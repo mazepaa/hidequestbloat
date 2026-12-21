@@ -34,8 +34,8 @@ final class DockLibraryHook {
     private static final int STATUS_INSET_DP = 10;
     private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
-    private static final int TAG_LIBRARY_ANCHOR = 0x7ffa0205;
     private static final int TAG_LIBRARY_PARENT_ANCHOR = 0x7ffa0206;
+    private static final int TAG_LIBRARY_ROOT_ANCHOR = 0x7ffa0215;
     private static final int TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER = 0x7ffa0214;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
@@ -1087,36 +1087,46 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
         }
     }
 
-    if (bar.getTag(TAG_LIBRARY_ANCHOR) == null) {
-        bar.setTag(TAG_LIBRARY_ANCHOR, Boolean.TRUE);
-        bar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+    // BarView can temporarily shrink/reflow when the app adapter is refreshed.
+    // The outer Activity root is the actual resized AnytimeUI panel, so its right
+    // edge remains stable across pin/history/app events.
+    final View panel = bar.getRootView();
+    if (panel != null && panel.getTag(TAG_LIBRARY_ROOT_ANCHOR) == null) {
+        panel.setTag(TAG_LIBRARY_ROOT_ANCHOR, Boolean.TRUE);
+        panel.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override public void onLayoutChange(View view, int left, int top, int right,
                     int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                positionLibraryAtDockEdge(view, clockTranslationForBar(view));
+                View currentBar = findBarView(view);
+                if (currentBar != null) {
+                    positionLibraryAtDockEdge(currentBar,
+                            clockTranslationForBar(currentBar));
+                }
             }
         });
     }
 
-    int[] barLocation = new int[2];
+    View edge = panel != null && panel.getWidth() > 0 ? panel : bar;
+    int[] edgeLocation = new int[2];
     int[] libraryLocation = new int[2];
-    bar.getLocationOnScreen(barLocation);
+    edge.getLocationOnScreen(edgeLocation);
     library.getLocationOnScreen(libraryLocation);
 
     int clockInset = Math.abs(clockTranslationX);
     int rightInset = Math.max(0, clockInset - LIBRARY_SYMMETRY_SHIFT_PX);
-    float targetRight = barLocation[0] + bar.getWidth() - rightInset;
+    float targetRight = edgeLocation[0] + edge.getWidth() - rightInset;
     float untransformedRight = libraryLocation[0] + library.getWidth()
             - library.getTranslationX();
     float targetTranslation = targetRight - untransformedRight;
 
-    // Library is anchored to BarView's measured right edge, not to the app strip.
-    // SystemUX may animate translationX during Dock transitions; cancel that stale
-    // animation and restore the absolute edge target after each relevant layout.
-    library.animate().cancel();
-    library.setTranslationX(targetTranslation);
-    LogGate.log(TAG + ": Library edge locked targetTx="
+    // Reconcile against the stable panel edge only when the target actually changed.
+    // Avoid cancelling/restarting a stock animator on every adapter/layout callback.
+    if (Math.abs(library.getTranslationX() - targetTranslation) > 0.5f) {
+        library.animate().cancel();
+        library.setTranslationX(targetTranslation);
+    }
+    LogGate.log(TAG + ": Library panel edge targetTx="
             + Math.round(targetTranslation) + " inset=" + rightInset
-            + " barWidth=" + bar.getWidth());
+            + " panelWidth=" + edge.getWidth() + " barWidth=" + bar.getWidth());
 }
 
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
@@ -1252,10 +1262,8 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
-    // Rust centres the app row inside the measured safe span and applies a bounded
-    // left bias there, so Java does not add a second clock-width correction.
-    final int appBias = 0;
-    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift + appBias);
+    // Rust returns the exact symmetric safe-span origin; Java applies no visual bias.
+    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
         apps.setPadding(appStart, apps.getPaddingTop(), 0, apps.getPaddingBottom());
@@ -1282,9 +1290,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " stripTx=" + apps.getTranslationX()
                 + " davW=" + apps.getWidth());
     }
-    // Keep the stock Library control anchored independently of the app strip.
-    // positionLibraryAtDockEdge cancels stale SystemUX translation animations and
-    // restores its measured right-edge position after this Dock layout pass.
+    // Keep the stock Library control aligned to the stable outer panel edge.
     positionLibraryAtDockEdge(bar, edgeInset);
     requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
 }
