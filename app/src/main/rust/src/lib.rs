@@ -491,16 +491,16 @@ pub struct HqbDockLayout {
     pub library_shift: i32,
 }
 
-/// Compute the symmetric Dock geometry.
+/// Compute safe Dock geometry from measured app, clock and Library dimensions.
 ///
-/// The app row (every slot except the Library slot) is centred in the bar, while the
-/// Library slot sits at the right edge with the same inset as the clock has on the left.
-/// The automatic panel width is `apps + 2 * (status_right + abs(edge_inset) + gap)`;
-/// the signed clock translation is mirrored on the Library's right edge. The signed
-/// `extra_width` (settings slider) modifies panel width without shifting the app-row centre.
+/// Auto mode reserves symmetric outer margins based on the larger side. Negative
+/// adjustments can relax that symmetry, but the app row stays between the clock and
+/// Library with minimum clearances on both sides. The app row is centred in that usable
+/// interval, not blindly in the panel's geometric centre.
 ///
-/// Java applies `strip_shift` as the strip translation (the strip is right-aligned by the
-/// native layout) and `library_shift` to the Library child so it leaves the centred row.
+/// Java applies `strip_shift` to the right-aligned app strip. The Library control is
+/// independently anchored to BarView after layout; `library_shift` is retained as a
+/// geometry result for native tests and diagnostics.
 #[no_mangle]
 pub extern "C" fn hqb_compute_dock_layout(
     slot_width: i32,
