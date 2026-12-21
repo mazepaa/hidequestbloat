@@ -28,10 +28,6 @@ final class DockLibraryHook {
     private static final int STATUS_INSET_DP = 10;
     private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
-    private static final int TAG_ADAPTIVE_DOCK_BASE_WIDTH = 0x7ffa0210;
-    private static final int TAG_ADAPTIVE_APPS_BASE_WIDTH = 0x7ffa0211;
-    private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0212;
-    private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static volatile java.lang.ref.WeakReference<View> libraryView = new java.lang.ref.WeakReference<>(null);
