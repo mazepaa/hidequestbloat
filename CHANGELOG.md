@@ -1,3 +1,9 @@
+## 1.4.67
+
+- Rebuild the Dock list from Horizon’s actual item types: pinned apps, the complete recent queue, fixed navigation entries, and Library at the far right.
+- Recognize both enum layouts used by SystemUX (`X.0h3.A00` and `X.0h2.A08`); do not count navigation entries as recent apps.
+- Preserve unlimited recent apps and calculate automatic Dock width from the actual fixed, divider, pinned, and recent item counts.
+
 ## 1.4.66
 
 - Stabilize live Dock updates: stop replacing the RecyclerView adapter list from `getItemCount()`, which can invalidate an in-progress layout without an adapter notification.
