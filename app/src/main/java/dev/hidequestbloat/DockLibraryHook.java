@@ -38,7 +38,7 @@ final class DockLibraryHook {
 
     private static final int TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER = 0x7ffa0214;
     private static final int TAG_APP_ROW_SHIFT_OBSERVER = 0x7ffa0217;
-    private static final float APP_ROW_LEFT_SHIFT_PX = -100f;
+    private static final float APP_ROW_LEFT_SHIFT_PX = -125f;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
@@ -139,21 +139,34 @@ final class DockLibraryHook {
      */
     private static void restoreLibraryIconOpacity(View view) {
         if (view == null) return;
+
+        // A hidden child or a transparent tint can make the stock Library control
+        // look empty even while the outer button itself is visible.
+        if (view.getVisibility() != View.VISIBLE) view.setVisibility(View.VISIBLE);
+        if (view.getAlpha() != 1f) view.setAlpha(1f);
+
         if (view instanceof android.widget.ImageView) {
             android.widget.ImageView image = (android.widget.ImageView) view;
-            if (image.getAlpha() != 1f) image.setAlpha(1f);
             image.setImageAlpha(255);
+            image.setImageTintList(null);
+            image.setColorFilter((android.graphics.ColorFilter) null);
             android.graphics.drawable.Drawable drawable = image.getDrawable();
             if (drawable != null) {
                 android.graphics.drawable.Drawable mutable = drawable.mutate();
                 if (mutable != drawable) image.setImageDrawable(mutable);
+                mutable.clearColorFilter();
                 mutable.setAlpha(255);
+                mutable.setVisible(true, false);
+                mutable.setState(new int[0]);
             }
         } else if (view instanceof TextView) {
             TextView text = (TextView) view;
-            android.graphics.drawable.Drawable[] drawables = text.getCompoundDrawables();
-            for (android.graphics.drawable.Drawable drawable : drawables) {
-                if (drawable != null) drawable.mutate().setAlpha(255);
+            for (android.graphics.drawable.Drawable drawable : text.getCompoundDrawables()) {
+                if (drawable != null) {
+                    drawable.mutate().clearColorFilter();
+                    drawable.setAlpha(255);
+                    drawable.setVisible(true, false);
+                }
             }
         }
         if (view instanceof ViewGroup) {
@@ -163,7 +176,6 @@ final class DockLibraryHook {
             }
         }
     }
-
 /**
  * Disable animations applied directly to the stock Library button. The outer BarView
  * resize is performed by ResizeIPC and remains untouched, so the dock still animates
