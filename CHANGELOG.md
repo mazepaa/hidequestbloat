@@ -1,3 +1,9 @@
+## 1.4.69
+
+- Replace the fixed 700 ms Dock retry with RecyclerView adapter lifecycle and data-change notifications.
+- Recalculate adaptive Dock width when the live adapter is installed or reports inserted, removed, moved, or changed items.
+- Keep the existing unlimited recent-app behavior; no recent-app cap or slider.
+
 ## 1.4.68
 
 - Re-run initial Dock layout after `DynamicAppsView` attaches, including a delayed pass after SystemUX has time to populate its first model snapshot.
