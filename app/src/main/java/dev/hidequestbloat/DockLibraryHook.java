@@ -191,21 +191,6 @@ private static void installLibraryAnimationPolicy(ClassLoader cl) {
     }
 }
 
-/** Prevent the translated app strip from being clipped by the Dock's intermediate containers. */
-private static void allowDockIconOverflow(View apps, View bar) {
-    View current = apps;
-    while (current instanceof View) {
-        if (current instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) current;
-            group.setClipChildren(false);
-            group.setClipToPadding(false);
-        }
-        if (current == bar) break;
-        android.view.ViewParent parent = current.getParent();
-        current = parent instanceof View ? (View) parent : null;
-    }
-}
-
 private static void installDynamicPinFilter(ClassLoader cl) {
     try {
         Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
@@ -1341,56 +1326,13 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     long appContentLong = (long) tileWidth + (long) Math.max(0, count - 1) * pitch;
     long combinedContentLong = appContentLong + libraryWidth;
     int combinedContentWidth = (int) Math.min(Integer.MAX_VALUE, combinedContentLong);
-    ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
-    if (appsLp == null) {
-        positionLibraryAtDockEdge(bar, edgeInset);
-        return;
-    }
-
-    int[] geometry = nativeComputeDockLayout(pitch, count, combinedContentWidth,
-            statusRight, configuredDockLengthExtra(), libraryWidth, edgeInset);
-    if (geometry == null || geometry.length < 4) return;
-    int contentPx = geometry[0];
-    int targetPanel = geometry[1];
-
-    // The app strip must occupy the resized panel, not only its content width.
-    // Otherwise its right-aligned origin is based on the old viewport and every
-    // calculated centring offset is wrong after ResizeIPC changes the BarView.
-    boolean relayout = false;
-    if (appsLp.width != targetPanel) {
-        appsLp.width = targetPanel;
-        apps.setLayoutParams(appsLp);
-        relayout = true;
-    }
-    if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
-        apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
-        relayout = true;
-    }
-    if (Math.abs(apps.getTranslationX()) > 0.5f && relayout) {
-        apps.setTranslationX(0f);
-    }
-
-    allowDockIconOverflow(apps, bar);
+    // Leave the app strip's width, padding, clipping and translation to stock
+    // SystemUX. Keep only the existing outer-panel resize and independent Library
+    // edge alignment; no custom icon-row positioning is applied here.
     positionLibraryAtDockEdge(bar, edgeInset);
-    requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
-
-    if (relayout || apps.getWidth() != targetPanel) {
-        apps.requestLayout();
-        LogGate.log(TAG + ": Dock panel layout queued content=" + contentPx
-                + " panel=" + targetPanel + " measured=" + apps.getWidth());
-        return;
-    }
-
-    // Rust returns the absolute left offset for this left-anchored app container.
-    // Apply the coordinate directly; do not convert it to a right-anchor delta.
-    float targetStripTranslation = geometry[2];
-    if (Math.abs(apps.getTranslationX() - targetStripTranslation) > 0.5f) {
-        apps.setTranslationX(targetStripTranslation);
-    }
-    LogGate.log(TAG + ": Rust Dock strip shift panel=" + targetPanel
-            + " content=" + contentPx + " nativeOffset=" + geometry[2]
-            + " appliedTx=" + Math.round(targetStripTranslation)
-            + " items=" + count);
+    requestOuterPanelResize(apps, combinedContentWidth, libraryWidth, edgeInset);
+    LogGate.log(TAG + ": Dock app row left to stock SystemUX layout; content="
+            + combinedContentWidth + " items=" + count);
 
 }
 /**
