@@ -1257,7 +1257,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // Centre the app row in the free span between the wider clock and the Library
     // control. The clock pill is typically wider, so shift the icons right by half
     // the measured width difference instead of centring against the whole BarView.
-    final int appBias = Math.max(-12, Math.min(36, (statusWidth - libraryWidth) / 2 - 12));
+    final int appBias = -8;
     final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift + appBias);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
