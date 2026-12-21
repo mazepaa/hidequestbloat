@@ -1797,6 +1797,7 @@ private static void installNavigatorLibraryVisibilityFilter(ClassLoader cl) {
  * complete pointer stream even when SystemUX transfers a ray gesture between child Views.
  * Gesture state and timing remain in the Rust Library state machine.
  */
+// Observe the owning Activity stream so a long press survives child-view target handoff.
 private static void hookLibraryActivityTouch(Class<?> activityClass) {
     if (activityClass == null) return;
     Class<?> dispatchOwner = activityClass;
