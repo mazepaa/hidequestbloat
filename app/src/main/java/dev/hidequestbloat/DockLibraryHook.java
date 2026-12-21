@@ -1817,14 +1817,32 @@ private static void installNavigatorLibraryVisibilityFilter(ClassLoader cl) {
  */
 private static void hookLibraryActivityTouch(Class<?> activityClass) {
     if (activityClass == null) return;
+    Class<?> dispatchOwner = activityClass;
+    while (dispatchOwner != null && Activity.class.isAssignableFrom(dispatchOwner)) {
+        try {
+            dispatchOwner.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
+            break;
+        } catch (NoSuchMethodException ignored) {
+            dispatchOwner = dispatchOwner.getSuperclass();
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Library Activity dispatch lookup failed: " + t);
+            return;
+        }
+    }
+    if (dispatchOwner == null || !Activity.class.isAssignableFrom(dispatchOwner)) {
+        LogGate.log(TAG + ": Library Activity dispatchTouchEvent implementation not found");
+        return;
+    }
     synchronized (LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES) {
-        if (!LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES.add(activityClass)) return;
+        if (!LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES.add(dispatchOwner)) return;
     }
     try {
+        final Class<?> targetActivity = activityClass;
         Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
-                activityClass, "dispatchTouchEvent", new XC_MethodHook() {
+                dispatchOwner, "dispatchTouchEvent", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (!(param.thisObject instanceof Activity)
+                        || !targetActivity.isInstance(param.thisObject)
                         || param.args == null || param.args.length == 0
                         || !(param.args[0] instanceof MotionEvent)) return;
                 handleLibraryActivityTouch((Activity) param.thisObject,
@@ -1832,9 +1850,10 @@ private static void hookLibraryActivityTouch(Class<?> activityClass) {
             }
         });
         LogGate.log(TAG + ": Library activity touch pipeline owner="
-                + activityClass.getName() + " hooks=" + (hooks == null ? 0 : hooks.size()));
+                + dispatchOwner.getName() + " target=" + activityClass.getName()
+                + " hooks=" + (hooks == null ? 0 : hooks.size()));
     } catch (Throwable t) {
-        LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES.remove(activityClass);
+        LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES.remove(dispatchOwner);
         LogGate.log(TAG + ": Library activity touch pipeline failed: " + t);
     }
 }
