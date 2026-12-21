@@ -541,7 +541,7 @@ public final class QuestHooks {
                                     + " recentShown=" + recentKept
                                     + " recentDropped=" + recentDropped
                                     + " hiddenRemoved=" + removedHidden
-                                    + " recentLimit=unlimited
+                                    + " recentLimit=unlimited"
                                     + " out=" + filtered.size();
                             LogGate.log(message);
                             XposedBridge.log(message);
