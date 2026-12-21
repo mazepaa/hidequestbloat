@@ -532,12 +532,17 @@ public final class QuestHooks {
                             param.setResult(filtered);
                         }
                         if (removedHidden > 0 || pinnedKept > 0 || recentKept > 0) {
+                            java.util.ArrayList<String> itemKinds = new java.util.ArrayList<>();
+                            for (Object entry : source) {
+                                itemKinds.add(dockItemKind(entry) + ":"
+                                        + String.valueOf(dynamicAdapterItemPackage(entry)));
+                            }
                             String message = TAG + ": DynamicAppsViewModel.A0V source="
                                     + source.size() + " pinned=" + pinnedKept
                                     + " recentShown=" + recentKept
                                     + " hiddenRemoved=" + removedHidden
-                                    + " recentLimit=auto"
-                                    + " out=" + filtered.size();
+                                    + " recentLimit=auto out=" + filtered.size()
+                                    + " items=" + itemKinds;
                             LogGate.log(message);
                             XposedBridge.log(message);
                         }
@@ -836,9 +841,38 @@ public final class QuestHooks {
                     }
                 }
             });
+            java.util.Set<XC_MethodHook.Unhook> detached =
+                    XposedBridge.hookAllMethods(barClass, "onDetachedFromWindow", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.thisObject instanceof View) {
+                        clearLibraryLayoutObserver((View) param.thisObject);
+                    }
+                }
+            });
+            // Horizon can replace a BarView's ViewTreeObserver after detach/reattach. Keep
+            // the native Library control visible even if SystemUX tries to hide it later.
+            java.util.Set<XC_MethodHook.Unhook> visibility =
+                    XposedBridge.hookAllMethods(View.class, "setVisibility", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View) || param.args == null
+                                || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
+                        View target = (View) param.thisObject;
+                        if (isLibraryView(target) && Prefs.libraryRemap(target.getContext())
+                                && ((Integer) param.args[0]) != View.VISIBLE) {
+                            param.args[0] = View.VISIBLE;
+                            LogGate.log(TAG + ": blocked Library visibility hide");
+                        }
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": Library visibility guard failed: " + t);
+                    }
+                }
+            });
             LogGate.log(TAG + ": Library BarView lifecycle hooks attached="
                     + (attached == null ? 0 : attached.size()) + " layout="
-                    + (layouts == null ? 0 : layouts.size()));
+                    + (layouts == null ? 0 : layouts.size()) + " detached="
+                    + (detached == null ? 0 : detached.size()) + " visibility="
+                    + (visibility == null ? 0 : visibility.size()));
         } catch (Throwable t) {
             LogGate.log(TAG + ": Library BarView lifecycle hook failed: " + t);
         }
@@ -848,21 +882,48 @@ public final class QuestHooks {
     private static void ensureLibraryButton(final View bar) {
         if (!(bar instanceof ViewGroup)) return;
         try {
-            if (!Boolean.TRUE.equals(bar.getTag(TAG_LIBRARY_LAYOUT_LISTENER))) {
-                bar.setTag(TAG_LIBRARY_LAYOUT_LISTENER, Boolean.TRUE);
-                ViewTreeObserver observer = bar.getViewTreeObserver();
-                if (observer.isAlive()) {
-                    observer.addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-                        @Override public void onGlobalLayout() {
-                            applyLibraryButtonLayout(bar);
-                        }
-                    });
+            ViewTreeObserver observer = bar.getViewTreeObserver();
+            Object previousObserver = bar.getTag(TAG_LIBRARY_LAYOUT_LISTENER);
+            Object previousListener = bar.getTag(TAG_LIBRARY_OBSERVER);
+            if (observer.isAlive() && previousObserver != observer) {
+                if (previousObserver instanceof ViewTreeObserver
+                        && previousListener instanceof ViewTreeObserver.OnGlobalLayoutListener) {
+                    try {
+                        ViewTreeObserver old = (ViewTreeObserver) previousObserver;
+                        if (old.isAlive()) old.removeOnGlobalLayoutListener(
+                                (ViewTreeObserver.OnGlobalLayoutListener) previousListener);
+                    } catch (Throwable ignored) { }
                 }
+                ViewTreeObserver.OnGlobalLayoutListener listener =
+                        new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        applyLibraryButtonLayout(bar);
+                    }
+                };
+                observer.addOnGlobalLayoutListener(listener);
+                bar.setTag(TAG_LIBRARY_LAYOUT_LISTENER, observer);
+                bar.setTag(TAG_LIBRARY_OBSERVER, listener);
             }
             applyLibraryButtonLayout(bar);
         } catch (Throwable t) {
             LogGate.log(TAG + ": Library layout observer failed: " + t);
         }
+    }
+
+    private static void clearLibraryLayoutObserver(View bar) {
+        if (bar == null) return;
+        try {
+            Object observer = bar.getTag(TAG_LIBRARY_LAYOUT_LISTENER);
+            Object listener = bar.getTag(TAG_LIBRARY_OBSERVER);
+            if (observer instanceof ViewTreeObserver
+                    && listener instanceof ViewTreeObserver.OnGlobalLayoutListener) {
+                ViewTreeObserver tree = (ViewTreeObserver) observer;
+                if (tree.isAlive()) tree.removeOnGlobalLayoutListener(
+                        (ViewTreeObserver.OnGlobalLayoutListener) listener);
+            }
+        } catch (Throwable ignored) { }
+        bar.setTag(TAG_LIBRARY_LAYOUT_LISTENER, null);
+        bar.setTag(TAG_LIBRARY_OBSERVER, null);
     }
 
     private static void applyLibraryButtonLayout(View bar) {
@@ -1305,6 +1366,17 @@ public final class QuestHooks {
                         if (!"aui_bar_apps_history".equals(param.args[0])) return;
                         Object result = param.getResult();
                         if (!(result instanceof String)) return;
+                        try {
+                            org.json.JSONArray history = new org.json.JSONArray((String) result);
+                            java.util.ArrayList<String> packages = new java.util.ArrayList<>();
+                            for (int i = 0; i < history.length(); i++) {
+                                org.json.JSONObject entry = history.optJSONObject(i);
+                                if (entry != null) packages.add(entry.optString("packageName",
+                                        entry.optString("appPackageName", "?")));
+                            }
+                            LogGate.log(TAG + ": dock history source entries=" + history.length()
+                                    + " packages=" + packages);
+                        } catch (Throwable ignored) { }
                         String filtered = filterDockHistoryJson((String) result);
                         if (filtered != null && !filtered.equals(result)) {
                             param.setResult(filtered);
