@@ -37,6 +37,8 @@ final class DockLibraryHook {
 
 
     private static final int TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER = 0x7ffa0214;
+    private static final int TAG_APP_ROW_SHIFT_OBSERVER = 0x7ffa0217;
+    private static final float APP_ROW_LEFT_SHIFT_PX = -75f;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
@@ -1205,6 +1207,26 @@ private static void observeAdaptiveBarLayout(final View bar, final ViewGroup app
     });
 }
 
+
+/** Apply the requested fixed left shift only to the app RecyclerView; Library is a sibling. */
+private static void applyAppRowLeftShift(final View apps) {
+    if (apps == null) return;
+    if (Math.abs(apps.getTranslationX() - APP_ROW_LEFT_SHIFT_PX) > 0.5f) {
+        apps.setTranslationX(APP_ROW_LEFT_SHIFT_PX);
+    }
+    if (apps.getTag(TAG_APP_ROW_SHIFT_OBSERVER) != null) return;
+    apps.setTag(TAG_APP_ROW_SHIFT_OBSERVER, Boolean.TRUE);
+    apps.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        @Override public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                int oldLeft, int oldTop, int oldRight, int oldBottom) {
+            if (Math.abs(view.getTranslationX() - APP_ROW_LEFT_SHIFT_PX) > 0.5f) {
+                view.setTranslationX(APP_ROW_LEFT_SHIFT_PX);
+            }
+        }
+    });
+    LogGate.log(TAG + ": app row fixed left shift=" + Math.round(APP_ROW_LEFT_SHIFT_PX) + "px");
+}
+
 private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     int adapterCount = 0;
     boolean adapterCountKnown = false;
@@ -1263,6 +1285,7 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     armLibraryButton(bar);
     observeAdaptiveBarLayout(bar, apps);
     observeLibraryFramePosition(bar);
+    applyAppRowLeftShift(apps);
 
     int statusRight = 0;
     int edgeInset = 0;
