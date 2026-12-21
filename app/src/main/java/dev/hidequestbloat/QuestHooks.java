@@ -38,38 +38,11 @@ public final class QuestHooks {
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
 
-    /** GONE collapses the avatar slot so the status pill moves left. */
-    private static final int PROFILE_VISIBILITY = View.GONE;
-    private static final String ID_PROFILE_PHOTO = "profile_photo";
-    private static final String[] IDS_PROFILE = {
-            "profile_button",
-            "profile_button_hit_target",
-    };
     /**
      * Call-banner view ids. The active-task-bar CALL item is intentionally excluded.
      * Each candidate is resolved by resource name; missing ids are safely ignored.
      */
-    private static final String[] IDS_CALL_BAR = {
-            "call_bar_root",
-            "call_bar_container",
-            "call_bar_view",
-            "call_bar",
-    };
 
-    private static final String[] IDS_NOTIFICATIONS = {
-            "notifications_button_hit_target",
-            "notifications_button",
-            "notifications_icon",
-            "notifications_badge_container",
-            "notifications_badge",
-            "notifications_badge_text",
-            "notifications_premium_badge",
-    };
-    private static final String[] IDS_PASSTHROUGH = {
-            "mrvr_switcher_button_hit_target",
-            "mrvr_switcher_button",
-            "mrvr_switcher_icon",
-    };
     private static final String[] IDS_BATTERY_ICONS = {
             "battery_icon",
             "battery_fill",
@@ -2175,12 +2148,11 @@ public final class QuestHooks {
         boolean hideProfile = Prefs.hideProfile(decor.getContext());
         boolean hideCallBar = Prefs.hideCallBar(decor.getContext());
 
-        if (hideProfile) concealProfile(decor, pkg);
-        if (hideCallBar) clearCallBarBackground(decor, pkg);
+        if (hideProfile) ProfileHook.apply(decor, pkg);
+        if (hideCallBar) CallBarHook.apply(decor, pkg);
         DockLibraryHook.apply(decor, pkg);
-        if (Prefs.hideNotifications(decor.getContext())) hideIds(decor, pkg, IDS_NOTIFICATIONS);
-        if (Prefs.hideNotificationBadge(decor.getContext())) hideNotificationBadge(decor, pkg);
-        if (Prefs.hidePassthrough(decor.getContext())) hideIds(decor, pkg, IDS_PASSTHROUGH);
+        NotificationHook.apply(decor, pkg, Prefs.hideNotifications(decor.getContext()), Prefs.hideNotificationBadge(decor.getContext()));
+        if (Prefs.hidePassthrough(decor.getContext())) PassthroughHook.apply(decor, pkg);
         if (Prefs.batteryPercent(decor.getContext()) || Prefs.hideBatteryIcon(decor.getContext())) {
             // A failure here must never stop the layout watcher below from being installed.
             try {
@@ -2213,22 +2185,22 @@ public final class QuestHooks {
                             try {
                                 String pkg = decor.getContext().getPackageName();
                                 if (Prefs.hideProfile(decor.getContext())) {
-                                    concealProfile(decor, pkg);
+                                    ProfileHook.apply(decor, pkg);
                                 }
                                 if (Prefs.hideCallBar(decor.getContext())) {
-                                    clearCallBarBackground(decor, pkg);
+                                    CallBarHook.apply(decor, pkg);
                                 }
                                 if (Prefs.libraryRemap(decor.getContext())) {
                                     DockLibraryHook.apply(decor, pkg);
                                 }
                                 if (Prefs.hideNotifications(decor.getContext())) {
-                                    hideIds(decor, pkg, IDS_NOTIFICATIONS);
+                                    NotificationHook.apply(decor, pkg, true, false);
                                 }
                                 if (Prefs.hideNotificationBadge(decor.getContext())) {
-                                    hideNotificationBadge(decor, pkg);
+                                    NotificationHook.apply(decor, pkg, false, true);
                                 }
                                 if (Prefs.hidePassthrough(decor.getContext())) {
-                                    hideIds(decor, pkg, IDS_PASSTHROUGH);
+                                    PassthroughHook.apply(decor, pkg);
                                 }
                                 if (Prefs.batteryPercent(decor.getContext())
                                         || Prefs.hideBatteryIcon(decor.getContext())) {
@@ -2248,10 +2220,7 @@ public final class QuestHooks {
         }
     }
 
-    private static void hideNotificationBadge(View decor, String pkg) {
-        setVisibilityById(decor, pkg, "notifications_badge", View.GONE);
-        setVisibilityById(decor, pkg, "notifications_badge_container", View.GONE);
-    }
+
 
 
     /**
@@ -2273,37 +2242,9 @@ public final class QuestHooks {
      * pill no longer draws an opaque plate over the scene. Idempotent: once cleared, the
      * background is null and later passes do nothing.
      */
-    private static void clearCallBarBackground(View decor, String pkg) {
-        int cleared = 0;
-        for (String id : IDS_CALL_BAR) {
-            View root = findById(decor, pkg, id);
-            if (root == null) continue;
-            cleared += clearBackgrounds(root, 0);
-        }
-        if (cleared > 0) {
-            LogGate.log(TAG + ": call banner background cleared (" + cleared + " view(s))");
-        }
-    }
 
-    private static int clearBackgrounds(View v, int depth) {
-        if (v == null || depth > 8) return 0;
-        int cleared = 0;
-        try {
-            if (v.getBackground() != null) {
-                v.setBackground(null);
-                cleared++;
-            }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": clear background failed: " + t);
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) v;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                cleared += clearBackgrounds(group.getChildAt(i), depth + 1);
-            }
-        }
-        return cleared;
-    }
+
+
 
     // ── Battery percentage ───────────────────────────────────────────────────────────────
 
@@ -2616,43 +2557,13 @@ public final class QuestHooks {
      * gray circle that stayed after hiding only the photo), the photo itself, the round button
      * background and the hit target. INVISIBLE keeps the slot, so nothing shifts.
      */
-    private static void concealProfile(View decor, String pkg) {
-        // Capture the width while the avatar is still in the layout, then keep it after GONE.
-        // The status pill gets the freed 78 px instead of the whole dock shrinking.
-        pinStatusWidth(decor, pkg);
-        insetStatus(decor, pkg);
-        View photo = findById(decor, pkg, ID_PROFILE_PHOTO);
-        if (photo != null) {
-            View parent = photo.getParent() instanceof View ? (View) photo.getParent() : null;
-            if (parent != null && parent != decor
-                    && parent.getClass().getName().toLowerCase().contains("cardview")) {
-                setVisibility(parent, PROFILE_VISIBILITY, "profile card");
-            } else if (parent != null) {
-                LogGate.log(TAG + ": profile photo parent=" + parent.getClass().getName()
-                        + " id=" + idName(parent));
-            }
-            setVisibility(photo, PROFILE_VISIBILITY, ID_PROFILE_PHOTO);
-        }
-        for (String id : IDS_PROFILE) setVisibilityById(decor, pkg, id, PROFILE_VISIBILITY);
-    }
+
 
     /**
      * Freezes {@code system_status_view} at the width it had with the avatar, so hiding the
      * avatar widens the status row instead of shortening the whole dock bar.
      */
-    private static void pinStatusWidth(View decor, String pkg) {
-        View status = findStatusView(decor, pkg);
-        if (status == null) return;
-        Object saved = status.getTag(TAG_STATUS_WIDTH);
-        if (saved instanceof Integer) {
-            setWidth(status, (Integer) saved);
-            return;
-        }
-        int width = status.getWidth();
-        if (width <= 0) return;
-        status.setTag(TAG_STATUS_WIDTH, width);
-        setWidth(status, width);
-    }
+
 
     private static void setWidth(View v, int width) {
         try {
@@ -2667,16 +2578,7 @@ public final class QuestHooks {
     }
 
     /** The pill must not touch the rounded left edge of the dock bar. */
-    private static void insetStatus(View decor, String pkg) {
-        View status = findStatusView(decor, pkg);
-        if (status == null) return;
-        int dp = Prefs.dockInset(decor.getContext());
-        if (dp <= 0) dp = STATUS_INSET_DP;
-        float inset = dp * decor.getResources().getDisplayMetrics().density;
-        if (Math.abs(status.getTranslationX() - inset) > 0.5f) {
-            status.setTranslationX(inset);
-        }
-    }
+
 
     /**
      * Remembers the live library button and its stock click action. The click itself is
