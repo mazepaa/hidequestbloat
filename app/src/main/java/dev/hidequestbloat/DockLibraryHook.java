@@ -399,20 +399,24 @@ private static String dockItemKind(Object item) {
         for (Class<?> cls = item.getClass();
              cls != null && cls != Object.class;
              cls = cls.getSuperclass()) {
-            java.lang.reflect.Field field;
-            try {
-                field = cls.getDeclaredField("A00");
-            } catch (NoSuchFieldException ignored) {
-                continue;
-            }
-            if (field.getType() == int.class) continue;
-            field.setAccessible(true);
-            Object value = field.get(item);
-            if (value == null) continue;
-            String text = value instanceof Enum ? ((Enum<?>) value).name() : value.toString();
-            if ("APP".equals(text) || "LIBRARY".equals(text)
-                    || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
-                return text;
+            for (String fieldName : new String[]{"A00", "A08"}) {
+                java.lang.reflect.Field field;
+                try {
+                    field = cls.getDeclaredField(fieldName);
+                } catch (NoSuchFieldException ignored) {
+                    continue;
+                }
+                if (field.getType() == int.class) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(item);
+                    if (value == null) continue;
+                    String text = value instanceof Enum ? ((Enum<?>) value).name() : value.toString();
+                    if ("APP".equals(text) || "LIBRARY".equals(text)
+                            || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
+                        return text;
+                    }
+                } catch (Throwable ignored) { }
             }
         }
     } catch (Throwable ignored) { }
