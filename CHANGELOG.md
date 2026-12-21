@@ -1,3 +1,10 @@
+## 1.4.71
+
+- Restore stock Library visibility by filtering only stale Library identifiers at SystemUX's navigator-hidden storage boundary.
+- Restore Library lifecycle arming on AnytimeUI resume and attach, while keeping Android view/event access in Java.
+- Move Library hold timing, movement slop, long-press de-duplication, and hidden-ID decisions into the Rust core.
+- Recognize both SystemUX Dock item-kind layouts (X.0h3.A00 and X.0h2.A08) so Library and divider entries are classified correctly.
+
 ## 1.4.70
 
 - Constrain Dock length adjustment to −200…+200 px with 25 px steps and Auto at the centre.
