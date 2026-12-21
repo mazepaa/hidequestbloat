@@ -519,6 +519,66 @@ public final class QuestHooks {
                             recentKept++;
                             filtered.add(item);
                         }
+                        // Horizon stores overflow recent apps in DynamicAppsModel.A0A.
+                        // A0V() only includes A0B (the small visible subset), while A09()
+                        // combines A0B with the queued apps. Use that complete model list so
+                        // the Dock can grow with the actual recent/running-app set.
+                        try {
+                            Object dynamicModel = XposedHelpers.getObjectField(param.thisObject, "A02");
+                            java.lang.reflect.Method allRecentMethod =
+                                    dynamicModel.getClass().getDeclaredMethod("A09");
+                            allRecentMethod.setAccessible(true);
+                            Object allRecentResult = allRecentMethod.invoke(dynamicModel);
+                            if (allRecentResult instanceof java.util.List) {
+                                java.util.List<?> allRecent = (java.util.List<?>) allRecentResult;
+                                int addedRecent = 0;
+                                int insertAt = filtered.size();
+                                for (int i = 0; i < filtered.size(); i++) {
+                                    if ("LIBRARY".equals(dockItemKind(filtered.get(i)))) {
+                                        insertAt = i;
+                                        break;
+                                    }
+                                }
+                                if (recentKept == 0 && pinnedKept > 0) {
+                                    Object divider = XposedHelpers.getObjectField(param.thisObject, "A0F");
+                                    if (divider != null) {
+                                        filtered.add(insertAt++, divider);
+                                        seenDivider = true;
+                                    }
+                                }
+                                for (Object candidate : allRecent) {
+                                    if (!"APP".equals(dockItemKind(candidate))) continue;
+                                    String candidatePackage = dynamicAdapterItemPackage(candidate);
+                                    if (candidatePackage != null && HIDDEN_PINS.contains(candidatePackage)) {
+                                        continue;
+                                    }
+                                    boolean duplicate = false;
+                                    for (Object existing : filtered) {
+                                        if (existing == candidate) {
+                                            duplicate = true;
+                                            break;
+                                        }
+                                        String existingPackage = dynamicAdapterItemPackage(existing);
+                                        if (candidatePackage != null
+                                                && candidatePackage.equals(existingPackage)) {
+                                            duplicate = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!duplicate) {
+                                        filtered.add(insertAt++, candidate);
+                                        recentKept++;
+                                        addedRecent++;
+                                    }
+                                }
+                                if (addedRecent > 0) {
+                                    LogGate.log(TAG + ": DynamicAppsViewModel expanded recent queue="
+                                            + allRecent.size() + " added=" + addedRecent);
+                                }
+                            }
+                        } catch (Throwable t) {
+                            LogGate.log(TAG + ": full recent queue lookup failed: " + t);
+                        }
                         if (recentKept == 0) {
                             // Nothing recent to separate: the divider would be a stray line.
                             for (int i = filtered.size() - 1; i >= 0; i--) {
