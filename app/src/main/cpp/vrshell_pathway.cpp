@@ -69,6 +69,9 @@ extern "C" int32_t hqb_filter_packages(const HqbStringView* packages, size_t cou
 extern "C" int32_t hqb_filter_dock_items(const HqbStringView* packages, const HqbStringView* kinds,
         size_t count, uint8_t* keep_out, uint32_t* pinned_count_out, uint32_t* recent_count_out);
 extern "C" int32_t hqb_order_dock_items(const HqbStringView* kinds, size_t count, int32_t* order_out);
+extern "C" float hqb_dock_sync_translation(float target_translation,
+        int32_t app_left, int32_t app_right, int32_t status_right,
+        int32_t library_parent_left);
 extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t item_count,
         int32_t visible_content_width, int32_t status_right, int32_t extra_width,
         int32_t max_panel_width, int32_t library_width, int32_t edge_inset);
@@ -1238,6 +1241,14 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeComputeDockLayout(
     if (result == nullptr) return nullptr;
     env->SetIntArrayRegion(result, 0, 4, values);
     return env->ExceptionCheck() ? nullptr : result;
+}
+
+extern "C" JNIEXPORT jfloat JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeDockSyncTranslation(
+        JNIEnv*, jclass, jfloat target_translation, jint app_left, jint app_right,
+        jint status_right, jint library_parent_left) {
+    return hqb_dock_sync_translation(target_translation, app_left, app_right,
+            status_right, library_parent_left);
 }
 
 namespace {
