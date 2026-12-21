@@ -704,11 +704,11 @@ mod tests {
     }
 
     #[test]
-    fn dock_layout_centres_apps_and_places_library_at_the_right_inset() {
+    fn dock_layout_uses_fixed_left_app_inset_and_places_library_at_the_right_inset() {
         let base = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, 0);
         assert_eq!(base.content_width, 640);
         assert_eq!(base.panel_width, 852);
-        assert_eq!(base.strip_shift, 156);
+        assert_eq!(base.strip_shift, 196);
         assert_eq!(base.library_shift, 56);
         let app_left = base.strip_shift;
         assert_eq!(app_left + (base.content_width - 64) / 2, 444);
@@ -739,18 +739,18 @@ mod tests {
         let exact = hqb_compute_dock_layout(72, 10, 712 + 64, 100, 0, 3600, 64, 0);
         assert_eq!(exact.content_width, 776);
         assert_eq!(exact.panel_width, 988);
-        assert_eq!(exact.strip_shift, 156);
+        assert_eq!(exact.strip_shift, 196);
         assert_eq!(exact.library_shift, 56);
 
         let standalone = hqb_compute_dock_layout(72, 10, 712, 100, 0, 3600, 0, 0);
         assert_eq!(standalone.content_width, 712);
         assert_eq!(standalone.panel_width, 924);
-        assert_eq!(standalone.strip_shift, 156);
+        assert_eq!(standalone.strip_shift, 196);
         assert_eq!(standalone.library_shift, 0);
 
         let more_icons = hqb_compute_dock_layout(72, 12, 856, 100, 0, 3600, 0, 0);
         let app_left = more_icons.strip_shift;
-        assert_eq!(app_left, 156);
+        assert_eq!(app_left, 196);
         assert!(more_icons.content_width > standalone.content_width);
     }
 
