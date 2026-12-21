@@ -1,3 +1,8 @@
+## 1.4.56
+
+- Resolve the stock Library button from the live SystemUX AnytimeUI BarView root, not only the Activity decor tree.
+- Rename Settings.System keys from `questalpha_*` to `hqb_*`; existing QuestAlpha values remain readable as a compatibility fallback.
+
 ## 1.4.55
 
 - **Centring fix**: instead of padding the strip (RecyclerView placed the first item 20 px off), the strip now gets exactly the content width and is translated left by half of the spare space, so the icon row is truly centred in the bar. Padding is reset to 0.
