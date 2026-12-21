@@ -39,18 +39,11 @@ final class DockLibraryHook {
     private static volatile java.lang.ref.WeakReference<View> libraryView = new java.lang.ref.WeakReference<>(null);
     private static volatile int libraryId = 0;
     private static volatile String libraryPkg = "";
-    private static final Object LIBRARY_LONG_CLICK_LOCK = new Object();
-    private static long lastLibraryLongClickAt;
-    private static View lastLibraryLongClickRoot;
-    private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 450L;
     private static final Object LIBRARY_HOLD_LOCK = new Object();
     private static final long LIBRARY_HOLD_TIMEOUT_MS = 560L;
     private static View libraryHoldRoot;
-    private static float libraryHoldDownX;
-    private static float libraryHoldDownY;
     private static Runnable pendingLibraryHold;
-    private static long lastLibraryHoldAt;
-    private static View lastLibraryHoldRoot;
+    private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 450L;
     private static final long LIBRARY_DOUBLE_TAP_MS = 360L;
     private static final long LIBRARY_DUPLICATE_CLICK_GUARD_MS = 85L;
     private static final Object LIBRARY_TAP_LOCK = new Object();
@@ -63,6 +56,12 @@ final class DockLibraryHook {
     private static volatile boolean nativeCoreLoaded;
     private static native int nativeLibraryTapDecision(long root, long nowMs);
     private static native void nativeLibraryTapReset(long root);
+    private static native int nativeLibraryHoldBegin(long root, float x, float y, long nowMs);
+    private static native int nativeLibraryHoldMove(long root, float x, float y, float slop);
+    private static native int nativeLibraryHoldExpired(long root, long nowMs, long timeoutMs);
+    private static native void nativeLibraryHoldEnd(long root);
+    private static native int nativeLibraryLongClickDecision(long root, long nowMs, long debounceMs);
+    private static native int nativeLibraryWasRecentlyHeld(long root, long nowMs, long debounceMs);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames, String[] hiddenNames);
@@ -1690,19 +1689,27 @@ private static void handleLibraryTouchEvent(final View touched, MotionEvent even
 }
 
 private static void beginLibraryHold(final View root, MotionEvent event) {
+    final long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
     synchronized (LIBRARY_HOLD_LOCK) {
         if (libraryHoldRoot == root && pendingLibraryHold != null) return;
-        if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+        if (pendingLibraryHold != null) {
+            LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+            if (libraryHoldRoot != null) {
+                nativeLibraryHoldEnd(Integer.toUnsignedLong(System.identityHashCode(libraryHoldRoot)));
+            }
+        }
+        final long now = android.os.SystemClock.uptimeMillis();
+        if (nativeLibraryHoldBegin(rootKey, event.getRawX(), event.getRawY(), now) <= 0) return;
         libraryHoldRoot = root;
-        libraryHoldDownX = event.getRawX();
-        libraryHoldDownY = event.getRawY();
         final Runnable hold = new Runnable() {
             @Override public void run() {
                 synchronized (LIBRARY_HOLD_LOCK) {
                     if (pendingLibraryHold != this || libraryHoldRoot != root) return;
                     pendingLibraryHold = null;
                 }
-                triggerLibraryLongPress(root, root, "touch-timeout");
+                int expired = nativeLibraryHoldExpired(rootKey,
+                        android.os.SystemClock.uptimeMillis(), LIBRARY_HOLD_TIMEOUT_MS);
+                if (expired == 1) triggerLibraryLongPress(root, root, "touch-timeout");
             }
         };
         pendingLibraryHold = hold;
@@ -1713,13 +1720,12 @@ private static void beginLibraryHold(final View root, MotionEvent event) {
 private static void updateLibraryHold(View root, View touched, MotionEvent event) {
     synchronized (LIBRARY_HOLD_LOCK) {
         if (libraryHoldRoot != root || pendingLibraryHold == null) return;
-        float dx = event.getRawX() - libraryHoldDownX;
-        float dy = event.getRawY() - libraryHoldDownY;
         int touchSlop = ViewConfiguration.get(touched.getContext()).getScaledTouchSlop();
         float density = touched.getResources().getDisplayMetrics().density;
         // Controller-ray jitter is larger than finger touch slop on a flat screen.
         int slop = Math.max(Math.round(touchSlop * 2.5f), Math.round(28f * density));
-        if ((dx * dx) + (dy * dy) > (float) slop * slop) {
+        long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
+        if (nativeLibraryHoldMove(rootKey, event.getRawX(), event.getRawY(), slop) == 1) {
             LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
             pendingLibraryHold = null;
             libraryHoldRoot = null;
@@ -1734,6 +1740,7 @@ private static void finishLibraryHold(View root) {
             LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
             pendingLibraryHold = null;
         }
+        nativeLibraryHoldEnd(Integer.toUnsignedLong(System.identityHashCode(root)));
         libraryHoldRoot = null;
     }
 }
@@ -1741,22 +1748,23 @@ private static void finishLibraryHold(View root) {
 private static void triggerLibraryLongPress(View touched, View root, String source) {
     cancelPendingLibraryTap(root);
     long now = android.os.SystemClock.uptimeMillis();
-    synchronized (LIBRARY_LONG_CLICK_LOCK) {
-        if (lastLibraryLongClickRoot == root
-                && now - lastLibraryLongClickAt < LIBRARY_LONG_CLICK_DEBOUNCE_MS) {
-            LogGate.log(TAG + ": duplicate Library hold suppressed (" + source + ")");
-            return;
-        }
-        lastLibraryLongClickRoot = root;
-        lastLibraryLongClickAt = now;
+    long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
+    int decision = nativeLibraryLongClickDecision(
+            rootKey, now, LIBRARY_LONG_CLICK_DEBOUNCE_MS);
+    if (decision == 0) {
+        LogGate.log(TAG + ": duplicate Library hold suppressed by Rust (" + source + ")");
+        return;
+    }
+    if (decision < 0) {
+        LogGate.log(TAG + ": Rust Library hold engine rejected event: " + decision);
+        return;
     }
     synchronized (LIBRARY_HOLD_LOCK) {
-        lastLibraryHoldRoot = root;
-        lastLibraryHoldAt = now;
         if (pendingLibraryHold != null) {
             LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
             pendingLibraryHold = null;
         }
+        nativeLibraryHoldEnd(rootKey);
         libraryHoldRoot = null;
     }
     LogGate.log(TAG + ": Library hold -> stock Library (" + source + ")");
@@ -1764,11 +1772,9 @@ private static void triggerLibraryLongPress(View touched, View root, String sour
 }
 
 private static boolean wasRecentlyHeld(View root) {
-    synchronized (LIBRARY_HOLD_LOCK) {
-        return lastLibraryHoldRoot == root
-                && android.os.SystemClock.uptimeMillis() - lastLibraryHoldAt
-                < LIBRARY_LONG_CLICK_DEBOUNCE_MS;
-    }
+    long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
+    return nativeLibraryWasRecentlyHeld(rootKey,
+            android.os.SystemClock.uptimeMillis(), LIBRARY_LONG_CLICK_DEBOUNCE_MS) == 1;
 }
 
 private static void handleLibraryTap(final View root, final View clicked, final Context context) {
