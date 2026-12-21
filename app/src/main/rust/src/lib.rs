@@ -461,7 +461,7 @@ pub unsafe extern "C" fn hqb_filter_packages(
 #[no_mangle]
 pub unsafe extern "C" fn hqb_filter_dock_items(
     packages: *const HqbStringView,
-    kinds: *const u8,
+    kinds: *const HqbStringView,
     count: usize,
     hidden: *const HqbStringView,
     hidden_count: usize,
@@ -488,7 +488,10 @@ pub unsafe extern "C" fn hqb_filter_dock_items(
     let mut recent = 0u32;
 
     for index in 0..count {
-        let kind = kinds[index];
+        let kind = if view_matches(&kinds[index], b"LIBRARY") { 1 }
+            else if view_matches(&kinds[index], b"DIVIDER") { 2 }
+            else if view_matches(&kinds[index], b"NAVIGATION_ITEM") { 3 }
+            else { 0 };
         if kind == 2 {
             seen_divider = true;
             keep[index] = 1;
@@ -672,7 +675,10 @@ mod tests {
             sv(b"com.example.recent3"),
             sv(b""),
         ];
-        let kinds = [0u8, 2, 0, 0, 0, 1];
+        let kinds = [
+            sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"),
+            sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
+        ];
         let hidden: [HqbStringView; 0] = [];
         let mut keep = [0u8; 6];
         let mut pinned = 0u32;
