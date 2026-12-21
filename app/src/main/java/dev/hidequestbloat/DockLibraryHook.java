@@ -1163,6 +1163,12 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         libraryChild.setTranslationX(libraryShift);
         changed = true;
     }
+    // The Library child is translated outside the strip bounds; the default
+    // clipChildren would clip it away.
+    if (libraryShift > 0 && apps.getClipChildren()) {
+        apps.setClipChildren(false);
+        apps.setClipToPadding(false);
+    }
     if (changed) {
         apps.requestLayout();
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
