@@ -1211,14 +1211,6 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryWasRecentlyHeld(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryLongClickDecision(
-        JNIEnv*, jclass, jlong root, jlong now_ms) {
-    return hqb_library_long_click_decision(static_cast<uint64_t>(root),
-            static_cast<uint64_t>(now_ms)) > 0
-            ? JNI_TRUE : JNI_FALSE;
-}
-
-extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_hidequestbloat_DockLibraryHook_nativeIsLibraryHiddenId(
         JNIEnv* env, jclass, jstring value) {
     if (value == nullptr) return JNI_FALSE;
