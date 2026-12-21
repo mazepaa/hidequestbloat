@@ -521,8 +521,8 @@ pub extern "C" fn hqb_normalize_dock_length_extra(value: i32) -> i32 {
 /// those margins on both sides, which made negative length adjustments almost inert.
 /// `extra_width` is normalized to the supported −100…+200 px range in 5 px steps.
 ///
-/// `strip_shift` is the positive distance from the natural right-aligned origin to the safe app origin.
-/// The Android view applies its negative as translationX; Library positioning is independent.
+/// `strip_shift` is the absolute left offset of the app row inside the left-anchored BarView.
+/// Java applies this value directly as translationX; Library positioning is independent.
 #[no_mangle]
 pub extern "C" fn hqb_compute_dock_layout(
     slot_width: i32,
@@ -564,7 +564,7 @@ pub extern "C" fn hqb_compute_dock_layout(
     let app_start = left_min.saturating_add(free_span / 2);
     // The app strip is right-aligned by BarView; convert its natural origin to
     // the safe-span app origin while retaining the Library extent.
-    let strip_shift = (panel - content) - app_start;
+    let strip_shift = app_start;
     let library_shift = if library > 0 {
         (panel - inset - library) - (app_start + apps)
     } else {
@@ -707,7 +707,7 @@ mod tests {
         let base = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, 0);
         assert_eq!(base.content_width, 640);
         assert_eq!(base.panel_width, 852);
-        assert_eq!(base.strip_shift, 56);
+        assert_eq!(base.strip_shift, 156);
         assert_eq!(base.library_shift, 56);
         let app_left = base.panel_width - base.content_width - base.strip_shift;
         assert_eq!(app_left + (base.content_width - 64) / 2, 444);
@@ -738,13 +738,13 @@ mod tests {
         let exact = hqb_compute_dock_layout(72, 10, 712 + 64, 100, 0, 3600, 64, 0);
         assert_eq!(exact.content_width, 776);
         assert_eq!(exact.panel_width, 988);
-        assert_eq!(exact.strip_shift, 56);
+        assert_eq!(exact.strip_shift, 156);
         assert_eq!(exact.library_shift, 56);
 
         let standalone = hqb_compute_dock_layout(72, 10, 712, 100, 0, 3600, 0, 0);
         assert_eq!(standalone.content_width, 712);
         assert_eq!(standalone.panel_width, 924);
-        assert_eq!(standalone.strip_shift, 56);
+        assert_eq!(standalone.strip_shift, 156);
         assert_eq!(standalone.library_shift, 0);
 
         let more_icons = hqb_compute_dock_layout(72, 12, 856, 100, 0, 3600, 0, 0);
