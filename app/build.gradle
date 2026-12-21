@@ -21,8 +21,8 @@ android {
         applicationId "dev.hidequestbloat"
         minSdk 31
         targetSdk 36
-        versionCode 138
-        versionName "1.4.64"
+        versionCode 139
+        versionName "1.4.65"
         resConfigs "en", "ru"
         ndk { abiFilters 'arm64-v8a' }
     }
