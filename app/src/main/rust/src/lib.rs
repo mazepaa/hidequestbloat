@@ -519,8 +519,8 @@ pub extern "C" fn hqb_compute_dock_layout(
     let library = (library_width.max(0) as i64).min(content);
     let apps = content - library;
     let status = status_right.max(0) as i64;
-    // Mirror the clock's signed horizontal translation: a clock shifted left
-    // requires the Library control to extend right by the same amount.
+    // Mirror the clock's horizontal offset as an equal edge margin. Use its
+    // magnitude so either translation direction keeps the Library inside the panel.
     let inset = edge_inset as i64;
     let inset_magnitude = inset.saturating_abs();
     let extra = extra_width as i64;
@@ -535,7 +535,7 @@ pub extern "C" fn hqb_compute_dock_layout(
     // The strip is right-aligned by the bar (left = panel - content). Move it to app_start.
     let strip_shift = (panel - content) - app_start;
     // The Library child starts right after the app row; push it to the right inset.
-    let library_shift = (panel - inset - library) - (app_start + apps);
+    let library_shift = (panel - inset_magnitude - library) - (app_start + apps);
     HqbDockLayout {
         content_width: content.min(i32::MAX as i64) as i32,
         panel_width: panel.min(i32::MAX as i64) as i32,
@@ -696,14 +696,15 @@ mod tests {
         assert_eq!(144 + 576 / 2, 864 / 2);
         assert_eq!(144 + 576 + inset.library_shift + 64, 864 - 20);
 
-        // A clock translated left must move the Library right, not discard the sign.
+        // A left-shifted clock uses the same inset magnitude on the right, and
+        // the wider panel moves the Library 20 px right without clipping it.
         let clock_left = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600, 64, -20);
         assert_eq!(clock_left.panel_width, 864);
         let app_left = clock_left.panel_width - clock_left.content_width - clock_left.strip_shift;
         assert_eq!(app_left + (clock_left.content_width - 64) / 2,
                    clock_left.panel_width / 2);
         assert_eq!(app_left + (clock_left.content_width - 64)
-                   + clock_left.library_shift + 64, clock_left.panel_width + 20);
+                   + clock_left.library_shift + 64, clock_left.panel_width - 20);
 
         // Adding icons expands the app row while keeping its centre fixed.
         let more_icons = hqb_compute_dock_layout(64, 12, 0, 100, 0, 3600, 64, -20);
@@ -711,6 +712,8 @@ mod tests {
             - more_icons.strip_shift;
         assert_eq!(more_app_left + (more_icons.content_width - 64) / 2,
                    more_icons.panel_width / 2);
+        assert_eq!(more_app_left + (more_icons.content_width - 64)
+                   + more_icons.library_shift + 64, more_icons.panel_width - 20);
         assert!(more_icons.content_width > clock_left.content_width);
     }
 
