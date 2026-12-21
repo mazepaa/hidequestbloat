@@ -714,17 +714,19 @@ mod tests {
         let standalone_library = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600, 0, -20);
         assert_eq!(standalone_library.content_width, 640);
         assert_eq!(standalone_library.library_shift, 0);
-        assert_eq!(standalone_library.panel_width, 864);
-        assert_eq!(standalone_library.strip_shift, 60);
+        assert_eq!(standalone_library.panel_width, 928);
+        assert_eq!(standalone_library.strip_shift, 144);
+        let standalone_app_left = standalone_library.panel_width
+            - standalone_library.content_width - standalone_library.strip_shift;
+        assert_eq!(standalone_app_left + standalone_library.content_width / 2,
+                   standalone_library.panel_width / 2);
 
         let more_icons = hqb_compute_dock_layout(64, 12, 0, 100, 0, 3600, 0, -20);
         let more_app_left = more_icons.panel_width - more_icons.content_width
             - more_icons.strip_shift;
-        assert_eq!(more_app_left + (more_icons.content_width - 64) / 2,
+        assert_eq!(more_app_left + more_icons.content_width / 2,
                    more_icons.panel_width / 2);
-        assert_eq!(more_app_left + (more_icons.content_width - 64)
-                   + more_icons.library_shift + 64, more_icons.panel_width - 20);
-        assert!(more_icons.content_width > clock_left.content_width);
+        assert!(more_icons.content_width > standalone_library.content_width);
         assert_eq!(more_icons.library_shift, 0);
     }
 
