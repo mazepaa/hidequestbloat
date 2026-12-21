@@ -279,6 +279,129 @@ pub extern "C" fn hqb_library_tap_reset(root: u64) {
     }
 }
 
+
+#[repr(C)]
+pub struct HqbStringView {
+    pub data: *const u8,
+    pub len: usize,
+}
+
+fn view_matches(view: &HqbStringView, candidate: &[u8]) -> bool {
+    if view.data.is_null() || view.len != candidate.len() {
+        return false;
+    }
+    // SAFETY: callers provide each view as a readable UTF-8 byte span.
+    unsafe { slice::from_raw_parts(view.data, view.len) == candidate }
+}
+
+fn package_is_hidden(package: &HqbStringView, hidden: &[HqbStringView]) -> bool {
+    hidden.iter().any(|entry| {
+        if entry.data.is_null() || package.data.is_null() || entry.len != package.len {
+            return false;
+        }
+        // SAFETY: both spans are owned by the JNI bridge for this call.
+        unsafe {
+            slice::from_raw_parts(package.data, package.len)
+                == slice::from_raw_parts(entry.data, entry.len)
+        }
+    })
+}
+
+/// Filter package arrays without changing order. Output byte 1 means retained.
+#[no_mangle]
+pub unsafe extern "C" fn hqb_filter_packages(
+    packages: *const HqbStringView,
+    count: usize,
+    hidden: *const HqbStringView,
+    hidden_count: usize,
+    keep_out: *mut u8,
+) -> i32 {
+    if (count > 0 && (packages.is_null() || keep_out.is_null()))
+        || (hidden_count > 0 && hidden.is_null()) {
+        return -1;
+    }
+    // SAFETY: pointer/length pairs are supplied by the JNI bridge for this call.
+    let packages = unsafe { slice::from_raw_parts(packages, count) };
+    let hidden = if hidden_count == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(hidden, hidden_count) }
+    };
+    let keep = unsafe { slice::from_raw_parts_mut(keep_out, count) };
+    for (index, package) in packages.iter().enumerate() {
+        keep[index] = if package_is_hidden(package, hidden) { 0 } else { 1 };
+    }
+    0
+}
+
+/// Filter the Dock's ordered model. Kinds: 0=app/unknown, 1=Library,
+/// 2=divider, 3=navigation. Recent apps are deliberately unlimited.
+#[no_mangle]
+pub unsafe extern "C" fn hqb_filter_dock_items(
+    packages: *const HqbStringView,
+    kinds: *const u8,
+    count: usize,
+    hidden: *const HqbStringView,
+    hidden_count: usize,
+    keep_out: *mut u8,
+    pinned_count_out: *mut u32,
+    recent_count_out: *mut u32,
+) -> i32 {
+    if (count > 0 && (packages.is_null() || kinds.is_null() || keep_out.is_null()))
+        || (hidden_count > 0 && hidden.is_null())
+        || pinned_count_out.is_null() || recent_count_out.is_null() {
+        return -1;
+    }
+    // SAFETY: the JNI bridge owns all buffers for the duration of this call.
+    let packages = unsafe { slice::from_raw_parts(packages, count) };
+    let kinds = unsafe { slice::from_raw_parts(kinds, count) };
+    let hidden = if hidden_count == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(hidden, hidden_count) }
+    };
+    let keep = unsafe { slice::from_raw_parts_mut(keep_out, count) };
+    let mut seen_divider = false;
+    let mut pinned = 0u32;
+    let mut recent = 0u32;
+
+    for index in 0..count {
+        let kind = kinds[index];
+        if kind == 2 {
+            seen_divider = true;
+            keep[index] = 1;
+            continue;
+        }
+        if kind == 1 {
+            keep[index] = 1;
+            continue;
+        }
+        if package_is_hidden(&packages[index], hidden) {
+            keep[index] = 0;
+            continue;
+        }
+        keep[index] = 1;
+        if !seen_divider {
+            pinned = pinned.saturating_add(1);
+        } else if kind != 3 {
+            recent = recent.saturating_add(1);
+        }
+    }
+
+    if recent == 0 {
+        for index in 0..count {
+            if kinds[index] == 2 {
+                keep[index] = 0;
+            }
+        }
+    }
+    unsafe {
+        *pinned_count_out = pinned;
+        *recent_count_out = recent;
+    }
+    0
+}
+
 #[repr(C)]
 pub struct HqbDockLayout {
     pub content_width: i32,
@@ -321,6 +444,50 @@ pub extern "C" fn hqb_compute_dock_layout(
 mod tests {
     use super::*;
 
+
+
+    fn sv(value: &[u8]) -> HqbStringView {
+        HqbStringView { data: value.as_ptr(), len: value.len() }
+    }
+
+    #[test]
+    fn package_filter_preserves_visible_apps_and_removes_hidden_packages() {
+        let packages = [sv(b"com.example.visible"), sv(b"com.oculus.browser")];
+        let hidden = [sv(b"com.oculus.browser")];
+        let mut keep = [0u8; 2];
+        let result = unsafe {
+            hqb_filter_packages(packages.as_ptr(), 2, hidden.as_ptr(), 1, keep.as_mut_ptr())
+        };
+        assert_eq!(result, 0);
+        assert_eq!(keep, [1, 0]);
+    }
+
+    #[test]
+    fn dock_filter_preserves_library_and_has_no_recent_limit() {
+        let packages = [
+            sv(b"com.example.pinned"),
+            sv(b""),
+            sv(b"com.example.recent1"),
+            sv(b"com.example.recent2"),
+            sv(b"com.example.recent3"),
+            sv(b""),
+        ];
+        let kinds = [0u8, 2, 0, 0, 0, 1];
+        let hidden: [HqbStringView; 0] = [];
+        let mut keep = [0u8; 6];
+        let mut pinned = 0u32;
+        let mut recent = 0u32;
+        let result = unsafe {
+            hqb_filter_dock_items(
+                packages.as_ptr(), kinds.as_ptr(), 6, hidden.as_ptr(), 0,
+                keep.as_mut_ptr(), &mut pinned, &mut recent,
+            )
+        };
+        assert_eq!(result, 0);
+        assert_eq!(keep, [1, 1, 1, 1, 1, 1]);
+        assert_eq!(pinned, 1);
+        assert_eq!(recent, 3);
+    }
 
     #[test]
     fn library_tap_state_machine_distinguishes_single_double_and_duplicate() {
