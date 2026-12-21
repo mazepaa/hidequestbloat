@@ -543,6 +543,40 @@ pub unsafe extern "C" fn hqb_filter_dock_items(
 }
 
 
+/// Produce a stable Dock permutation with every Library slot at the far right.
+/// All non-Library items retain their source order. The returned indices address
+/// the original item array and are consumed by the Java ViewModel adapter.
+#[no_mangle]
+pub unsafe extern "C" fn hqb_order_dock_items(
+    kinds: *const HqbStringView,
+    count: usize,
+    order_out: *mut i32,
+) -> i32 {
+    if count > 0 && (kinds.is_null() || order_out.is_null()) { return -1; }
+    let kinds = if count == 0 { &[] } else {
+        // SAFETY: JNI owns count readable kind views for this call.
+        unsafe { slice::from_raw_parts(kinds, count) }
+    };
+    let order = if count == 0 { &mut [] } else {
+        // SAFETY: JNI provides count writable output indices.
+        unsafe { slice::from_raw_parts_mut(order_out, count) }
+    };
+    let mut cursor = 0usize;
+    for index in 0..count {
+        if !view_matches(&kinds[index], b"LIBRARY") {
+            order[cursor] = index as i32;
+            cursor += 1;
+        }
+    }
+    for index in 0..count {
+        if view_matches(&kinds[index], b"LIBRARY") {
+            order[cursor] = index as i32;
+            cursor += 1;
+        }
+    }
+    0
+}
+
 /// Group task candidates by package while filtering framework/system UI packages.
 /// Output: -1 excluded, -2 duplicate task ID, >=0 stable package-group index.
 #[no_mangle]
@@ -734,6 +768,25 @@ mod tests {
         assert_eq!(recent, 3);
     }
 
+
+    #[test]
+    fn dock_order_moves_library_to_right_edge_without_reordering_other_items() {
+        let kinds = [
+            sv(b"APP"), sv(b"LIBRARY"), sv(b"APP"),
+            sv(b"DIVIDER"), sv(b"NAVIGATION_ITEM"), sv(b"LIBRARY"),
+        ];
+        let mut order = [0i32; 6];
+        assert_eq!(unsafe { hqb_order_dock_items(kinds.as_ptr(), kinds.len(), order.as_mut_ptr()) }, 0);
+        assert_eq!(order, [0, 2, 3, 4, 1, 5]);
+    }
+
+    #[test]
+    fn dock_order_without_library_is_identity() {
+        let kinds = [sv(b"APP"), sv(b"DIVIDER"), sv(b"NAVIGATION_ITEM")];
+        let mut order = [0i32; 3];
+        assert_eq!(unsafe { hqb_order_dock_items(kinds.as_ptr(), kinds.len(), order.as_mut_ptr()) }, 0);
+        assert_eq!(order, [0, 1, 2]);
+    }
 
     #[test]
     fn task_candidates_filter_excluded_packages_and_group_duplicate_tasks() {
