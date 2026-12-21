@@ -61,6 +61,8 @@ struct HqbStringView {
     const uint8_t* data;
     size_t len;
 };
+extern "C" int32_t hqb_group_task_candidates(const HqbStringView* packages,
+        const int32_t* task_ids, size_t count, int32_t* group_out, uint32_t* group_count_out);
 extern "C" int32_t hqb_filter_packages(const HqbStringView* packages, size_t count,
         const HqbStringView* hidden, size_t hidden_count, uint8_t* keep_out);
 extern "C" int32_t hqb_filter_dock_items(const HqbStringView* packages, const uint8_t* kinds,
@@ -1320,6 +1322,35 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeFilterDockItems(
     jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
     if (result == nullptr) return nullptr;
     env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_dev_hidequestbloat_TaskManagerDialog_nativeGroupTaskCandidates(
+        JNIEnv* env, jclass, jobjectArray package_names, jintArray task_ids) {
+    if (task_ids == nullptr) return nullptr;
+    std::vector<std::string> package_storage;
+    std::vector<HqbStringView> packages;
+    if (!read_java_strings(env, package_names, package_storage, packages)) return nullptr;
+    const jsize count = env->GetArrayLength(task_ids);
+    if (static_cast<size_t>(count) != packages.size()) return nullptr;
+    std::vector<jint> ids(static_cast<size_t>(count));
+    if (count > 0) env->GetIntArrayRegion(task_ids, 0, count, ids.data());
+    if (env->ExceptionCheck()) return nullptr;
+    std::vector<int32_t> groups(static_cast<size_t>(count), -1);
+    uint32_t group_count = 0;
+    const int32_t status = hqb_group_task_candidates(
+            packages.data(), reinterpret_cast<const int32_t*>(ids.data()),
+            packages.size(), groups.data(), &group_count);
+    if (status != 0) return nullptr;
+    std::vector<jint> result_values(static_cast<size_t>(count) + 1);
+    result_values[0] = static_cast<jint>(group_count);
+    for (jsize i = 0; i < count; ++i)
+        result_values[static_cast<size_t>(i) + 1] = groups[static_cast<size_t>(i)];
+    jintArray result = env->NewIntArray(static_cast<jsize>(result_values.size()));
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, static_cast<jsize>(result_values.size()),
+            result_values.data());
     return env->ExceptionCheck() ? nullptr : result;
 }
 
