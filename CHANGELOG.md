@@ -1,3 +1,9 @@
+## 1.4.92
+
+- Apply the complete Dock strip translation: resized panel width minus content width minus the native safe-span offset.
+- Re-apply the calculated app-strip translation in the BarView pre-draw callback so Horizon animations cannot reset it between layout passes.
+- Keep the stock Library edge alignment and the outer Dock resize animation unchanged.
+
 ## 1.4.91
 
 - Apply the Rust-computed safe-span offset directly to the Dock app strip, fixing icons remaining at the left edge and overlapping the clock.
