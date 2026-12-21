@@ -495,9 +495,9 @@ pub struct HqbDockLayout {
 ///
 /// The app row (every slot except the Library slot) is centred in the bar, while the
 /// Library slot sits at the right edge with the same inset as the clock has on the left.
-/// The automatic panel width is `apps + 2 * (status_right + edge_inset + gap)`; the
-/// signed `extra_width` (settings slider) modifies it, clamped so the row never overlaps
-/// the status pill.
+/// The automatic panel width is `apps + 2 * (status_right + abs(edge_inset) + gap)`;
+/// the signed clock translation is mirrored on the Library's right edge. The signed
+/// `extra_width` (settings slider) modifies panel width without shifting the app-row centre.
 ///
 /// Java applies `strip_shift` as the strip translation (the strip is right-aligned by the
 /// native layout) and `library_shift` to the Library child so it leaves the centred row.
