@@ -2,9 +2,6 @@ use core::slice;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
-
 #[derive(Clone, Copy)]
 struct TapState {
     last_tap_ms: u64,
