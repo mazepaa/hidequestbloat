@@ -1,3 +1,8 @@
+## 1.4.80
+
+- Block the stock Library's horizontal ViewPropertyAnimator targets as well as direct translation writes, preventing the open/close animation from sliding the button into the app row.
+- Bias the app-icon row right by half the measured clock-to-Library width difference, capped to preserve clearance; log the measured widths and applied offset.
+
 ## 1.4.79
 
 - Pin the stock Library translation to its measured BarView anchor so SystemUX dock animations cannot slide it into the app row.
