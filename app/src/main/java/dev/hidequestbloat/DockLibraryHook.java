@@ -1217,9 +1217,9 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
-    // Rust determines the required panel width, but not the final icon position.
-    // Horizon may apply different insets to the Activity window and BarView, so centre
-    // the actually laid-out app tiles between the live status and Library controls.
+    // Rust computes the exact offset from the measured app + Library extents.
+    // DynamicAppsView is right-aligned inside BarView, so apply the inverse of
+    // stripShift to move its app row into the calculated safe-span centre.
     boolean changed = false;
     if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
         apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
@@ -1232,57 +1232,18 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
     if (changed) apps.requestLayout();
 
-    // Keep the stock Library at the same measured edge inset as the clock before
-    // calculating the free span for the icon group.
-    positionLibraryAtDockEdge(bar, edgeInset);
-    int[] barLocation = new int[2];
-    bar.getLocationOnScreen(barLocation);
-    int safeLeft = barLocation[0] + DOCK_CENTER_GAP_PX;
-    int safeRight = barLocation[0] + bar.getWidth() - edgeInset - DOCK_CENTER_GAP_PX;
-    if (bar instanceof ViewGroup) {
-        for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
-            View child = ((ViewGroup) bar).getChildAt(i);
-            if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
-                int[] location = new int[2];
-                child.getLocationOnScreen(location);
-                safeLeft = location[0] + child.getWidth() + DOCK_CENTER_GAP_PX;
-                break;
-            }
-        }
-        if (libraryView != null && libraryView.getVisibility() == View.VISIBLE
-                && libraryView.getWidth() > 0) {
-            int[] location = new int[2];
-            libraryView.getLocationOnScreen(location);
-            safeRight = location[0] - DOCK_CENTER_GAP_PX;
-        }
+    final float targetTranslation = -((float) stripShift);
+    if (Math.abs(apps.getTranslationX() - targetTranslation) > 0.5f) {
+        apps.setTranslationX(targetTranslation);
+        apps.requestLayout();
     }
 
-    int appLeft = Integer.MAX_VALUE;
-    int appRight = Integer.MIN_VALUE;
-    for (View tile : tileCandidates) {
-        if (tile == null || tile.getVisibility() != View.VISIBLE || tile.getWidth() <= 0
-                || tile.getWidth() * 4 < tileWidth * 3) continue;
-        int[] location = new int[2];
-        tile.getLocationOnScreen(location);
-        appLeft = Math.min(appLeft, location[0]);
-        appRight = Math.max(appRight, location[0] + tile.getWidth());
-    }
-    if (appLeft < appRight && safeRight > safeLeft) {
-        float groupCenter = (appLeft + appRight) / 2f;
-        float freeCenter = (safeLeft + safeRight) / 2f;
-        float targetTranslation = apps.getTranslationX() + freeCenter - groupCenter;
-        if (Math.abs(apps.getTranslationX() - targetTranslation) > 0.5f) {
-            apps.setTranslationX(targetTranslation);
-        }
-        LogGate.log(TAG + ": measured Dock centring apps=" + appLeft + ".." + appRight
-                + " safe=" + safeLeft + ".." + safeRight
-                + " delta=" + Math.round(freeCenter - groupCenter)
-                + " tx=" + Math.round(targetTranslation)
-                + " panel=" + targetPanel + " items=" + count);
-    } else {
-        LogGate.log(TAG + ": measured Dock centring deferred appBounds="
-                + appLeft + ".." + appRight + " safe=" + safeLeft + ".." + safeRight);
-    }
+    // Library is independent of the app row: keep its stock View anchored to
+    // BarView's right edge with the same signed clock inset after each layout.
+    positionLibraryAtDockEdge(bar, edgeInset);
+    LogGate.log(TAG + ": Rust Dock placement content=" + contentPx
+            + " panel=" + targetPanel + " stripShift=" + stripShift
+            + " appsTx=" + Math.round(targetTranslation) + " items=" + count);
     requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
 }
 
