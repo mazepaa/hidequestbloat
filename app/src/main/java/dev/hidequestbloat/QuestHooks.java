@@ -1080,7 +1080,8 @@ public final class QuestHooks {
             java.util.Set<XC_MethodHook.Unhook> adapterSetHooks =
                     XposedBridge.hookAllMethods(recyclerView, "setAdapter", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof ViewGroup)) return;
+                    if (!(param.thisObject instanceof ViewGroup)
+                            || !isDynamicAppsView(param.thisObject)) return;
                     Object adapter = param.args != null && param.args.length > 0
                             ? param.args[0] : null;
                     bindDockAdapter((ViewGroup) param.thisObject, adapter);
@@ -1115,6 +1116,15 @@ public final class QuestHooks {
         } catch (Throwable t) {
             LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook failed: " + t);
         }
+    }
+
+    private static boolean isDynamicAppsView(Object candidate) {
+        for (Class<?> type = candidate == null ? null : candidate.getClass();
+             type != null && type != Object.class; type = type.getSuperclass()) {
+            if ("com.oculus.panelapp.anytimeui.bar.apps.DynamicAppsView"
+                    .equals(type.getName())) return true;
+        }
+        return false;
     }
 
     private static void bindDockAdapter(final ViewGroup view, Object adapter) {
