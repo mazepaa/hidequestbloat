@@ -65,6 +65,9 @@ final class DockLibraryHook {
     private static native void nativeLibraryTapReset(long root);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
+    private static native boolean[] nativeFilterPackages(String[] packageNames, String[] hiddenNames);
+    private static native int[] nativeFilterDockItems(String[] packageNames, int[] itemKinds,
+            String[] hiddenNames);
 
     private static void loadNativeCore() {
         if (nativeCoreLoaded) return;
@@ -311,80 +314,44 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     Object result = param.getResult();
                     if (!(result instanceof java.util.List)) return;
                     java.util.List<?> source = (java.util.List<?>) result;
-                    int limit = Integer.MAX_VALUE;
-                    // A0V returns the Dock's native item order. Preserve Library and navigation entries
-                    // exactly where SystemUX placed them; only remove hidden app entries.
-                    java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
-                    int removedHidden = 0;
-                    int hiddenRemaining = 0;
-                    boolean seenDivider = false;
-                    int recentKept = 0;
-                    int recentDropped = 0;
-                    int pinnedKept = 0;
-                    for (Object item : source) {
+                    String[] packages = new String[source.size()];
+                    int[] kinds = new int[source.size()];
+                    for (int i = 0; i < source.size(); i++) {
+                        Object item = source.get(i);
+                        packages[i] = dynamicAdapterItemPackage(item);
                         String kind = dockItemKind(item);
-                        if ("DIVIDER".equals(kind)) {
-                            seenDivider = true;
-                            filtered.add(item);
-                            continue;
-                        }
-                        if (!seenDivider && "LIBRARY".equals(kind)) {
-                            // No pinned part/divider present; Library still must survive.
-                            filtered.add(item);
-                            continue;
-                        }
-                        String packageName = dynamicAdapterItemPackage(item);
-                        if (packageName != null && HIDDEN_PINS.contains(packageName)) {
-                            removedHidden++;
-                            continue;
-                        }
-                        if (!seenDivider) {
-                            pinnedKept++;
-                            filtered.add(item);
-                            continue;
-                        }
-                        if ("LIBRARY".equals(kind)) {
-                            filtered.add(item);
-                            continue;
-                        }
-                        if (recentKept < limit) {
-                            recentKept++;
-                            filtered.add(item);
-                        } else {
-                            recentDropped++;
-                        }
+                        kinds[i] = "LIBRARY".equals(kind) ? 1
+                                : "DIVIDER".equals(kind) ? 2
+                                : "NAVIGATION_ITEM".equals(kind) ? 3 : 0;
                     }
-                    if (recentKept == 0) {
-                        // Nothing recent to separate: the divider would be a stray line.
-                        for (int i = filtered.size() - 1; i >= 0; i--) {
-                            if ("DIVIDER".equals(dockItemKind(filtered.get(i)))) {
-                                filtered.remove(i);
-                            }
-                        }
+
+                    int[] decision = nativeFilterDockItems(
+                            packages, kinds, HIDDEN_PINS.toArray(new String[0]));
+                    if (decision == null || decision.length != source.size() + 2) {
+                        LogGate.log(TAG + ": Rust Dock filter returned an invalid result; source kept");
+                        return;
                     }
-                    dockRecentCount = recentKept;
-                    if (pinnedKept > 0) dockPinnedCount = pinnedKept;
-                    if (removedHidden > 0 || filtered.size() != source.size()) {
-                        param.setResult(filtered);
+
+                    java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+                    for (int i = 0; i < source.size(); i++) {
+                        if (decision[i + 2] != 0) filtered.add(source.get(i));
                     }
-                    if (recentDropped > 0 || removedHidden > 0 || pinnedKept > 0) {
-                        String message = TAG + ": DynamicAppsViewModel.A0V source="
-                                + source.size() + " pinned=" + pinnedKept
-                                + " recentShown=" + recentKept
-                                + " recentDropped=" + recentDropped
-                                + " hiddenRemoved=" + removedHidden
-                                + " recentLimit=unlimited"
-                                + " out=" + filtered.size();
-                        LogGate.log(message);
-                        XposedBridge.log(message);
-                    }
+                    dockPinnedCount = decision[0];
+                    dockRecentCount = decision[1];
+                    if (filtered.size() != source.size()) param.setResult(filtered);
+
+                    LogGate.log(TAG + ": Rust Dock filter source=" + source.size()
+                            + " pinned=" + dockPinnedCount
+                            + " recent=" + dockRecentCount
+                            + " removed=" + (source.size() - filtered.size())
+                            + " recentLimit=unlimited");
                 } catch (Throwable t) {
-                    XposedBridge.log(TAG + ": DynamicAppsViewModel.A0V filter failed: " + t);
-                    LogGate.log(TAG + ": DynamicAppsViewModel.A0V filter failed: " + t);
+                    XposedBridge.log(TAG + ": Rust Dock filter failed: " + t);
+                    LogGate.log(TAG + ": Rust Dock filter failed: " + t);
                 }
             }
         });
-        String message = TAG + ": DynamicAppsViewModel hooks A0V="
+        String message = TAG + ": DynamicAppsViewModel Rust filter hooks A0V="
                 + (hooks == null ? 0 : hooks.size());
         LogGate.log(message);
         XposedBridge.log(message);
@@ -401,19 +368,20 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
         Object value = XposedHelpers.getObjectField(owner, fieldName);
         if (!(value instanceof java.util.List)) return;
         java.util.List<?> source = (java.util.List<?>) value;
-        java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
-        int removed = 0;
-        for (Object item : source) {
-            String packageName = dynamicAdapterItemPackage(item);
-            if (HIDDEN_PINS.contains(packageName)) {
-                removed++;
-            } else {
-                filtered.add(item);
-            }
+        String[] packages = new String[source.size()];
+        for (int i = 0; i < source.size(); i++) {
+            packages[i] = dynamicAdapterItemPackage(source.get(i));
         }
+        boolean[] keep = nativeFilterPackages(packages, HIDDEN_PINS.toArray(new String[0]));
+        if (keep == null || keep.length != source.size()) return;
+        java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+        for (int i = 0; i < source.size(); i++) {
+            if (keep[i]) filtered.add(source.get(i));
+        }
+        int removed = source.size() - filtered.size();
         if (removed > 0) setObjectFieldCompat(owner, fieldName, filtered);
-        String message = TAG + ": DynamicAppsContentAdapter " + label
-                + " items=" + source.size() + " lightningRemoved=" + removed;
+        String message = TAG + ": Rust DynamicAppsContentAdapter " + label
+                + " items=" + source.size() + " hiddenRemoved=" + removed;
         LogGate.log(message);
         XposedBridge.log(message);
     } catch (Throwable t) {
@@ -433,21 +401,20 @@ private static void filterDynamicAppsAdapterItems(Object adapter) {
             return;
         }
         java.util.List<?> source = (java.util.List<?>) value;
+        String[] packages = new String[source.size()];
+        for (int i = 0; i < source.size(); i++) {
+            packages[i] = dynamicAdapterItemPackage(source.get(i));
+        }
+        boolean[] keep = nativeFilterPackages(packages, HIDDEN_PINS.toArray(new String[0]));
+        if (keep == null || keep.length != source.size()) return;
         java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
-        int removed = 0;
-        for (Object item : source) {
-            String packageName = dynamicAdapterItemPackage(item);
-            if (HIDDEN_PINS.contains(packageName)) {
-                removed++;
-            } else {
-                filtered.add(item);
-            }
+        for (int i = 0; i < source.size(); i++) {
+            if (keep[i]) filtered.add(source.get(i));
         }
-        if (removed > 0) {
-            setObjectFieldCompat(adapter, "A0C", filtered);
-        }
-        String message = TAG + ": DynamicAppsContentAdapter items="
-                + source.size() + " lightningRemoved=" + removed;
+        int removed = source.size() - filtered.size();
+        if (removed > 0) setObjectFieldCompat(adapter, "A0C", filtered);
+        String message = TAG + ": Rust DynamicAppsContentAdapter items="
+                + source.size() + " hiddenRemoved=" + removed;
         LogGate.log(message);
         XposedBridge.log(message);
     } catch (Throwable t) {
