@@ -699,12 +699,12 @@ mod tests {
 
         let inset = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, 20);
         assert_eq!(inset.panel_width, 840);
-        assert_eq!(inset.library_shift, 68);
-        assert_eq!(840 - 20, 132 + 576 + 68 + 64);
+        assert_eq!(inset.library_shift, 48);
+        assert_eq!(840 - 20, 132 + 576 + 48 + 64);
 
         let clock_left = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, -20);
         assert_eq!(clock_left.panel_width, 840);
-        assert_eq!(clock_left.library_shift, 68);
+        assert_eq!(clock_left.library_shift, 48);
 
         // A 72 px pitch with a 64 px final tile gives 712 px for ten app tiles,
         // not 720 px: the trailing inter-item gap is not part of the content.
