@@ -115,7 +115,9 @@ final class DockLibraryHook {
             int before = parent.indexOfChild(library);
             int count = parent.getChildCount();
             if (before >= 0 && before < count - 1) {
-                parent.bringChildToFront(library);
+                ViewGroup.LayoutParams layoutParams = library.getLayoutParams();
+                parent.removeView(library);
+                parent.addView(library, Math.min(before, parent.getChildCount()), layoutParams);
                 parent.requestLayout();
                 LogGate.log(TAG + ": Library moved to last child in "
                         + parent.getClass().getName() + " (" + before + " -> "
@@ -1800,10 +1802,9 @@ private static void handleLibraryTouchEvent(final View root, MotionEvent event) 
             LIBRARY_TAP_HANDLER.postDelayed(pendingLibraryHold, nativeLibraryHoldTimeoutMs());
             break;
         case MotionEvent.ACTION_MOVE:
-        case MotionEvent.ACTION_CANCEL:
-            float density = touched.getResources().getDisplayMetrics().density;
+            float density = root.getResources().getDisplayMetrics().density;
             float slop = nativeLibraryTouchSlop(
-                    ViewConfiguration.get(touched.getContext()).getScaledTouchSlop(), density);
+                    ViewConfiguration.get(root.getContext()).getScaledTouchSlop(), density);
             if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), slop) == 0) {
                 cancelPendingLibraryHold(root);
             }
@@ -1826,9 +1827,6 @@ private static void cancelPendingLibraryHold(View root) {
     pendingLibraryHoldRoot = null;
 }
 
-private static boolean isLibraryTarget(View view) {
-    return findLibraryRoot(view) != null;
-}
 
 private static View findLibraryRoot(View view) {
     int id = view == null ? 0 : libraryIdFor(view.getContext());
