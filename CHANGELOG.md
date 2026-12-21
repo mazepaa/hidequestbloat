@@ -1,3 +1,9 @@
+## 1.4.66
+
+- Stabilize live Dock updates: stop replacing the RecyclerView adapter list from `getItemCount()`, which can invalidate an in-progress layout without an adapter notification.
+- Recalculate pinned/recent fallback counts on every model snapshot, including empty sections, so stale slots cannot keep the Dock at an incorrect width.
+- Keep recent apps unlimited; no recent-app cap or slider is reintroduced.
+
 ## 1.4.65
 
 - Reinstall the Library layout observer when Horizon replaces the BarView ViewTreeObserver after detach/reattach.
