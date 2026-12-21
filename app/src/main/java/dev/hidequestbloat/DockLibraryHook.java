@@ -70,6 +70,8 @@ final class DockLibraryHook {
     private static native int nativeLibraryHoldExpired(long root, long nowMs);
     private static native boolean nativeLibraryWasRecentlyHeld(long root, long nowMs);
     private static native boolean nativeIsLibraryHiddenId(String value);
+    private static native float nativeDockSyncTranslation(float targetTranslation,
+            int appLeft, int appRight, int statusRight, int libraryParentLeft);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth, int libraryWidth,
             int edgeInset);
@@ -1194,9 +1196,7 @@ private static void observeLibraryFramePosition(final View bar) {
                     Object target = apps.getTag(TAG_DOCK_STRIP_TARGET_TRANSLATION);
                     if (target instanceof Number) {
                         float tx = ((Number) target).floatValue();
-                        if (Math.abs(apps.getTranslationX() - tx) > 0.5f) {
-                            apps.setTranslationX(tx);
-                        }
+                        applyRustDockSync(bar, apps, tx);
                     }
                 }
             } catch (Throwable t) {
@@ -1207,6 +1207,75 @@ private static void observeLibraryFramePosition(final View bar) {
     });
     bar.setTag(TAG_LIBRARY_FRAME_OBSERVER, new WeakReference<android.view.ViewTreeObserver>(observer));
     LogGate.log(TAG + ": Library per-frame edge observer installed");
+}
+
+/** Collect Android view bounds; Rust owns the correction and clamping policy. */
+private static void applyRustDockSync(View bar, ViewGroup apps, float targetTranslation) {
+    final int missing = Integer.MIN_VALUE;
+    int appLeft = Integer.MAX_VALUE;
+    int appRight = Integer.MIN_VALUE;
+    int[] location = new int[2];
+
+    for (int i = 0; i < apps.getChildCount(); i++) {
+        View child = apps.getChildAt(i);
+        if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0
+                || child.getAlpha() <= 0.5f) continue;
+        child.getLocationOnScreen(location);
+        appLeft = Math.min(appLeft, location[0]);
+        appRight = Math.max(appRight, location[0] + child.getWidth());
+    }
+
+    int libraryParentLeft = missing;
+    int libraryId = libraryIdFor(bar.getContext());
+    View library = libraryId == 0 ? null : bar.findViewById(libraryId);
+    if (library != null && library.getVisibility() == View.VISIBLE) {
+        android.view.ViewParent parent = library.getParent();
+        View parentView = parent instanceof View ? (View) parent : library;
+        parentView.getLocationOnScreen(location);
+        libraryParentLeft = location[0];
+    }
+
+    int statusRight = missing;
+    if (bar instanceof ViewGroup && appLeft != Integer.MAX_VALUE) {
+        ViewGroup group = (ViewGroup) bar;
+        int minimumWidth = apps.getWidth() / 2;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child == null || child == apps || child.getVisibility() != View.VISIBLE
+                    || child.getWidth() <= minimumWidth) continue;
+            if (library != null) {
+                android.view.ViewParent parent = library.getParent();
+                if (parent == child) continue;
+            }
+            child.getLocationOnScreen(location);
+            if (location[0] >= appLeft) continue;
+            statusRight = Math.max(statusRight, rightmostVisibleEdge(child));
+        }
+    }
+
+    float corrected = nativeDockSyncTranslation(targetTranslation,
+            appLeft == Integer.MAX_VALUE ? missing : appLeft,
+            appRight, statusRight, libraryParentLeft);
+    if (Math.abs(apps.getTranslationX() - corrected) > 0.5f) {
+        apps.setTranslationX(corrected);
+    }
+}
+
+/** Mirrors the stock DockSync visible-edge traversal; no layout policy is kept in Java. */
+private static int rightmostVisibleEdge(View view) {
+    if (view == null || view.getVisibility() != View.VISIBLE || view.getWidth() <= 0
+            || view.getAlpha() <= 0.5f) return Integer.MIN_VALUE;
+    int[] location = new int[2];
+    view.getLocationOnScreen(location);
+    int ownRight = location[0] + view.getWidth();
+    if (!(view instanceof ViewGroup) || view.getBackground() != null) return ownRight;
+
+    int right = Integer.MIN_VALUE;
+    ViewGroup group = (ViewGroup) view;
+    for (int i = 0; i < group.getChildCount(); i++) {
+        right = Math.max(right, rightmostVisibleEdge(group.getChildAt(i)));
+    }
+    return right;
 }
 
 private static void observeAdaptiveBarLayout(final View bar, final ViewGroup apps) {
