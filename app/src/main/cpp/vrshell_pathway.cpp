@@ -69,6 +69,7 @@ extern "C" int32_t hqb_filter_packages(const HqbStringView* packages, size_t cou
 extern "C" int32_t hqb_filter_dock_items(const HqbStringView* packages, const HqbStringView* kinds,
         size_t count, uint8_t* keep_out, uint32_t* pinned_count_out, uint32_t* recent_count_out);
 extern "C" int32_t hqb_order_dock_items(const HqbStringView* kinds, size_t count, int32_t* order_out);
+extern "C" float hqb_dock_sync_prepare_translation(float target_translation);
 extern "C" float hqb_dock_sync_translation(float target_translation,
         int32_t app_left, int32_t app_right, int32_t status_right,
         int32_t library_parent_left);
@@ -1241,6 +1242,12 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeComputeDockLayout(
     if (result == nullptr) return nullptr;
     env->SetIntArrayRegion(result, 0, 4, values);
     return env->ExceptionCheck() ? nullptr : result;
+}
+
+extern "C" JNIEXPORT jfloat JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeDockSyncPrepareTranslation(
+        JNIEnv*, jclass, jfloat target_translation) {
+    return hqb_dock_sync_prepare_translation(target_translation);
 }
 
 extern "C" JNIEXPORT jfloat JNICALL
