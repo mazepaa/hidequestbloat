@@ -724,7 +724,7 @@ public final class QuestHooks {
     private static final String PIN_BINDER =
             "com.oculus.common.navigatoritempinningservice"
                     + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
-    /** Default pin limit; the user can tune it from 3 to 20 in the settings screen. */
+    /** Default pin limit; the user can tune it from 3 to 10 in the settings screen. */
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
     private static final int DEFAULT_DOCK_RECENT_LIMIT = 5;
     private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
@@ -743,7 +743,7 @@ public final class QuestHooks {
             if (app instanceof android.content.Context) {
                 int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
                         DEFAULT_DOCK_PIN_LIMIT);
-                cachedDockPinLimit = Math.max(3, Math.min(20, value));
+                cachedDockPinLimit = Math.max(3, Math.min(10, value));
                 pinLimitReadAt = now;
                 return cachedDockPinLimit;
             }
@@ -1202,6 +1202,7 @@ public final class QuestHooks {
         // Resolve the stock Library control from the actual AnytimeUI BarView root.
         // Activity decor alone may not contain the dock's independently hosted view tree.
         armLibraryButton(bar, PKG_SYSTEMUX);
+        alignLibraryButtonRight(bar);
 
         // The strip is right-aligned inside the BarView (its right edge is the bar's right
         // edge). Give it exactly the content width and shift it left by half of the spare
@@ -1647,7 +1648,8 @@ public final class QuestHooks {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     Object r = param.getResult();
                     int limit = configuredDockPinLimit();
-                    if (r instanceof Integer && ((Integer) r) < limit) {
+                    if (r instanceof Integer && ((Integer) r) != limit) {
+                        // The stock service may report 20; enforce the configured ceiling.
                         param.setResult(limit);
                         if (!pinLimitLogged) {
                             pinLimitLogged = true;
@@ -1687,8 +1689,15 @@ public final class QuestHooks {
                             LogGate.log(TAG + ": pin item " + first.getClass().getName()
                                     + " " + sb + "| " + first);
                         }
+                        int limit = configuredDockPinLimit();
+                        int kept = 0;
                         for (java.util.Iterator<?> it = list.iterator(); it.hasNext(); ) {
-                            if (isHiddenPin(it.next())) it.remove();
+                            Object item = it.next();
+                            if (isHiddenPin(item) || kept >= limit) {
+                                it.remove();
+                            } else {
+                                kept++;
+                            }
                         }
                         dockPinnedCount = list.size();
                         LogGate.log(TAG + ": pin store visible entries=" + dockPinnedCount
@@ -2659,6 +2668,32 @@ public final class QuestHooks {
         // Keep the root eligible for a long press. Child views are armed by their own
         // onAttachedToWindow callback so whichever child receives the touch can trigger it.
         lib.setLongClickable(true);
+    }
+
+    /** Align the Library control to the BarView's right edge using the same dp inset
+     * as the clock/status pill on the left. The app strip remains independently centred. */
+    private static void alignLibraryButtonRight(View bar) {
+        if (bar == null || bar.getWidth() <= 0) return;
+        View lib = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
+        if (lib == null || lib.getWidth() <= 0) return;
+        try {
+            int[] barLocation = new int[2];
+            int[] libraryLocation = new int[2];
+            bar.getLocationOnScreen(barLocation);
+            lib.getLocationOnScreen(libraryLocation);
+            int insetDp = Prefs.dockInset(bar.getContext());
+            if (insetDp <= 0) insetDp = STATUS_INSET_DP;
+            float insetPx = insetDp * bar.getResources().getDisplayMetrics().density;
+            float currentRight = libraryLocation[0] - barLocation[0] + lib.getWidth();
+            float delta = bar.getWidth() - insetPx - currentRight;
+            if (Math.abs(delta) > 0.75f) {
+                lib.setTranslationX(lib.getTranslationX() + delta);
+                LogGate.log(TAG + ": Library right aligned; inset=" + insetDp
+                        + "dp delta=" + Math.round(delta) + "px");
+            }
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Library right alignment failed: " + t);
+        }
     }
 
     private static final class ClickAction {
