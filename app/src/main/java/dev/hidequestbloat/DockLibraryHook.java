@@ -117,7 +117,7 @@ final class DockLibraryHook {
             if (before >= 0 && before < count - 1) {
                 ViewGroup.LayoutParams layoutParams = library.getLayoutParams();
                 parent.removeView(library);
-                parent.addView(library, Math.min(before, parent.getChildCount()), layoutParams);
+                parent.addView(library, parent.getChildCount(), layoutParams);
                 parent.requestLayout();
                 LogGate.log(TAG + ": Library moved to last child in "
                         + parent.getClass().getName() + " (" + before + " -> "
@@ -1769,7 +1769,7 @@ private static void hookLibraryTouchLifecycle() {
                 if (param.args == null || param.args.length == 0
                         || !(param.args[0] instanceof MotionEvent)) return;
                 View root = findLibraryRoot(touched);
-                if (root == null) return;
+                if (root == null || root != touched) return;
                 handleLibraryTouchEvent(root, (MotionEvent) param.args[0]);
             }
         });
