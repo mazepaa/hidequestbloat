@@ -39,26 +39,25 @@ final class DockLibraryHook {
     private static volatile int libraryId = 0;
     private static volatile boolean libraryVisibilityMigrated;
     private static volatile String libraryPkg = "";
-    private static final long LIBRARY_DOUBLE_TAP_MS = 360L;
     private static final Object LIBRARY_TAP_LOCK = new Object();
     private static final Handler LIBRARY_TAP_HANDLER = new Handler(Looper.getMainLooper());
     private static View pendingLibraryTapRoot;
     private static Runnable pendingLibraryTap;
-    private static final long LIBRARY_HOLD_TIMEOUT_MS = 560L;
-    private static final long LIBRARY_HOLD_DEBOUNCE_MS = 450L;
     private static View pendingLibraryHoldRoot;
     private static Runnable pendingLibraryHold;
 
     private static volatile boolean nativeCoreLoaded;
     private static native int nativeLibraryTapDecision(long root, long nowMs);
     private static native void nativeLibraryTapReset(long root);
+    private static native long nativeLibraryDoubleTapTimeoutMs();
+    private static native long nativeLibraryHoldTimeoutMs();
+    private static native float nativeLibraryTouchSlop(float platformSlop, float density);
     private static native int nativeLibraryHoldBegin(long root, long nowMs, float x, float y);
     private static native int nativeLibraryHoldMove(long root, float x, float y, float slop);
     private static native void nativeLibraryHoldEnd(long root);
-    private static native int nativeLibraryHoldExpired(long root, long nowMs,
-            long timeoutMs, long debounceMs);
-    private static native boolean nativeLibraryWasRecentlyHeld(long root, long nowMs, long debounceMs);
-    private static native boolean nativeLibraryLongClickDecision(long root, long nowMs, long debounceMs);
+    private static native int nativeLibraryHoldExpired(long root, long nowMs);
+    private static native boolean nativeLibraryWasRecentlyHeld(long root, long nowMs);
+    private static native boolean nativeLibraryLongClickDecision(long root, long nowMs);
     private static native boolean nativeIsLibraryHiddenId(String value);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
@@ -115,7 +114,7 @@ final class DockLibraryHook {
             @Override public boolean onLongClick(View view) {
                 long root = Integer.toUnsignedLong(System.identityHashCode(view));
                 if (!nativeLibraryLongClickDecision(root,
-                        android.os.SystemClock.uptimeMillis(), LIBRARY_HOLD_DEBOUNCE_MS)) return true;
+                        android.os.SystemClock.uptimeMillis())) return true;
                 cancelPendingLibraryTap(view);
                 launchStockLibrary(view.getContext());
                 return true;
@@ -1637,8 +1636,7 @@ private static final class LibraryClickListener implements View.OnClickListener 
 private static void handleLibraryTap(final View root, final View clicked, final Context context,
         final View.OnClickListener stockListener) {
         final long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
-        if (nativeLibraryWasRecentlyHeld(rootKey, android.os.SystemClock.uptimeMillis(),
-                LIBRARY_HOLD_DEBOUNCE_MS)) return;
+        if (nativeLibraryWasRecentlyHeld(rootKey, android.os.SystemClock.uptimeMillis())) return;
         final long now = android.os.SystemClock.uptimeMillis();
     final int decision = nativeLibraryTapDecision(rootKey, now);
     if (decision == 0) return; // Nested views reported the same physical tap.
@@ -1678,7 +1676,7 @@ private static void handleLibraryTap(final View root, final View clicked, final 
             }
         };
         pendingLibraryTap = tap;
-        LIBRARY_TAP_HANDLER.postDelayed(tap, LIBRARY_DOUBLE_TAP_MS);
+        LIBRARY_TAP_HANDLER.postDelayed(tap, nativeLibraryDoubleTapTimeoutMs());
     }
 }
 
@@ -1766,8 +1764,7 @@ private static void hookLibraryTouchLifecycle() {
                 View root = findLibraryRoot(touched);
                 if (root == null) return;
                 long key = Integer.toUnsignedLong(System.identityHashCode(root));
-                if (nativeLibraryLongClickDecision(key, android.os.SystemClock.uptimeMillis(),
-                        LIBRARY_HOLD_DEBOUNCE_MS)) {
+                if (nativeLibraryLongClickDecision(key, android.os.SystemClock.uptimeMillis())) {
                     cancelPendingLibraryTap(root);
                     launchStockLibrary(root.getContext());
                 }
@@ -1803,20 +1800,19 @@ private static void handleLibraryTouchEvent(final View touched, MotionEvent even
                     if (pendingLibraryHoldRoot != root || pendingLibraryHold != this) return;
                     pendingLibraryHold = null;
                     pendingLibraryHoldRoot = null;
-                    if (nativeLibraryHoldExpired(key, android.os.SystemClock.uptimeMillis(),
-                            LIBRARY_HOLD_TIMEOUT_MS, LIBRARY_HOLD_DEBOUNCE_MS) > 0) {
+                    if (nativeLibraryHoldExpired(key, android.os.SystemClock.uptimeMillis()) > 0) {
                         cancelPendingLibraryTap(root);
                         launchStockLibrary(root.getContext());
                     }
                 }
             };
-            LIBRARY_TAP_HANDLER.postDelayed(pendingLibraryHold, LIBRARY_HOLD_TIMEOUT_MS);
+            LIBRARY_TAP_HANDLER.postDelayed(pendingLibraryHold, nativeLibraryHoldTimeoutMs());
             break;
         case MotionEvent.ACTION_MOVE:
         case MotionEvent.ACTION_CANCEL:
             float density = touched.getResources().getDisplayMetrics().density;
-            float slop = Math.max(ViewConfiguration.get(touched.getContext()).getScaledTouchSlop() * 2.5f,
-                    28f * density);
+            float slop = nativeLibraryTouchSlop(
+                    ViewConfiguration.get(touched.getContext()).getScaledTouchSlop(), density);
             if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), slop) == 0) {
                 if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
                 pendingLibraryHold = null;
