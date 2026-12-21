@@ -1,3 +1,10 @@
+## 1.4.81
+- Restore the stock Library ViewPropertyAnimator instead of clamping its translation, which caused the button to snap or move without the Dock animation.
+- Re-align the Library when the AnytimeUI window/BarView geometry changes so it follows panel expansion, including when launching an unpinned app.
+- Centre the app row in the measured safe span between the clock and Library; remove the excessive rightward bias.
+- Move Dock-length range policy into Rust: −100…+200 px, normalized to 5 px increments. Calculate independent left/right clearances so negative adjustments use available space instead of reserving the larger margin twice.
+- Update the in-app Russian and English descriptions to match the actual slider range and step.
+
 ## 1.4.80
 
 - Block the stock Library's horizontal ViewPropertyAnimator targets as well as direct translation writes, preventing the open/close animation from sliding the button into the app row.

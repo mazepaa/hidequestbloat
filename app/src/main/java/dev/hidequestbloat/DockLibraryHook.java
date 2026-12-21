@@ -36,7 +36,7 @@ final class DockLibraryHook {
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_LIBRARY_ANCHOR = 0x7ffa0205;
     private static final int TAG_LIBRARY_PARENT_ANCHOR = 0x7ffa0206;
-    private static final int TAG_LIBRARY_TARGET_TRANSLATION = 0x7ffa0207;
+    private static final int TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER = 0x7ffa0214;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
@@ -55,7 +55,6 @@ final class DockLibraryHook {
     private static View pendingLibraryHoldRoot;
     private static Runnable pendingLibraryHold;
     private static volatile boolean libraryTouchCaptured;
-    private static volatile boolean libraryTranslationLockInstalled;
     private static volatile boolean dockModelCountsKnown;
 
     private static volatile boolean nativeCoreLoaded;
@@ -545,7 +544,7 @@ private static int configuredDockLengthExtra() {
         Object app = current.invoke(null);
         if (app instanceof android.content.Context) {
             int value = Prefs.read((android.content.Context) app, Keys.DOCK_LENGTH, 0);
-            cachedDockLengthExtra = Math.max(-200, Math.min(200, value));
+            cachedDockLengthExtra = Math.max(-100, Math.min(200, Math.round(value / 5f) * 5));
             dockLengthReadAt = now;
             return cachedDockLengthExtra;
         }
@@ -608,7 +607,6 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
         final Class<?> activityClass = Class.forName(
                 "com.oculus.panelapp.anytimeui.AnytimeUIActivity", false, cl);
         hookLibraryActivityTouch(activityClass);
-        installLibraryTranslationLock();
         XposedBridge.hookAllMethods(activityClass, "onCreate", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Activity) {
@@ -623,9 +621,25 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
                     prepareResizeSession(activity);
                     if (activity.getWindow() != null) {
                         final View decor = activity.getWindow().getDecorView();
-                        if (decor != null) decor.post(new Runnable() {
-                            @Override public void run() { apply(decor, PKG_SYSTEMUX); }
-                        });
+                        if (decor != null) {
+                            if (decor.getTag(TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER) == null) {
+                                decor.setTag(TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER, Boolean.TRUE);
+                                decor.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                                    @Override public void onLayoutChange(View view, int left, int top,
+                                            int right, int bottom, int oldLeft, int oldTop,
+                                            int oldRight, int oldBottom) {
+                                        View currentBar = findBarViewInTree(view);
+                                        if (currentBar != null) {
+                                            positionLibraryAtDockEdge(currentBar,
+                                                    clockTranslationForBar(currentBar));
+                                        }
+                                    }
+                                });
+                            }
+                            decor.post(new Runnable() {
+                                @Override public void run() { apply(decor, PKG_SYSTEMUX); }
+                            });
+                        }
                     }
                 }
             }
@@ -1001,60 +1015,24 @@ private static Activity findActivity(Context context) {
 private static final int LIBRARY_SYMMETRY_SHIFT_PX = 4;
 
 /**
- * SystemUX animates the stock Library view's translation while rebuilding the dock.
- * Once the BarView anchor has been measured, keep writes to that one view pinned to the
- * computed translation. This is a property invariant, not a frame poller or repeated
- * position correction; normal touch/click handling remains on the original View.
+ * The stock Library keeps its native ViewPropertyAnimator. Do not clamp translation writes:
+ * doing so freezes the transition at the pre-resize coordinate. The BarView and window
+ * layout listeners below keep its right edge synchronized as the volumetric panel changes.
  */
-private static void installLibraryTranslationLock() {
-    if (libraryTranslationLockInstalled) return;
-    synchronized (DockLibraryHook.class) {
-        if (libraryTranslationLockInstalled) return;
-        XposedBridge.hookAllMethods(View.class, "setTranslationX", new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam param) {
-                if (!(param.thisObject instanceof View) || param.args == null
-                        || param.args.length == 0) return;
-                View target = (View) param.thisObject;
-                int id = libraryId;
-                if (id == 0 || target.getId() != id || findBarView(target) == null) return;
-                Object fixed = target.getTag(TAG_LIBRARY_TARGET_TRANSLATION);
-                if (fixed instanceof Float) param.args[0] = fixed;
-            }
-        });
-
-        // ViewPropertyAnimator writes translation through RenderNode during animation;
-        // those frame updates bypass View.setTranslationX. Clamp the animation target
-        // itself so opening/closing the stock Library cannot move the control away.
-        final Class<?> animatorClass = android.view.ViewPropertyAnimator.class;
-        for (final String method : new String[]{"translationX", "translationXBy", "x", "xBy"}) {
-            XposedBridge.hookAllMethods(animatorClass, method, new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) {
-                    if (param.args == null || param.args.length == 0) return;
-                    try {
-                        Object targetObject = XposedHelpers.getObjectField(param.thisObject, "mView");
-                        if (!(targetObject instanceof View)) return;
-                        View target = (View) targetObject;
-                        int id = libraryId;
-                        if (id == 0 || target.getId() != id || findBarView(target) == null) return;
-                        Object fixed = target.getTag(TAG_LIBRARY_TARGET_TRANSLATION);
-                        if (!(fixed instanceof Float)) return;
-                        if ("translationX".equals(method)) {
-                            param.args[0] = fixed;
-                        } else if ("translationXBy".equals(method)) {
-                            param.args[0] = Float.valueOf(0f);
-                        } else if ("x".equals(method)) {
-                            param.args[0] = Float.valueOf(target.getLeft() + ((Float) fixed));
-                        } else if ("xBy".equals(method)) {
-                            param.args[0] = Float.valueOf(0f);
-                        }
-                        LogGate.log(TAG + ": blocked Library ViewPropertyAnimator." + method);
-                    } catch (Throwable ignored) { }
-                }
-            });
-        }
-        libraryTranslationLockInstalled = true;
-        LogGate.log(TAG + ": Library translation lock installed");
+/** Locate the AnytimeUI BarView below an Activity decor root. */
+private static View findBarViewInTree(View root) {
+    if (root == null) return null;
+    if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(root.getClass().getName())) {
+        return root;
     }
+    if (root instanceof ViewGroup) {
+        ViewGroup group = (ViewGroup) root;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View found = findBarViewInTree(group.getChildAt(i));
+            if (found != null) return found;
+        }
+    }
+    return null;
 }
 
 /** Keep the standalone stock Library control at a fixed inset from BarView's right edge. */
@@ -1131,12 +1109,11 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
             - library.getTranslationX();
     float targetTranslation = targetRight - untransformedRight;
 
-    // Store the target before setting it so SystemUX animation writes are clamped
-    // to the same anchor from this point forward.
-    library.setTag(TAG_LIBRARY_TARGET_TRANSLATION, Float.valueOf(targetTranslation));
+    // Keep the Library aligned to the live BarView edge. Its stock animator remains
+    // untouched; this correction runs only when the parent/window geometry changes.
     if (Math.abs(targetTranslation - library.getTranslationX()) > 0.5f) {
         library.setTranslationX(targetTranslation);
-        LogGate.log(TAG + ": Library pinned to BarView right edge tx="
+        LogGate.log(TAG + ": Library aligned to BarView right edge tx="
                 + Math.round(targetTranslation) + " inset=" + rightInset
                 + " barWidth=" + bar.getWidth()
                 + " parent=" + (library.getParent() == null ? "none"
@@ -1280,7 +1257,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // Centre the app row in the free span between the wider clock and the Library
     // control. The clock pill is typically wider, so shift the icons right by half
     // the measured width difference instead of centring against the whole BarView.
-    final int appBias = Math.max(0, Math.min(48, (statusWidth - libraryWidth) / 2));
+    final int appBias = Math.max(-12, Math.min(36, (statusWidth - libraryWidth) / 2 - 12));
     final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift + appBias);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
