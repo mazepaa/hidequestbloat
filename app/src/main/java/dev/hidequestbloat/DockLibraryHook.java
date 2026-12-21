@@ -1381,9 +1381,8 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
         return;
     }
 
-    // Rust returns the distance from the natural right-aligned origin to the safe app origin.
-    // Apply it as a negative translation: positive translation would push the app row
-    // toward the Library control and make the two overlap.
+    // Rust returns the absolute left offset for this left-anchored app container.
+    // Apply the coordinate directly; do not convert it to a right-anchor delta.
     float targetStripTranslation = geometry[2];
     if (Math.abs(apps.getTranslationX() - targetStripTranslation) > 0.5f) {
         apps.setTranslationX(targetStripTranslation);
