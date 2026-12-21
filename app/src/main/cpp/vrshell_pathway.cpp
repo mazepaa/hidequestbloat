@@ -47,6 +47,15 @@ struct HqbDockLayout {
     int32_t panel_width;
     int32_t center_shift;
 };
+struct HqbStringView {
+    const uint8_t* data;
+    size_t len;
+};
+extern "C" int32_t hqb_filter_packages(const HqbStringView* packages, size_t count,
+        const HqbStringView* hidden, size_t hidden_count, uint8_t* keep_out);
+extern "C" int32_t hqb_filter_dock_items(const HqbStringView* packages, const uint8_t* kinds,
+        size_t count, const HqbStringView* hidden, size_t hidden_count, uint8_t* keep_out,
+        uint32_t* pinned_count_out, uint32_t* recent_count_out);
 extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t item_count,
         int32_t visible_content_width, int32_t status_right, int32_t extra_width,
         int32_t max_panel_width);
@@ -1149,5 +1158,101 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeComputeDockLayout(
     jintArray result = env->NewIntArray(3);
     if (result == nullptr) return nullptr;
     env->SetIntArrayRegion(result, 0, 3, values);
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+namespace {
+bool read_java_strings(JNIEnv* env, jobjectArray array,
+                       std::vector<std::string>& storage,
+                       std::vector<HqbStringView>& views) {
+    if (array == nullptr) return false;
+    const jsize count = env->GetArrayLength(array);
+    storage.clear();
+    views.clear();
+    storage.reserve(static_cast<size_t>(count));
+    views.reserve(static_cast<size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+        auto value = static_cast<jstring>(env->GetObjectArrayElement(array, i));
+        if (env->ExceptionCheck()) return false;
+        if (value == nullptr) {
+            storage.emplace_back();
+            continue;
+        }
+        const char* chars = env->GetStringUTFChars(value, nullptr);
+        if (chars == nullptr) {
+            env->DeleteLocalRef(value);
+            return false;
+        }
+        storage.emplace_back(chars);
+        env->ReleaseStringUTFChars(value, chars);
+        env->DeleteLocalRef(value);
+    }
+    for (const auto& value : storage) {
+        views.push_back(HqbStringView{
+                reinterpret_cast<const uint8_t*>(value.data()), value.size()});
+    }
+    return true;
+}
+}
+
+extern "C" JNIEXPORT jbooleanArray JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeFilterPackages(
+        JNIEnv* env, jclass, jobjectArray package_names, jobjectArray hidden_names) {
+    std::vector<std::string> package_storage;
+    std::vector<std::string> hidden_storage;
+    std::vector<HqbStringView> packages;
+    std::vector<HqbStringView> hidden;
+    if (!read_java_strings(env, package_names, package_storage, packages)
+            || !read_java_strings(env, hidden_names, hidden_storage, hidden)) return nullptr;
+    std::vector<uint8_t> keep(packages.size(), 0);
+    const int32_t status = hqb_filter_packages(packages.data(), packages.size(),
+            hidden.data(), hidden.size(), keep.data());
+    if (status != 0) return nullptr;
+    std::vector<jboolean> values(keep.size());
+    for (size_t i = 0; i < keep.size(); ++i) values[i] = keep[i] ? JNI_TRUE : JNI_FALSE;
+    jbooleanArray result = env->NewBooleanArray(static_cast<jsize>(values.size()));
+    if (result == nullptr) return nullptr;
+    if (!values.empty()) env->SetBooleanArrayRegion(result, 0,
+            static_cast<jsize>(values.size()), values.data());
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeFilterDockItems(
+        JNIEnv* env, jclass, jobjectArray package_names, jintArray item_kinds,
+        jobjectArray hidden_names) {
+    if (item_kinds == nullptr) return nullptr;
+    std::vector<std::string> package_storage;
+    std::vector<std::string> hidden_storage;
+    std::vector<HqbStringView> packages;
+    std::vector<HqbStringView> hidden;
+    if (!read_java_strings(env, package_names, package_storage, packages)
+            || !read_java_strings(env, hidden_names, hidden_storage, hidden)) return nullptr;
+    const jsize count = env->GetArrayLength(item_kinds);
+    if (static_cast<size_t>(count) != packages.size()) return nullptr;
+    std::vector<jint> kinds_java(static_cast<size_t>(count));
+    if (count > 0) env->GetIntArrayRegion(item_kinds, 0, count, kinds_java.data());
+    if (env->ExceptionCheck()) return nullptr;
+    std::vector<uint8_t> kinds(static_cast<size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+        const jint kind = kinds_java[static_cast<size_t>(i)];
+        kinds[static_cast<size_t>(i)] = kind >= 0 && kind <= 3
+                ? static_cast<uint8_t>(kind) : 0;
+    }
+    std::vector<uint8_t> keep(static_cast<size_t>(count), 0);
+    uint32_t pinned = 0;
+    uint32_t recent = 0;
+    const int32_t status = hqb_filter_dock_items(packages.data(), kinds.data(),
+            packages.size(), hidden.data(), hidden.size(), keep.data(), &pinned, &recent);
+    if (status != 0) return nullptr;
+    std::vector<jint> values(static_cast<size_t>(count) + 2);
+    values[0] = static_cast<jint>(pinned);
+    values[1] = static_cast<jint>(recent);
+    for (jsize i = 0; i < count; ++i) {
+        values[static_cast<size_t>(i) + 2] = keep[static_cast<size_t>(i)] ? 1 : 0;
+    }
+    jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
     return env->ExceptionCheck() ? nullptr : result;
 }
