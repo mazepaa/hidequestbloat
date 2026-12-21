@@ -1519,9 +1519,7 @@ private static final class LibraryClickListener implements View.OnClickListener 
     final View.OnClickListener stock;
     LibraryClickListener(View.OnClickListener stock) { this.stock = stock; }
     @Override public void onClick(View view) {
-        View root = findLibraryRoot(view);
-        if (root == null) root = view;
-        handleLibraryTap(root, view, view.getContext(), stock);
+        handleLibraryTap(view, view, view.getContext(), stock);
     }
 }
 
