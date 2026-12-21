@@ -287,85 +287,6 @@ pub struct HqbStringView {
     pub len: usize,
 }
 
-fn view_matches(view: &HqbStringView, candidate: &[u8]) -> bool {
-    if view.data.is_null() || view.len != candidate.len() {
-        return false;
-    }
-    // SAFETY: callers provide each view as a readable UTF-8 byte span.
-    unsafe { slice::from_raw_parts(view.data, view.len) == candidate }
-}
-
-fn package_is_hidden(package: &HqbStringView, hidden: &[HqbStringView]) -> bool {
-    hidden.iter().any(|entry| {
-        if entry.data.is_null() || package.data.is_null() || entry.len != package.len {
-            return false;
-        }
-        // SAFETY: both spans are owned by the JNI bridge for this call.
-        unsafe {
-            slice::from_raw_parts(package.data, package.len)
-                == slice::from_raw_parts(entry.data, entry.len)
-        }
-    })
-}
-
-
-const LIGHTNING_SIDELOAD: &[u8] = b"com.threethan.launcher";
-const LIGHTNING_METASTORE: &[u8] = b"com.threethan.launcher.metastore";
-
-fn is_library_navigation_item(item: &HqbStringView) -> bool {
-    view_matches(item, b"aui_bar_library")
-        || view_matches(item, b"AUI_BAR_LIBRARY")
-        || view_matches(item, b"navigation_button_library")
-}
-
-/// Keep existing hidden items, always unhide the stock Library control, and
-/// keep both Lightning Launcher variants hidden from the navigator.
-#[no_mangle]
-pub unsafe extern "C" fn hqb_normalize_navigator_hidden(
-    items: *const HqbStringView,
-    count: usize,
-    output: *mut HqbStringView,
-    capacity: usize,
-    output_count: *mut usize,
-) -> i32 {
-    if (count > 0 && items.is_null()) || output.is_null() || output_count.is_null()
-        || capacity < count.saturating_add(2) {
-        return -1;
-    }
-    let input = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(items, count) } };
-    let out = unsafe { slice::from_raw_parts_mut(output, capacity) };
-    let mut written = 0usize;
-
-    for item in input {
-        if is_library_navigation_item(item) {
-            continue;
-        }
-        out[written] = *item;
-        written += 1;
-    }
-
-    let contains = |needle: &[u8], current: &[HqbStringView]| {
-        current.iter().any(|entry| view_matches(entry, needle))
-    };
-    if !contains(LIGHTNING_SIDELOAD, &out[..written]) {
-        out[written] = HqbStringView {
-            data: LIGHTNING_SIDELOAD.as_ptr(),
-            len: LIGHTNING_SIDELOAD.len(),
-        };
-        written += 1;
-    }
-    if !contains(LIGHTNING_METASTORE, &out[..written]) {
-        out[written] = HqbStringView {
-            data: LIGHTNING_METASTORE.as_ptr(),
-            len: LIGHTNING_METASTORE.len(),
-        };
-        written += 1;
-    }
-
-    unsafe { *output_count = written; }
-    0
-}
-
 /// Filter package arrays without changing order. Output byte 1 means retained.
 #[no_mangle]
 pub unsafe extern "C" fn hqb_filter_packages(
@@ -622,31 +543,6 @@ mod tests {
         assert_eq!(hqb_library_long_click_decision(89, 1500, 450), 1);
     }
 
-
-    #[test]
-    fn navigator_hidden_filter_always_unhides_stock_library_and_hides_lightning() {
-        let items = [
-            sv(b"aui_bar_library"),
-            sv(b"com.example.user_hidden"),
-            sv(b"AUI_BAR_LIBRARY"),
-        ];
-        let mut output = [HqbStringView { data: core::ptr::null(), len: 0 }; 5];
-        let mut count = 0usize;
-        let result = unsafe {
-            hqb_normalize_navigator_hidden(
-                items.as_ptr(), items.len(), output.as_mut_ptr(), output.len(), &mut count,
-            )
-        };
-        assert_eq!(result, 0);
-        let strings: Vec<&[u8]> = output[..count].iter().map(|v| unsafe {
-            slice::from_raw_parts(v.data, v.len)
-        }).collect();
-        assert_eq!(strings, vec![
-            b"com.example.user_hidden".as_slice(),
-            LIGHTNING_SIDELOAD,
-            LIGHTNING_METASTORE,
-        ]);
-    }
 
     #[test]
     fn package_filter_preserves_visible_apps_and_removes_hidden_packages() {
