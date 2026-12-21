@@ -1021,6 +1021,37 @@ private static void installLibraryTranslationLock() {
                 if (fixed instanceof Float) param.args[0] = fixed;
             }
         });
+
+        // ViewPropertyAnimator writes translation through RenderNode during animation;
+        // those frame updates bypass View.setTranslationX. Clamp the animation target
+        // itself so opening/closing the stock Library cannot move the control away.
+        final Class<?> animatorClass = android.view.ViewPropertyAnimator.class;
+        for (final String method : new String[]{"translationX", "translationXBy", "x", "xBy"}) {
+            XposedBridge.hookAllMethods(animatorClass, method, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length == 0) return;
+                    try {
+                        Object targetObject = XposedHelpers.getObjectField(param.thisObject, "mView");
+                        if (!(targetObject instanceof View)) return;
+                        View target = (View) targetObject;
+                        int id = libraryId;
+                        if (id == 0 || target.getId() != id || findBarView(target) == null) return;
+                        Object fixed = target.getTag(TAG_LIBRARY_TARGET_TRANSLATION);
+                        if (!(fixed instanceof Float)) return;
+                        if ("translationX".equals(method)) {
+                            param.args[0] = fixed;
+                        } else if ("translationXBy".equals(method)) {
+                            param.args[0] = Float.valueOf(0f);
+                        } else if ("x".equals(method)) {
+                            param.args[0] = Float.valueOf(target.getLeft() + ((Float) fixed));
+                        } else if ("xBy".equals(method)) {
+                            param.args[0] = Float.valueOf(0f);
+                        }
+                        LogGate.log(TAG + ": blocked Library ViewPropertyAnimator." + method);
+                    } catch (Throwable ignored) { }
+                }
+            });
+        }
         libraryTranslationLockInstalled = true;
         LogGate.log(TAG + ": Library translation lock installed");
     }
@@ -1171,12 +1202,14 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     View bar = findBarView(apps);
     if (bar == null) bar = apps;
     int statusRight = 0;
+    int statusWidth = 0;
     int edgeInset = 0;
     if (bar instanceof ViewGroup) {
         for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
             View child = ((ViewGroup) bar).getChildAt(i);
             if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
                 statusRight = Math.max(statusRight, child.getRight());
+                statusWidth = Math.max(statusWidth, child.getWidth());
                 edgeInset = Math.round(child.getTranslationX());
             }
         }
@@ -1244,7 +1277,11 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
-    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
+    // Centre the app row in the free span between the wider clock and the Library
+    // control. The clock pill is typically wider, so shift the icons right by half
+    // the measured width difference instead of centring against the whole BarView.
+    final int appBias = Math.max(0, Math.min(48, (statusWidth - libraryWidth) / 2));
+    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift + appBias);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
         apps.setPadding(appStart, apps.getPaddingTop(), 0, apps.getPaddingBottom());
@@ -1264,7 +1301,8 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         LogGate.log(TAG + ": adaptive Dock centred app strip appContent="
                 + (contentPx - libraryWidth) + " combinedContent=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
-                + " libraryWidth=" + libraryWidth + " pitch=" + pitch
+                + " libraryWidth=" + libraryWidth + " clockWidth=" + statusWidth
+                + " appBias=" + appBias + " pitch=" + pitch
                 + " edgeInset=" + edgeInset + " items=" + count
                 + " padLeft=" + apps.getPaddingLeft()
                 + " stripTx=" + apps.getTranslationX()
