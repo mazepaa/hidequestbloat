@@ -93,6 +93,8 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
     private static final int TAG_LIBRARY_LAYOUT_LISTENER = 0x7ffa020c;
     private static final int TAG_LIBRARY_OBSERVER = 0x7ffa020d;
+    private static final java.util.Map<Object, WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, WeakReference<ViewGroup>>());
     // A module classloader may be shared across more than one target package. Track each
     // package independently so loading VrShell cannot suppress SystemUX hook installation.
     private static final java.util.Set<String> INSTALLED_PACKAGES =
@@ -1070,48 +1072,87 @@ public final class QuestHooks {
                     }
                 }
             });
-            java.util.Set<XC_MethodHook.Unhook> attached =
-                    XposedBridge.hookAllMethods(appsView, "onAttachedToWindow", new XC_MethodHook() {
+            // Bind the live DynamicAppsView to its RecyclerView adapter. The adapter's
+            // own notifications are the authoritative data-change events; no polling or
+            // delayed retry is needed.
+            final Class<?> recyclerView = Class.forName(
+                    "androidx.recyclerview.widget.RecyclerView", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> adapterSetHooks =
+                    XposedBridge.hookAllMethods(recyclerView, "setAdapter", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
-                    if (!(param.thisObject instanceof View)) return;
-                    final View attachedView = (View) param.thisObject;
-                    // The initial SystemUX attach can happen before the model's first
-                    // asynchronous snapshot. Re-run layout after attachment settles so
-                    // the strip and its outer volumetric panel are not left at width zero.
-                    attachedView.post(new Runnable() {
-                        @Override public void run() {
-                            attachedView.requestLayout();
-                            if (attachedView instanceof ViewGroup) {
-                                try {
-                                    resizeAdaptiveDock((ViewGroup) attachedView);
-                                } catch (Throwable t) {
-                                    LogGate.log(TAG + ": initial Dock attach resize failed: " + t);
-                                }
-                            }
-                        }
-                    });
-                    attachedView.postDelayed(new Runnable() {
-                        @Override public void run() {
-                            if (!attachedView.isAttachedToWindow()) return;
-                            attachedView.requestLayout();
-                            if (attachedView instanceof ViewGroup) {
-                                try {
-                                    resizeAdaptiveDock((ViewGroup) attachedView);
-                                } catch (Throwable t) {
-                                    LogGate.log(TAG + ": delayed Dock attach resize failed: " + t);
-                                }
-                            }
-                        }
-                    }, 700L);
-                    LogGate.log(TAG + ": DynamicAppsView attached; initial Dock refresh scheduled");
+                    if (!(param.thisObject instanceof ViewGroup)) return;
+                    Object adapter = param.args != null && param.args.length > 0
+                            ? param.args[0] : null;
+                    bindDockAdapter((ViewGroup) param.thisObject, adapter);
                 }
             });
-            LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook="
-                    + (hooks == null ? 0 : hooks.size()) + " attach="
-                    + (attached == null ? 0 : attached.size()));
+
+            final Class<?> adapterClass = Class.forName(
+                    "androidx.recyclerview.widget.RecyclerView$Adapter", false, cl);
+            int notifyHooks = 0;
+            for (final String method : new String[]{
+                    "notifyDataSetChanged",
+                    "notifyItemChanged",
+                    "notifyItemRangeChanged",
+                    "notifyItemInserted",
+                    "notifyItemRangeInserted",
+                    "notifyItemRemoved",
+                    "notifyItemRangeRemoved",
+                    "notifyItemMoved"
+            }) {
+                java.util.Set<XC_MethodHook.Unhook> installed =
+                        XposedBridge.hookAllMethods(adapterClass, method, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam param) {
+                        onDockAdapterChanged(param.thisObject);
+                    }
+                });
+                if (installed != null) notifyHooks += installed.size();
+            }
+            LogGate.log(TAG + ": adaptive AnytimeUI Dock hooks layout="
+                    + (hooks == null ? 0 : hooks.size())
+                    + " setAdapter=" + (adapterSetHooks == null ? 0 : adapterSetHooks.size())
+                    + " adapterNotifications=" + notifyHooks);
         } catch (Throwable t) {
             LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook failed: " + t);
         }
+    }
+
+    private static void bindDockAdapter(final ViewGroup view, Object adapter) {
+        if (view == null) return;
+        if (adapter != null) {
+            DOCK_ADAPTER_VIEWS.put(adapter, new WeakReference<ViewGroup>(view));
+        }
+        // setAdapter is called after RecyclerView has accepted its initial data. Measure
+        // that state on the next layout pass; later changes arrive through Adapter notifications.
+        view.post(new Runnable() {
+            @Override public void run() {
+                if (!view.isAttachedToWindow()) return;
+                try {
+                    resizeAdaptiveDock(view);
+                } catch (Throwable t) {
+                    LogGate.log(TAG + ": Dock adapter bind resize failed: " + t);
+                }
+            }
+        });
+        LogGate.log(TAG + ": DynamicAppsView adapter bound="
+                + (adapter == null ? "null" : adapter.getClass().getName()));
+    }
+
+    private static void onDockAdapterChanged(Object adapter) {
+        if (adapter == null) return;
+        WeakReference<ViewGroup> reference = DOCK_ADAPTER_VIEWS.get(adapter);
+        ViewGroup view = reference == null ? null : reference.get();
+        if (view == null || !view.isAttachedToWindow()) return;
+        view.post(new Runnable() {
+            @Override public void run() {
+                if (!view.isAttachedToWindow()) return;
+                try {
+                    resizeAdaptiveDock(view);
+                } catch (Throwable t) {
+                    LogGate.log(TAG + ": Dock adapter update resize failed: " + t);
+                }
+            }
+        });
     }
 
     private static void prepareResizeSession(final Activity activity) {
