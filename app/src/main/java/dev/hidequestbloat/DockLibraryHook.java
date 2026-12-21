@@ -992,7 +992,7 @@ private static Activity findActivity(Context context) {
     return null;
 }
 
-private static final float LIBRARY_SYMMETRY_SHIFT_DP = 5.0f;
+private static final int LIBRARY_SYMMETRY_SHIFT_PX = 4;
 
 /** Keep the standalone stock Library control at a fixed inset from BarView's right edge. */
 private static View findBarView(View view) {
@@ -1036,29 +1036,7 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
             }
         });
     }
-    if (library.getTag(TAG_LIBRARY_ANCHOR) == null) {
-        library.setTag(TAG_LIBRARY_ANCHOR, Boolean.TRUE);
-        library.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            @Override public void onLayoutChange(View view, int left, int top, int right,
-                    int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                View parent = findBarView(view);
-                if (parent != null) {
-                    int currentInset = 0;
-                    if (parent instanceof ViewGroup) {
-                        ViewGroup group = (ViewGroup) parent;
-                        for (int i = 0; i < group.getChildCount(); i++) {
-                            View child = group.getChildAt(i);
-                            if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
-                                currentInset = Math.round(child.getTranslationX());
-                                break;
-                            }
-                        }
-                    }
-                    positionLibraryAtDockEdge(parent, currentInset);
-                }
-            }
-        });
-    }
+
 
     int[] barLocation = new int[2];
     int[] libraryLocation = new int[2];
@@ -1066,8 +1044,7 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     library.getLocationOnScreen(libraryLocation);
 
     int clockInset = Math.abs(clockTranslationX);
-    int symmetryShift = Math.round(LIBRARY_SYMMETRY_SHIFT_DP
-            * bar.getResources().getDisplayMetrics().density);
+    int symmetryShift = LIBRARY_SYMMETRY_SHIFT_PX;
     int rightInset = Math.max(0, clockInset - symmetryShift);
     float targetRight = barLocation[0] + bar.getWidth() - rightInset;
     float untransformedRight = libraryLocation[0] + library.getWidth()
