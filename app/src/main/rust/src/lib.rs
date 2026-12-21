@@ -707,16 +707,16 @@ mod tests {
         let base = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, 0);
         assert_eq!(base.content_width, 640);
         assert_eq!(base.panel_width, 850);
-        assert_eq!(base.strip_shift, 62);
-        assert_eq!(base.library_shift, 62);
+        assert_eq!(base.strip_shift, 66);
+        assert_eq!(base.library_shift, 66);
         let app_left = base.panel_width - base.content_width - base.strip_shift;
-        assert_eq!(app_left + (base.content_width - 64) / 2, 436);
+        assert_eq!(app_left + (base.content_width - 64) / 2, 432);
         assert_eq!(app_left + (base.content_width - 64)
                    + base.library_shift + 64, base.panel_width);
 
         let wider = hqb_compute_dock_layout(64, 10, 640, 100, 200, 3600, 64, 0);
         assert_eq!(wider.panel_width, 1050);
-        assert_eq!(wider.library_shift, 162);
+        assert_eq!(wider.library_shift, 166);
 
         let narrower = hqb_compute_dock_layout(64, 10, 640, 100, -100, 3600, 64, 0);
         assert_eq!(narrower.panel_width, 750);
@@ -727,30 +727,30 @@ mod tests {
 
         let inset = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, 20);
         assert_eq!(inset.panel_width, 890);
-        assert_eq!(inset.library_shift, 62);
+        assert_eq!(inset.library_shift, 66);
 
         let clock_left = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, -20);
         assert_eq!(clock_left.panel_width, 890);
-        assert_eq!(clock_left.library_shift, 62);
+        assert_eq!(clock_left.library_shift, 66);
 
         // A 72 px pitch with a 64 px final tile gives 712 px for ten app tiles,
         // not 720 px: the trailing inter-item gap is not part of the content.
         let exact = hqb_compute_dock_layout(72, 10, 712 + 64, 100, 0, 3600, 64, 0);
         assert_eq!(exact.content_width, 776);
         assert_eq!(exact.panel_width, 986);
-        assert_eq!(exact.strip_shift, 62);
-        assert_eq!(exact.library_shift, 62);
+        assert_eq!(exact.strip_shift, 66);
+        assert_eq!(exact.library_shift, 66);
 
         let standalone = hqb_compute_dock_layout(72, 10, 712, 100, 0, 3600, 0, 0);
         assert_eq!(standalone.content_width, 712);
         assert_eq!(standalone.panel_width, 922);
-        assert_eq!(standalone.strip_shift, 62);
+        assert_eq!(standalone.strip_shift, 66);
         assert_eq!(standalone.library_shift, 0);
 
         let more_icons = hqb_compute_dock_layout(72, 12, 856, 100, 0, 3600, 0, 0);
         let app_left = more_icons.panel_width - more_icons.content_width
             - more_icons.strip_shift;
-        assert_eq!(app_left, 148);
+        assert_eq!(app_left, 144);
         assert!(more_icons.content_width > standalone.content_width);
     }
 
@@ -758,9 +758,10 @@ mod tests {
     fn dock_length_preference_is_clamped_and_quantized_in_rust() {
         assert_eq!(hqb_normalize_dock_length_extra(-1000), -100);
         assert_eq!(hqb_normalize_dock_length_extra(-103), -100);
-        assert_eq!(hqb_normalize_dock_length_extra(-97), -95);
+        assert_eq!(hqb_normalize_dock_length_extra(-97), -100);
         assert_eq!(hqb_normalize_dock_length_extra(-2), 0);
-        assert_eq!(hqb_normalize_dock_length_extra(3), 5);
+        assert_eq!(hqb_normalize_dock_length_extra(3), 0);
+        assert_eq!(hqb_normalize_dock_length_extra(13), 25);
         assert_eq!(hqb_normalize_dock_length_extra(198), 200);
         assert_eq!(hqb_normalize_dock_length_extra(999), 200);
     }
