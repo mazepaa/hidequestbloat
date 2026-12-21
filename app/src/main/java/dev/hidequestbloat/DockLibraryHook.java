@@ -1269,11 +1269,6 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
 
     if (relayout || apps.getWidth() != targetPanel) {
         apps.requestLayout();
-        apps.post(new Runnable() {
-            @Override public void run() {
-                if (apps.isAttachedToWindow()) resizeAdaptiveDock(apps);
-            }
-        });
         LogGate.log(TAG + ": Dock panel layout queued content=" + contentPx
                 + " panel=" + targetPanel + " measured=" + apps.getWidth());
         return;
