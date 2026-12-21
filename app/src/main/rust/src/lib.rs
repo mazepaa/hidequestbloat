@@ -709,7 +709,7 @@ mod tests {
         assert_eq!(base.panel_width, 852);
         assert_eq!(base.strip_shift, 156);
         assert_eq!(base.library_shift, 56);
-        let app_left = base.panel_width - base.content_width - base.strip_shift;
+        let app_left = base.strip_shift;
         assert_eq!(app_left + (base.content_width - 64) / 2, 444);
         assert_eq!(app_left + (base.content_width - 64)
                    + base.library_shift + 64, base.panel_width);
@@ -748,8 +748,7 @@ mod tests {
         assert_eq!(standalone.library_shift, 0);
 
         let more_icons = hqb_compute_dock_layout(72, 12, 856, 100, 0, 3600, 0, 0);
-        let app_left = more_icons.panel_width - more_icons.content_width
-            - more_icons.strip_shift;
+        let app_left = more_icons.strip_shift;
         assert_eq!(app_left, 156);
         assert!(more_icons.content_width > standalone.content_width);
     }
