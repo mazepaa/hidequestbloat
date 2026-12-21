@@ -107,7 +107,6 @@ final class DockLibraryHook {
         }
         View library = decor.findViewById(id);
         if (library == null) return;
-        libraryView = new WeakReference<View>(library);
         library.setLongClickable(true);
         library.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View view) {
@@ -1755,7 +1754,6 @@ private static void hookLibraryTouchLifecycle() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 View view = param.thisObject instanceof View ? (View) param.thisObject : null;
                 if (view == null || !isLibraryView(view)) return;
-                libraryView = new WeakReference<View>(view);
                 view.setLongClickable(true);
                 LogGate.log(TAG + ": stock Library root attached");
             }
