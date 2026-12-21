@@ -304,10 +304,10 @@ pub extern "C" fn hqb_compute_dock_layout(
     let extra = extra_width as i64;
     let max_panel = max_panel_width.max(0) as i64;
     let left = status.saturating_add(24);
-    let minimum_panel = content.saturating_add(2 * status.saturating_add(8));
-    let requested_panel = content
-        .saturating_add(2 * left)
-        .saturating_add(2 * extra);
+    // Keep a small safety margin around the actual app strip, but do not impose
+    // the old status-pill-derived floor: that made negative width adjustments inert.
+    let minimum_panel = content.saturating_add(16);
+    let requested_panel = content.saturating_add(2 * left).saturating_add(extra);
     let panel = minimum_panel.max(requested_panel.min(max_panel.max(minimum_panel)));
     let shift = (panel - content) / 2;
     HqbDockLayout {
@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(base.center_shift, 124);
 
         let wider = hqb_compute_dock_layout(64, 10, 0, 100, 200, 3600);
-        assert_eq!(wider.panel_width, 1288);
+        assert_eq!(wider.panel_width, 1088);
         let narrower = hqb_compute_dock_layout(64, 10, 0, 100, -200, 3600);
         assert_eq!(narrower.panel_width, 688);
     }
