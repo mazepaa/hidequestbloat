@@ -35,6 +35,8 @@ final class DockLibraryHook {
     private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_LIBRARY_ANCHOR = 0x7ffa0205;
+    private static final int TAG_LIBRARY_PARENT_ANCHOR = 0x7ffa0206;
+    private static final int TAG_LIBRARY_TARGET_TRANSLATION = 0x7ffa0207;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
@@ -53,6 +55,8 @@ final class DockLibraryHook {
     private static View pendingLibraryHoldRoot;
     private static Runnable pendingLibraryHold;
     private static volatile boolean libraryTouchCaptured;
+    private static volatile boolean libraryTranslationLockInstalled;
+    private static volatile boolean dockModelCountsKnown;
 
     private static volatile boolean nativeCoreLoaded;
     private static native int nativeLibraryTapDecision(long root, long nowMs);
@@ -269,6 +273,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     }
                     dockPinnedCount = decision[0];
                     dockRecentCount = decision[1];
+                    dockModelCountsKnown = true;
 
                     // Rust owns Dock ordering: pinned/recent/navigation retain their
                     // relative order and the Library slot is always the final item.
@@ -603,6 +608,7 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
         final Class<?> activityClass = Class.forName(
                 "com.oculus.panelapp.anytimeui.AnytimeUIActivity", false, cl);
         hookLibraryActivityTouch(activityClass);
+        installLibraryTranslationLock();
         XposedBridge.hookAllMethods(activityClass, "onCreate", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Activity) {
@@ -994,6 +1000,32 @@ private static Activity findActivity(Context context) {
 
 private static final int LIBRARY_SYMMETRY_SHIFT_PX = 4;
 
+/**
+ * SystemUX animates the stock Library view's translation while rebuilding the dock.
+ * Once the BarView anchor has been measured, keep writes to that one view pinned to the
+ * computed translation. This is a property invariant, not a frame poller or repeated
+ * position correction; normal touch/click handling remains on the original View.
+ */
+private static void installLibraryTranslationLock() {
+    if (libraryTranslationLockInstalled) return;
+    synchronized (DockLibraryHook.class) {
+        if (libraryTranslationLockInstalled) return;
+        XposedBridge.hookAllMethods(View.class, "setTranslationX", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if (!(param.thisObject instanceof View) || param.args == null
+                        || param.args.length == 0) return;
+                View target = (View) param.thisObject;
+                int id = libraryId;
+                if (id == 0 || target.getId() != id || findBarView(target) == null) return;
+                Object fixed = target.getTag(TAG_LIBRARY_TARGET_TRANSLATION);
+                if (fixed instanceof Float) param.args[0] = fixed;
+            }
+        });
+        libraryTranslationLockInstalled = true;
+        LogGate.log(TAG + ": Library translation lock installed");
+    }
+}
+
 /** Keep the standalone stock Library control at a fixed inset from BarView's right edge. */
 private static View findBarView(View view) {
     View current = view;
@@ -1007,6 +1039,18 @@ private static View findBarView(View view) {
     return null;
 }
 
+private static int clockTranslationForBar(View bar) {
+    if (!(bar instanceof ViewGroup)) return 0;
+    ViewGroup group = (ViewGroup) bar;
+    for (int i = 0; i < group.getChildCount(); i++) {
+        View child = group.getChildAt(i);
+        if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+            return Math.round(child.getTranslationX());
+        }
+    }
+    return 0;
+}
+
 private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     if (!(bar instanceof ViewGroup) || bar.getWidth() <= 0) return;
     int id = libraryIdFor(bar.getContext());
@@ -1014,29 +1058,35 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     View library = ((ViewGroup) bar).findViewById(id);
     if (library == null || library.getWidth() <= 0 || !library.isAttachedToWindow()) return;
 
-    // Re-anchor after every BarView/Library layout. A RecyclerView relayout or a
-    // change in the number of app tiles must never become the Library's position source.
+    // Observe the Library's direct layout parent as well as BarView. An intermediate
+    // row/RecyclerView can relayout the control without changing BarView geometry.
+    android.view.ViewParent rawParent = library.getParent();
+    if (rawParent instanceof ViewGroup && rawParent != bar) {
+        final ViewGroup parent = (ViewGroup) rawParent;
+        if (parent.getTag(TAG_LIBRARY_PARENT_ANCHOR) == null) {
+            parent.setTag(TAG_LIBRARY_PARENT_ANCHOR, Boolean.TRUE);
+            parent.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View view, int left, int top, int right,
+                        int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    View currentBar = findBarView(view);
+                    if (currentBar != null) {
+                        positionLibraryAtDockEdge(currentBar,
+                                clockTranslationForBar(currentBar));
+                    }
+                }
+            });
+        }
+    }
+
     if (bar.getTag(TAG_LIBRARY_ANCHOR) == null) {
         bar.setTag(TAG_LIBRARY_ANCHOR, Boolean.TRUE);
         bar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override public void onLayoutChange(View view, int left, int top, int right,
                     int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                if (view instanceof ViewGroup) {
-                    int currentInset = 0;
-                    ViewGroup group = (ViewGroup) view;
-                    for (int i = 0; i < group.getChildCount(); i++) {
-                        View child = group.getChildAt(i);
-                        if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
-                            currentInset = Math.round(child.getTranslationX());
-                            break;
-                        }
-                    }
-                    positionLibraryAtDockEdge(view, currentInset);
-                }
+                positionLibraryAtDockEdge(view, clockTranslationForBar(view));
             }
         });
     }
-
 
     int[] barLocation = new int[2];
     int[] libraryLocation = new int[2];
@@ -1044,17 +1094,22 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     library.getLocationOnScreen(libraryLocation);
 
     int clockInset = Math.abs(clockTranslationX);
-    int symmetryShift = LIBRARY_SYMMETRY_SHIFT_PX;
-    int rightInset = Math.max(0, clockInset - symmetryShift);
+    int rightInset = Math.max(0, clockInset - LIBRARY_SYMMETRY_SHIFT_PX);
     float targetRight = barLocation[0] + bar.getWidth() - rightInset;
     float untransformedRight = libraryLocation[0] + library.getWidth()
             - library.getTranslationX();
     float targetTranslation = targetRight - untransformedRight;
+
+    // Store the target before setting it so SystemUX animation writes are clamped
+    // to the same anchor from this point forward.
+    library.setTag(TAG_LIBRARY_TARGET_TRANSLATION, Float.valueOf(targetTranslation));
     if (Math.abs(targetTranslation - library.getTranslationX()) > 0.5f) {
         library.setTranslationX(targetTranslation);
-        LogGate.log(TAG + ": Library fixed to BarView right edge tx="
+        LogGate.log(TAG + ": Library pinned to BarView right edge tx="
                 + Math.round(targetTranslation) + " inset=" + rightInset
-                + " barWidth=" + bar.getWidth());
+                + " barWidth=" + bar.getWidth()
+                + " parent=" + (library.getParent() == null ? "none"
+                    : library.getParent().getClass().getName()));
     }
 }
 
@@ -1098,22 +1153,23 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         adapterInfo = "error:" + t;
     }
     int adapterCount = count;
-    // A successfully read adapter count is authoritative, including zero. Model counts
-    // are only a fallback when RecyclerView/its adapter is not available; taking max()
-    // here can preserve stale slots after the adapter has removed items.
-    // Library is a standalone BarView control, not an app-row slot.
-    int modelCount = dockPinnedCount + dockRecentCount
-            + (dockRecentCount > 0 ? 1 : 0);
-    if (!adapterCountKnown) count = modelCount;
-    LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
-            + " (" + adapterInfo + ") pinned=" + dockPinnedCount + " recent=" + dockRecentCount
-            + " widthSlots=" + count);
-
-    View bar = apps;
-    while (bar.getParent() instanceof View) {
-        bar = (View) bar.getParent();
-        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
+    // The ViewModel's Rust policy counts only real app entries. RecyclerView's item
+    // count also contains divider, Library and navigation rows, which are not icon slots.
+    if (dockModelCountsKnown) {
+        count = Math.max(0, dockPinnedCount + dockRecentCount);
+    } else if (adapterCountKnown) {
+        int structuralRows = 2 + (dockRecentCount > 0 ? 1 : 0); // Library, navigation, divider
+        count = Math.max(0, adapterCount - structuralRows);
+    } else {
+        count = 0;
     }
+    LogGate.log(TAG + ": adaptive Dock app counts adapter=" + adapterCount
+            + " (" + adapterInfo + ") pinned=" + dockPinnedCount
+            + " recent=" + dockRecentCount + " appSlots=" + count
+            + " modelKnown=" + dockModelCountsKnown);
+
+    View bar = findBarView(apps);
+    if (bar == null) bar = apps;
     int statusRight = 0;
     int edgeInset = 0;
     if (bar instanceof ViewGroup) {
@@ -1125,80 +1181,69 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             }
         }
     }
+    final int libraryId = libraryIdFor(apps.getContext());
+    View libraryView = libraryId != 0 && bar instanceof ViewGroup
+            ? ((ViewGroup) bar).findViewById(libraryId) : null;
+    final int libraryWidth = libraryView != null && libraryView.getVisibility() == View.VISIBLE
+            ? Math.max(0, libraryView.getWidth()) : 0;
     if (count < 1) {
         positionLibraryAtDockEdge(bar, edgeInset);
         return;
     }
 
-    final int libraryId = libraryIdFor(apps.getContext());
-    boolean libraryInApps = false;
-    int slotWidth = 0;
-    View firstVisible = null;
-    View secondVisible = null;
+    // Determine tile width and pitch from app-sized children. Narrow divider views
+    // are excluded; the final tile contributes its width, not another full pitch.
+    int tileWidth = 0;
+    java.util.ArrayList<View> tileCandidates = new java.util.ArrayList<>();
     for (int i = 0; i < apps.getChildCount(); i++) {
         View child = apps.getChildAt(i);
-        if (child == null) continue;
-        if (libraryId != 0 && child.getId() == libraryId) {
-            libraryInApps = true;
-            continue;
-        }
-        if (child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
-        if (firstVisible == null) firstVisible = child;
-        else if (secondVisible == null) secondVisible = child;
-    }
-    // Some Horizon builds expose Library as an adapter row; remove that slot from
-    // the app count. The control itself is positioned independently against BarView.
-    if (adapterCountKnown && libraryInApps) count = Math.max(0, count - 1);
-    if (firstVisible != null) {
-        slotWidth = firstVisible.getWidth();
-        ViewGroup.LayoutParams childLp = firstVisible.getLayoutParams();
+        if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0
+                || (libraryId != 0 && child.getId() == libraryId)) continue;
+        int measured = child.getWidth();
+        ViewGroup.LayoutParams childLp = child.getLayoutParams();
         if (childLp instanceof ViewGroup.MarginLayoutParams) {
             ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) childLp;
-            slotWidth += margins.leftMargin + margins.rightMargin;
+            measured += margins.leftMargin + margins.rightMargin;
         }
+        tileWidth = Math.max(tileWidth, measured);
+        tileCandidates.add(child);
     }
-    // RecyclerView item decorations/spacing are not part of child LayoutParams.
-    // When two tiles are laid out, use their actual pitch so 10+ items do not
-    // silently consume the notification/status area.
-    if (firstVisible != null && secondVisible != null) {
-        int pitch = Math.abs(secondVisible.getLeft() - firstVisible.getLeft());
-        if (pitch > slotWidth) slotWidth = pitch;
-    }
-    if (slotWidth <= 0) {
+    if (tileWidth <= 0) {
         positionLibraryAtDockEdge(bar, edgeInset);
         return;
     }
 
-    // The RecyclerView may attach only the currently visible tiles. Use the adapter/model
-    // count as the minimum full-content width so additional recent apps expand the panel
-    // instead of being clipped to the old viewport. Keep a larger measured extent if present.
-    int contentLeft = Integer.MAX_VALUE;
-    int contentRight = 0;
-    for (int i = 0; i < apps.getChildCount(); i++) {
-        View child = apps.getChildAt(i);
-        if (child == null || child.getVisibility() != View.VISIBLE
-                || (libraryId != 0 && child.getId() == libraryId)) continue;
-        contentLeft = Math.min(contentLeft, child.getLeft());
-        contentRight = Math.max(contentRight, child.getRight());
+    int pitch = Integer.MAX_VALUE;
+    for (int i = 0; i < tileCandidates.size(); i++) {
+        View first = tileCandidates.get(i);
+        if (first.getWidth() * 4 < tileWidth * 3) continue;
+        for (int k = i + 1; k < tileCandidates.size(); k++) {
+            View second = tileCandidates.get(k);
+            if (second.getWidth() * 4 < tileWidth * 3) continue;
+            int distance = Math.abs(second.getLeft() - first.getLeft());
+            if (distance > 0) pitch = Math.min(pitch, distance);
+        }
     }
-    final int visibleContentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
-            ? contentRight - contentLeft : 0;
+    if (pitch == Integer.MAX_VALUE) pitch = tileWidth;
+    pitch = Math.max(tileWidth, pitch);
+
+    long appContentLong = (long) tileWidth + (long) Math.max(0, count - 1) * pitch;
+    long combinedContentLong = appContentLong + libraryWidth;
+    final int combinedContentWidth = (int) Math.min(Integer.MAX_VALUE, combinedContentLong);
     final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
     if (appsLp == null) {
         positionLibraryAtDockEdge(bar, edgeInset);
         return;
     }
 
-    // Library is not part of the app strip. Rust receives only app-row geometry;
-    // the stock Library control is anchored separately to BarView's right edge.
-    int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
-            statusRight, configuredDockLengthExtra(), 0, edgeInset);
+    // Pass the combined app + Library extent. Rust separates the Library slot and
+    // centres the real app tiles while keeping enough clearance at the right edge.
+    int[] geometry = nativeComputeDockLayout(pitch, count, combinedContentWidth,
+            statusRight, configuredDockLengthExtra(), libraryWidth, edgeInset);
     if (geometry == null || geometry.length < 4) return;
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
-    // Give the app strip the panel width and centre only app icons. Library is anchored
-    // independently to BarView after the strip's new geometry is applied.
     final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
@@ -1216,15 +1261,17 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
     if (changed) {
         apps.requestLayout();
-        LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
+        LogGate.log(TAG + ": adaptive Dock centred app strip appContent="
+                + (contentPx - libraryWidth) + " combinedContent=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
+                + " libraryWidth=" + libraryWidth + " pitch=" + pitch
                 + " edgeInset=" + edgeInset + " items=" + count
                 + " padLeft=" + apps.getPaddingLeft()
                 + " stripTx=" + apps.getTranslationX()
                 + " davW=" + apps.getWidth());
     }
     positionLibraryAtDockEdge(bar, edgeInset);
-    requestOuterPanelResize(apps, contentPx, 0, edgeInset);
+    requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
 }
 
 /**
