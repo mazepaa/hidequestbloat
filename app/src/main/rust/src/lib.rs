@@ -229,9 +229,122 @@ pub unsafe extern "C" fn hqb_patch_particle_effects(
 }
 
 
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+#[derive(Clone, Copy)]
+struct TapState {
+    last_tap_ms: u64,
+}
+
+static LIBRARY_TAPS: OnceLock<Mutex<HashMap<u64, TapState>>> = OnceLock::new();
+
+fn library_taps() -> &'static Mutex<HashMap<u64, TapState>> {
+    LIBRARY_TAPS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Returns 0 for a duplicate event, 1 for a first tap, 2 for a double tap.
+#[no_mangle]
+pub extern "C" fn hqb_library_tap_decision(
+    root: u64,
+    now_ms: u64,
+    duplicate_guard_ms: u64,
+    double_tap_ms: u64,
+) -> i32 {
+    if root == 0 || double_tap_ms < duplicate_guard_ms {
+        return -1;
+    }
+    let Ok(mut taps) = library_taps().lock() else {
+        return -2;
+    };
+    if let Some(previous) = taps.get(&root).copied() {
+        let elapsed = now_ms.saturating_sub(previous.last_tap_ms);
+        if elapsed < duplicate_guard_ms {
+            return 0;
+        }
+        if elapsed <= double_tap_ms {
+            taps.remove(&root);
+            return 2;
+        }
+    }
+    taps.insert(root, TapState { last_tap_ms: now_ms });
+    1
+}
+
+#[no_mangle]
+pub extern "C" fn hqb_library_tap_reset(root: u64) {
+    if let Ok(mut taps) = library_taps().lock() {
+        taps.remove(&root);
+    }
+}
+
+#[repr(C)]
+pub struct HqbDockLayout {
+    pub content_width: i32,
+    pub panel_width: i32,
+    pub center_shift: i32,
+}
+
+/// Compute the full-width dock strip and centered panel geometry.
+#[no_mangle]
+pub extern "C" fn hqb_compute_dock_layout(
+    slot_width: i32,
+    item_count: i32,
+    visible_content_width: i32,
+    status_right: i32,
+    extra_width: i32,
+    max_panel_width: i32,
+) -> HqbDockLayout {
+    let slot = slot_width.max(0) as i64;
+    let count = item_count.max(0) as i64;
+    let visible = visible_content_width.max(0) as i64;
+    let content = visible.max(slot.saturating_mul(count));
+    let status = status_right.max(0) as i64;
+    let extra = extra_width as i64;
+    let max_panel = max_panel_width.max(0) as i64;
+    let left = status.saturating_add(24);
+    let minimum_panel = content.saturating_add(2 * status.saturating_add(8));
+    let requested_panel = content
+        .saturating_add(2 * left)
+        .saturating_add(2 * extra);
+    let panel = minimum_panel.max(requested_panel.min(max_panel.max(minimum_panel)));
+    let shift = (panel - content) / 2;
+    HqbDockLayout {
+        content_width: content.min(i32::MAX as i64) as i32,
+        panel_width: panel.min(i32::MAX as i64) as i32,
+        center_shift: shift.min(i32::MAX as i64) as i32,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn library_tap_state_machine_distinguishes_single_double_and_duplicate() {
+        hqb_library_tap_reset(77);
+        assert_eq!(hqb_library_tap_decision(77, 1000, 85, 360), 1);
+        assert_eq!(hqb_library_tap_decision(77, 1050, 85, 360), 0);
+        assert_eq!(hqb_library_tap_decision(77, 1200, 85, 360), 2);
+        assert_eq!(hqb_library_tap_decision(77, 1300, 85, 360), 1);
+        assert_eq!(hqb_library_tap_decision(77, 1700, 85, 360), 1);
+        hqb_library_tap_reset(77);
+    }
+
+    #[test]
+    fn dock_layout_centres_unbounded_item_count_and_applies_signed_extra_width() {
+        let base = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600);
+        assert_eq!(base.content_width, 640);
+        assert_eq!(base.panel_width, 888);
+        assert_eq!(base.center_shift, 124);
+
+        let wider = hqb_compute_dock_layout(64, 10, 0, 100, 200, 3600);
+        assert_eq!(wider.panel_width, 1288);
+        let narrower = hqb_compute_dock_layout(64, 10, 0, 100, -200, 3600);
+        assert_eq!(narrower.panel_width, 688);
+    }
 
     #[test]
     fn accepts_valid_fbclay_header() {
