@@ -519,12 +519,15 @@ pub extern "C" fn hqb_compute_dock_layout(
     let library = (library_width.max(0) as i64).min(content);
     let apps = content - library;
     let status = status_right.max(0) as i64;
-    let inset = edge_inset.max(0) as i64;
+    // Mirror the clock's signed horizontal translation: a clock shifted left
+    // requires the Library control to extend right by the same amount.
+    let inset = edge_inset as i64;
+    let inset_magnitude = inset.saturating_abs();
     let extra = extra_width as i64;
     let max_panel = (max_panel_width.max(0) as i64).max(content);
     const GAP: i64 = 24;
-    let base_start = status.saturating_add(inset).saturating_add(GAP);
-    let min_start = status.saturating_add(inset).saturating_add(8);
+    let base_start = status.saturating_add(inset_magnitude).saturating_add(GAP);
+    let min_start = status.saturating_add(inset_magnitude).saturating_add(8);
     let min_panel = apps.saturating_add(2 * min_start);
     let requested = apps.saturating_add(2 * base_start).saturating_add(extra);
     let panel = requested.max(min_panel).min(max_panel.max(min_panel));
@@ -686,12 +689,29 @@ mod tests {
         assert_eq!(narrower.strip_shift, 44);
         assert_eq!(narrower.library_shift, 44);
 
-        // The Library inset equals the clock inset (20 px on both sides).
+        // A positive clock translation is mirrored as an inset on the right.
         let inset = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600, 64, 20);
-        assert_eq!(inset.panel_width, 864); // 576 + 2 * (100 + 20 + 24)
+        assert_eq!(inset.panel_width, 864); // 576 + 2 * (100 + abs(20) + 24)
         assert_eq!(inset.panel_width - 640 - inset.strip_shift, 144); // app row left
         assert_eq!(144 + 576 / 2, 864 / 2);
-        assert_eq!(144 + 576 + inset.library_shift + 64, 864 - 20); // right inset
+        assert_eq!(144 + 576 + inset.library_shift + 64, 864 - 20);
+
+        // A clock translated left must move the Library right, not discard the sign.
+        let clock_left = hqb_compute_dock_layout(64, 10, 0, 100, 0, 3600, 64, -20);
+        assert_eq!(clock_left.panel_width, 864);
+        let app_left = clock_left.panel_width - clock_left.content_width - clock_left.strip_shift;
+        assert_eq!(app_left + (clock_left.content_width - 64) / 2,
+                   clock_left.panel_width / 2);
+        assert_eq!(app_left + (clock_left.content_width - 64)
+                   + clock_left.library_shift + 64, clock_left.panel_width + 20);
+
+        // Adding icons expands the app row while keeping its centre fixed.
+        let more_icons = hqb_compute_dock_layout(64, 12, 0, 100, 0, 3600, 64, -20);
+        let more_app_left = more_icons.panel_width - more_icons.content_width
+            - more_icons.strip_shift;
+        assert_eq!(more_app_left + (more_icons.content_width - 64) / 2,
+                   more_icons.panel_width / 2);
+        assert!(more_icons.content_width > clock_left.content_width);
     }
 
     #[test]
