@@ -31,6 +31,48 @@ static std::atomic<bool> g_logging{false};
 #define LOGW(...) do { if (g_logging.load()) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__); } while (0)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
+extern "C" int32_t hqb_validate_fbclay_header(const uint8_t* data, size_t len, uint32_t* index_out);
+extern "C" int32_t hqb_recolour_mesh(uint8_t* data, size_t len, size_t expected_len,
+        size_t colour_offset, size_t vertex_count, size_t stride,
+        uint8_t red, uint8_t green, uint8_t blue);
+extern "C" int32_t hqb_patch_entry_scene(uint8_t* data, size_t len);
+extern "C" int32_t hqb_patch_transition_scene(uint8_t* data, size_t len);
+extern "C" int32_t hqb_patch_particle_effects(uint8_t* data, size_t len,
+        uint8_t snowflakes_disabled, uint8_t wind_disabled);
+extern "C" int32_t hqb_library_tap_decision(uint64_t root, uint64_t now_ms);
+extern "C" void hqb_library_tap_reset(uint64_t root);
+extern "C" uint64_t hqb_library_double_tap_timeout_ms();
+extern "C" uint64_t hqb_library_hold_timeout_ms();
+extern "C" float hqb_library_touch_slop(float platform_slop, float density);
+extern "C" int32_t hqb_library_hold_begin(uint64_t root, uint64_t now_ms, float x, float y);
+extern "C" int32_t hqb_library_hold_move(uint64_t root, float x, float y, float slop);
+extern "C" void hqb_library_hold_end(uint64_t root);
+extern "C" int32_t hqb_library_hold_expired(uint64_t root, uint64_t now_ms);
+extern "C" int32_t hqb_library_was_recently_held(uint64_t root, uint64_t now_ms);
+extern "C" int32_t hqb_is_library_hidden_id(const uint8_t* data, size_t len);
+struct HqbDockLayout {
+    int32_t content_width;
+    int32_t panel_width;
+    int32_t strip_shift;
+    int32_t library_shift;
+};
+struct HqbStringView {
+    const uint8_t* data;
+    size_t len;
+};
+extern "C" int32_t hqb_group_task_candidates(const HqbStringView* packages,
+        const int32_t* task_ids, size_t count, int32_t* group_out, uint32_t* group_count_out);
+extern "C" uint8_t hqb_is_hidden_package(const uint8_t* value, size_t len);
+extern "C" uint8_t hqb_contains_hidden_package(const uint8_t* value, size_t len);
+extern "C" uint8_t hqb_is_lightning_package(const uint8_t* value, size_t len);
+extern "C" int32_t hqb_filter_packages(const HqbStringView* packages, size_t count, uint8_t* keep_out);
+extern "C" int32_t hqb_filter_dock_items(const HqbStringView* packages, const HqbStringView* kinds,
+        size_t count, uint8_t* keep_out, uint32_t* pinned_count_out, uint32_t* recent_count_out);
+extern "C" int32_t hqb_order_dock_items(const HqbStringView* kinds, size_t count, int32_t* order_out);
+extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t item_count,
+        int32_t visible_content_width, int32_t status_right, int32_t extra_width,
+        int32_t max_panel_width, int32_t library_width, int32_t edge_inset);
+
 namespace {
 
 // RGB written into every recoloured vertex; set from the module setting before patching.
@@ -117,70 +159,13 @@ void write_u32(uint8_t* p, uint32_t v) {
 }
 
 bool patch_sky_paint_mesh(std::vector<uint8_t>& raw) {
-    // Exact layout verified against the supplied Quest 3S VrShell build:
-    // MESH block 179, 1,529 vertices, 20-byte stride, RGBA8 at byte 17,616.
-    // Fail closed on any firmware/layout change; never guess a stream offset.
-    if (raw.size() != 48192 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-
-    for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
-        const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-
-    // The selected transition colour is written into this mesh; compression
-    // this build's original Zstd frame length; the original FBCLAY index stays put.
-    for (size_t i = 0; i < kSkyPaintVertexCount; ++i) {
-        const size_t offset = kSkyPaintColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = g_target_rgb[0];
-        raw[offset + 1] = g_target_rgb[1];
-        raw[offset + 2] = g_target_rgb[2];
-        raw[offset + 3] = 0xff;
-    }
-    return true;
+    return hqb_recolour_mesh(raw.data(), raw.size(), 48192,
+            kSkyPaintColorOffset, kSkyPaintVertexCount, kSkyPaintVertexStride,
+            g_target_rgb[0], g_target_rgb[1], g_target_rgb[2]) == 0;
 }
 
 bool patch_entry_scene(std::vector<uint8_t>& raw) {
-    // Apply the selected transition tint and recolour all three known
-    // Pathway_1p meshes. Any purple left visible points to a texture/material path.
-    std::string source(raw.begin(), raw.end());
-    const std::string original =
-            R"("x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0)";
-    const std::string replacement =
-            R"("x":1.0000000000000000,"y":0.0000000000000000,"z":0.00,"w":0.0)";
-    if (original.size() != replacement.size()) return false;
-    const size_t found = source.find(original);
-    if (found == std::string::npos ||
-        source.find(original, found + 1) != std::string::npos) return false;
-    std::memcpy(raw.data() + found, replacement.data(), replacement.size());
-
-    // Normalize only pathway_light_sky's near-1 scale (visually identical).
-    // This creates enough room in the original frame for the optional lower-sky
-    // collapse plus a valid 8-byte-or-larger Zstd skippable padding frame.
-    source.assign(raw.begin(), raw.end());
-    const std::string sky_marker = R"("name":"pathway_light_sky")";
-    const size_t sky_entity = source.find(sky_marker);
-    if (sky_entity == std::string::npos ||
-        source.find(sky_marker, sky_entity + sky_marker.size()) != std::string::npos)
-        return false;
-    const std::string original_scale =
-            R"("localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896})";
-    const std::string normalized_scale =
-            R"("localScale":{"x":1.0000000000000000,"y":1.0,"z":1.0000000000000000})";
-    if (original_scale.size() != normalized_scale.size()) return false;
-    const size_t scale_at = source.find(original_scale, sky_entity);
-    const size_t next_entity = source.find(R"({"id":)", sky_entity + sky_marker.size());
-    if (scale_at == std::string::npos ||
-        (next_entity != std::string::npos && scale_at > next_entity)) return false;
-    std::memcpy(raw.data() + scale_at, normalized_scale.data(), normalized_scale.size());
-
-    return true;
+    return hqb_patch_entry_scene(raw.data(), raw.size()) == 0;
 }
 
 bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
@@ -212,135 +197,27 @@ bool try_collapse_entry_sky(std::vector<uint8_t>& raw) {
 }
 
 bool patch_transition_scene(std::vector<uint8_t>& raw) {
-    // Pathway_3p contains Three_Dots and splashlogo. Hide only its white dome.
-    if (raw.size() != 24377) return false;
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = R"("name":"sky_paint_dark")";
-    const size_t entity = source.find(marker);
-    if (entity == std::string::npos ||
-        source.find(marker, entity + marker.size()) != std::string::npos) return false;
-    const std::string original =
-            R"("localScale":{"x":1.0,"y":0.9999999403953552,"z":1.0})";
-    const std::string hidden =
-            R"("localScale":{"x":0.0,"y":0.0000000000000000,"z":0.0})";
-    if (original.size() != hidden.size()) return false;
-    const size_t scale = source.find(original, entity);
-    const size_t next_entity = source.find(R"({"id":)", entity + marker.size());
-    if (scale == std::string::npos ||
-        (next_entity != std::string::npos && scale > next_entity) ||
-        source.find(original, scale + original.size()) != std::string::npos) return false;
-    std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
-    return true;
+    return hqb_patch_transition_scene(raw.data(), raw.size()) == 0;
 }
 
 bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
-    // The pathway_light_sky.fbx mesh is a separate dome from sky_paint.fbx.
-    // In this Quest 3S build it is MESH block 226: 1,558 vertices, 20-byte
-    // stride, RGBA8 at byte 17,648. Validate every original color before edit.
-    if (raw.size() != 48800 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
-        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-    for (size_t i = 0; i < kPathwayLightSkyVertexCount; ++i) {
-        const size_t offset = kPathwayLightSkyColorOffset + i * kSkyPaintVertexStride;
-        raw[offset] = g_target_rgb[0];
-        raw[offset + 1] = g_target_rgb[1];
-        raw[offset + 2] = g_target_rgb[2];
-        raw[offset + 3] = 0xff;
-    }
-    return true;
+    return hqb_recolour_mesh(raw.data(), raw.size(), 48800,
+            kPathwayLightSkyColorOffset, kPathwayLightSkyVertexCount,
+            kSkyPaintVertexStride, g_target_rgb[0], g_target_rgb[1],
+            g_target_rgb[2]) == 0;
 }
 
 bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
-    // Pathway_1p entity pathway_light_floor resolves to the flat floor mesh:
-    // FBCLAY block 157, 1,090 vertices, 20-byte stride, RGBA8 at byte 12,240.
-    // Validate the supplied Quest 3S layout before changing any vertex colors.
-    if (raw.size() != 34032 || raw.size() < 8 ||
-        std::memcmp(raw.data() + 4, "MESH", 4) != 0) {
-        return false;
-    }
-    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
-        const size_t offset = kPathwayLightFloorColorOffset + i * kMeshVertexStride;
-        if (offset + 4 > raw.size() ||
-            raw[offset] != 0xff || raw[offset + 1] != 0xff ||
-            raw[offset + 2] != 0xff || raw[offset + 3] != 0xff) {
-            return false;
-        }
-    }
-    // The selected transition colour recompresses to this block's
-    // exact original Zstd frame length, preserving every subsequent FBCLAY offset.
-    for (size_t i = 0; i < kPathwayLightFloorVertexCount; ++i) {
-        const size_t offset = kPathwayLightFloorColorOffset + i * kMeshVertexStride;
-        raw[offset] = g_target_rgb[0];
-        raw[offset + 1] = g_target_rgb[1];
-        raw[offset + 2] = g_target_rgb[2];
-        raw[offset + 3] = 0xff;
-    }
-    return true;
-}
-
-bool patch_named_group_scale(std::vector<uint8_t>& raw, const char* group_name) {
-    const std::string source(raw.begin(), raw.end());
-    const std::string marker = std::string("\"name\":\"") + group_name + "\"";
-    const size_t group = source.find(marker);
-    if (group == std::string::npos ||
-        source.find(marker, group + marker.size()) != std::string::npos) return false;
-    const size_t next_entity = source.find(R"({"id":)", group + marker.size());
-    const size_t entity_end = next_entity == std::string::npos ? source.size() : next_entity;
-
-    const std::string original = R"("localScale":{"x":1.0,"y":1.0,"z":1.0})";
-    const std::string hidden = R"("localScale":{"x":0.0,"y":0.0,"z":0.0})";
-    const size_t scale = source.find(original, group);
-    if (scale == std::string::npos || scale >= entity_end ||
-        source.find(original, scale + original.size()) < entity_end ||
-        original.size() != hidden.size()) return false;
-
-    // Zeroing the hidden root's position as well improves compression without
-    // changing the rendered result; retain every numeric token's exact byte length.
-    const size_t position = source.find(R"("localPosition":{"x":)", group);
-    if (position == std::string::npos || position >= entity_end) return false;
-    const size_t position_end = source.find('}', position);
-    if (position_end == std::string::npos || position_end >= entity_end) return false;
-    std::string position_json = source.substr(position, position_end - position + 1);
-    for (const char* axis : {"x", "y", "z"}) {
-        const std::string key = std::string("\"") + axis + "\":";
-        const size_t key_at = position_json.find(key);
-        if (key_at == std::string::npos) return false;
-        const size_t value_at = key_at + key.size();
-        const size_t value_end = position_json.find_first_of(",}", value_at);
-        if (value_end == std::string::npos) return false;
-        const std::string number = position_json.substr(value_at, value_end - value_at);
-        if (number.empty()) return false;
-        const std::string zero = number.find('.') != std::string::npos
-                ? (number.size() >= 2 ? "0." + std::string(number.size() - 2, '0') : std::string())
-                : std::string(number.size(), '0');
-        if (zero.size() != number.size()) return false;
-        position_json.replace(value_at, value_end - value_at, zero);
-    }
-    if (position_json.size() != position_end - position + 1) return false;
-
-    std::memcpy(raw.data() + scale, hidden.data(), hidden.size());
-    std::memcpy(raw.data() + position, position_json.data(), position_json.size());
-    return true;
+    return hqb_recolour_mesh(raw.data(), raw.size(), 34032,
+            kPathwayLightFloorColorOffset, kPathwayLightFloorVertexCount,
+            kMeshVertexStride, g_target_rgb[0], g_target_rgb[1],
+            g_target_rgb[2]) == 0;
 }
 
 bool patch_particle_effects(std::vector<uint8_t>& raw,
                            bool snowflakes_disabled, bool wind_disabled) {
-    // Two separate snowflake roots and one side-wind root; leave all meshes/materials intact.
-    if (raw.size() != 21583) return false;
-    if (snowflakes_disabled &&
-        (!patch_named_group_scale(raw, "particles_group1") ||
-         !patch_named_group_scale(raw, "particles_group2"))) return false;
-    if (wind_disabled && !patch_named_group_scale(raw, "wind_group")) return false;
-    return snowflakes_disabled || wind_disabled;
+    return hqb_patch_particle_effects(raw.data(), raw.size(),
+            snowflakes_disabled ? 1 : 0, wind_disabled ? 1 : 0) == 0;
 }
 
 bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t capacity,
@@ -394,15 +271,10 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, bool animation_enabled, bool snowflakes_disabled,
                    bool upper_clouds_disabled, bool wind_disabled) {
-    static const char magic[] = "FBCLAYPACKAGE01";
-    if (!input || input_size < kHeaderSize ||
-        std::memcmp(input, magic, sizeof(magic)) != 0) {
-        error = "Invalid FBCLAY header";
-        return false;
-    }
-    const uint32_t old_index = read_u32(input + 16);
-    if (old_index < kHeaderSize || old_index >= input_size) {
-        error = "Invalid FBCLAY index offset";
+    uint32_t old_index = 0;
+    const int32_t header_status = hqb_validate_fbclay_header(input, input_size, &old_index);
+    if (header_status != 0) {
+        error = "Invalid FBCLAY header (Rust validation " + std::to_string(header_status) + ")";
         return false;
     }
 
@@ -459,12 +331,15 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
             if (block == kEntrySceneBlock) {
-                ok = patch_entry_scene(raw);
+                // Rewritten only when the transition is customised.
+                ok = !animation_enabled || patch_entry_scene(raw);
                 if (ok) {
-                    entry_scene_fallback = raw; // known-good tint-only scene
-                    optional_sky_collapse = try_collapse_entry_sky(raw);
+                    entry_scene = entry_scene || animation_enabled;
+                    if (animation_enabled) {
+                        entry_scene_fallback = raw; // known-good tint-only scene
+                        optional_sky_collapse = try_collapse_entry_sky(raw);
+                    }
                 }
-                entry_scene = ok;
             } else if (block == kTransitionSceneBlock) {
                 ok = patch_transition_scene(raw);
                 transition_scene = ok;
@@ -516,8 +391,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     if (fits_original_frame(produced)) break;
                 }
                 if (optional_sky_collapse && !fits_original_frame(produced)) {
-                    // The optional lower-layer experiment did not fit. Restore the
-                    // proven tint-only scene and keep all other FBCLAY modifications.
+                    // The optional lower-layer edit did not fit. Restore the proven
+                    // tint-only scene and keep all other FBCLAY modifications.
                     raw.swap(entry_scene_fallback);
                     for (const int level : kCandidateLevels) {
                         produced = ZSTD_compress(compressed.data(), bound,
@@ -647,7 +522,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             const size_t out_at = output.size();
             output.resize(out_at + 5);
             output[out_at] = 0x90;
-            write_u32(output.data() + out_at + 1, raw_size);
+            // Rewritten blocks can change the decoded length, so the block always declares
+            // the size it actually carries rather than the original one.
+            write_u32(output.data() + out_at + 1, static_cast<uint32_t>(raw.size()));
             output.insert(output.end(), compressed.begin(), compressed.begin() + compressed_size);
 
             // Pad back to the original frame length with a skippable frame, which zstd
@@ -678,7 +555,17 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched)) {
-        error = "FBCLAY block table did not match the expected VrShell build or fisheye texture layout";
+        // Name the failing condition: the generic message made a rejection undiagnosable.
+        error = "FBCLAY block table did not match the expected VrShell build ("
+                "blocks=" + std::to_string(block) +
+                " cursor_ok=" + std::to_string(cursor == old_index ? 1 : 0) +
+                " entry_scene=" + std::to_string(entry_scene ? 1 : 0) +
+                " transition_scene=" + std::to_string(transition_scene ? 1 : 0) +
+                " sky_paint_mesh=" + std::to_string(sky_paint_mesh ? 1 : 0) +
+                " floor_mesh=" + std::to_string(pathway_light_floor_mesh ? 1 : 0) +
+                " sky_mesh=" + std::to_string(pathway_light_sky_mesh ? 1 : 0) +
+                " snowflakes=" + std::to_string(snowflakes_patched ? 1 : 0) +
+                " wind=" + std::to_string(wind_patched ? 1 : 0) + ")";
         return false;
     }
 
@@ -1258,3 +1145,258 @@ Java_dev_hidequestbloat_VrshellPathway_nativeStartWatcher(JNIEnv*, jclass) {
     LOGI("in-process asset replacement watcher started");
     return JNI_TRUE;
 }
+
+/** Rust-backed Library tap state machine, shared by every nested dock view. */
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryTapDecision(
+        JNIEnv*, jclass, jlong root, jlong now_ms) {
+    return static_cast<jint>(hqb_library_tap_decision(
+            static_cast<uint64_t>(root), static_cast<uint64_t>(now_ms)));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryTapReset(
+        JNIEnv*, jclass, jlong root) {
+    hqb_library_tap_reset(static_cast<uint64_t>(root));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryDoubleTapTimeoutMs(JNIEnv*, jclass) {
+    return static_cast<jlong>(hqb_library_double_tap_timeout_ms());
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryHoldTimeoutMs(JNIEnv*, jclass) {
+    return static_cast<jlong>(hqb_library_hold_timeout_ms());
+}
+
+extern "C" JNIEXPORT jfloat JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryTouchSlop(
+        JNIEnv*, jclass, jfloat platform_slop, jfloat density) {
+    return hqb_library_touch_slop(platform_slop, density);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryHoldBegin(
+        JNIEnv*, jclass, jlong root, jlong now_ms, jfloat x, jfloat y) {
+    return hqb_library_hold_begin(static_cast<uint64_t>(root),
+            static_cast<uint64_t>(now_ms), x, y);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryHoldMove(
+        JNIEnv*, jclass, jlong root, jfloat x, jfloat y, jfloat slop) {
+    return hqb_library_hold_move(static_cast<uint64_t>(root), x, y, slop);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryHoldEnd(
+        JNIEnv*, jclass, jlong root) {
+    hqb_library_hold_end(static_cast<uint64_t>(root));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryHoldExpired(
+        JNIEnv*, jclass, jlong root, jlong now_ms) {
+    return hqb_library_hold_expired(static_cast<uint64_t>(root),
+            static_cast<uint64_t>(now_ms));
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryWasRecentlyHeld(
+        JNIEnv*, jclass, jlong root, jlong now_ms) {
+    return hqb_library_was_recently_held(static_cast<uint64_t>(root),
+            static_cast<uint64_t>(now_ms)) != 0
+            ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeIsLibraryHiddenId(
+        JNIEnv* env, jclass, jstring value) {
+    if (value == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(value, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const auto len = std::strlen(chars);
+    const bool hidden = hqb_is_library_hidden_id(
+            reinterpret_cast<const uint8_t*>(chars), len) != 0;
+    env->ReleaseStringUTFChars(value, chars);
+    return hidden ? JNI_TRUE : JNI_FALSE;
+}
+
+/** Returns [contentWidth, panelWidth, stripShift, libraryShift], calculated in Rust. */
+extern "C" JNIEXPORT jintArray JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeComputeDockLayout(
+        JNIEnv* env, jclass, jint slot_width, jint item_count,
+        jint visible_content_width, jint status_right, jint extra_width,
+        jint library_width, jint edge_inset) {
+    const HqbDockLayout layout = hqb_compute_dock_layout(
+            slot_width, item_count, visible_content_width, status_right, extra_width, 3600,
+            library_width, edge_inset);
+    jint values[4] = {layout.content_width, layout.panel_width,
+                      layout.strip_shift, layout.library_shift};
+    jintArray result = env->NewIntArray(4);
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, 4, values);
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+namespace {
+bool read_java_strings(JNIEnv* env, jobjectArray array,
+                       std::vector<std::string>& storage,
+                       std::vector<HqbStringView>& views) {
+    if (array == nullptr) return false;
+    const jsize count = env->GetArrayLength(array);
+    storage.clear();
+    views.clear();
+    storage.reserve(static_cast<size_t>(count));
+    views.reserve(static_cast<size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+        auto value = static_cast<jstring>(env->GetObjectArrayElement(array, i));
+        if (env->ExceptionCheck()) return false;
+        if (value == nullptr) {
+            storage.emplace_back();
+            continue;
+        }
+        const char* chars = env->GetStringUTFChars(value, nullptr);
+        if (chars == nullptr) {
+            env->DeleteLocalRef(value);
+            return false;
+        }
+        storage.emplace_back(chars);
+        env->ReleaseStringUTFChars(value, chars);
+        env->DeleteLocalRef(value);
+    }
+    for (const auto& value : storage) {
+        views.push_back(HqbStringView{
+                reinterpret_cast<const uint8_t*>(value.data()), value.size()});
+    }
+    return true;
+}
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeIsHiddenPackage(JNIEnv* env, jclass, jstring input) {
+    if (input == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(input, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const std::string value(chars);
+    env->ReleaseStringUTFChars(input, chars);
+    return hqb_is_hidden_package(reinterpret_cast<const uint8_t*>(value.data()), value.size())
+            ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeContainsHiddenPackage(JNIEnv* env, jclass, jstring input) {
+    if (input == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(input, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const std::string value(chars);
+    env->ReleaseStringUTFChars(input, chars);
+    return hqb_contains_hidden_package(reinterpret_cast<const uint8_t*>(value.data()), value.size())
+            ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeIsLightningPackage(JNIEnv* env, jclass, jstring input) {
+    if (input == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(input, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const std::string value(chars);
+    env->ReleaseStringUTFChars(input, chars);
+    return hqb_is_lightning_package(reinterpret_cast<const uint8_t*>(value.data()), value.size())
+            ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jbooleanArray JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeFilterPackages(
+        JNIEnv* env, jclass, jobjectArray package_names) {
+    std::vector<std::string> package_storage;
+    std::vector<HqbStringView> packages;
+    if (!read_java_strings(env, package_names, package_storage, packages)) return nullptr;
+    std::vector<uint8_t> keep(packages.size(), 0);
+    const int32_t status = hqb_filter_packages(packages.data(), packages.size(), keep.data());
+    if (status != 0) return nullptr;
+    std::vector<jboolean> values(keep.size());
+    for (size_t i = 0; i < keep.size(); ++i) values[i] = keep[i] ? JNI_TRUE : JNI_FALSE;
+    jbooleanArray result = env->NewBooleanArray(static_cast<jsize>(values.size()));
+    if (result == nullptr) return nullptr;
+    if (!values.empty()) env->SetBooleanArrayRegion(result, 0,
+            static_cast<jsize>(values.size()), values.data());
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeFilterDockItems(
+        JNIEnv* env, jclass, jobjectArray package_names, jobjectArray item_kind_names) {
+    std::vector<std::string> package_storage;
+    std::vector<std::string> kind_storage;
+    std::vector<HqbStringView> packages;
+    std::vector<HqbStringView> kinds;
+    if (!read_java_strings(env, package_names, package_storage, packages)
+            || !read_java_strings(env, item_kind_names, kind_storage, kinds)) return nullptr;
+    if (kinds.size() != packages.size()) return nullptr;
+    std::vector<uint8_t> keep(packages.size(), 0);
+    uint32_t pinned = 0;
+    uint32_t recent = 0;
+    const int32_t status = hqb_filter_dock_items(packages.data(), kinds.data(),
+            packages.size(), keep.data(), &pinned, &recent);
+    if (status != 0) return nullptr;
+    std::vector<jint> values(packages.size() + 2);
+    values[0] = static_cast<jint>(pinned);
+    values[1] = static_cast<jint>(recent);
+    for (size_t i = 0; i < packages.size(); ++i) {
+        values[i + 2] = keep[i] ? 1 : 0;
+    }
+    jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeOrderDockItems(
+        JNIEnv* env, jclass, jobjectArray item_kind_names) {
+    std::vector<std::string> kind_storage;
+    std::vector<HqbStringView> kinds;
+    if (!read_java_strings(env, item_kind_names, kind_storage, kinds)) return nullptr;
+    std::vector<int32_t> order(kinds.size(), -1);
+    const int32_t status = hqb_order_dock_items(
+            kinds.data(), kinds.size(), order.data());
+    if (status != 0) return nullptr;
+    std::vector<jint> values(order.begin(), order.end());
+    jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
+    if (result == nullptr) return nullptr;
+    if (!values.empty()) env->SetIntArrayRegion(result, 0,
+            static_cast<jsize>(values.size()), values.data());
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_dev_hidequestbloat_TaskManagerDialog_nativeGroupTaskCandidates(
+        JNIEnv* env, jclass, jobjectArray package_names, jintArray task_ids) {
+    if (task_ids == nullptr) return nullptr;
+    std::vector<std::string> package_storage;
+    std::vector<HqbStringView> packages;
+    if (!read_java_strings(env, package_names, package_storage, packages)) return nullptr;
+    const jsize count = env->GetArrayLength(task_ids);
+    if (static_cast<size_t>(count) != packages.size()) return nullptr;
+    std::vector<jint> ids(static_cast<size_t>(count));
+    if (count > 0) env->GetIntArrayRegion(task_ids, 0, count, ids.data());
+    if (env->ExceptionCheck()) return nullptr;
+    std::vector<int32_t> groups(static_cast<size_t>(count), -1);
+    uint32_t group_count = 0;
+    const int32_t status = hqb_group_task_candidates(
+            packages.data(), reinterpret_cast<const int32_t*>(ids.data()),
+            packages.size(), groups.data(), &group_count);
+    if (status != 0) return nullptr;
+    std::vector<jint> result_values(static_cast<size_t>(count) + 1);
+    result_values[0] = static_cast<jint>(group_count);
+    for (jsize i = 0; i < count; ++i)
+        result_values[static_cast<size_t>(i) + 1] = groups[static_cast<size_t>(i)];
+    jintArray result = env->NewIntArray(static_cast<jsize>(result_values.size()));
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, static_cast<jsize>(result_values.size()),
+            result_values.data());
+    return env->ExceptionCheck() ? nullptr : result;
+}
+

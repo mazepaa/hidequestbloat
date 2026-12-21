@@ -91,6 +91,11 @@ final class Prefs {
         return c != null && read(c, Keys.VRSHELL_WIND_DISABLED, 1) == 1;
     }
 
+    /** Whether Lightning Launcher stays visible in the dock (off by default). */
+    static boolean showLauncherInDock(Context c) {
+        return c != null && read(c, Keys.SHOW_LAUNCHER_IN_DOCK, 0) == 1;
+    }
+
     /** Transition colour as 0xRRGGBB; defaults to graphite. */
     static int vrShellPathwayColor(Context c) {
         if (c == null) return DEFAULT_PATHWAY_COLOR;
@@ -128,7 +133,12 @@ final class Prefs {
 
     static int read(Context c, String key, int def) {
         try {
-            return Settings.System.getInt(c.getContentResolver(), key, def);
+            String value = Settings.System.getString(c.getContentResolver(), key);
+            if (value == null && key != null && key.startsWith("hqb_")) {
+                value = Settings.System.getString(c.getContentResolver(),
+                        "questalpha_" + key.substring(4));
+            }
+            return value == null ? def : Integer.parseInt(value);
         } catch (Throwable t) {
             return def;
         }
