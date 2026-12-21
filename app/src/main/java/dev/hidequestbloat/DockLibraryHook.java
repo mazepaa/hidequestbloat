@@ -64,6 +64,7 @@ final class DockLibraryHook {
             int visibleContentWidth, int statusRight, int extraWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames);
     private static native int[] nativeFilterDockItems(String[] packageNames, String[] itemKinds);
+    private static native int[] nativeOrderDockItems(String[] itemKinds);
     private static native boolean nativeIsHiddenPackage(String packageName);
     private static native boolean nativeContainsHiddenPackage(String text);
     private static native boolean nativeIsLightningPackage(String packageName);
@@ -259,17 +260,46 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     }
 
                     java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
+                    java.util.ArrayList<String> filteredKinds = new java.util.ArrayList<>(source.size());
                     for (int i = 0; i < source.size(); i++) {
-                        if (decision[i + 2] != 0) filtered.add(source.get(i));
+                        if (decision[i + 2] != 0) {
+                            filtered.add(source.get(i));
+                            filteredKinds.add(kinds[i]);
+                        }
                     }
                     dockPinnedCount = decision[0];
                     dockRecentCount = decision[1];
-                    if (filtered.size() != source.size()) param.setResult(filtered);
 
-                    LogGate.log(TAG + ": Rust Dock filter source=" + source.size()
+                    // Rust owns Dock ordering: pinned/recent/navigation retain their
+                    // relative order and the Library slot is always the final item.
+                    int[] order = nativeOrderDockItems(
+                            filteredKinds.toArray(new String[0]));
+                    if (order == null || order.length != filtered.size()) {
+                        LogGate.log(TAG + ": Rust Dock order returned invalid plan; source kept");
+                        return;
+                    }
+                    java.util.ArrayList<Object> ordered = new java.util.ArrayList<>(filtered.size());
+                    boolean[] used = new boolean[filtered.size()];
+                    for (int index : order) {
+                        if (index < 0 || index >= filtered.size() || used[index]) {
+                            LogGate.log(TAG + ": Rust Dock order contained invalid index; source kept");
+                            return;
+                        }
+                        used[index] = true;
+                        ordered.add(filtered.get(index));
+                    }
+                    boolean reordered = false;
+                    for (int i = 0; i < order.length; i++) {
+                        if (order[i] != i) { reordered = true; break; }
+                    }
+                    if (filtered.size() != source.size() || reordered) param.setResult(ordered);
+
+                    LogGate.log(TAG + ": Rust Dock policy source=" + source.size()
                             + " pinned=" + dockPinnedCount
                             + " recent=" + dockRecentCount
                             + " removed=" + (source.size() - filtered.size())
+                            + " libraryPosition=right-edge"
+                            + " reordered=" + reordered
                             + " recentLimit=unlimited");
                 } catch (Throwable t) {
                     XposedBridge.log(TAG + ": Rust Dock filter failed: " + t);
@@ -1609,11 +1639,7 @@ private static void handleLibraryTap(final View root, final View clicked, final 
         final long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
         if (nativeLibraryWasRecentlyHeld(rootKey, android.os.SystemClock.uptimeMillis(),
                 LIBRARY_HOLD_DEBOUNCE_MS)) return;
-        if (!Prefs.libraryRemap(context)) {
-        if (stockListener != null) stockListener.onClick(clicked);
-        return;
-    }
-    final long now = android.os.SystemClock.uptimeMillis();
+        final long now = android.os.SystemClock.uptimeMillis();
     final int decision = nativeLibraryTapDecision(rootKey, now);
     if (decision == 0) return; // Nested views reported the same physical tap.
     if (decision < 0) {
@@ -1658,10 +1684,9 @@ private static void handleLibraryTap(final View root, final View clicked, final 
 
 private static void performSingleLibraryAction(
         View clicked, Context context, View.OnClickListener stockListener) {
-    if (Prefs.libraryRemap(context)) {
-        if (launchLightning(context)) return;
-    }
-    if (stockListener != null) stockListener.onClick(clicked);
+    // Single tap is permanently mapped to Lightning. Keep the stock listener only
+    // as a recovery path if the launcher is not installed or cannot be started.
+    if (!launchLightning(context) && stockListener != null) stockListener.onClick(clicked);
 }
 
 private static int libraryIdFor(Context c) {
