@@ -1284,7 +1284,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + (contentPx - libraryWidth) + " combinedContent=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
                 + " libraryWidth=" + libraryWidth + " clockWidth=" + statusWidth
-                + " appBias=" + appBias + " pitch=" + pitch
+                + " pitch=" + pitch
                 + " edgeInset=" + edgeInset + " items=" + count
                 + " padLeft=" + apps.getPaddingLeft()
                 + " stripTx=" + apps.getTranslationX()
