@@ -36,7 +36,7 @@ final class DockLibraryHook {
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
-    private static final Set<Class<?>> LIBRARY_TOUCH_HOOKED_CLASSES =
+    private static final Set<Class<?>> LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>()));
     private static final Set<Class<?>> LIBRARY_CLICK_HOOKED_CLASSES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>()));
@@ -618,6 +618,7 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
     try {
         final Class<?> activityClass = Class.forName(
                 "com.oculus.panelapp.anytimeui.AnytimeUIActivity", false, cl);
+        hookLibraryActivityTouch(activityClass);
         XposedBridge.hookAllMethods(activityClass, "onCreate", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Activity) {
@@ -1004,6 +1005,37 @@ private static Activity findActivity(Context context) {
     return null;
 }
 
+private static final float LIBRARY_SYMMETRY_SHIFT_DP = 8.0f;
+
+/** Keep the standalone stock Library control at a fixed inset from BarView's right edge. */
+private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
+    if (!(bar instanceof ViewGroup) || bar.getWidth() <= 0) return;
+    int id = libraryIdFor(bar.getContext());
+    if (id == 0) return;
+    View library = ((ViewGroup) bar).findViewById(id);
+    if (library == null || library.getWidth() <= 0 || !library.isAttachedToWindow()) return;
+
+    int[] barLocation = new int[2];
+    int[] libraryLocation = new int[2];
+    bar.getLocationOnScreen(barLocation);
+    library.getLocationOnScreen(libraryLocation);
+
+    int density = Math.max(1, Math.round(bar.getResources().getDisplayMetrics().density));
+    int clockInset = Math.abs(clockTranslationX);
+    int symmetryShift = Math.round(LIBRARY_SYMMETRY_SHIFT_DP
+            * bar.getResources().getDisplayMetrics().density);
+    int rightInset = Math.max(0, clockInset - symmetryShift);
+    float targetRight = barLocation[0] + bar.getWidth() - rightInset;
+    float currentRight = libraryLocation[0] + library.getWidth();
+    float delta = targetRight - currentRight;
+    if (Math.abs(delta) > 0.5f) {
+        library.setTranslationX(library.getTranslationX() + delta);
+        LogGate.log(TAG + ": Library anchored to BarView right edge delta="
+                + Math.round(delta) + " inset=" + rightInset
+                + " barWidth=" + bar.getWidth());
+    }
+}
+
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     int count = 0;
     boolean adapterCountKnown = false;
@@ -1047,23 +1079,34 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // A successfully read adapter count is authoritative, including zero. Model counts
     // are only a fallback when RecyclerView/its adapter is not available; taking max()
     // here can preserve stale slots after the adapter has removed items.
+    // Library is a standalone BarView control, not an app-row slot.
     int modelCount = dockPinnedCount + dockRecentCount
-            + (dockRecentCount > 0 ? 1 : 0) + 1;
+            + (dockRecentCount > 0 ? 1 : 0);
     if (!adapterCountKnown) count = modelCount;
     LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
             + " (" + adapterInfo + ") pinned=" + dockPinnedCount + " recent=" + dockRecentCount
             + " widthSlots=" + count);
     if (count < 1) return;
 
+    final int libraryId = libraryIdFor(apps.getContext());
+    boolean libraryInApps = false;
     int slotWidth = 0;
     View firstVisible = null;
     View secondVisible = null;
     for (int i = 0; i < apps.getChildCount(); i++) {
         View child = apps.getChildAt(i);
-        if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
+        if (child == null) continue;
+        if (libraryId != 0 && child.getId() == libraryId) {
+            libraryInApps = true;
+            continue;
+        }
+        if (child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
         if (firstVisible == null) firstVisible = child;
         else if (secondVisible == null) secondVisible = child;
     }
+    // Some Horizon builds expose Library as an adapter row; remove that slot from
+    // the app count. The control itself is positioned independently against BarView.
+    if (adapterCountKnown && libraryInApps) count = Math.max(0, count - 1);
     if (firstVisible != null) {
         slotWidth = firstVisible.getWidth();
         ViewGroup.LayoutParams childLp = firstVisible.getLayoutParams();
@@ -1088,7 +1131,8 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     int contentRight = 0;
     for (int i = 0; i < apps.getChildCount(); i++) {
         View child = apps.getChildAt(i);
-        if (child == null || child.getVisibility() != View.VISIBLE) continue;
+        if (child == null || child.getVisibility() != View.VISIBLE
+                || (libraryId != 0 && child.getId() == libraryId)) continue;
         contentLeft = Math.min(contentLeft, child.getLeft());
         contentRight = Math.max(contentRight, child.getRight());
     }
@@ -1115,38 +1159,14 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         }
     }
 
-    // The Library is the last slot of the strip. Measure its slot so Rust can centre the
-    // app row separately and pin the Library to the right edge.
-    int libraryWidth = 0;
-    View libraryChild = null;
-    try {
-        int libId = libraryIdFor(apps.getContext());
-        if (libId != 0) {
-            for (int i = 0; i < apps.getChildCount(); i++) {
-                View c = apps.getChildAt(i);
-                if (c != null && c.getId() == libId) { libraryChild = c; break; }
-            }
-        }
-        if (libraryChild != null) {
-            libraryWidth = Math.max(0, contentRight - libraryChild.getLeft());
-        }
-    } catch (Throwable t) {
-        LogGate.log(TAG + ": library slot measurement failed: " + t);
-    }
-    if (libraryWidth <= 0 || libraryChild == null) {
-        // Fall back to one normal slot when the Library child is not attached.
-        libraryWidth = slotWidth;
-    }
-
-    // The width/inset policy is pure Rust. Java only measures Android views and applies
-    // the returned dimensions and shifts.
+    // Library is not part of the app strip. Rust receives only app-row geometry;
+    // the stock Library control is anchored separately to BarView's right edge.
     int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
-            statusRight, configuredDockLengthExtra(), libraryWidth, edgeInset);
+            statusRight, configuredDockLengthExtra(), 0, edgeInset);
     if (geometry == null || geometry.length < 4) return;
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
-    final int libraryShift = geometry[3];
     // Give the strip the whole panel width and centre the app row with paddingLeft.
     // The Library child is then translated INSIDE the strip bounds (no clipChildren
     // tricks), to its right-edge position.
@@ -1165,24 +1185,17 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         apps.setTranslationX(0);
         changed = true;
     }
-    if (libraryChild != null
-            && Math.abs(libraryChild.getTranslationX() - libraryShift) > 0.5f) {
-        libraryChild.setTranslationX(libraryShift);
-        changed = true;
-    }
     if (changed) {
         apps.requestLayout();
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
-                + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth
                 + " edgeInset=" + edgeInset + " items=" + count
                 + " padLeft=" + apps.getPaddingLeft()
                 + " stripTx=" + apps.getTranslationX()
-                + " libTx=" + (libraryChild == null ? -1 : libraryChild.getTranslationX())
-                + " libLeft=" + (libraryChild == null ? -1 : libraryChild.getLeft())
                 + " davW=" + apps.getWidth());
     }
-    requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
+    positionLibraryAtDockEdge(bar, edgeInset);
+    requestOuterPanelResize(apps, contentPx, 0, edgeInset);
 }
 
 /**
@@ -1796,48 +1809,104 @@ private static void installNavigatorLibraryVisibilityFilter(ClassLoader cl) {
  * The adapter observes platform events only; gesture decisions and time thresholds
  * remain in the Rust Library state machine.
  */
-private static void hookLibraryTouchLifecycle(final View library) {
-    if (library == null) return;
-    Class<?> owner = library.getClass();
-    while (owner != null && View.class.isAssignableFrom(owner)) {
-        try {
-            owner.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
-            break;
-        } catch (NoSuchMethodException ignored) {
-            owner = owner.getSuperclass();
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": Library dispatch method lookup failed: " + t);
-            return;
-        }
-    }
-    if (owner == null || !View.class.isAssignableFrom(owner)) {
-        LogGate.log(TAG + ": Library dispatchTouchEvent implementation not found");
-        return;
-    }
-    synchronized (LIBRARY_TOUCH_HOOKED_CLASSES) {
-        if (!LIBRARY_TOUCH_HOOKED_CLASSES.add(owner)) return;
+private static void hookLibraryActivityTouch(Class<?> activityClass) {
+    if (activityClass == null) return;
+    synchronized (LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES) {
+        if (!LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES.add(activityClass)) return;
     }
     try {
-        final Class<?> dispatchOwner = owner;
         Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
-                dispatchOwner, "dispatchTouchEvent", new XC_MethodHook() {
+                activityClass, "dispatchTouchEvent", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
-                if (!(param.thisObject instanceof View)
+                if (!(param.thisObject instanceof Activity)
                         || param.args == null || param.args.length == 0
                         || !(param.args[0] instanceof MotionEvent)) return;
-                View touched = (View) param.thisObject;
-                if (!isLibraryView(touched)) return;
-                handleLibraryTouchEvent(touched, (MotionEvent) param.args[0]);
+                handleLibraryActivityTouch((Activity) param.thisObject,
+                        (MotionEvent) param.args[0]);
             }
         });
-        LogGate.log(TAG + ": Library touch adapter owner=" + dispatchOwner.getName()
-                + " hooks=" + (hooks == null ? 0 : hooks.size()));
-        hookLibraryActionMethod(library, "performClick", LIBRARY_CLICK_HOOKED_CLASSES);
-        hookLibraryActionMethod(library, "performLongClick", LIBRARY_LONG_CLICK_HOOKED_CLASSES);
+        LogGate.log(TAG + ": Library activity touch pipeline owner="
+                + activityClass.getName() + " hooks=" + (hooks == null ? 0 : hooks.size()));
     } catch (Throwable t) {
-        LIBRARY_TOUCH_HOOKED_CLASSES.remove(owner);
-        LogGate.log(TAG + ": Library touch lifecycle hook failed: " + t);
+        LIBRARY_ACTIVITY_TOUCH_HOOKED_CLASSES.remove(activityClass);
+        LogGate.log(TAG + ": Library activity touch pipeline failed: " + t);
     }
+}
+
+private static void handleLibraryActivityTouch(Activity activity, MotionEvent event) {
+    if (activity == null || event == null || activity.getWindow() == null) return;
+    final int action = event.getActionMasked();
+    if (action == MotionEvent.ACTION_DOWN) {
+        View decor = activity.getWindow().getDecorView();
+        int id = libraryIdFor(activity);
+        View library = id == 0 ? null : decor.findViewById(id);
+        if (library == null || !Prefs.libraryRemap(activity)) return;
+        int[] location = new int[2];
+        library.getLocationOnScreen(location);
+        float x = event.getRawX(), y = event.getRawY();
+        if (x < location[0] || x >= location[0] + library.getWidth()
+                || y < location[1] || y >= location[1] + library.getHeight()) return;
+
+        View previous = pendingLibraryHoldRoot;
+        if (previous != null) {
+            long previousKey = Integer.toUnsignedLong(System.identityHashCode(previous));
+            nativeLibraryHoldEnd(previousKey);
+            cancelPendingLibraryHold(previous);
+        }
+        final View root = library;
+        final long key = Integer.toUnsignedLong(System.identityHashCode(root));
+        nativeLibraryHoldBegin(key, android.os.SystemClock.uptimeMillis(), x, y);
+        pendingLibraryHoldRoot = root;
+        pendingLibraryHold = new Runnable() {
+            @Override public void run() {
+                if (pendingLibraryHoldRoot != root || pendingLibraryHold != this) return;
+                pendingLibraryHold = null;
+                pendingLibraryHoldRoot = null;
+                if (nativeLibraryHoldExpired(key, android.os.SystemClock.uptimeMillis()) > 0) {
+                    cancelPendingLibraryTap(root);
+                    LogGate.log(TAG + ": Library hold confirmed by activity stream");
+                    launchStockLibrary(root.getContext());
+                }
+            }
+        };
+        LIBRARY_TAP_HANDLER.postDelayed(pendingLibraryHold, nativeLibraryHoldTimeoutMs());
+        return;
+    }
+
+    View root = pendingLibraryHoldRoot;
+    if (root == null) return;
+    long key = Integer.toUnsignedLong(System.identityHashCode(root));
+    long now = android.os.SystemClock.uptimeMillis();
+    if (action == MotionEvent.ACTION_MOVE) {
+        float density = root.getResources().getDisplayMetrics().density;
+        float slop = nativeLibraryTouchSlop(
+                ViewConfiguration.get(root.getContext()).getScaledTouchSlop(), density);
+        if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), slop) == 0) {
+            cancelPendingLibraryHold(root);
+            LogGate.log(TAG + ": Library hold cancelled by pointer movement");
+        }
+    } else if (action == MotionEvent.ACTION_UP) {
+        if (nativeLibraryHoldExpired(key, now) > 0) {
+            cancelPendingLibraryTap(root);
+            LogGate.log(TAG + ": Library hold confirmed on release");
+            launchStockLibrary(root.getContext());
+        } else {
+            nativeLibraryHoldEnd(key);
+        }
+        cancelPendingLibraryHold(root);
+    } else if (action == MotionEvent.ACTION_CANCEL) {
+        nativeLibraryHoldEnd(key);
+        cancelPendingLibraryHold(root);
+        LogGate.log(TAG + ": Library hold cancelled by activity stream");
+    }
+}
+
+private static void cancelPendingLibraryHold(View root) {
+    if (pendingLibraryHold == null
+            || (root != null && pendingLibraryHoldRoot != root)) return;
+    LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
+    pendingLibraryHold = null;
+    pendingLibraryHoldRoot = null;
 }
 
 private static void hookLibraryActionMethod(final View library, final String method,
@@ -1898,65 +1967,6 @@ private static void hookLibraryActionMethod(final View library, final String met
         LogGate.log(TAG + ": Library " + method + " hook failed: " + t);
     }
 }
-
-private static void handleLibraryTouchEvent(final View root, MotionEvent event) {
-    if (root == null) return;
-    final long key = Integer.toUnsignedLong(System.identityHashCode(root));
-    switch (event.getActionMasked()) {
-        case MotionEvent.ACTION_DOWN:
-            nativeLibraryHoldBegin(key, android.os.SystemClock.uptimeMillis(),
-                    event.getRawX(), event.getRawY());
-            if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
-            pendingLibraryHoldRoot = root;
-            pendingLibraryHold = new Runnable() {
-                @Override public void run() {
-                    if (pendingLibraryHoldRoot != root || pendingLibraryHold != this) return;
-                    pendingLibraryHold = null;
-                    pendingLibraryHoldRoot = null;
-                    if (nativeLibraryHoldExpired(key, android.os.SystemClock.uptimeMillis()) > 0) {
-                        cancelPendingLibraryTap(root);
-                        launchStockLibrary(root.getContext());
-                    }
-                }
-            };
-            LIBRARY_TAP_HANDLER.postDelayed(pendingLibraryHold, nativeLibraryHoldTimeoutMs());
-            break;
-        case MotionEvent.ACTION_MOVE:
-            float density = root.getResources().getDisplayMetrics().density;
-            float slop = nativeLibraryTouchSlop(
-                    ViewConfiguration.get(root.getContext()).getScaledTouchSlop(), density);
-            if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), slop) == 0) {
-                cancelPendingLibraryHold(root);
-            }
-            break;
-        case MotionEvent.ACTION_CANCEL:
-            // XR dock targets can transfer the ray gesture between nested views. Treat
-            // CANCEL as a possible hand-off: only real ray movement beyond the
-            // (deliberately generous) slop cancels the pending hold.
-            float cancelDensity = root.getResources().getDisplayMetrics().density;
-            float cancelSlop = nativeLibraryTouchSlop(
-                    ViewConfiguration.get(root.getContext()).getScaledTouchSlop(), cancelDensity);
-            if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), cancelSlop) == 0) {
-                cancelPendingLibraryHold(root);
-            }
-            break;
-        case MotionEvent.ACTION_UP:
-            nativeLibraryHoldEnd(key);
-            cancelPendingLibraryHold(root);
-            break;
-        default:
-            break;
-    }
-}
-
-private static void cancelPendingLibraryHold(View root) {
-    if (pendingLibraryHold == null
-            || (root != null && pendingLibraryHoldRoot != root)) return;
-    LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
-    pendingLibraryHold = null;
-    pendingLibraryHoldRoot = null;
-}
-
 
 private static View findLibraryRoot(View view) {
     int id = view == null ? 0 : libraryIdFor(view.getContext());
