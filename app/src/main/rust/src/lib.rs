@@ -585,6 +585,12 @@ pub extern "C" fn hqb_compute_dock_layout(
 static DOCK_SYNC_CORRECTION_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 
 #[no_mangle]
+pub extern "C" fn hqb_dock_sync_prepare_translation(target_translation: f32) -> f32 {
+    target_translation
+        + f32::from_bits(DOCK_SYNC_CORRECTION_BITS.load(Ordering::Relaxed))
+}
+
+#[no_mangle]
 pub extern "C" fn hqb_dock_sync_translation(
     target_translation: f32,
     app_left: i32,
