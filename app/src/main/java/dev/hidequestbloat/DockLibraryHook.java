@@ -157,7 +157,6 @@ final class DockLibraryHook {
                 mutable.clearColorFilter();
                 mutable.setAlpha(255);
                 mutable.setVisible(true, false);
-                mutable.setState(new int[0]);
             }
         } else if (view instanceof TextView) {
             TextView text = (TextView) view;
