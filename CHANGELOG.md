@@ -1,3 +1,9 @@
+## 1.4.65
+
+- Reinstall the Library layout observer when Horizon replaces the BarView ViewTreeObserver after detach/reattach.
+- Prevent SystemUX from hiding the native Library control while Library remapping is enabled.
+- Add focused diagnostics for the raw recent-history source and DynamicAppsViewModel item types/packages to identify why Horizon currently supplies only two recent entries.
+
 ## 1.4.64
 
 - Keep the stock Library control visible from the first BarView layout and continuously align it to the right inset.
