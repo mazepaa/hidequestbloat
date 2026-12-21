@@ -920,7 +920,10 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int des
     final int extra = configuredDockLengthExtra();
     int[] geometry = nativeComputeDockLayout(0, 0, contentWidth, statusRight, extra,
             libraryWidth, edgeInset);
-    if (geometry == null || geometry.length < 4) return;
+    if (geometry == null || geometry.length < 4) {
+        positionLibraryAtDockEdge(bar, edgeInset);
+        return;
+    }
     session.pendingWidth = geometry[1];
     session.pendingHeight = (Integer) baseHeight;
     if (session.pendingWidth != session.lastWidth
@@ -1020,7 +1023,6 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     bar.getLocationOnScreen(barLocation);
     library.getLocationOnScreen(libraryLocation);
 
-    int density = Math.max(1, Math.round(bar.getResources().getDisplayMetrics().density));
     int clockInset = Math.abs(clockTranslationX);
     int symmetryShift = Math.round(LIBRARY_SYMMETRY_SHIFT_DP
             * bar.getResources().getDisplayMetrics().density);
@@ -1086,7 +1088,27 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
             + " (" + adapterInfo + ") pinned=" + dockPinnedCount + " recent=" + dockRecentCount
             + " widthSlots=" + count);
-    if (count < 1) return;
+
+    View bar = apps;
+    while (bar.getParent() instanceof View) {
+        bar = (View) bar.getParent();
+        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
+    }
+    int statusRight = 0;
+    int edgeInset = 0;
+    if (bar instanceof ViewGroup) {
+        for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
+            View child = ((ViewGroup) bar).getChildAt(i);
+            if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+                statusRight = Math.max(statusRight, child.getRight());
+                edgeInset = Math.round(child.getTranslationX());
+            }
+        }
+    }
+    if (count < 1) {
+        positionLibraryAtDockEdge(bar, edgeInset);
+        return;
+    }
 
     final int libraryId = libraryIdFor(apps.getContext());
     boolean libraryInApps = false;
@@ -1122,7 +1144,10 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         int pitch = Math.abs(secondVisible.getLeft() - firstVisible.getLeft());
         if (pitch > slotWidth) slotWidth = pitch;
     }
-    if (slotWidth <= 0) return;
+    if (slotWidth <= 0) {
+        positionLibraryAtDockEdge(bar, edgeInset);
+        return;
+    }
 
     // The RecyclerView may attach only the currently visible tiles. Use the adapter/model
     // count as the minimum full-content width so additional recent apps expand the panel
@@ -1139,24 +1164,9 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int visibleContentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
             ? contentRight - contentLeft : 0;
     final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
-    if (appsLp == null) return;
-
-    View bar = apps;
-    while (bar.getParent() instanceof View) {
-        bar = (View) bar.getParent();
-        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
-    }
-
-    int statusRight = 0;
-    int edgeInset = 0;
-    for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
-        View child = ((ViewGroup) bar).getChildAt(i);
-        if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
-            statusRight = Math.max(statusRight, child.getRight());
-            // The clock pill is translated by the dock inset; the Library must use the
-            // same inset from the right bar edge.
-            edgeInset = Math.round(child.getTranslationX());
-        }
+    if (appsLp == null) {
+        positionLibraryAtDockEdge(bar, edgeInset);
+        return;
     }
 
     // Library is not part of the app strip. Rust receives only app-row geometry;
@@ -1167,9 +1177,8 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
     final int stripShift = geometry[2];
-    // Give the strip the whole panel width and centre the app row with paddingLeft.
-    // The Library child is then translated INSIDE the strip bounds (no clipChildren
-    // tricks), to its right-edge position.
+    // Give the app strip the panel width and centre only app icons. Library is anchored
+    // independently to BarView after the strip's new geometry is applied.
     final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
@@ -1802,12 +1811,9 @@ private static void installNavigatorLibraryVisibilityFilter(ClassLoader cl) {
 }
 
 /**
- * Install the touch observer on the actual dispatchTouchEvent implementation used by
- * the Library control. Hooking View.class alone misses subclasses that override
- * dispatchTouchEvent (notably custom SystemUX XR controls).
- *
- * The adapter observes platform events only; gesture decisions and time thresholds
- * remain in the Rust Library state machine.
+ * Install the Activity-level touch observer for the AnytimeUI window. This sees the
+ * complete pointer stream even when SystemUX transfers a ray gesture between child Views.
+ * Gesture state and timing remain in the Rust Library state machine.
  */
 private static void hookLibraryActivityTouch(Class<?> activityClass) {
     if (activityClass == null) return;
