@@ -1,3 +1,9 @@
+## 1.4.91
+
+- Apply the Rust-computed safe-span offset directly to the Dock app strip, fixing icons remaining at the left edge and overlapping the clock.
+- Re-anchor the stock Library button in the BarView pre-draw callback so Horizon's per-frame animations cannot leave it beside the app icons while the Dock panel is wide.
+- Keep the existing Library animation policy and outer Dock resize animation unchanged.
+
 ## 1.4.90
 - Disable animations applied directly to the stock Library button while preserving the outer Dock resize animation.
 - Disable intermediate Dock child clipping so measured icon centring does not crop icons at the app-strip viewport edge.
