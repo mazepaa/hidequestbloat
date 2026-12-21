@@ -42,6 +42,14 @@ extern "C" int32_t hqb_patch_particle_effects(uint8_t* data, size_t len,
 extern "C" int32_t hqb_library_tap_decision(uint64_t root, uint64_t now_ms,
         uint64_t duplicate_guard_ms, uint64_t double_tap_ms);
 extern "C" void hqb_library_tap_reset(uint64_t root);
+extern "C" int32_t hqb_library_hold_begin(uint64_t root, float x, float y, uint64_t now_ms);
+extern "C" int32_t hqb_library_hold_move(uint64_t root, float x, float y, float slop);
+extern "C" int32_t hqb_library_hold_expired(uint64_t root, uint64_t now_ms, uint64_t timeout_ms);
+extern "C" void hqb_library_hold_end(uint64_t root);
+extern "C" int32_t hqb_library_long_click_decision(uint64_t root, uint64_t now_ms,
+        uint64_t debounce_ms);
+extern "C" int32_t hqb_library_was_recently_held(uint64_t root, uint64_t now_ms,
+        uint64_t debounce_ms);
 struct HqbDockLayout {
     int32_t content_width;
     int32_t panel_width;
@@ -1255,4 +1263,44 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeFilterDockItems(
     if (result == nullptr) return nullptr;
     env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
     return env->ExceptionCheck() ? nullptr : result;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryHoldBegin(
+        JNIEnv*, jclass, jlong root, jfloat x, jfloat y, jlong now_ms) {
+    return hqb_library_hold_begin(static_cast<uint64_t>(root), x, y,
+            static_cast<uint64_t>(now_ms));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryHoldMove(
+        JNIEnv*, jclass, jlong root, jfloat x, jfloat y, jfloat slop) {
+    return hqb_library_hold_move(static_cast<uint64_t>(root), x, y, slop);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryHoldExpired(
+        JNIEnv*, jclass, jlong root, jlong now_ms, jlong timeout_ms) {
+    return hqb_library_hold_expired(static_cast<uint64_t>(root),
+            static_cast<uint64_t>(now_ms), static_cast<uint64_t>(timeout_ms));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryHoldEnd(
+        JNIEnv*, jclass, jlong root) {
+    hqb_library_hold_end(static_cast<uint64_t>(root));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryLongClickDecision(
+        JNIEnv*, jclass, jlong root, jlong now_ms, jlong debounce_ms) {
+    return hqb_library_long_click_decision(static_cast<uint64_t>(root),
+            static_cast<uint64_t>(now_ms), static_cast<uint64_t>(debounce_ms));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryWasRecentlyHeld(
+        JNIEnv*, jclass, jlong root, jlong now_ms, jlong debounce_ms) {
+    return hqb_library_was_recently_held(static_cast<uint64_t>(root),
+            static_cast<uint64_t>(now_ms), static_cast<uint64_t>(debounce_ms));
 }
