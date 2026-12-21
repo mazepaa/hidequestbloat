@@ -519,6 +519,11 @@ public final class QuestHooks {
                         // fresh ArrayList. It does not mutate the model or adapter.
                         java.util.ArrayList<Object> allRecentItems = new java.util.ArrayList<>();
                         java.util.HashSet<String> recentPackages = new java.util.HashSet<>();
+                        java.util.HashSet<String> pinnedPackages = new java.util.HashSet<>();
+                        for (Object pinned : pinnedItems) {
+                            String packageName = dynamicAdapterItemPackage(pinned);
+                            if (packageName != null) pinnedPackages.add(packageName);
+                        }
                         java.util.Set<Object> recentIdentities =
                                 java.util.Collections.newSetFromMap(
                                         new java.util.IdentityHashMap<Object, Boolean>());
@@ -537,7 +542,8 @@ public final class QuestHooks {
                                     String candidatePackage =
                                             dynamicAdapterItemPackage(candidate);
                                     if (candidatePackage != null
-                                            && HIDDEN_PINS.contains(candidatePackage)) continue;
+                                            && (HIDDEN_PINS.contains(candidatePackage)
+                                            || pinnedPackages.contains(candidatePackage))) continue;
                                     if (candidatePackage != null) {
                                         if (!recentPackages.add(candidatePackage)) continue;
                                     } else if (!recentIdentities.add(candidate)) {
@@ -553,7 +559,9 @@ public final class QuestHooks {
                         // If A09 is unavailable on a Horizon variant, retain the visible
                         // recent subset from A0V rather than dropping the whole section.
                         java.util.ArrayList<Object> recentItems =
-                                fullQueueRead ? allRecentItems : sourceRecentItems;
+                                fullQueueRead && (!allRecentItems.isEmpty()
+                                        || sourceRecentItems.isEmpty())
+                                        ? allRecentItems : sourceRecentItems;
                         if (!fullQueueRead) {
                             for (Object item : recentItems) {
                                 String packageName = dynamicAdapterItemPackage(item);
