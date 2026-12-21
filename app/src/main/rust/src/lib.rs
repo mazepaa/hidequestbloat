@@ -535,7 +535,11 @@ pub extern "C" fn hqb_compute_dock_layout(
     // The strip is right-aligned by the bar (left = panel - content). Move it to app_start.
     let strip_shift = (panel - content) - app_start;
     // The Library child starts right after the app row; push it to the right inset.
-    let library_shift = (panel - inset_magnitude - library) - (app_start + apps);
+    let library_shift = if library > 0 {
+        (panel - inset_magnitude - library) - (app_start + apps)
+    } else {
+        0
+    };
     HqbDockLayout {
         content_width: content.min(i32::MAX as i64) as i32,
         panel_width: panel.min(i32::MAX as i64) as i32,
