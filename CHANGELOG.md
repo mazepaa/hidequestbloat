@@ -1,3 +1,10 @@
+## 1.4.75
+
+- Mirror the clock's signed horizontal offset on the Library button; a left-shifted clock now moves Library slightly right by the matching amount.
+- Keep the app-icon row geometrically centred as pinned/recent item counts change; the Library slot is excluded from the centred app width.
+- Route Library tap and long-press interception through the concrete SystemUX View implementations instead of relying on base-View hooks.
+- Align Rust long-press validation with Android's 500 ms long-press callback and launch the verified exported `LibraryActivity` without forcing an unnecessary new task.
+
 ## 1.4.74
 
 - Fix missing Library button: the strip now spans the whole panel and centres the app row with `paddingLeft`; the Library child is translated inside the strip bounds (the previous build translated it outside the RecyclerView, which clipped it away). `clipChildren` tricks removed.
