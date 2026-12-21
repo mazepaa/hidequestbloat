@@ -36,6 +36,8 @@ final class DockLibraryHook {
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
+    private static final Set<Class<?>> LIBRARY_TOUCH_HOOKED_CLASSES =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>()));
     private static volatile int libraryId = 0;
     private static volatile boolean libraryVisibilityMigrated;
     private static volatile String libraryPkg = "";
@@ -83,7 +85,6 @@ final class DockLibraryHook {
         try {
             loadNativeCore();
             hookLibraryClickListener();
-            hookLibraryTouchLifecycle();
             installNavigatorLibraryVisibilityFilter(lpparam.classLoader);
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
@@ -108,6 +109,7 @@ final class DockLibraryHook {
         }
         View library = decor.findViewById(id);
         if (library == null) return;
+        hookLibraryTouchLifecycle(library);
         android.view.ViewParent parentObject = library.getParent();
         if (parentObject instanceof ViewGroup) {
             ViewGroup parent = (ViewGroup) parentObject;
@@ -1759,21 +1761,52 @@ private static void installNavigatorLibraryVisibilityFilter(ClassLoader cl) {
     }
 }
 
-/** Android captures XR touch input; Rust owns gesture timing, slop and de-duplication. */
-private static void hookLibraryTouchLifecycle() {
+/**
+ * Install the touch observer on the actual dispatchTouchEvent implementation used by
+ * the Library control. Hooking View.class alone misses subclasses that override
+ * dispatchTouchEvent (notably custom SystemUX XR controls).
+ *
+ * The adapter observes platform events only; gesture decisions and time thresholds
+ * remain in the Rust Library state machine.
+ */
+private static void hookLibraryTouchLifecycle(final View library) {
+    if (library == null) return;
+    Class<?> owner = library.getClass();
+    while (owner != null && View.class.isAssignableFrom(owner)) {
+        try {
+            owner.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
+            break;
+        } catch (NoSuchMethodException ignored) {
+            owner = owner.getSuperclass();
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Library dispatch method lookup failed: " + t);
+            return;
+        }
+    }
+    if (owner == null || !View.class.isAssignableFrom(owner)) {
+        LogGate.log(TAG + ": Library dispatchTouchEvent implementation not found");
+        return;
+    }
+    synchronized (LIBRARY_TOUCH_HOOKED_CLASSES) {
+        if (!LIBRARY_TOUCH_HOOKED_CLASSES.add(owner)) return;
+    }
     try {
-        XposedBridge.hookAllMethods(View.class, "dispatchTouchEvent", new XC_MethodHook() {
+        final Class<?> dispatchOwner = owner;
+        Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
+                dispatchOwner, "dispatchTouchEvent", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
-                View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (param.args == null || param.args.length == 0
+                if (!(param.thisObject instanceof View)
+                        || param.args == null || param.args.length == 0
                         || !(param.args[0] instanceof MotionEvent)) return;
-                View root = findLibraryRoot(touched);
-                if (root == null || root != touched) return;
-                handleLibraryTouchEvent(root, (MotionEvent) param.args[0]);
+                View touched = (View) param.thisObject;
+                if (!isLibraryView(touched)) return;
+                handleLibraryTouchEvent(touched, (MotionEvent) param.args[0]);
             }
         });
-        LogGate.log(TAG + ": Library touch lifecycle hook installed");
+        LogGate.log(TAG + ": Library touch adapter owner=" + dispatchOwner.getName()
+                + " hooks=" + (hooks == null ? 0 : hooks.size()));
     } catch (Throwable t) {
+        LIBRARY_TOUCH_HOOKED_CLASSES.remove(owner);
         LogGate.log(TAG + ": Library touch lifecycle hook failed: " + t);
     }
 }
