@@ -75,6 +75,22 @@ jobs:
           test -s "$KEYSTORE"
           echo "Release keystore prepared."
 
+      - name: Set up Rust core
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Build Rust core
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          linker="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang"
+          test -x "$linker"
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$linker" \
+            cargo build --manifest-path app/src/main/rust/Cargo.toml \
+            --target aarch64-linux-android --release
+
       - name: Build APK
         env:
           RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/hidequestbloat-release.jks
