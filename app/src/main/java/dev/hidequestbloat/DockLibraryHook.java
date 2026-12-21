@@ -37,6 +37,7 @@ final class DockLibraryHook {
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static volatile int libraryId = 0;
+    private static volatile boolean libraryVisibilityMigrated;
     private static volatile String libraryPkg = "";
     private static final long LIBRARY_DOUBLE_TAP_MS = 360L;
     private static final Object LIBRARY_TAP_LOCK = new Object();
@@ -528,6 +529,13 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
     try {
         final Class<?> activityClass = Class.forName(
                 "com.oculus.panelapp.anytimeui.AnytimeUIActivity", false, cl);
+        XposedBridge.hookAllMethods(activityClass, "onCreate", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if (param.thisObject instanceof Activity) {
+                    migrateLibraryVisibility((Activity) param.thisObject);
+                }
+            }
+        });
         XposedBridge.hookAllMethods(activityClass, "onResume", new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Activity) {
@@ -604,6 +612,36 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
                 + " adapterNotifications=" + notifyHooks);
     } catch (Throwable t) {
         LogGate.log(TAG + ": adaptive AnytimeUI Dock width hook failed: " + t);
+    }
+}
+
+/**
+ * One-time data migration for builds where the Library identifier was persisted as hidden.
+ * This edits the stored preference once; it does not intercept future reads or writes.
+ */
+private static void migrateLibraryVisibility(Context context) {
+    if (context == null || libraryVisibilityMigrated) return;
+    synchronized (DockLibraryHook.class) {
+        if (libraryVisibilityMigrated) return;
+        try {
+            android.content.SharedPreferences prefs = context.getSharedPreferences(
+                    "navigator_hidden_preferences", Context.MODE_PRIVATE);
+            java.util.Set<String> stored = prefs.getStringSet(
+                    "hide_items_4navigator", java.util.Collections.<String>emptySet());
+            java.util.HashSet<String> hidden = new java.util.HashSet<>(
+                    stored == null ? java.util.Collections.<String>emptySet() : stored);
+            boolean changed = hidden.remove("aui_bar_library");
+            changed |= hidden.remove("AUI_BAR_LIBRARY");
+            changed |= hidden.remove("navigation_button_library");
+            if (changed && !prefs.edit().putStringSet("hide_items_4navigator", hidden).commit()) {
+                LogGate.log(TAG + ": Library visibility migration could not be committed");
+                return;
+            }
+            libraryVisibilityMigrated = true;
+            if (changed) LogGate.log(TAG + ": removed stale Library hidden preference");
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Library visibility migration failed: " + t);
+        }
     }
 }
 
@@ -1524,6 +1562,10 @@ private static final class LibraryClickListener implements View.OnClickListener 
 
 private static void handleLibraryTap(final View root, final View clicked, final Context context,
         final View.OnClickListener stockListener) {
+    if (!Prefs.libraryRemap(context)) {
+        if (stockListener != null) stockListener.onClick(clicked);
+        return;
+    }
     final long now = android.os.SystemClock.uptimeMillis();
     final long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
     final int decision = nativeLibraryTapDecision(rootKey, now);
