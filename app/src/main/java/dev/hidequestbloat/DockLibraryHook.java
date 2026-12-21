@@ -1219,7 +1219,8 @@ private static void applyRustDockSync(View bar, ViewGroup apps, float targetTran
     for (int i = 0; i < apps.getChildCount(); i++) {
         View child = apps.getChildAt(i);
         if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0
-                || child.getAlpha() <= 0.5f) continue;
+                || (libraryIdFor(apps.getContext()) != 0
+                    && child.getId() == libraryIdFor(apps.getContext()))) continue;
         child.getLocationOnScreen(location);
         appLeft = Math.min(appLeft, location[0]);
         appRight = Math.max(appRight, location[0] + child.getWidth());
