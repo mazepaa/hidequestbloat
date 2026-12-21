@@ -494,6 +494,12 @@ pub struct HqbDockLayout {
 const DOCK_LENGTH_EXTRA_MIN: i32 = -100;
 const DOCK_LENGTH_EXTRA_MAX: i32 = 200;
 const DOCK_LENGTH_EXTRA_STEP: i32 = 5;
+const DOCK_MIN_LEFT_GAP_PX: i64 = 6;
+const DOCK_MIN_RIGHT_GAP_PX: i64 = 4;
+// Keep 100 px of adjustable reserve in Auto mode so the full negative slider travel
+// can shorten the panel without pushing app tiles into the clock or Library.
+const DOCK_BASE_LEFT_GAP_PX: i64 = 56;
+const DOCK_BASE_RIGHT_GAP_PX: i64 = 54;
 
 /// Clamp and quantize the manual Dock-length preference in Rust, the single source of truth.
 #[no_mangle]
@@ -542,10 +548,10 @@ pub extern "C" fn hqb_compute_dock_layout(
 
     // Keep the icon row centred, but reserve only a compact outer gap. The right
     // clearance must still fit the actual Library control and its edge inset.
-    let left_min = status.saturating_add(inset).saturating_add(6);
-    let right_min = inset.saturating_add(library).saturating_add(4);
-    let left_base = status.saturating_add(inset).saturating_add(12);
-    let right_base = inset.saturating_add(library).saturating_add(8);
+    let left_min = status.saturating_add(inset).saturating_add(DOCK_MIN_LEFT_GAP_PX);
+    let right_min = inset.saturating_add(library).saturating_add(DOCK_MIN_RIGHT_GAP_PX);
+    let left_base = status.saturating_add(inset).saturating_add(DOCK_BASE_LEFT_GAP_PX);
+    let right_base = inset.saturating_add(library).saturating_add(DOCK_BASE_RIGHT_GAP_PX);
 
     let min_panel = apps.saturating_add(left_min).saturating_add(right_min);
     let base_panel = apps.saturating_add(left_base).saturating_add(right_base);
@@ -700,50 +706,51 @@ mod tests {
     fn dock_layout_centres_apps_and_places_library_at_the_right_inset() {
         let base = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, 0);
         assert_eq!(base.content_width, 640);
-        assert_eq!(base.panel_width, 760);
-        assert_eq!(base.strip_shift, 14);
-        assert_eq!(base.library_shift, 14);
+        assert_eq!(base.panel_width, 850);
+        assert_eq!(base.strip_shift, 62);
+        assert_eq!(base.library_shift, 62);
         let app_left = base.panel_width - base.content_width - base.strip_shift;
-        assert_eq!(app_left + (base.content_width - 64) / 2, 394);
+        assert_eq!(app_left + (base.content_width - 64) / 2, 436);
         assert_eq!(app_left + (base.content_width - 64)
                    + base.library_shift + 64, base.panel_width);
 
         let wider = hqb_compute_dock_layout(64, 10, 640, 100, 200, 3600, 64, 0);
-        assert_eq!(wider.panel_width, 960);
-        assert_eq!(wider.library_shift, 117);
+        assert_eq!(wider.panel_width, 1050);
+        assert_eq!(wider.library_shift, 162);
 
         let narrower = hqb_compute_dock_layout(64, 10, 640, 100, -100, 3600, 64, 0);
         assert_eq!(narrower.panel_width, 750);
         assert_eq!(narrower.library_shift, 4);
+        assert_eq!(base.panel_width - narrower.panel_width, 100);
         let below_range = hqb_compute_dock_layout(64, 10, 640, 100, -200, 3600, 64, 0);
         assert_eq!(below_range.panel_width, narrower.panel_width);
 
         let inset = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, 20);
-        assert_eq!(inset.panel_width, 800);
-        assert_eq!(inset.library_shift, 14);
+        assert_eq!(inset.panel_width, 890);
+        assert_eq!(inset.library_shift, 62);
 
         let clock_left = hqb_compute_dock_layout(64, 10, 640, 100, 0, 3600, 64, -20);
-        assert_eq!(clock_left.panel_width, 800);
-        assert_eq!(clock_left.library_shift, 14);
+        assert_eq!(clock_left.panel_width, 890);
+        assert_eq!(clock_left.library_shift, 62);
 
         // A 72 px pitch with a 64 px final tile gives 712 px for ten app tiles,
         // not 720 px: the trailing inter-item gap is not part of the content.
         let exact = hqb_compute_dock_layout(72, 10, 712 + 64, 100, 0, 3600, 64, 0);
         assert_eq!(exact.content_width, 776);
-        assert_eq!(exact.panel_width, 896);
-        assert_eq!(exact.strip_shift, 14);
-        assert_eq!(exact.library_shift, 14);
+        assert_eq!(exact.panel_width, 986);
+        assert_eq!(exact.strip_shift, 62);
+        assert_eq!(exact.library_shift, 62);
 
         let standalone = hqb_compute_dock_layout(72, 10, 712, 100, 0, 3600, 0, 0);
         assert_eq!(standalone.content_width, 712);
-        assert_eq!(standalone.panel_width, 832);
-        assert_eq!(standalone.strip_shift, 14);
+        assert_eq!(standalone.panel_width, 922);
+        assert_eq!(standalone.strip_shift, 62);
         assert_eq!(standalone.library_shift, 0);
 
         let more_icons = hqb_compute_dock_layout(72, 12, 856, 100, 0, 3600, 0, 0);
         let app_left = more_icons.panel_width - more_icons.content_width
             - more_icons.strip_shift;
-        assert_eq!(app_left, 106);
+        assert_eq!(app_left, 148);
         assert!(more_icons.content_width > standalone.content_width);
     }
 
