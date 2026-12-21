@@ -119,8 +119,10 @@ final class DockLibraryHook {
         View library = decor.findViewById(id);
         if (library == null) return;
 
-        // The button remains in its stock BarView hierarchy. Never reparent it or
-        // insert it into the dynamic app adapter: its position is anchored by layout.
+        // Keep the stock Library control visible even when the dock is hosted in
+        // a separate AnytimeUI window that Activity decor cannot reach.
+        if (library.getVisibility() != View.VISIBLE) library.setVisibility(View.VISIBLE);
+        if (library.getAlpha() != 1f) library.setAlpha(1f);
         hookLibraryActionMethod(library, "performClick", LIBRARY_CLICK_HOOKED_CLASSES);
         // Long press is owned by the Activity touch stream below. Do not intercept
         // performLongClick: that bypasses SystemUX's stock Library navigation path.
@@ -1141,6 +1143,9 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
 
     View bar = findBarView(apps);
     if (bar == null) bar = apps;
+    // DynamicAppsView can live in a separate window root; always arm Library
+    // from the actual BarView subtree, not only from Activity decor.
+    armLibraryButton(bar);
     int statusRight = 0;
     int statusWidth = 0;
     int edgeInset = 0;
@@ -1209,41 +1214,37 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         return;
     }
 
-    // Pass the combined app + Library extent. Rust separates the Library slot and
-    // centres the real app tiles while keeping enough clearance at the right edge.
+    // Keep the app strip at its measured content width. The outer panel gets
+    // the wider targetPanel; the app strip itself is centred inside that panel.
+    // Do not apply Rust stripShift as a View translation: DynamicAppsView is
+    // already right-aligned by Horizon and that offset clips the first icons.
     int[] geometry = nativeComputeDockLayout(pitch, count, combinedContentWidth,
             statusRight, configuredDockLengthExtra(), libraryWidth, edgeInset);
     if (geometry == null || geometry.length < 4) return;
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
-    final int stripShift = geometry[2];
-    // Rust computes the exact offset from the measured app + Library extents.
-    // DynamicAppsView is right-aligned inside BarView, so apply the inverse of
-    // stripShift to move its app row into the calculated safe-span centre.
-    boolean changed = false;
-    if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
-        apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
-        changed = true;
+    final ViewGroup.LayoutParams currentLp = apps.getLayoutParams();
+    if (currentLp == null) {
+        positionLibraryAtDockEdge(bar, edgeInset);
+        return;
     }
-    if (appsLp.width != targetPanel) {
-        appsLp.width = targetPanel;
-        apps.setLayoutParams(appsLp);
-        changed = true;
+    if (currentLp.width != contentPx) {
+        currentLp.width = contentPx;
+        apps.setLayoutParams(currentLp);
+        apps.requestLayout();
     }
-    if (changed) apps.requestLayout();
-
-    final float targetTranslation = -((float) stripShift);
-    if (Math.abs(apps.getTranslationX() - targetTranslation) > 0.5f) {
-        apps.setTranslationX(targetTranslation);
+    final float centerShift = (targetPanel - contentPx) / 2f;
+    if (Math.abs(apps.getTranslationX() + centerShift) > 0.5f) {
+        apps.setTranslationX(-centerShift);
         apps.requestLayout();
     }
 
-    // Library is independent of the app row: keep its stock View anchored to
-    // BarView's right edge with the same signed clock inset after each layout.
+    // Library is a separate stock BarView child. Restore and position it
+    // independently, using the same inset as the clock/status pill.
     positionLibraryAtDockEdge(bar, edgeInset);
-    LogGate.log(TAG + ": Rust Dock placement content=" + contentPx
-            + " panel=" + targetPanel + " stripShift=" + stripShift
-            + " appsTx=" + Math.round(targetTranslation) + " items=" + count);
+    LogGate.log(TAG + ": restored Dock strip content=" + contentPx
+            + " panel=" + targetPanel + " centerShift=" + Math.round(centerShift)
+            + " items=" + count);
     requestOuterPanelResize(apps, contentPx, libraryWidth, edgeInset);
 }
 
