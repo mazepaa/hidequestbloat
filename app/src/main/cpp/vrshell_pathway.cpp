@@ -49,7 +49,6 @@ extern "C" int32_t hqb_library_hold_move(uint64_t root, float x, float y, float 
 extern "C" void hqb_library_hold_end(uint64_t root);
 extern "C" int32_t hqb_library_hold_expired(uint64_t root, uint64_t now_ms);
 extern "C" int32_t hqb_library_was_recently_held(uint64_t root, uint64_t now_ms);
-extern "C" int32_t hqb_library_long_click_decision(uint64_t root, uint64_t now_ms);
 extern "C" int32_t hqb_is_library_hidden_id(const uint8_t* data, size_t len);
 struct HqbDockLayout {
     int32_t content_width;
