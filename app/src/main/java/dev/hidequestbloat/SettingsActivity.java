@@ -727,7 +727,7 @@ public class SettingsActivity extends Activity {
         addDockLengthSlider(root);
     }
 
-        /** Manual extra Dock length (px): 0 = Auto, 25 px steps. */
+        /** Manual Dock width adjustment (px): −100…+200, 0 = Auto, 25 px steps. */
         private void addDockLengthSlider(LinearLayout root) {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
@@ -781,8 +781,8 @@ public class SettingsActivity extends Activity {
             });
 
             root.addView(text(t("Длина дока", "Dock length"), 15, true), lp(18));
-            root.addView(text(t("Авто — положение по центру. Слайдер меняет ширину от −100 до +200 px с шагом 25 px; уменьшение ограничено безопасными отступами.",
-                            "Auto is centred. The slider adjusts Dock width from −100 to +200 px in 25 px steps; shrinking is limited by safe clearances."),
+            root.addView(text(t("Авто — иконки по центру между часами и библиотекой. Слайдер меняет ширину от −100 до +200 px с шагом 25 px; уменьшение ограничено безопасными отступами.",
+                            "Auto centres the icons between the clock and Library. The slider adjusts Dock width from −100 to +200 px in 25 px steps; shrinking is limited by safe clearances."),
                     11, false), lp(2));
             root.addView(value, lp(2));
             root.addView(slider, lp(4));
