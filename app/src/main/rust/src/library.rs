@@ -146,7 +146,7 @@ pub extern "C" fn hqb_library_hold_expired(root: u64, now_ms: u64) -> i32 {
 
 /// Suppress the synthetic click Android may emit immediately after a long press.
 #[no_mangle]
-pub extern "C" fn hqb_library_was_recently_held(root: u64, now_ms: u64) -> i32 {
+pub extern "C" fn hqb_library_was_recently_held(root: u64, _now_ms: u64) -> i32 {
     if root == 0 { return 0; }
     let Ok(holds) = library_holds().lock() else { return 0; };
     holds.get(&root).map_or(0, |state| if state.suppress_click { 1 } else { 0 })
