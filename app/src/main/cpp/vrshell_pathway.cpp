@@ -39,6 +39,17 @@ extern "C" int32_t hqb_patch_entry_scene(uint8_t* data, size_t len);
 extern "C" int32_t hqb_patch_transition_scene(uint8_t* data, size_t len);
 extern "C" int32_t hqb_patch_particle_effects(uint8_t* data, size_t len,
         uint8_t snowflakes_disabled, uint8_t wind_disabled);
+extern "C" int32_t hqb_library_tap_decision(uint64_t root, uint64_t now_ms,
+        uint64_t duplicate_guard_ms, uint64_t double_tap_ms);
+extern "C" void hqb_library_tap_reset(uint64_t root);
+struct HqbDockLayout {
+    int32_t content_width;
+    int32_t panel_width;
+    int32_t center_shift;
+};
+extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t item_count,
+        int32_t visible_content_width, int32_t status_right, int32_t extra_width,
+        int32_t max_panel_width);
 
 namespace {
 
@@ -1111,4 +1122,32 @@ Java_dev_hidequestbloat_VrshellPathway_nativeStartWatcher(JNIEnv*, jclass) {
     pthread_detach(thread);
     LOGI("in-process asset replacement watcher started");
     return JNI_TRUE;
+}
+
+/** Rust-backed Library tap state machine, shared by every nested dock view. */
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryTapDecision(
+        JNIEnv*, jclass, jlong root, jlong now_ms) {
+    return static_cast<jint>(hqb_library_tap_decision(
+            static_cast<uint64_t>(root), static_cast<uint64_t>(now_ms), 85, 360));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeLibraryTapReset(
+        JNIEnv*, jclass, jlong root) {
+    hqb_library_tap_reset(static_cast<uint64_t>(root));
+}
+
+/** Returns [contentWidth, panelWidth, centerShift], calculated entirely in Rust. */
+extern "C" JNIEXPORT jintArray JNICALL
+Java_dev_hidequestbloat_DockLibraryHook_nativeComputeDockLayout(
+        JNIEnv* env, jclass, jint slot_width, jint item_count,
+        jint visible_content_width, jint status_right, jint extra_width) {
+    const HqbDockLayout layout = hqb_compute_dock_layout(
+            slot_width, item_count, visible_content_width, status_right, extra_width, 3600);
+    jint values[3] = {layout.content_width, layout.panel_width, layout.center_shift};
+    jintArray result = env->NewIntArray(3);
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, 3, values);
+    return env->ExceptionCheck() ? nullptr : result;
 }
