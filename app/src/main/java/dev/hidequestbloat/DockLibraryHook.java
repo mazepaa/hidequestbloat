@@ -121,7 +121,9 @@ final class DockLibraryHook {
         View library = decor.findViewById(id);
         if (library == null) return;
 
-        // SystemUX owns Library visibility, alpha, translation and animation state.
+        // Restore the stock control if SystemUX left it hidden during dock relayout.
+        if (library.getVisibility() != View.VISIBLE) library.setVisibility(View.VISIBLE);
+        if (library.getAlpha() != 1f) library.setAlpha(1f);
         hookLibraryActionMethod(library, "performClick", LIBRARY_CLICK_HOOKED_CLASSES);
         // Long press is owned by the Activity touch stream below. Do not intercept
         // performLongClick: that bypasses SystemUX's stock Library navigation path.
@@ -625,6 +627,20 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
                     if (activity.getWindow() != null) {
                         final View decor = activity.getWindow().getDecorView();
                         if (decor != null) {
+                            if (decor.getTag(TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER) == null) {
+                                decor.setTag(TAG_ADAPTIVE_WINDOW_LAYOUT_OBSERVER, Boolean.TRUE);
+                                decor.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                                    @Override public void onLayoutChange(View view, int left, int top,
+                                            int right, int bottom, int oldLeft, int oldTop,
+                                            int oldRight, int oldBottom) {
+                                        View currentBar = findBarViewInTree(view);
+                                        if (currentBar != null) {
+                                            positionLibraryAtDockEdge(currentBar,
+                                                    clockTranslationForBar(currentBar));
+                                        }
+                                    }
+                                });
+                            }
                             decor.post(new Runnable() {
                                 @Override public void run() { apply(decor, PKG_SYSTEMUX); }
                             });
@@ -1020,8 +1036,21 @@ private static View findBarView(View view) {
     return null;
 }
 
-/** Align Library horizontally without changing its visibility, alpha or animation. */
-private static final int TAG_LIBRARY_FRAME_OBSERVER = 0x7ffa0216;
+/** Locate the AnytimeUI BarView below an Activity decor root. */
+private static View findBarViewInTree(View root) {
+    if (root == null) return null;
+    if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(root.getClass().getName())) {
+        return root;
+    }
+    if (root instanceof ViewGroup) {
+        ViewGroup group = (ViewGroup) root;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View found = findBarViewInTree(group.getChildAt(i));
+            if (found != null) return found;
+        }
+    }
+    return null;
+}
 
 private static int clockTranslationForBar(View bar) {
     if (!(bar instanceof ViewGroup)) return 0;
@@ -1054,30 +1083,6 @@ private static void positionLibraryAtDockEdge(View bar, int clockTranslationX) {
     if (Math.abs(library.getTranslationX() - targetTranslation) > 0.5f) {
         library.setTranslationX(targetTranslation);
     }
-}
-
-private static void observeLibraryFramePosition(final View bar) {
-    if (bar == null) return;
-    final android.view.ViewTreeObserver observer = bar.getViewTreeObserver();
-    if (observer == null || !observer.isAlive()) return;
-    Object previous = bar.getTag(TAG_LIBRARY_FRAME_OBSERVER);
-    if (previous instanceof WeakReference
-            && ((WeakReference<?>) previous).get() == observer) return;
-
-    observer.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-        @Override public boolean onPreDraw() {
-            if (!bar.isAttachedToWindow()) return true;
-            try {
-                positionLibraryAtDockEdge(bar, clockTranslationForBar(bar));
-            } catch (Throwable t) {
-                LogGate.log(TAG + ": Library edge alignment failed: " + t);
-            }
-            return true;
-        }
-    });
-    bar.setTag(TAG_LIBRARY_FRAME_OBSERVER,
-            new WeakReference<android.view.ViewTreeObserver>(observer));
-    LogGate.log(TAG + ": Library edge alignment observer installed");
 }
 
 private static void observeAdaptiveBarLayout(final View bar, final ViewGroup apps) {
@@ -1183,7 +1188,6 @@ private static void resizeAdaptiveDock(final android.view.ViewGroup apps) {
     View bar = findBarView(apps);
     if (bar == null) bar = apps;
     armLibraryButton(bar);
-    observeLibraryFramePosition(bar);
     observeAdaptiveBarLayout(bar, apps);
     applyAppRowLeftShift(apps);
 
