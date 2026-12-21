@@ -1974,17 +1974,23 @@ private static boolean isStockLibraryComponent(ComponentName component, String l
 
 private static int libraryIdFor(Context c) {
     if (c == null) return 0;
-    String pkg = c.getPackageName();
     int cached = libraryId;
-    if (cached != 0 && pkg.equals(libraryPkg)) return cached;
+    if (cached != 0 && PKG_SYSTEMUX.equals(libraryPkg)) return cached;
     try {
-        int id = c.getResources().getIdentifier(ID_LIBRARY, "id", pkg);
+        // The Library control is owned by SystemUX (resource 0x7f0902b7 in the
+        // supplied Horizon build), even when a nested panel View carries a wrapped
+        // or panel-specific Context. Resolve against the owning package, not the
+        // incidental Context package of whichever child received the XR event.
+        Resources resources = c.getPackageManager().getResourcesForApplication(PKG_SYSTEMUX);
+        int id = resources.getIdentifier(ID_LIBRARY, "id", PKG_SYSTEMUX);
         if (id != 0) {
             libraryId = id;
-            libraryPkg = pkg;
+            libraryPkg = PKG_SYSTEMUX;
         }
         return id;
     } catch (Throwable t) {
+        LogGate.log(TAG + ": Library resource lookup failed from context="
+                + c.getPackageName() + ": " + t);
         return 0;
     }
 }
@@ -2047,10 +2053,17 @@ private static View findById(View root, String pkg, String idName) {
     try {
         Resources res = root.getResources();
         int id = res.getIdentifier(idName, "id", pkg);
-        if (id == 0) return null;
+        if (id == 0 && root.getContext() != null) {
+            res = root.getContext().getPackageManager().getResourcesForApplication(pkg);
+            id = res.getIdentifier(idName, "id", pkg);
+        }
+        if (id == 0) {
+            LogGate.log(TAG + ": resource id not found: " + pkg + ":id/" + idName);
+            return null;
+        }
         return root.findViewById(id);
     } catch (Throwable t) {
-        LogGate.log(TAG + ": find " + idName + " failed: " + t);
+        LogGate.log(TAG + ": find " + idName + " in " + pkg + " failed: " + t);
         return null;
     }
 }
