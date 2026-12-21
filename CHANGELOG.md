@@ -1,7 +1,12 @@
+## 1.4.64
+
+- Keep the stock Library control visible from the first BarView layout and continuously align it to the right inset.
+- Remove the recent-apps limit control; include every recent app returned by Horizon's live model and size the Dock automatically.
+
 ## 1.4.63
 
 - Enforce a hard maximum of 10 pinned apps in both the pin service and returned pin list.
-- Align the stock Library button to the right edge of the AnytimeUI bar using the clock's configured inset.
+- Initial Library right-edge alignment attempt.
 
 ## 1.4.62
 
