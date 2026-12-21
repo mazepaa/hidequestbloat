@@ -1,3 +1,8 @@
+## 1.4.63
+
+- Enforce a hard maximum of 10 pinned apps in both the pin service and returned pin list.
+- Align the stock Library button to the right edge of the AnytimeUI bar using the clock's configured inset.
+
 ## 1.4.62
 
 - Resolve the stock Library button from the live SystemUX AnytimeUI BarView root, not only the Activity decor tree.
