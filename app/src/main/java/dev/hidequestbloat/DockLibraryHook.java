@@ -36,32 +36,18 @@ final class DockLibraryHook {
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
-    private static volatile java.lang.ref.WeakReference<View> libraryView = new java.lang.ref.WeakReference<>(null);
     private static volatile int libraryId = 0;
     private static volatile String libraryPkg = "";
-    private static final Object LIBRARY_HOLD_LOCK = new Object();
-    private static final long LIBRARY_HOLD_TIMEOUT_MS = 560L;
-    private static View libraryHoldRoot;
-    private static Runnable pendingLibraryHold;
-    private static final long LIBRARY_LONG_CLICK_DEBOUNCE_MS = 450L;
     private static final long LIBRARY_DOUBLE_TAP_MS = 360L;
-    private static final long LIBRARY_DUPLICATE_CLICK_GUARD_MS = 85L;
     private static final Object LIBRARY_TAP_LOCK = new Object();
     private static final Handler LIBRARY_TAP_HANDLER = new Handler(Looper.getMainLooper());
     private static View pendingLibraryTapRoot;
     private static Runnable pendingLibraryTap;
     private static long pendingLibraryTapAt;
-    private static final ThreadLocal<Boolean> LIBRARY_STOCK_CLICK_BYPASS = new ThreadLocal<>();
 
     private static volatile boolean nativeCoreLoaded;
     private static native int nativeLibraryTapDecision(long root, long nowMs);
     private static native void nativeLibraryTapReset(long root);
-    private static native int nativeLibraryHoldBegin(long root, float x, float y, long nowMs);
-    private static native int nativeLibraryHoldMove(long root, float x, float y, float slop);
-    private static native int nativeLibraryHoldExpired(long root, long nowMs, long timeoutMs);
-    private static native void nativeLibraryHoldEnd(long root);
-    private static native int nativeLibraryLongClickDecision(long root, long nowMs, long debounceMs);
-    private static native int nativeLibraryWasRecentlyHeld(long root, long nowMs, long debounceMs);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames, String[] hiddenNames);
@@ -83,7 +69,7 @@ final class DockLibraryHook {
         if (lpparam == null || !PKG_SYSTEMUX.equals(lpparam.packageName)) return;
         try {
             loadNativeCore();
-            hookLibraryClicks();
+            hookLibraryClickListener();
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
             installDockHistoryFilter(lpparam.classLoader);
@@ -96,8 +82,7 @@ final class DockLibraryHook {
     }
     static void apply(View decor, String pkg) {
         if (decor == null || !PKG_SYSTEMUX.equals(pkg) || !Prefs.libraryRemap(decor.getContext())) return;
-        try { armLibraryButton(decor, pkg); }
-        catch (Throwable t) { LogGate.log("DockLibraryHook apply failed: " + t); }
+        // The stock Library view owns its layout and lifecycle; no view mutation is needed.
     }
 
 private static void installDynamicPinFilter(ClassLoader cl) {
@@ -1508,182 +1493,40 @@ private static void hookPinMax(Class<?> impl) {
 }
 
 /**
- * Intercepts the click at {@code View.performClick}, not at the listener: the app replaces
- * its OnClickListener after our layout pass, which is why replacing the listener alone still
- * opened the stock Library. Long press runs the captured stock click action.
+ * Wrap only the stock Library button's own click listener. Other SystemUX views and
+ * the global View event pipeline remain untouched.
  */
-private static void hookLibraryClicks() {
+private static void hookLibraryClickListener() {
     try {
-        XposedBridge.hookAllMethods(View.class, "performClick", new XC_MethodHook() {
+        XposedBridge.hookAllMethods(View.class, "setOnClickListener", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
-                if (Boolean.TRUE.equals(LIBRARY_STOCK_CLICK_BYPASS.get())) return;
-                View v = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (!isLibraryTarget(v)) return;
-                // With remapping disabled, let Horizon execute its original click immediately.
-                // Delaying/replaying the stock listener caused intermittent no-op clicks.
-                if (!Prefs.libraryRemap(v.getContext())) return;
-                View root = findLibraryRoot(v);
-                if (root == null) root = v;
-                if (wasRecentlyHeld(root)) {
-                    LogGate.log(TAG + ": click suppressed after Library hold");
-                    param.setResult(Boolean.TRUE);
-                    return;
-                }
-                handleLibraryTap(root, v, v.getContext());
-                // The original click is replayed after the double-tap window expires.
-                param.setResult(Boolean.TRUE);
+                if (!(param.thisObject instanceof View) || param.args == null || param.args.length == 0) return;
+                View view = (View) param.thisObject;
+                if (!isLibraryView(view)) return;
+                Object listener = param.args[0];
+                if (!(listener instanceof View.OnClickListener)
+                        || listener instanceof LibraryClickListener) return;
+                param.args[0] = new LibraryClickListener((View.OnClickListener) listener);
             }
         });
-        XposedBridge.hookAllMethods(View.class, "dispatchTouchEvent", new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam param) {
-                View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (!isLibraryTarget(touched) || param.args == null
-                        || param.args.length == 0 || !(param.args[0] instanceof MotionEvent)) return;
-                handleLibraryTouchEvent(touched, (MotionEvent) param.args[0]);
-            }
-        });
-        XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam param) {
-                View touched = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (!isLibraryTarget(touched)) return;
-                View root = findLibraryRoot(touched);
-                if (root == null) return;
-                triggerLibraryLongPress(touched, root, "native");
-                param.setResult(Boolean.TRUE);
-            }
-        });
-        XposedBridge.hookAllMethods(View.class, "onAttachedToWindow", new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam param) {
-                View v = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (v == null || !isLibraryTarget(v)) return;
-                if (isLibraryView(v) || v.isClickable() || v.isLongClickable()) {
-                    v.setLongClickable(true);
-                }
-                if (isLibraryView(v)) {
-                    libraryView = new WeakReference<>(v);
-                    LogGate.log(TAG + ": library root armed on attach");
-                }
-            }
-        });
-        LogGate.log(TAG + ": library tap/double-tap/hold touch hooks installed");
+        LogGate.log(TAG + ": targeted Library click listener hook installed");
     } catch (Throwable t) {
-        LogGate.log(TAG + ": library click hook failed: " + t);
+        LogGate.log(TAG + ": targeted Library click listener hook failed: " + t);
     }
 }
 
-private static void handleLibraryTouchEvent(final View touched, MotionEvent event) {
-    final View root = findLibraryRoot(touched);
-    if (root == null) return;
-    switch (event.getActionMasked()) {
-        case MotionEvent.ACTION_DOWN:
-            beginLibraryHold(root, event);
-            break;
-        case MotionEvent.ACTION_MOVE:
-            updateLibraryHold(root, touched, event);
-            break;
-        case MotionEvent.ACTION_UP:
-            finishLibraryHold(root);
-            break;
-        case MotionEvent.ACTION_CANCEL:
-            // XR dock targets can transfer the ray gesture between nested views.
-            // Treat CANCEL as a possible hand-off; movement still cancels a real drag.
-            updateLibraryHold(root, touched, event);
-            break;
-        default:
-            break;
+private static final class LibraryClickListener implements View.OnClickListener {
+    final View.OnClickListener stock;
+    LibraryClickListener(View.OnClickListener stock) { this.stock = stock; }
+    @Override public void onClick(View view) {
+        View root = findLibraryRoot(view);
+        if (root == null) root = view;
+        handleLibraryTap(root, view, view.getContext(), stock);
     }
 }
 
-private static void beginLibraryHold(final View root, MotionEvent event) {
-    final long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
-    synchronized (LIBRARY_HOLD_LOCK) {
-        if (libraryHoldRoot == root && pendingLibraryHold != null) return;
-        if (pendingLibraryHold != null) {
-            LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
-            if (libraryHoldRoot != null) {
-                nativeLibraryHoldEnd(Integer.toUnsignedLong(System.identityHashCode(libraryHoldRoot)));
-            }
-        }
-        final long now = android.os.SystemClock.uptimeMillis();
-        if (nativeLibraryHoldBegin(rootKey, event.getRawX(), event.getRawY(), now) <= 0) return;
-        libraryHoldRoot = root;
-        final Runnable hold = new Runnable() {
-            @Override public void run() {
-                synchronized (LIBRARY_HOLD_LOCK) {
-                    if (pendingLibraryHold != this || libraryHoldRoot != root) return;
-                    pendingLibraryHold = null;
-                }
-                int expired = nativeLibraryHoldExpired(rootKey,
-                        android.os.SystemClock.uptimeMillis(), LIBRARY_HOLD_TIMEOUT_MS);
-                if (expired == 1) triggerLibraryLongPress(root, root, "touch-timeout");
-            }
-        };
-        pendingLibraryHold = hold;
-        LIBRARY_TAP_HANDLER.postDelayed(hold, LIBRARY_HOLD_TIMEOUT_MS);
-    }
-}
-
-private static void updateLibraryHold(View root, View touched, MotionEvent event) {
-    synchronized (LIBRARY_HOLD_LOCK) {
-        if (libraryHoldRoot != root || pendingLibraryHold == null) return;
-        int touchSlop = ViewConfiguration.get(touched.getContext()).getScaledTouchSlop();
-        float density = touched.getResources().getDisplayMetrics().density;
-        // Controller-ray jitter is larger than finger touch slop on a flat screen.
-        int slop = Math.max(Math.round(touchSlop * 2.5f), Math.round(28f * density));
-        long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
-        if (nativeLibraryHoldMove(rootKey, event.getRawX(), event.getRawY(), slop) == 1) {
-            LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
-            pendingLibraryHold = null;
-            libraryHoldRoot = null;
-        }
-    }
-}
-
-private static void finishLibraryHold(View root) {
-    synchronized (LIBRARY_HOLD_LOCK) {
-        if (libraryHoldRoot != root) return;
-        if (pendingLibraryHold != null) {
-            LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
-            pendingLibraryHold = null;
-        }
-        nativeLibraryHoldEnd(Integer.toUnsignedLong(System.identityHashCode(root)));
-        libraryHoldRoot = null;
-    }
-}
-
-private static void triggerLibraryLongPress(View touched, View root, String source) {
-    cancelPendingLibraryTap(root);
-    long now = android.os.SystemClock.uptimeMillis();
-    long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
-    int decision = nativeLibraryLongClickDecision(
-            rootKey, now, LIBRARY_LONG_CLICK_DEBOUNCE_MS);
-    if (decision == 0) {
-        LogGate.log(TAG + ": duplicate Library hold suppressed by Rust (" + source + ")");
-        return;
-    }
-    if (decision < 0) {
-        LogGate.log(TAG + ": Rust Library hold engine rejected event: " + decision);
-        return;
-    }
-    synchronized (LIBRARY_HOLD_LOCK) {
-        if (pendingLibraryHold != null) {
-            LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
-            pendingLibraryHold = null;
-        }
-        nativeLibraryHoldEnd(rootKey);
-        libraryHoldRoot = null;
-    }
-    LogGate.log(TAG + ": Library hold -> stock Library (" + source + ")");
-    performStockLibraryClick(touched, root);
-}
-
-private static boolean wasRecentlyHeld(View root) {
-    long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
-    return nativeLibraryWasRecentlyHeld(rootKey,
-            android.os.SystemClock.uptimeMillis(), LIBRARY_LONG_CLICK_DEBOUNCE_MS) == 1;
-}
-
-private static void handleLibraryTap(final View root, final View clicked, final Context context) {
+private static void handleLibraryTap(final View root, final View clicked, final Context context,
+        final View.OnClickListener stockListener) {
     final long now = android.os.SystemClock.uptimeMillis();
     final long rootKey = Integer.toUnsignedLong(System.identityHashCode(root));
     final int decision = nativeLibraryTapDecision(rootKey, now);
@@ -1721,7 +1564,7 @@ private static void handleLibraryTap(final View root, final View clicked, final 
                     pendingLibraryTapRoot = null;
                 }
                 nativeLibraryTapReset(rootKey);
-                performSingleLibraryAction(clickedView, root, context);
+                performSingleLibraryAction(clickedView, context, stockListener);
             }
         };
         pendingLibraryTap = tap;
@@ -1741,141 +1584,12 @@ private static void cancelPendingLibraryTap(View root) {
     }
 }
 
-private static void performSingleLibraryAction(View clicked, View root, Context context) {
+private static void performSingleLibraryAction(
+        View clicked, Context context, View.OnClickListener stockListener) {
     if (Prefs.libraryRemap(context)) {
-        launchLightning(context);
-        return;
+        if (launchLightning(context)) return;
     }
-    performStockLibraryClick(clicked, root);
-}
-
-/**
- * Replay the actual View click instead of invoking a listener copied from the view tree.
- * SystemUX can replace the Library listener between layout and the deferred single tap;
- * calling performClick() at dispatch time always uses the current stock listener.
- */
-private static void performStockLibraryClick(View clicked, View root) {
-    // The stock listener on this Horizon build behaves like a one-shot navigation
-    // callback after the first launch. Re-entering it is unreliable on later holds.
-    // Launch the verified stock LibraryActivity directly on every long press instead.
-    Context context = root != null ? root.getContext()
-            : (clicked != null ? clicked.getContext() : null);
-    LogGate.log(TAG + ": long press -> explicit stock Library launch");
-    launchStockLibrary(context);
-}
-
-private static void scheduleLibraryLaunchFallback(final Context context) {
-    if (context == null) return;
-    new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-        @Override public void run() {
-            try {
-                ActivityManager manager = (ActivityManager)
-                        context.getSystemService(Context.ACTIVITY_SERVICE);
-                java.util.List<ActivityManager.RunningTaskInfo> tasks =
-                        manager == null ? null : manager.getRunningTasks(8);
-                if (tasks != null && !tasks.isEmpty()) {
-                    ComponentName top = tasks.get(0).topActivity != null
-                            ? tasks.get(0).topActivity : tasks.get(0).baseActivity;
-                    if (top != null && "com.oculus.systemux".equals(top.getPackageName())
-                            && top.getClassName().contains("panelapp.library.Library")) {
-                        LogGate.log(TAG + ": stock Library listener opened " + top.getClassName());
-                        return;
-                    }
-                }
-            } catch (Throwable t) {
-                LogGate.log(TAG + ": Library launch verification failed: " + t);
-            }
-            LogGate.log(TAG + ": stock Library listener did not foreground Library; fallback launch");
-            launchStockLibrary(context);
-        }
-    }, 650L);
-}
-
-private static void launchStockLibrary(Context context) {
-    if (context == null) return;
-
-    // LibraryActivity is an exported singleTask with LAUNCHER+HOME filters. Relaunching it
-    // through an explicit NEW_TASK intent is what actually works from SystemUX: moving a
-    // task to the front needs REORDER_TASKS, which SystemUX does not hold, so that path
-    // threw SecurityException and left the launch to a single best-effort startActivity.
-    // Start with the explicit intent first, and if the Library still is not in front,
-    // retry once the same way. That keeps the stock Library opening on every hold.
-    final String libraryClass = "com.oculus.panelapp.library.LibraryActivity";
-    final boolean alreadyFront = isStockLibraryInFront(libraryClass);
-    if (alreadyFront) {
-        // Already showing the Library: bring it to the front by relaunching it singleTask.
-        LogGate.log(TAG + ": stock Library already in front; re-launching to refresh");
-    }
-    boolean launched = false;
-    for (int attempt = 0; attempt < 2 && !launched; attempt++) {
-        try {
-            Intent intent = new Intent();
-            intent.setComponent(new ComponentName("com.oculus.systemux", libraryClass));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            context.startActivity(intent);
-            LogGate.log(TAG + ": stock Library launched explicitly (attempt " + (attempt + 1)
-                    + "): " + libraryClass);
-            launched = true;
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": explicit stock Library launch failed (attempt "
-                    + (attempt + 1) + "): " + t);
-        }
-    }
-
-    // Fallback for builds that ignore the explicit intent: move the existing task forward.
-    if (!launched) {
-        try {
-            android.app.ActivityManager manager = (android.app.ActivityManager)
-                    context.getSystemService(Context.ACTIVITY_SERVICE);
-            java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks =
-                    manager == null ? null : manager.getRunningTasks(32);
-            if (tasks != null) {
-                for (android.app.ActivityManager.RunningTaskInfo task : tasks) {
-                    if (task == null || task.id < 0) continue;
-                    ComponentName base = task.baseActivity;
-                    ComponentName top = task.topActivity;
-                    if (isStockLibraryComponent(base, libraryClass)
-                            || isStockLibraryComponent(top, libraryClass)) {
-                        manager.moveTaskToFront(task.id, 0);
-                        LogGate.log(TAG + ": existing stock Library task moved to front id="
-                                + task.id);
-                        break;
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": existing Library task lookup failed: " + t);
-        }
-    }
-}
-
-/** True when the top of the activity stack is already the stock Library. */
-private static boolean isStockLibraryInFront(String libraryClass) {
-    try {
-        Class<?> thread = Class.forName("android.app.ActivityThread");
-        java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
-        current.setAccessible(true);
-        Object app = current.invoke(null);
-        if (!(app instanceof android.app.Application)) return false;
-        android.app.ActivityManager manager = (android.app.ActivityManager)
-                ((android.app.Application) app).getSystemService(Context.ACTIVITY_SERVICE);
-        if (manager == null) return false;
-        java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks =
-                manager.getRunningTasks(4);
-        if (tasks == null || tasks.isEmpty()) return false;
-        ComponentName top = tasks.get(0).topActivity;
-        return isStockLibraryComponent(top, libraryClass);
-    } catch (Throwable ignored) {
-        return false;
-    }
-}
-
-private static boolean isStockLibraryComponent(ComponentName component, String libraryClass) {
-    return component != null
-            && "com.oculus.systemux".equals(component.getPackageName())
-            && libraryClass.equals(component.getClassName());
+    if (stockListener != null) stockListener.onClick(clicked);
 }
 
 private static int libraryIdFor(Context c) {
@@ -1921,59 +1635,6 @@ private static boolean isLibraryTarget(View v) {
 
 
 
-private static void armLibraryButton(View decor, String pkg) {
-    View lib = findById(decor, pkg, ID_LIBRARY);
-    if (lib == null) return;
-    if (lib != libraryView.get()) {
-        libraryView = new WeakReference<>(lib);
-        LogGate.log(TAG + ": library armed; id=" + lib.getId()
-                + " class=" + lib.getClass().getName());
-    }
-    // Keep the root eligible for a long press. Child views are armed by their own
-    // onAttachedToWindow callback so whichever child receives the touch can trigger it.
-    lib.setLongClickable(true);
-
-    // The app icons stay centred as a group, but Library is an independent right-edge
-    // control. Match its outer inset to the status/clock pill on the left.
-    View bar = lib;
-    while (bar.getParent() instanceof View) {
-        bar = (View) bar.getParent();
-        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
-    }
-    if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())
-            && bar.getWidth() > 0 && lib.getWidth() > 0) {
-        int dp = Prefs.dockInset(decor.getContext());
-        if (dp <= 0) dp = STATUS_INSET_DP;
-        float inset = dp * decor.getResources().getDisplayMetrics().density;
-        int[] barLocation = new int[2];
-        int[] libraryLocation = new int[2];
-        bar.getLocationOnScreen(barLocation);
-        lib.getLocationOnScreen(libraryLocation);
-        float desiredRight = barLocation[0] + bar.getWidth() - inset;
-        float delta = desiredRight - (libraryLocation[0] + lib.getWidth());
-        if (Math.abs(delta) > 0.5f) lib.setTranslationX(lib.getTranslationX() + delta);
-    }
-}
-
-private static View findById(View root, String pkg, String idName) {
-    try {
-        Resources res = root.getResources();
-        int id = res.getIdentifier(idName, "id", pkg);
-        if (id == 0 && root.getContext() != null) {
-            res = root.getContext().getPackageManager().getResourcesForApplication(pkg);
-            id = res.getIdentifier(idName, "id", pkg);
-        }
-        if (id == 0) {
-            LogGate.log(TAG + ": resource id not found: " + pkg + ":id/" + idName);
-            return null;
-        }
-        return root.findViewById(id);
-    } catch (Throwable t) {
-        LogGate.log(TAG + ": find " + idName + " in " + pkg + " failed: " + t);
-        return null;
-    }
-}
-
 private static String idName(View v) {
     int id = v.getId();
     if (id == View.NO_ID) return "(no-id)";
@@ -1984,50 +1645,7 @@ private static String idName(View v) {
     }
 }
 
-private static final class ClickAction {
-    final View view;
-    final View.OnClickListener listener;
-
-    ClickAction(View view, View.OnClickListener listener) {
-        this.view = view;
-        this.listener = listener;
-    }
-}
-
-private static View findLibraryRoot(View v) {
-    int id = libraryIdFor(v == null ? null : v.getContext());
-    View current = v;
-    for (int i = 0; i < 12 && current != null; i++) {
-        if (id != 0 && current.getId() == id) return current;
-        android.view.ViewParent parent = current.getParent();
-        current = parent instanceof View ? (View) parent : null;
-    }
-    return null;
-}
-
-private static ClickAction findClickAction(View v) {
-    try {
-        Object info = XposedHelpers.getObjectField(v, "mListenerInfo");
-        if (info != null) {
-            Object listener = XposedHelpers.getObjectField(info, "mOnClickListener");
-            if (listener instanceof View.OnClickListener) {
-                return new ClickAction(v, (View.OnClickListener) listener);
-            }
-        }
-    } catch (Throwable t) {
-        LogGate.log(TAG + ": listener read failed on " + v.getClass().getName() + ": " + t);
-    }
-    if (v instanceof ViewGroup) {
-        ViewGroup g = (ViewGroup) v;
-        for (int i = 0; i < g.getChildCount(); i++) {
-            ClickAction found = findClickAction(g.getChildAt(i));
-            if (found != null) return found;
-        }
-    }
-    return null;
-}
-
-private static void launchLightning(Context ctx) {
+private static boolean launchLightning(Context ctx) {
     // Prefer the regular sideloaded build. The Meta Store build uses the
     // ".metastore" applicationId suffix; both share the same launcher code.
     final String[] packages = {
@@ -2042,7 +1660,7 @@ private static void launchLightning(Context ctx) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(intent);
             LogGate.log(TAG + ": Lightning launched (" + packageName + ")");
-            return;
+            return true;
         } catch (Throwable t) {
             LogGate.log(TAG + ": Lightning launch failed for "
                     + packageName + ": " + t);
@@ -2050,7 +1668,7 @@ private static void launchLightning(Context ctx) {
     }
     // The remap must never leave the Library button dead when Lightning is absent,
     // hidden by the package manager, or cannot be started.
-    LogGate.log(TAG + ": Lightning unavailable; opening stock Horizon Library");
-    launchStockLibrary(ctx);
+    LogGate.log(TAG + ": Lightning unavailable; stock Library click will be used");
+    return false;
 }
 }
