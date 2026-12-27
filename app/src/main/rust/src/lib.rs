@@ -1,6 +1,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use core::slice;
+use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 const FBCLAY_MAGIC: &[u8; 16] = b"FBCLAYPACKAGE01\0";
 
@@ -228,6 +229,130 @@ pub unsafe extern "C" fn hqb_patch_particle_effects(
     0
 }
 
+
+
+const TRANSITION_ANIMATION: u8 = 1;
+const TRANSITION_SNOWFLAKES: u8 = 2;
+const TRANSITION_CLOUDS: u8 = 4;
+const TRANSITION_WIND: u8 = 8;
+
+const PATCH_SKY_PAINT: u32 = 1;
+const PATCH_PATHWAY_LIGHT_SKY: u32 = 2;
+const PATCH_PATHWAY_LIGHT_FLOOR: u32 = 4;
+const PATCH_ENTRY_SCENE: u32 = 8;
+const PATCH_TRANSITION_SCENE: u32 = 16;
+const PATCH_PARTICLES: u32 = 32;
+
+static TRANSITION_OPTIONS: AtomicU8 = AtomicU8::new(0);
+static TRANSITION_COLOR: AtomicU32 = AtomicU32::new(0x121214);
+
+#[no_mangle]
+pub extern "C" fn hqb_set_transition_options(
+    animation_enabled: u8,
+    snowflakes_disabled: u8,
+    clouds_disabled: u8,
+    wind_disabled: u8,
+) {
+    let mut options = 0;
+    if animation_enabled != 0 { options |= TRANSITION_ANIMATION; }
+    if snowflakes_disabled != 0 { options |= TRANSITION_SNOWFLAKES; }
+    if clouds_disabled != 0 { options |= TRANSITION_CLOUDS; }
+    if wind_disabled != 0 { options |= TRANSITION_WIND; }
+    TRANSITION_OPTIONS.store(options, Ordering::Release);
+}
+
+#[no_mangle]
+pub extern "C" fn hqb_set_transition_color(rgb: u32) {
+    TRANSITION_COLOR.store(rgb & 0x00ff_ffff, Ordering::Release);
+}
+
+/// Processes only recognised VrShell transition payloads after their normal Zstd decode.
+/// Returns a bitmask of successful edits; unknown or malformed payloads remain untouched.
+#[no_mangle]
+pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize) -> u32 {
+    if data.is_null() || len < 8 { return 0; }
+
+    let options = TRANSITION_OPTIONS.load(Ordering::Acquire);
+    if options == 0 { return 0; }
+
+    let animation = options & TRANSITION_ANIMATION != 0;
+    let snowflakes = options & TRANSITION_SNOWFLAKES != 0;
+    let clouds = options & TRANSITION_CLOUDS != 0;
+    let wind = options & TRANSITION_WIND != 0;
+    let rgb = TRANSITION_COLOR.load(Ordering::Acquire);
+    let red = ((rgb >> 16) & 0xff) as u8;
+    let green = ((rgb >> 8) & 0xff) as u8;
+    let blue = (rgb & 0xff) as u8;
+    let mut patched = 0;
+
+    if animation {
+        let mesh_layout = match len {
+            48_192 => Some((17_616, 1_529, PATCH_SKY_PAINT)),
+            48_800 => Some((17_648, 1_558, PATCH_PATHWAY_LIGHT_SKY)),
+            34_032 => Some((12_240, 1_090, PATCH_PATHWAY_LIGHT_FLOOR)),
+            _ => None,
+        };
+        if let Some((colour_offset, vertex_count, patch_flag)) = mesh_layout {
+            let is_mesh = {
+                let bytes = unsafe { slice::from_raw_parts(data, len) };
+                &bytes[4..8] == b"MESH"
+            };
+            if is_mesh && unsafe {
+                hqb_recolour_mesh(
+                    data, len, len, colour_offset, vertex_count, 20, red, green, blue,
+                )
+            } == 0 {
+                patched |= patch_flag;
+            }
+        }
+
+        let is_entry_scene = {
+            let bytes = unsafe { slice::from_raw_parts(data, len) };
+            len <= 65_536
+                && bytes.first() == Some(&b'{')
+                && find_bytes(
+                    bytes,
+                    b"\\"x\\":0.4000000059604645,\\"y\\":0.10000000149011612,\\"z\\":0.5,\\"w\\":0.0",
+                    0,
+                ).is_some()
+                && find_bytes(bytes, b"\\"name\\":\\"pathway_light_sky\\"", 0).is_some()
+        };
+        if is_entry_scene && unsafe { hqb_patch_entry_scene(data, len) } == 0 {
+            patched |= PATCH_ENTRY_SCENE;
+        }
+    }
+
+    if animation || clouds {
+        let is_transition_scene = {
+            let bytes = unsafe { slice::from_raw_parts(data, len) };
+            len == 24_377
+                && find_bytes(bytes, b"\\"name\\":\\"sky_paint_dark\\"", 0).is_some()
+        };
+        if is_transition_scene && unsafe { hqb_patch_transition_scene(data, len) } == 0 {
+            patched |= PATCH_TRANSITION_SCENE;
+        }
+    }
+
+    if snowflakes || wind {
+        let is_particle_scene = {
+            let bytes = unsafe { slice::from_raw_parts(data, len) };
+            len == 21_583
+                && ((snowflakes
+                    && find_bytes(bytes, b"\\"name\\":\\"particles_group1\\"", 0).is_some())
+                    || (wind
+                        && find_bytes(bytes, b"\\"name\\":\\"wind_group\\"", 0).is_some()))
+        };
+        if is_particle_scene
+            && unsafe {
+                hqb_patch_particle_effects(data, len, u8::from(snowflakes), u8::from(wind))
+            } == 0
+        {
+            patched |= PATCH_PARTICLES;
+        }
+    }
+
+    patched
+}
 
 
 mod library;
@@ -690,6 +815,36 @@ mod tests {
                 assert_eq!(bytes[offset + 3], (vertex as u8) | 0x40);
             }
         }
+    }
+
+
+    #[test]
+    fn direct_decode_dispatch_recolours_all_quest3s_meshes_and_preserves_alpha() {
+        hqb_set_transition_options(1, 0, 0, 0);
+        hqb_set_transition_color(0x345678);
+        let layouts = [
+            (48_192usize, 17_616usize, 1_529usize, PATCH_SKY_PAINT),
+            (48_800usize, 17_648usize, 1_558usize, PATCH_PATHWAY_LIGHT_SKY),
+            (34_032usize, 12_240usize, 1_090usize, PATCH_PATHWAY_LIGHT_FLOOR),
+        ];
+        for (len, colour_offset, vertex_count, expected_flag) in layouts {
+            let mut bytes = vec![0u8; len];
+            bytes[4..8].copy_from_slice(b"MESH");
+            for vertex in 0..vertex_count {
+                let offset = colour_offset + vertex * 20;
+                bytes[offset..offset + 4].copy_from_slice(&[
+                    (vertex as u8).wrapping_mul(3), 0x66, 0x99, (vertex as u8) | 0x40,
+                ]);
+            }
+            let flags = unsafe { hqb_process_decoded_resource(bytes.as_mut_ptr(), len) };
+            assert_eq!(flags, expected_flag);
+            for vertex in 0..vertex_count {
+                let offset = colour_offset + vertex * 20;
+                assert_eq!(&bytes[offset..offset + 3], &[0x34, 0x56, 0x78]);
+                assert_eq!(bytes[offset + 3], (vertex as u8) | 0x40);
+            }
+        }
+        hqb_set_transition_options(0, 0, 0, 0);
     }
 
     #[test]
