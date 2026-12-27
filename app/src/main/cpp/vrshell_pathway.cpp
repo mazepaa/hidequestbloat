@@ -31,6 +31,9 @@ static std::atomic<bool> g_logging{false};
 #define LOGW(...) do { if (g_logging.load()) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__); } while (0)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
+extern "C" uint32_t hqb_process_decoded_resource(uint8_t* data, size_t len);
+extern "C" void hqb_set_transition_options(uint8_t animation, uint8_t snowflakes, uint8_t clouds, uint8_t wind);
+extern "C" void hqb_set_transition_color(uint32_t rgb);
 extern "C" int32_t hqb_validate_fbclay_header(const uint8_t* data, size_t len, uint32_t* index_out);
 extern "C" int32_t hqb_recolour_mesh(uint8_t* data, size_t len, size_t expected_len,
         size_t colour_offset, size_t vertex_count, size_t stride,
@@ -106,10 +109,13 @@ std::string g_replacement_path;
 std::atomic<bool> g_started{false};
 std::atomic<bool> g_patched{false};
 std::atomic<bool> g_asset_hooks_enabled{false};
+std::atomic<bool> g_decode_hook_enabled{false};
 std::atomic<bool> g_animation_enabled{false};
 std::atomic<bool> g_snowflakes_disabled{false};
 std::atomic<bool> g_upper_clouds_disabled{false};
 std::atomic<bool> g_wind_disabled{false};
+using ZstdDecompressFn = size_t (*)(ZSTD_DCtx*, void*, size_t, const void*, size_t);
+std::atomic<ZstdDecompressFn> g_zstd_decompress{nullptr};
 std::atomic<int> g_mesh_color_patches{0};
 std::atomic<int> g_entry_scene_patches{0};
 std::atomic<int> g_transition_scene_patches{0};
@@ -127,13 +133,11 @@ std::mutex g_error_mutex;
 std::string g_last_error;
 std::string g_resolve_error;
 void write_status(const char* stage) {
-    // Lifecycle and hook status are always available to the diagnostics collector.
-    // The user toggle controls verbose/file logging, not essential health signals.
-    __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
-            "HideQuestBloat/Pathway: NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d replacement_loaded=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d",
+    LOGI("NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d replacement_loaded=%d decode_hook=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d",
             stage, g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
             g_slots_patched.load(), (g_replacement || g_scene_replacement) ? 1 : 0,
-            g_mesh_color_patches.load(), g_entry_scene_patches.load(), g_transition_scene_patches.load(),
+            g_decode_hook_enabled.load() ? 1 : 0, g_mesh_color_patches.load(),
+            g_entry_scene_patches.load(), g_transition_scene_patches.load(),
             g_particle_patches.load());
 }
 
@@ -145,15 +149,33 @@ constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kTransitionSceneBlock = 261;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
-constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr size_t kSkyPaintColorOffset = 17616;
 constexpr size_t kSkyPaintVertexStride = 20;
 constexpr size_t kSkyPaintVertexCount = 1529;
 constexpr size_t kPathwayLightSkyColorOffset = 17648;
 constexpr size_t kPathwayLightSkyVertexCount = 1558;
+constexpr uint32_t kParticlesBlock = 242;
+constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
+constexpr size_t kMeshVertexStride = 20;
 constexpr size_t kPathwayLightFloorColorOffset = 12240;
 constexpr size_t kPathwayLightFloorVertexCount = 1090;
-constexpr uint32_t kParticlesBlock = 242;
+
+
+size_t hook_zstd_decompress(ZSTD_DCtx* context, void* destination, size_t capacity,
+                            const void* source, size_t compressed_size) {
+    const ZstdDecompressFn original = g_zstd_decompress.load(std::memory_order_acquire);
+    if (original == nullptr) return static_cast<size_t>(-1);
+    const size_t decoded = original(context, destination, capacity, source, compressed_size);
+    // Zstd errors are encoded as very large size_t values; valid output cannot exceed capacity.
+    if (destination == nullptr || decoded == 0 || decoded > capacity) return decoded;
+    const uint32_t patches = hqb_process_decoded_resource(
+            static_cast<uint8_t*>(destination), decoded);
+    if ((patches & 0x07U) != 0) g_mesh_color_patches.fetch_add(1, std::memory_order_relaxed);
+    if ((patches & 0x08U) != 0) g_entry_scene_patches.fetch_add(1, std::memory_order_relaxed);
+    if ((patches & 0x10U) != 0) g_transition_scene_patches.fetch_add(1, std::memory_order_relaxed);
+    if ((patches & 0x20U) != 0) g_particle_patches.fetch_add(1, std::memory_order_relaxed);
+    return decoded;
+}
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -215,6 +237,13 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
     return hqb_recolour_mesh(raw.data(), raw.size(), 48800,
             kPathwayLightSkyColorOffset, kPathwayLightSkyVertexCount,
             kSkyPaintVertexStride, g_target_rgb[0], g_target_rgb[1],
+            g_target_rgb[2]) == 0;
+}
+
+bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
+    return hqb_recolour_mesh(raw.data(), raw.size(), 34032,
+            kPathwayLightFloorColorOffset, kPathwayLightFloorVertexCount,
+            kMeshVertexStride, g_target_rgb[0], g_target_rgb[1],
             g_target_rgb[2]) == 0;
 }
 
@@ -287,6 +316,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     uint32_t block = 0;
     bool entry_scene = false;
     bool sky_paint_mesh = false;
+    bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
     bool snowflakes_patched = false;
     bool wind_patched = false;
@@ -309,8 +339,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool animation_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kSkyPaintMeshBlock || block == kPathwayLightSkyMeshBlock ||
-                block == kPathwayLightFloorMeshBlock;
+                block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
+                block == kPathwayLightSkyMeshBlock;
         bool change = (animation_enabled && animation_block) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
@@ -328,7 +358,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // stock payload instead of rejecting the whole container.
             const std::vector<uint8_t> stock = raw;
             const bool is_mesh_block = block == kSkyPaintMeshBlock ||
-                    block == kPathwayLightSkyMeshBlock || block == kPathwayLightFloorMeshBlock;
+                    block == kPathwayLightFloorMeshBlock ||
+                    block == kPathwayLightSkyMeshBlock;
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
@@ -354,14 +385,12 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
                 sky_paint_mesh = ok;
-            } else if (block == kPathwayLightSkyMeshBlock) {            } else if (block == kPathwayLightSkyMeshBlock) {
+            } else if (block == kPathwayLightFloorMeshBlock) {
+                ok = patch_pathway_light_floor_mesh(raw);
+                pathway_light_floor_mesh = ok;
+            } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
-            } else if (block == kPathwayLightFloorMeshBlock) {
-                ok = hqb_recolour_mesh(raw.data(), raw.size(), 34032,
-                        kPathwayLightFloorColorOffset, kPathwayLightFloorVertexCount,
-                        kSkyPaintVertexStride, g_target_rgb[0], g_target_rgb[1],
-                        g_target_rgb[2]) == 0;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -555,7 +584,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
 
     if (block != kBlockCount || cursor != old_index ||
         (animation_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
-                !pathway_light_sky_mesh)) ||
+                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched)) {
@@ -566,6 +595,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 " entry_scene=" + std::to_string(entry_scene ? 1 : 0) +
                 " transition_scene=" + std::to_string(transition_scene ? 1 : 0) +
                 " sky_paint_mesh=" + std::to_string(sky_paint_mesh ? 1 : 0) +
+                " floor_mesh=" + std::to_string(pathway_light_floor_mesh ? 1 : 0) +
                 " sky_mesh=" + std::to_string(pathway_light_sky_mesh ? 1 : 0) +
                 " snowflakes=" + std::to_string(snowflakes_patched ? 1 : 0) +
                 " wind=" + std::to_string(wind_patched ? 1 : 0) + ")";
@@ -809,6 +839,16 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
             else if (std::strcmp(name, "AAsset_seek") == 0) replacement = reinterpret_cast<void*>(hook_seek_legacy);
             else if (std::strcmp(name, "AAsset_close") == 0) replacement = reinterpret_cast<void*>(hook_close);
         }
+        if (g_decode_hook_enabled.load(std::memory_order_acquire) &&
+            std::strcmp(name, "ZSTD_decompressDCtx") == 0) {
+            auto* zstd_slot = reinterpret_cast<ElfW(Addr)*>(base + offset);
+            const auto original = reinterpret_cast<ZstdDecompressFn>(*zstd_slot);
+            if (original == nullptr) return;
+            if (original != hook_zstd_decompress) {
+                g_zstd_decompress.store(original, std::memory_order_release);
+            }
+            replacement = reinterpret_cast<void*>(hook_zstd_decompress);
+        }
         if (!replacement) return;
         ++matched;
         g_imports_seen.fetch_add(1);
@@ -842,9 +882,11 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
     g_imports_seen.store(matched);
     g_slots_patched.store(patched);
     // Require every selected import to be patched before reporting the hook as ready.
-    const int expected_imports = g_asset_hooks_enabled.load(std::memory_order_acquire) ? 8 : 0;
+    const int expected_imports = (g_asset_hooks_enabled.load(std::memory_order_acquire) ? 8 : 0) +
+            (g_decode_hook_enabled.load(std::memory_order_acquire) ? 1 : 0);
     if (expected_imports > 0 && matched == expected_imports && patched == expected_imports) {
-        LOGI("libshell asset hooks installed (%d/%d GOT entries)", patched, matched);
+        LOGI("libshell pathway hooks installed (%d/%d GOT entries; direct_decode=%d)",
+                patched, matched, g_decode_hook_enabled.load() ? 1 : 0);
         g_patched.store(true);
         g_worker_state.store(3);
         write_status("hooks_installed");
@@ -993,8 +1035,27 @@ Java_dev_hidequestbloat_VrshellPathway_nativeSetTargetColor(JNIEnv*, jclass, jin
     g_target_rgb[0] = static_cast<uint8_t>((rgb >> 16) & 0xFF);
     g_target_rgb[1] = static_cast<uint8_t>((rgb >> 8) & 0xFF);
     g_target_rgb[2] = static_cast<uint8_t>(rgb & 0xFF);
+    hqb_set_transition_color(static_cast<uint32_t>(rgb));
     __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
             "HideQuestBloat/Pathway: target colour #%06X", rgb & 0xFFFFFF);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeSetOptions(
+        JNIEnv*, jclass, jboolean animation, jboolean snowflakes,
+        jboolean upper_clouds, jboolean wind) {
+    g_animation_enabled.store(animation == JNI_TRUE, std::memory_order_release);
+    g_snowflakes_disabled.store(snowflakes == JNI_TRUE, std::memory_order_release);
+    g_upper_clouds_disabled.store(upper_clouds == JNI_TRUE, std::memory_order_release);
+    g_wind_disabled.store(wind == JNI_TRUE, std::memory_order_release);
+    hqb_set_transition_options(animation == JNI_TRUE ? 1 : 0,
+            snowflakes == JNI_TRUE ? 1 : 0,
+            upper_clouds == JNI_TRUE ? 1 : 0,
+            wind == JNI_TRUE ? 1 : 0);
+    const bool enabled = animation == JNI_TRUE || snowflakes == JNI_TRUE ||
+            upper_clouds == JNI_TRUE || wind == JNI_TRUE;
+    g_decode_hook_enabled.store(enabled, std::memory_order_release);
+    write_status("decode_options_set");
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -1010,15 +1071,13 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
     }
     char buffer[768];
     std::snprintf(buffer, sizeof(buffer),
-            "state=%d library_seen=%d imports_seen=%d slots_patched=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d replacement_loaded=%d detail=%s",
+            "state=%d library_seen=%d imports_seen=%d slots_patched=%d decode_hook=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d replacement_loaded=%d detail=%s",
             g_worker_state.load(), g_library_seen.load() ? 1 : 0,
             g_imports_seen.load(), g_slots_patched.load(),
-            g_mesh_color_patches.load(), g_entry_scene_patches.load(),
-            g_transition_scene_patches.load(),
+            g_decode_hook_enabled.load() ? 1 : 0, g_mesh_color_patches.load(),
+            g_entry_scene_patches.load(), g_transition_scene_patches.load(),
             g_particle_patches.load(), (g_replacement || g_scene_replacement) ? 1 : 0,
             detail.c_str());
-    __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
-            "HideQuestBloat/Pathway: %s", buffer);
     return env->NewStringUTF(buffer);
 }
 
@@ -1154,6 +1213,23 @@ Java_dev_hidequestbloat_VrshellPathway_nativeStartWatcher(JNIEnv*, jclass) {
     }
     pthread_detach(thread);
     LOGI("in-process asset replacement watcher started");
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeStartDirectWatcher(JNIEnv*, jclass) {
+    if (!g_decode_hook_enabled.load(std::memory_order_acquire)) return JNI_FALSE;
+    g_asset_hooks_enabled.store(false, std::memory_order_release);
+    if (g_started.exchange(true)) return JNI_TRUE;
+    pthread_t thread;
+    const int rc = pthread_create(&thread, nullptr, worker, nullptr);
+    if (rc != 0) {
+        LOGE("pthread_create failed for direct decode watcher: %d", rc);
+        g_started.store(false);
+        return JNI_FALSE;
+    }
+    pthread_detach(thread);
+    LOGI("direct Zstandard post-decompression watcher started; FBCLAY replacement disabled");
     return JNI_TRUE;
 }
 
