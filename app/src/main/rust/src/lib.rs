@@ -327,16 +327,6 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
         if is_transition_scene && unsafe { hqb_patch_transition_scene(data, len) } == 0 {
             patched |= PATCH_TRANSITION_SCENE;
         }
-
-    if animation || clouds {
-        let is_transition_scene = {
-            let bytes = unsafe { slice::from_raw_parts(data, len) };
-            len == 24_377
-                && find_bytes(bytes, b"\\"name\\":\\"sky_paint_dark\\"", 0).is_some()
-        };
-        if is_transition_scene && unsafe { hqb_patch_transition_scene(data, len) } == 0 {
-            patched |= PATCH_TRANSITION_SCENE;
-        }
     }
 
     if snowflakes || wind {
