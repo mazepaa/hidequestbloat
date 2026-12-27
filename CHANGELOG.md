@@ -1,10 +1,11 @@
 ## 1.4.73
 
-- Stop recolouring the floor mesh; only the two transition-sky meshes receive the selected colour.
-- Recolour validated sky vertex RGB streams without assuming every source vertex is opaque white; preserve each original alpha value.
-- Use graphite (#121214) as the default transition colour instead of black.
+- Restore the proven in-memory FBCLAY asset interception path for VrShell transitions instead of patching arbitrary Zstandard decode results.
+- Keep the entry scene, exit transition scene, both sky meshes, floor mesh, and particle edits tied to their verified FBCLAY block IDs and validated layouts.
+- Recolour sky vertex RGB while preserving source alpha; do not require all source vertices to be opaque white.
+- Keep #121214 as the default transition colour; the user's selected colour, including black, is applied consistently to the configured transition meshes.
 - Keep essential native hook lifecycle/status markers in logcat when verbose diagnostics are disabled.
-- Report the VrShell hook status as process-local in the settings UI instead of showing the misleading app-process `loaded=false` value.
+- Report VrShell hook status as process-local in settings diagnostics.
 
 ## 1.4.72
 
