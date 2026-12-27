@@ -1,3 +1,10 @@
+## 1.4.72
+
+- Move transition mesh recolouring to the existing `libshell.so` Zstandard decode path; Rust validates the decoded MESH layout before changing vertex RGB.
+- Apply entry-scene, transition-scene, and particle edits after the normal decode, without reading, rebuilding, recompressing, or replacing FBCLAY.
+- Keep the existing AAsset replacement path available for legacy callers, but the current VrShell feature path uses only the direct decode hook.
+- Add Rust tests for all three Quest 3S mesh layouts used by the direct hook.
+
 ## 1.4.71
 
 - Restore stock Library visibility by filtering only stale Library identifiers at SystemUX's navigator-hidden storage boundary.

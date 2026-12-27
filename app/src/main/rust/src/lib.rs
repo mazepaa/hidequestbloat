@@ -661,6 +661,35 @@ mod tests {
         assert_eq!(narrower.center_shift, 8);
     }
 
+
+    #[test]
+    fn quest3s_direct_decode_mesh_layouts_are_validated_and_recoloured() {
+        let layouts = [
+            (48192usize, 17616usize, 1529usize),
+            (48800usize, 17648usize, 1558usize),
+            (34032usize, 12240usize, 1090usize),
+        ];
+        for (len, colour_offset, vertex_count) in layouts {
+            let mut bytes = vec![0u8; len];
+            bytes[4..8].copy_from_slice(b"MESH");
+            for vertex in 0..vertex_count {
+                let offset = colour_offset + vertex * 20;
+                bytes[offset..offset + 4].copy_from_slice(&[0xff; 4]);
+            }
+            let result = unsafe {
+                hqb_recolour_mesh(
+                    bytes.as_mut_ptr(), len, len, colour_offset, vertex_count, 20,
+                    0x12, 0x12, 0x14,
+                )
+            };
+            assert_eq!(result, 0);
+            for vertex in 0..vertex_count {
+                let offset = colour_offset + vertex * 20;
+                assert_eq!(&bytes[offset..offset + 4], &[0x12, 0x12, 0x14, 0xff]);
+            }
+        }
+    }
+
     #[test]
     fn accepts_valid_fbclay_header() {
         let mut bytes = [0u8; 32];
