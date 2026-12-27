@@ -102,7 +102,8 @@ final class VrshellPathway {
     }
 
     static String statusForDiagnostics() {
-        if (!lastFailure.isEmpty()) return "failed: " + lastFailure;
-        return "ok (loaded=" + loaded + ")";
+        // SettingsActivity and VrShell run in different processes. Static fields here
+        // are not shared, so this method must never report the app process's false default.
+        return "process-local status; see HQB PATHWAY logcat markers";
     }
 }
