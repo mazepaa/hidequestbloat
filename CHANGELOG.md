@@ -1,3 +1,11 @@
+## 1.4.73
+
+- Stop recolouring the floor mesh; only the two transition-sky meshes receive the selected colour.
+- Recolour validated sky vertex RGB streams without assuming every source vertex is opaque white; preserve each original alpha value.
+- Use graphite (#121214) as the default transition colour instead of black.
+- Keep essential native hook lifecycle/status markers in logcat when verbose diagnostics are disabled.
+- Report the VrShell hook status as process-local in the settings UI instead of showing the misleading app-process `loaded=false` value.
+
 ## 1.4.72
 
 - Move transition mesh recolouring to the existing `libshell.so` Zstandard decode path; Rust validates the decoded MESH layout before changing vertex RGB.
