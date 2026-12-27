@@ -155,11 +155,6 @@ constexpr size_t kSkyPaintVertexCount = 1529;
 constexpr size_t kPathwayLightSkyColorOffset = 17648;
 constexpr size_t kPathwayLightSkyVertexCount = 1558;
 constexpr uint32_t kParticlesBlock = 242;
-constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
-constexpr size_t kMeshVertexStride = 20;
-constexpr size_t kPathwayLightFloorColorOffset = 12240;
-constexpr size_t kPathwayLightFloorVertexCount = 1090;
-
 
 bool contains_bytes(const uint8_t* data, size_t size, const char* marker, size_t marker_size) {
     if (data == nullptr || marker == nullptr || marker_size == 0 || marker_size > size) return false;
@@ -294,13 +289,6 @@ bool patch_pathway_light_sky_mesh(std::vector<uint8_t>& raw) {
             g_target_rgb[2]) == 0;
 }
 
-bool patch_pathway_light_floor_mesh(std::vector<uint8_t>& raw) {
-    return hqb_recolour_mesh(raw.data(), raw.size(), 34032,
-            kPathwayLightFloorColorOffset, kPathwayLightFloorVertexCount,
-            kMeshVertexStride, g_target_rgb[0], g_target_rgb[1],
-            g_target_rgb[2]) == 0;
-}
-
 bool patch_particle_effects(std::vector<uint8_t>& raw,
                            bool snowflakes_disabled, bool wind_disabled) {
     return hqb_patch_particle_effects(raw.data(), raw.size(),
@@ -370,7 +358,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     uint32_t block = 0;
     bool entry_scene = false;
     bool sky_paint_mesh = false;
-    bool pathway_light_floor_mesh = false;
     bool pathway_light_sky_mesh = false;
     bool snowflakes_patched = false;
     bool wind_patched = false;
@@ -393,8 +380,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool animation_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
-                block == kPathwayLightSkyMeshBlock;
+                block == kSkyPaintMeshBlock || block == kPathwayLightSkyMeshBlock;
         bool change = (animation_enabled && animation_block) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
@@ -412,7 +398,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // stock payload instead of rejecting the whole container.
             const std::vector<uint8_t> stock = raw;
             const bool is_mesh_block = block == kSkyPaintMeshBlock ||
-                    block == kPathwayLightFloorMeshBlock ||
                     block == kPathwayLightSkyMeshBlock;
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
@@ -439,10 +424,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kSkyPaintMeshBlock) {
                 ok = patch_sky_paint_mesh(raw);
                 sky_paint_mesh = ok;
-            } else if (block == kPathwayLightFloorMeshBlock) {
-                ok = patch_pathway_light_floor_mesh(raw);
-                pathway_light_floor_mesh = ok;
-            } else if (block == kPathwayLightSkyMeshBlock) {
+            } else if (block == kPathwayLightSkyMeshBlock) {            } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
             }
@@ -638,7 +620,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
 
     if (block != kBlockCount || cursor != old_index ||
         (animation_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
-                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
+                !pathway_light_sky_mesh)) ||
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched)) {
@@ -649,7 +631,6 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 " entry_scene=" + std::to_string(entry_scene ? 1 : 0) +
                 " transition_scene=" + std::to_string(transition_scene ? 1 : 0) +
                 " sky_paint_mesh=" + std::to_string(sky_paint_mesh ? 1 : 0) +
-                " floor_mesh=" + std::to_string(pathway_light_floor_mesh ? 1 : 0) +
                 " sky_mesh=" + std::to_string(pathway_light_sky_mesh ? 1 : 0) +
                 " snowflakes=" + std::to_string(snowflakes_patched ? 1 : 0) +
                 " wind=" + std::to_string(wind_patched ? 1 : 0) + ")";
