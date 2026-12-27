@@ -130,7 +130,10 @@ std::mutex g_error_mutex;
 std::string g_last_error;
 std::string g_resolve_error;
 void write_status(const char* stage) {
-    LOGI("NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d replacement_loaded=%d decode_hook=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d",
+    // Lifecycle and hook status are always available to the diagnostics collector.
+    // The user toggle controls verbose/file logging, not essential health signals.
+    __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+            "HideQuestBloat/Pathway: NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d replacement_loaded=%d decode_hook=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d",
             stage, g_library_seen.load() ? 1 : 0, g_imports_seen.load(),
             g_slots_patched.load(), (g_replacement || g_scene_replacement) ? 1 : 0,
             g_decode_hook_enabled.load() ? 1 : 0, g_mesh_color_patches.load(),
@@ -188,10 +191,6 @@ size_t hook_zstd_decompress(ZSTD_DCtx* context, void* destination, size_t capaci
                 break;
             case 48800:
                 result = hqb_recolour_mesh(bytes, decoded, 48800, 17648, 1558, 20,
-                        g_target_rgb[0], g_target_rgb[1], g_target_rgb[2]);
-                break;
-            case 34032:
-                result = hqb_recolour_mesh(bytes, decoded, 34032, 12240, 1090, 20,
                         g_target_rgb[0], g_target_rgb[1], g_target_rgb[2]);
                 break;
             default:
@@ -1128,6 +1127,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
             g_entry_scene_patches.load(), g_transition_scene_patches.load(),
             g_particle_patches.load(), (g_replacement || g_scene_replacement) ? 1 : 0,
             detail.c_str());
+    __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+            "HideQuestBloat/Pathway: %s", buffer);
     return env->NewStringUTF(buffer);
 }
 
