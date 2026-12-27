@@ -438,6 +438,7 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
                     + "Animation enabled: " + Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) + System.lineSeparator()
+                    + "Transition colour: " + colourLabel(Prefs.vrShellPathwayColor(this)) + System.lineSeparator()
                     + "Snowflakes disabled: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED, 0) + System.lineSeparator()
                     + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
                     + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
