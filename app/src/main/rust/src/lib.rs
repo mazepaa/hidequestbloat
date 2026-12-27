@@ -310,17 +310,23 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
             let bytes = unsafe { slice::from_raw_parts(data, len) };
             len <= 65_536
                 && bytes.first() == Some(&b'{')
-                && find_bytes(
-                    bytes,
-                    b"\\"x\\":0.4000000059604645,\\"y\\":0.10000000149011612,\\"z\\":0.5,\\"w\\":0.0",
-                    0,
-                ).is_some()
-                && find_bytes(bytes, b"\\"name\\":\\"pathway_light_sky\\"", 0).is_some()
+                && find_bytes(bytes, br#""x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0"#, 0).is_some()
+                && find_bytes(bytes, br#""name":"pathway_light_sky""#, 0).is_some()
         };
         if is_entry_scene && unsafe { hqb_patch_entry_scene(data, len) } == 0 {
             patched |= PATCH_ENTRY_SCENE;
         }
     }
+
+    if animation || clouds {
+        let is_transition_scene = {
+            let bytes = unsafe { slice::from_raw_parts(data, len) };
+            len == 24_377
+                && find_bytes(bytes, br#""name":"sky_paint_dark""#, 0).is_some()
+        };
+        if is_transition_scene && unsafe { hqb_patch_transition_scene(data, len) } == 0 {
+            patched |= PATCH_TRANSITION_SCENE;
+        }
 
     if animation || clouds {
         let is_transition_scene = {
