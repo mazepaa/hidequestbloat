@@ -334,9 +334,9 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
             let bytes = unsafe { slice::from_raw_parts(data, len) };
             len == 21_583
                 && ((snowflakes
-                    && find_bytes(bytes, b"\\"name\\":\\"particles_group1\\"", 0).is_some())
+                    && find_bytes(bytes, br#""name":"particles_group1""#, 0).is_some())
                     || (wind
-                        && find_bytes(bytes, b"\\"name\\":\\"wind_group\\"", 0).is_some()))
+                        && find_bytes(bytes, br#""name":"wind_group""#, 0).is_some()))
         };
         if is_particle_scene
             && unsafe {
@@ -345,7 +345,6 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
         {
             patched |= PATCH_PARTICLES;
         }
-    }
 
     patched
 }
