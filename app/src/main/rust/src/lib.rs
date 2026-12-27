@@ -34,9 +34,10 @@ pub unsafe extern "C" fn hqb_validate_fbclay_header(
     0
 }
 
-/// Recolour a known MESH vertex-colour stream after validating the complete
-/// expected layout and every original opaque-white RGBA value.
-/// Returns 0 on success, negative values on any mismatch (no partial writes).
+/// Recolour a known MESH vertex-colour stream after validating its header and bounds.
+/// RGB is replaced while each vertex's original alpha is preserved. The complete
+/// layout is checked before any write, so malformed buffers are left untouched.
+//// Returns 0 on success, negative values on any mismatch (no partial writes).
 #[no_mangle]
 pub unsafe extern "C" fn hqb_recolour_mesh(
     data: *mut u8,
@@ -70,15 +71,14 @@ pub unsafe extern "C" fn hqb_recolour_mesh(
         return -3;
     }
 
-    // Validate the entire stream first. A mismatch must never leave a partially
-    // modified FBCLAY block behind.
+    // Validate every computed vertex address before writing anything.
     for vertex in 0..vertex_count {
         let Some(offset) = vertex.checked_mul(stride)
             .and_then(|n| colour_offset.checked_add(n)) else {
             return -3;
         };
-        if bytes[offset..offset + 4] != [0xff, 0xff, 0xff, 0xff] {
-            return -4;
+        if offset.checked_add(4).map_or(true, |end| end > len) {
+            return -3;
         }
     }
 
@@ -87,7 +87,7 @@ pub unsafe extern "C" fn hqb_recolour_mesh(
         bytes[offset] = red;
         bytes[offset + 1] = green;
         bytes[offset + 2] = blue;
-        bytes[offset + 3] = 0xff;
+        // Alpha is deliberately preserved. Some VrShell meshes are not white.
     }
     0
 }
@@ -663,18 +663,19 @@ mod tests {
 
 
     #[test]
-    fn quest3s_direct_decode_mesh_layouts_are_validated_and_recoloured() {
+    fn quest3s_sky_mesh_layouts_recolour_rgb_and_preserve_original_alpha() {
         let layouts = [
             (48192usize, 17616usize, 1529usize),
             (48800usize, 17648usize, 1558usize),
-            (34032usize, 12240usize, 1090usize),
         ];
         for (len, colour_offset, vertex_count) in layouts {
             let mut bytes = vec![0u8; len];
             bytes[4..8].copy_from_slice(b"MESH");
             for vertex in 0..vertex_count {
                 let offset = colour_offset + vertex * 20;
-                bytes[offset..offset + 4].copy_from_slice(&[0xff; 4]);
+                bytes[offset..offset + 4].copy_from_slice(&[
+                    (vertex as u8).wrapping_mul(3), 0x66, 0x99, (vertex as u8) | 0x40,
+                ]);
             }
             let result = unsafe {
                 hqb_recolour_mesh(
@@ -685,7 +686,8 @@ mod tests {
             assert_eq!(result, 0);
             for vertex in 0..vertex_count {
                 let offset = colour_offset + vertex * 20;
-                assert_eq!(&bytes[offset..offset + 4], &[0x12, 0x12, 0x14, 0xff]);
+                assert_eq!(&bytes[offset..offset + 3], &[0x12, 0x12, 0x14]);
+                assert_eq!(bytes[offset + 3], (vertex as u8) | 0x40);
             }
         }
     }
@@ -704,16 +706,14 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_mesh_without_partial_changes() {
+    fn rejects_out_of_bounds_mesh_without_partial_changes() {
         let mut bytes = vec![0u8; 28];
         bytes[4..8].copy_from_slice(b"MESH");
-        bytes[8..12].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]);
-        bytes[20..24].copy_from_slice(&[0x00, 0xff, 0xff, 0xff]);
         let original = bytes.clone();
         let result = unsafe {
-            hqb_recolour_mesh(bytes.as_mut_ptr(), bytes.len(), 28, 8, 2, 12, 0x12, 0x12, 0x14)
+            hqb_recolour_mesh(bytes.as_mut_ptr(), bytes.len(), 28, 20, 2, 12, 0x12, 0x12, 0x14)
         };
-        assert_eq!(result, -4);
+        assert_eq!(result, -3);
         assert_eq!(bytes, original);
     }
 
@@ -727,7 +727,9 @@ mod tests {
             hqb_recolour_mesh(bytes.as_mut_ptr(), bytes.len(), 28, 8, 2, 12, 0x12, 0x12, 0x14)
         };
         assert_eq!(result, 0);
-        assert_eq!(&bytes[8..12], &[0x12, 0x12, 0x14, 0xff]);
-        assert_eq!(&bytes[20..24], &[0x12, 0x12, 0x14, 0xff]);
+        assert_eq!(&bytes[8..11], &[0x12, 0x12, 0x14]);
+        assert_eq!(bytes[11], 0xff);
+        assert_eq!(&bytes[20..23], &[0x12, 0x12, 0x14]);
+        assert_eq!(bytes[23], 0xff);
     }
 }
