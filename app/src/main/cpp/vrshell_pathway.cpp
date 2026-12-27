@@ -1013,8 +1013,8 @@ Java_dev_hidequestbloat_VrshellPathway_nativeGetStatus(JNIEnv* env, jclass) {
             "state=%d library_seen=%d imports_seen=%d slots_patched=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d replacement_loaded=%d detail=%s",
             g_worker_state.load(), g_library_seen.load() ? 1 : 0,
             g_imports_seen.load(), g_slots_patched.load(),
-            g_decode_hook_enabled.load() ? 1 : 0, g_mesh_color_patches.load(),
-            g_entry_scene_patches.load(), g_transition_scene_patches.load(),
+            g_mesh_color_patches.load(), g_entry_scene_patches.load(),
+            g_transition_scene_patches.load(),
             g_particle_patches.load(), (g_replacement || g_scene_replacement) ? 1 : 0,
             detail.c_str());
     __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
