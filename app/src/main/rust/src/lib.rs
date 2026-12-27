@@ -37,7 +37,7 @@ pub unsafe extern "C" fn hqb_validate_fbclay_header(
 /// Recolour a known MESH vertex-colour stream after validating its header and bounds.
 /// RGB is replaced while each vertex's original alpha is preserved. The complete
 /// layout is checked before any write, so malformed buffers are left untouched.
-//// Returns 0 on success, negative values on any mismatch (no partial writes).
+/// Returns 0 on success, negative values on any mismatch (no partial writes).
 #[no_mangle]
 pub unsafe extern "C" fn hqb_recolour_mesh(
     data: *mut u8,
