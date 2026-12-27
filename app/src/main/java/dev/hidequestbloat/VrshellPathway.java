@@ -1,23 +1,30 @@
 package dev.hidequestbloat;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 
 import de.robv.android.xposed.XposedBridge;
 
-/** Installs a post-decompression hook for VrShell transition resources. */
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/** Reads, patches and intercepts the VrShell FBCLAY asset in memory. */
 final class VrshellPathway {
     private static final String TAG = "HideQuestBloat/Pathway";
+    private static final String VR_SHELL = "com.oculus.vrshell";
+    private static final String ASSET = "assets/main.1.com.oculus.vrshell.obb.png";
     private static volatile boolean started;
-    private static volatile boolean loaded;
-    private static volatile String lastFailure = "";
 
     private VrshellPathway() {}
 
+    private static native byte[] nativePatchPackage(byte[] source, boolean animationEnabled,
+            boolean snowflakesDisabled, boolean topCloudsDisabled, boolean windDisabled);
+    private static native boolean nativeInstallBuffer(byte[] replacement);
+    private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
     private static native void nativeSetTargetColor(int rgb);
-    private static native void nativeSetOptions(boolean animationEnabled,
-            boolean snowflakesDisabled, boolean topCloudsDisabled, boolean windDisabled);
-    private static native boolean nativeStartDirectWatcher();
     private static native String nativeGetStatus();
 
     private static void loadNative() {
@@ -30,7 +37,7 @@ final class VrshellPathway {
         LogGate.log(TAG + ": " + value);
     }
 
-    /** Applies transition changes to decoded buffers without rebuilding FBCLAY. */
+    /** Applies all requested VrShell FBCLAY changes in-process. */
     static void install(Context context) {
         final boolean animationEnabled = Prefs.vrShellAnimationEnabled(context);
         final boolean snowflakesDisabled = Prefs.vrShellSnowflakesDisabled(context);
@@ -45,35 +52,63 @@ final class VrshellPathway {
             return;
         }
         started = true;
+        LogGate.log("install entered; animation=" + animationEnabled
+                + " snowflakes_disabled=" + snowflakesDisabled
+                + " top_clouds_disabled=" + topCloudsDisabled
+                + " wind_disabled=" + windDisabled);
         try {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
             if (animationEnabled) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
-            nativeSetOptions(animationEnabled, snowflakesDisabled, topCloudsDisabled, windDisabled);
 
-            if (!nativeStartDirectWatcher()) {
-                throw new IllegalStateException("direct Zstandard decode hook could not be started");
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
+            LogGate.log("VrShell APK sourceDir=" + info.sourceDir
+                    + " splits=" + (info.splitSourceDirs == null ? 0 : info.splitSourceDirs.length));
+            byte[] original = readAsset(info);
+            if (original.length < 1024 * 1024) {
+                throw new IllegalStateException("VrShell resource is unexpectedly small ("
+                        + original.length + " bytes)");
             }
-            loaded = true;
-            status("direct post-decompression hook started; FBCLAY is not read, rebuilt or replaced");
+
+            LogGate.log("source FBCLAY read successfully: " + original.length + " bytes");
+            byte[] patched = nativePatchPackage(original, animationEnabled,
+                    snowflakesDisabled, topCloudsDisabled, windDisabled);
+            if (patched == null || patched.length != original.length) {
+                throw new IllegalStateException("FBCLAY patcher rejected this VrShell build");
+            }
+
+            LogGate.log("native FBCLAY patch returned " + patched.length
+                    + "; animation=" + animationEnabled
+                    + " snowflakes_disabled=" + snowflakesDisabled
+                    + " top_clouds_disabled=" + topCloudsDisabled
+                    + " wind_disabled=" + windDisabled);
+            if (!nativeInstallBuffer(patched)) {
+                throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
+            }
+            status("VrShell replacement accepted (" + patched.length
+                    + " bytes); only requested transition resources were changed; GOT hook installation is pending");
+            if (!nativeStartWatcher()) {
+                throw new IllegalStateException("native asset watcher could not be started");
+            }
             startStatusReporter();
         } catch (Throwable t) {
             fail(t.getClass().getSimpleName() + ": " + t.getMessage());
         }
     }
 
-    /** Records when libshell's Zstandard import has been redirected successfully. */
+    /** Records when the native asset hooks become ready. */
     private static void startStatusReporter() {
         Thread reporter = new Thread(() -> {
             final int[] delays = {1000, 4000, 10000, 15000, 30000, 60000, 120000, 300000};
+            boolean confirmed = false;
             for (int delay : delays) {
                 try {
                     Thread.sleep(delay);
                     String nativeStatus = nativeGetStatus();
-                    LogGate.log("native direct pathway status: " + nativeStatus);
-                    if (nativeStatus != null && nativeStatus.contains("state=3")) {
-                        LogGate.log("direct Zstandard decode hook confirmed");
-                        return;
+                    LogGate.log("native pathway status: " + nativeStatus);
+                    if (!confirmed && nativeStatus != null && nativeStatus.contains("state=3")) {
+                        LogGate.log("native pathway confirmed: all expected GOT hooks installed");
+                        confirmed = true;
                     }
                     if (nativeStatus != null && nativeStatus.contains("state=4")) return;
                 } catch (InterruptedException ignored) {
@@ -92,7 +127,6 @@ final class VrshellPathway {
 
     private static void fail(String message) {
         started = false;
-        lastFailure = message;
         status("failed: " + message);
         try {
             XposedBridge.log(TAG + ": " + message);
@@ -101,9 +135,39 @@ final class VrshellPathway {
         }
     }
 
+    private static byte[] readAsset(ApplicationInfo info) throws Exception {
+        java.util.ArrayList<String> apkPaths = new java.util.ArrayList<>();
+        apkPaths.add(info.sourceDir);
+        if (info.splitSourceDirs != null) {
+            java.util.Collections.addAll(apkPaths, info.splitSourceDirs);
+        }
+        Exception last = null;
+        for (String apkPath : apkPaths) {
+            try (ZipFile apk = new ZipFile(apkPath)) {
+                ZipEntry entry = apk.getEntry(ASSET);
+                if (entry == null) continue;
+                try (InputStream in = apk.getInputStream(entry);
+                     ByteArrayOutputStream out = new ByteArrayOutputStream(
+                             entry.getSize() > 0
+                                     ? (int) Math.min(entry.getSize(), 16L * 1024 * 1024)
+                                     : 64 * 1024)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    status("loaded asset from " + apkPath + " (" + out.size() + " bytes)");
+                    LogGate.log("asset found: " + ASSET + " in " + apkPath
+                            + " (" + out.size() + " bytes)");
+                    return out.toByteArray();
+                }
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        throw new IllegalStateException("FBCLAY asset not found in VrShell APKs"
+                + (last == null ? "" : "; last error: " + last.getMessage()), last);
+    }
+
     static String statusForDiagnostics() {
-        // SettingsActivity and VrShell run in different processes. Static fields here
-        // are not shared, so this method must never report the app process's false default.
         return "process-local status; see HQB PATHWAY logcat markers";
     }
 }
