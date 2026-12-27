@@ -406,8 +406,8 @@ public class SettingsActivity extends Activity {
         final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"));
         logsSwitch = addSwitchRow(diagCard,
                 t("Диагностические логи", "Diagnostic logging"),
-                t("По умолчанию выключены. Включай только для поиска проблем; выключение останавливает новые записи.",
-                        "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
+                t("Подробный файл HQB выключен по умолчанию. Важные ошибки и статус хуков всё равно попадают в системный logcat.",
+                        "Detailed HQB file logging is off by default. Essential errors and hook status still go to system logcat."),
                 Keys.DIAGNOSTIC_LOGS);
 
         copyLogsButton = actionButton(t("Скопировать логи", "Copy logs"),
