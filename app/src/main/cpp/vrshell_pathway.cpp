@@ -149,11 +149,14 @@ constexpr uint32_t kEntrySceneBlock = 13;
 constexpr uint32_t kTransitionSceneBlock = 261;
 constexpr uint32_t kSkyPaintMeshBlock = 179;
 constexpr uint32_t kPathwayLightSkyMeshBlock = 226;
+constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr size_t kSkyPaintColorOffset = 17616;
 constexpr size_t kSkyPaintVertexStride = 20;
 constexpr size_t kSkyPaintVertexCount = 1529;
 constexpr size_t kPathwayLightSkyColorOffset = 17648;
 constexpr size_t kPathwayLightSkyVertexCount = 1558;
+constexpr size_t kPathwayLightFloorColorOffset = 12240;
+constexpr size_t kPathwayLightFloorVertexCount = 1090;
 constexpr uint32_t kParticlesBlock = 242;
 
 bool contains_bytes(const uint8_t* data, size_t size, const char* marker, size_t marker_size) {
@@ -380,7 +383,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
         }
 
         bool animation_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
-                block == kSkyPaintMeshBlock || block == kPathwayLightSkyMeshBlock;
+                block == kSkyPaintMeshBlock || block == kPathwayLightSkyMeshBlock ||
+                block == kPathwayLightFloorMeshBlock;
         bool change = (animation_enabled && animation_block) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
@@ -398,7 +402,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             // stock payload instead of rejecting the whole container.
             const std::vector<uint8_t> stock = raw;
             const bool is_mesh_block = block == kSkyPaintMeshBlock ||
-                    block == kPathwayLightSkyMeshBlock;
+                    block == kPathwayLightSkyMeshBlock || block == kPathwayLightFloorMeshBlock;
             bool ok = false;
             std::vector<uint8_t> entry_scene_fallback;
             bool optional_sky_collapse = false;
@@ -427,6 +431,11 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kPathwayLightSkyMeshBlock) {            } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
+            } else if (block == kPathwayLightFloorMeshBlock) {
+                ok = hqb_recolour_mesh(raw.data(), raw.size(), 34032,
+                        kPathwayLightFloorColorOffset, kPathwayLightFloorVertexCount,
+                        kSkyPaintVertexStride, g_target_rgb[0], g_target_rgb[1],
+                        g_target_rgb[2]) == 0;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
