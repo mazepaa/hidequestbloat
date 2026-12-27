@@ -4,6 +4,7 @@
 - Apply entry-scene, transition-scene, and particle edits after the normal decode, without reading, rebuilding, recompressing, or replacing FBCLAY.
 - Keep the existing AAsset replacement path available for legacy callers, but the current VrShell feature path uses only the direct decode hook.
 - Add Rust tests for all three Quest 3S mesh layouts used by the direct hook.
+- If the expected Zstandard import is absent on a firmware build, report hook installation failure and leave decoded buffers untouched.
 
 ## 1.4.71
 
