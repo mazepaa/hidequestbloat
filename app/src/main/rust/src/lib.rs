@@ -345,6 +345,7 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
         {
             patched |= PATCH_PARTICLES;
         }
+    }
 
     patched
 }
