@@ -107,6 +107,7 @@ fn locate_named_group_patch(data: &[u8], marker: &[u8]) -> Option<NamedGroupPatc
         let key_at = find_bytes(data, key, position)?;
         if key_at >= position_end { return None; }
         let value_start = key_at + key.len();
+        if value_start > position_end { return None; }
         let value_end = value_start + data[value_start..=position_end]
             .iter().position(|byte| *byte == b',' || *byte == b'}')?;
         let number = &data[value_start..value_end];
