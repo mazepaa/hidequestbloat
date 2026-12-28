@@ -135,15 +135,53 @@ fn apply_named_group_patch(data: &mut [u8], patch: NamedGroupPatch) {
     }
 }
 
+fn write_normalized_component(
+    target: &mut [u8],
+    start: usize,
+    precision: usize,
+    channel: u8,
+) -> bool {
+    let Some(end) = start.checked_add(precision + 2) else { return false; };
+    let Some(value) = target.get_mut(start..end) else { return false; };
+    value[0] = if channel == 255 { b'1' } else { b'0' };
+    value[1] = b'.';
+    value[2..].fill(b'0');
+    if channel == 255 { return true; }
+
+    let scale = 10u64.pow(precision as u32);
+    let mut scaled = (u64::from(channel) * scale + 127) / 255;
+    for digit in (0..precision).rev() {
+        value[2 + digit] = b'0' + (scaled % 10) as u8;
+        scaled /= 10;
+    }
+    true
+}
+
 #[no_mangle]
-pub unsafe extern "C" fn hqb_patch_entry_scene(data: *mut u8, len: usize) -> i32 {
+pub unsafe extern "C" fn hqb_patch_entry_scene(
+    data: *mut u8,
+    len: usize,
+    red: u8,
+    green: u8,
+    blue: u8,
+) -> i32 {
     if data.is_null() || len == 0 { return -1; }
     let bytes = unsafe { slice::from_raw_parts_mut(data, len) };
 
     let original_tint = b"\"x\":0.4000000059604645,\"y\":0.10000000149011612,\"z\":0.5,\"w\":0.0";
-    let replacement_tint = b"\"x\":1.0000000000000000,\"y\":0.0000000000000000,\"z\":0.00,\"w\":0.0";
+    let mut replacement_tint = *b"\"x\":0.000000000000000,\"y\":0.00000000000000000,\"z\":0.00,\"w\":0.0";
     if original_tint.len() != replacement_tint.len() { return -2; }
     let Some(tint) = find_unique(bytes, original_tint) else { return -3; };
+
+    let Some(x_key) = find_bytes(&replacement_tint, b"\"x\":", 0) else { return -8; };
+    let Some(y_key) = find_bytes(&replacement_tint, b"\"y\":", 0) else { return -8; };
+    let Some(z_key) = find_bytes(&replacement_tint, b"\"z\":", 0) else { return -8; };
+    if !write_normalized_component(&mut replacement_tint, x_key + 4, 15, red)
+        || !write_normalized_component(&mut replacement_tint, y_key + 4, 17, green)
+        || !write_normalized_component(&mut replacement_tint, z_key + 4, 2, blue)
+    {
+        return -8;
+    }
 
     let sky_marker = b"\"name\":\"pathway_light_sky\"";
     let Some(sky) = find_unique(bytes, sky_marker) else { return -4; };
@@ -154,8 +192,8 @@ pub unsafe extern "C" fn hqb_patch_entry_scene(data: *mut u8, len: usize) -> i32
     let Some(scale) = find_bytes(bytes, original_scale, sky) else { return -6; };
     if scale >= entity_end { return -7; }
 
-    // Every match is validated before mutating the caller's decoded buffer.
-    bytes[tint..tint + replacement_tint.len()].copy_from_slice(replacement_tint);
+    // Validate all source offsets before mutating the decoded buffer.
+    bytes[tint..tint + replacement_tint.len()].copy_from_slice(&replacement_tint);
     bytes[scale..scale + normalized_scale.len()].copy_from_slice(normalized_scale);
     0
 }
@@ -396,7 +434,7 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
                 if bytes.first() == Some(&b'{')
                     && find_bytes(bytes, br#""x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0"#, 0).is_some()
                     && find_bytes(bytes, br#""name":"pathway_light_sky""#, 0).is_some()
-                    && unsafe { hqb_patch_entry_scene(data, len) } == 0
+                    && unsafe { hqb_patch_entry_scene(data, len, red, green, blue) } == 0
                 {
                     patched |= PATCH_ENTRY_SCENE;
                 }
@@ -1265,6 +1303,19 @@ mod tests {
         let hidden_scale = b"\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
         assert_eq!(scene.windows(hidden_scale.len())
             .filter(|window| *window == hidden_scale).count(), 3);
+    }
+
+    #[test]
+    fn entry_scene_uses_the_selected_transition_rgb() {
+        let mut scene = br#"{"tint":{"x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0},"name":"pathway_light_sky","localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896}}"#.to_vec();
+        assert_eq!(
+            unsafe { hqb_patch_entry_scene(scene.as_mut_ptr(), scene.len(), 0x12, 0x12, 0x14) },
+            0
+        );
+        let patched = core::str::from_utf8(&scene).unwrap();
+        assert!(patched.contains("\"x\":0.070588235294118"));
+        assert!(patched.contains("\"y\":0.07058823529411765"));
+        assert!(patched.contains("\"z\":0.08"));
     }
 
     #[test]
