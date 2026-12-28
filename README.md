@@ -20,7 +20,7 @@ The module lets you customize the dock, battery display, pinned apps and Library
 - **Hide Notifications button** — removes the Notifications button from the dock.
 - **Hide unread counter** — hides only the unread-count badge while leaving the Notifications button visible.
 - **Hide passthrough** — removes the passthrough button from the dock.
-- **Hide call indicator** — hides the floating call-indicator dot. Window control buttons are not affected.
+- **Activity dot** — hides the indicator in your field of view during calls, screen recording and other active states. Window control buttons are not affected.
 
 ### Battery display
 
@@ -119,7 +119,7 @@ The app displays a status message after attempting to save a setting or restart 
 | Hide Notifications button | Hides the Notifications button | Off |
 | Hide unread counter | Hides only the unread badge | On |
 | Hide passthrough | Hides the passthrough button | On |
-| Hide call indicator | Hides the floating call dot, not window controls | On |
+| Activity dot | Hides the activity indicator during calls, screen recording and other active states; window controls are unaffected | On |
 | Library button | Tap: Lightning Launcher; long press: stock Library | On |
 | Show launcher in dock | Keeps the Lightning tile after it is opened from the Library | Off |
 | Pinned-app limit | Sets the maximum to 3–20 pinned apps | 8 |
@@ -224,7 +224,7 @@ HideQuestBloat modifies the Horizon OS system interface through root access and 
 - **Скрытие кнопки уведомлений** — полностью убирает кнопку уведомлений.
 - **Скрытие счётчика непрочитанных** — скрывает только бейдж со счётчиком, оставляя саму кнопку уведомлений.
 - **Скрытие passthrough** — убирает кнопку passthrough из док-панели.
-- **Скрытие индикатора звонка** — убирает плавающую точку-индикатор звонка. Кнопки управления окнами не затрагиваются.
+- **Точка активности** — скрывает индикатор перед глазами при звонке, записи экрана и других активных состояниях. Кнопки управления окнами не затрагиваются.
 
 ### Отображение заряда батареи
 
@@ -319,7 +319,7 @@ HideQuestBloat состоит из приложения с настройкам�
 | Скрыть кнопку уведомлений | Убирает кнопку уведомлений | Выкл. |
 | Скрыть счётчик непрочитанных | Убирает только бейдж со счётчиком | Вкл. |
 | Скрыть passthrough | Убирает кнопку passthrough | Вкл. |
-| Скрыть плашку звонка | Убирает плавающую точку звонка, не затрагивая кнопки окон | Вкл. |
+| Точка активности | Скрывает индикатор при звонке, записи экрана и других активных состояниях; кнопки окон не затрагиваются | Вкл. |
 | Кнопка «Библиотека» | Нажатие — Lightning Launcher; удержание — штатная библиотека | Вкл. |
 | Показывать лаунчер в доке | Оставляет иконку Lightning после запуска из «Библиотеки» | Выкл. |
 | Лимит закреплённых приложений | Максимум от 3 до 20 приложений в доке | 8 |
