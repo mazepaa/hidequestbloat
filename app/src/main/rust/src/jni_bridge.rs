@@ -5,12 +5,15 @@
 use crate::{
     hqb_compute_dock_layout, hqb_contains_hidden_package, hqb_filter_dock_items,
     hqb_filter_packages, hqb_group_task_candidates, hqb_is_hidden_package,
-    hqb_is_library_hidden_id, hqb_is_lightning_package, hqb_library_double_tap_timeout_ms,
-    hqb_library_hold_begin, hqb_library_hold_end, hqb_library_hold_expired,
-    hqb_library_hold_move, hqb_library_hold_timeout_ms, hqb_library_tap_decision,
-    hqb_library_tap_reset, hqb_library_touch_slop, hqb_library_was_recently_held,
-    hqb_order_dock_items, hqb_set_transition_color, hqb_set_transition_options,
-    hqb_start_direct_watcher, hqb_set_native_logging, HqbStringView,
+    hqb_is_lightning_package, hqb_order_dock_items, hqb_set_transition_color,
+    hqb_set_transition_options, hqb_start_direct_watcher, hqb_set_native_logging,
+    HqbStringView,
+};
+use crate::library::{
+    hqb_is_library_hidden_id, hqb_library_double_tap_timeout_ms, hqb_library_hold_begin,
+    hqb_library_hold_end, hqb_library_hold_expired, hqb_library_hold_move,
+    hqb_library_hold_timeout_ms, hqb_library_tap_decision, hqb_library_tap_reset,
+    hqb_library_touch_slop, hqb_library_was_recently_held,
 };
 use jni_sys::{
     jboolean, jbooleanArray, jclass, jfloat, jint, jintArray, jlong, jobject, jobjectArray,
@@ -45,8 +48,8 @@ impl JavaStringArray {
             return false;
         }
         let api = unsafe { table(self.env) };
-        let count = unsafe { (api.GetArrayLength)(self.env, array) };
-        if count < 0 || unsafe { (api.ExceptionCheck)(self.env) } {
+        let count = unsafe { (api.GetArrayLength.unwrap())(self.env, array) };
+        if count < 0 || unsafe { (api.ExceptionCheck.unwrap())(self.env) } {
             return false;
         }
         let count = count as usize;
@@ -54,8 +57,8 @@ impl JavaStringArray {
         self.views.reserve(count);
 
         for index in 0..count {
-            let value = unsafe { (api.GetObjectArrayElement)(self.env, array, index as jint) };
-            if unsafe { (api.ExceptionCheck)(self.env) } {
+            let value = unsafe { (api.GetObjectArrayElement.unwrap())(self.env, array, index as jint) };
+            if unsafe { (api.ExceptionCheck.unwrap())(self.env) } {
                 return false;
             }
             if value.is_null() {
@@ -65,16 +68,16 @@ impl JavaStringArray {
             }
 
             let value = value.cast();
-            let chars = unsafe { (api.GetStringUTFChars)(self.env, value, ptr::null_mut()) };
-            if chars.is_null() || unsafe { (api.ExceptionCheck)(self.env) } {
-                unsafe { (api.DeleteLocalRef)(self.env, value.cast::<jobject>()) };
+            let chars = unsafe { (api.GetStringUTFChars.unwrap())(self.env, value, ptr::null_mut()) };
+            if chars.is_null() || unsafe { (api.ExceptionCheck.unwrap())(self.env) } {
+                unsafe { (api.DeleteLocalRef.unwrap())(self.env, value.cast::<jobject>()) };
                 return false;
             }
-            let byte_len = unsafe { (api.GetStringUTFLength)(self.env, value) };
-            if byte_len < 0 || unsafe { (api.ExceptionCheck)(self.env) } {
+            let byte_len = unsafe { (api.GetStringUTFLength.unwrap())(self.env, value) };
+            if byte_len < 0 || unsafe { (api.ExceptionCheck.unwrap())(self.env) } {
                 unsafe {
-                    (api.ReleaseStringUTFChars)(self.env, value, chars);
-                    (api.DeleteLocalRef)(self.env, value.cast::<jobject>());
+                    (api.ReleaseStringUTFChars.unwrap())(self.env, value, chars);
+                    (api.DeleteLocalRef.unwrap())(self.env, value.cast::<jobject>());
                 }
                 return false;
             }
@@ -104,9 +107,9 @@ impl Drop for JavaStringArray {
             for (value, chars) in self.entries.drain(..) {
                 if !value.is_null() {
                     if !chars.is_null() {
-                        (api.ReleaseStringUTFChars)(self.env, value, chars);
+                        (api.ReleaseStringUTFChars.unwrap())(self.env, value, chars);
                     }
-                    (api.DeleteLocalRef)(self.env, value.cast::<jobject>());
+                    (api.DeleteLocalRef.unwrap())(self.env, value.cast::<jobject>());
                 }
             }
         }
@@ -122,17 +125,17 @@ unsafe fn with_java_string<T>(
         return None;
     }
     let api = unsafe { table(env) };
-    let chars = unsafe { (api.GetStringUTFChars)(env, value, ptr::null_mut()) };
-    if chars.is_null() || unsafe { (api.ExceptionCheck)(env) } {
+    let chars = unsafe { (api.GetStringUTFChars.unwrap())(env, value, ptr::null_mut()) };
+    if chars.is_null() || unsafe { (api.ExceptionCheck.unwrap())(env) } {
         return None;
     }
-    let len = unsafe { (api.GetStringUTFLength)(env, value) };
-    if len < 0 || unsafe { (api.ExceptionCheck)(env) } {
-        unsafe { (api.ReleaseStringUTFChars)(env, value, chars) };
+    let len = unsafe { (api.GetStringUTFLength.unwrap())(env, value) };
+    if len < 0 || unsafe { (api.ExceptionCheck.unwrap())(env) } {
+        unsafe { (api.ReleaseStringUTFChars.unwrap())(env, value, chars) };
         return None;
     }
     let result = callback(chars.cast(), len as usize);
-    unsafe { (api.ReleaseStringUTFChars)(env, value, chars) };
+    unsafe { (api.ReleaseStringUTFChars.unwrap())(env, value, chars) };
     Some(result)
 }
 
@@ -141,14 +144,14 @@ unsafe fn make_int_array(env: *mut JNIEnv, values: &[jint]) -> jintArray {
         return ptr::null_mut();
     }
     let api = unsafe { table(env) };
-    let result = unsafe { (api.NewIntArray)(env, values.len() as jint) };
+    let result = unsafe { (api.NewIntArray.unwrap())(env, values.len() as jint) };
     if result.is_null() {
         return ptr::null_mut();
     }
     if !values.is_empty() {
-        unsafe { (api.SetIntArrayRegion)(env, result, 0, values.len() as jint, values.as_ptr()) };
+        unsafe { (api.SetIntArrayRegion.unwrap())(env, result, 0, values.len() as jint, values.as_ptr()) };
     }
-    if unsafe { (api.ExceptionCheck)(env) } { ptr::null_mut() } else { result }
+    if unsafe { (api.ExceptionCheck.unwrap())(env) } { ptr::null_mut() } else { result }
 }
 
 #[no_mangle]
@@ -157,7 +160,7 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_VrshellPathway_nativeSetLo
     _class: jclass,
     enabled: jboolean,
 ) {
-    hqb_set_native_logging(u8::from(enabled));
+    hqb_set_native_logging(u8::from(enabled != 0));
 }
 
 #[no_mangle]
@@ -181,13 +184,13 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_VrshellPathway_nativeSetOp
     wind: jboolean,
 ) {
     hqb_set_transition_options(
-        u8::from(animation),
-        u8::from(snowflakes),
-        u8::from(upper_clouds),
-        u8::from(wind),
+        u8::from(animation != 0),
+        u8::from(snowflakes != 0),
+        u8::from(upper_clouds != 0),
+        u8::from(wind != 0),
     );
     DECODE_HOOK_ENABLED.store(
-        animation || snowflakes || upper_clouds || wind,
+        animation != 0 || snowflakes != 0 || upper_clouds != 0 || wind != 0,
         Ordering::Release,
     );
 }
@@ -391,16 +394,16 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeFilt
         return ptr::null_mut();
     }
 
-    let values: Vec<jboolean> = keep.into_iter().map(|value| value != 0).collect();
+    let values: Vec<jboolean> = keep.into_iter().map(|value| u8::from(value != 0)).collect();
     let api = unsafe { table(env) };
-    let result = unsafe { (api.NewBooleanArray)(env, values.len() as jint) };
+    let result = unsafe { (api.NewBooleanArray.unwrap())(env, values.len() as jint) };
     if result.is_null() {
         return ptr::null_mut();
     }
     if !values.is_empty() {
-        unsafe { (api.SetBooleanArrayRegion)(env, result, 0, values.len() as jint, values.as_ptr()) };
+        unsafe { (api.SetBooleanArrayRegion.unwrap())(env, result, 0, values.len() as jint, values.as_ptr()) };
     }
-    if unsafe { (api.ExceptionCheck)(env) } { ptr::null_mut() } else { result }
+    if unsafe { (api.ExceptionCheck.unwrap())(env) } { ptr::null_mut() } else { result }
 }
 
 #[no_mangle]
@@ -484,15 +487,15 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_TaskManagerDialog_nativeGr
     }
     let packages = strings.views();
     let api = unsafe { table(env) };
-    let count = unsafe { (api.GetArrayLength)(env, task_ids) };
+    let count = unsafe { (api.GetArrayLength.unwrap())(env, task_ids) };
     if count < 0 || count as usize != packages.len() || count == jint::MAX {
         return ptr::null_mut();
     }
     let mut ids = vec![0i32; count as usize];
     if count > 0 {
-        unsafe { (api.GetIntArrayRegion)(env, task_ids, 0, count, ids.as_mut_ptr()) };
+        unsafe { (api.GetIntArrayRegion.unwrap())(env, task_ids, 0, count, ids.as_mut_ptr()) };
     }
-    if unsafe { (api.ExceptionCheck)(env) } {
+    if unsafe { (api.ExceptionCheck.unwrap())(env) } {
         return ptr::null_mut();
     }
 
