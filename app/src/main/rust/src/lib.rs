@@ -628,6 +628,7 @@ pub extern "C" fn hqb_compute_dock_layout(
     extra_width: i32,
     pinned_count: i32,
     recent_count: i32,
+    library_width: i32,
     max_panel_width: i32,
 ) -> HqbDockLayout {
     let slot = slot_width.max(0) as i64;
@@ -639,18 +640,20 @@ pub extern "C" fn hqb_compute_dock_layout(
     // Keep that entire right-hand group clear while centring pinned apps on the panel.
     let recent_group = content.saturating_sub(pinned)
         .max(slot.saturating_mul(recent_count.max(0) as i64));
+    let library = library_width.max(0) as i64;
     let status = status_right.max(0) as i64;
     let margin = status.saturating_add(24);
     let minimum_left = status.saturating_add(8);
-    let minimum_panel = (pinned.saturating_add(2 * recent_group).saturating_add(16))
-        .max(pinned.saturating_add(2 * minimum_left));
-    let automatic_panel = pinned.saturating_add(2 * recent_group).saturating_add(2 * margin);
+    let minimum_panel = (pinned.saturating_add(2 * recent_group).saturating_add(library).saturating_add(16))
+        .max(pinned.saturating_add(library).saturating_add(2 * minimum_left));
+    let automatic_panel = pinned.saturating_add(2 * recent_group)
+        .saturating_add(library).saturating_add(2 * margin);
     let requested_panel = automatic_panel.saturating_add(extra_width as i64);
     let max_panel = max_panel_width.max(0) as i64;
     let panel = minimum_panel.max(requested_panel.min(max_panel.max(minimum_panel)));
     // Position the pinned group at the panel centre; the divider/recent group follows it.
-    let actual_left = minimum_left.max((panel - pinned) / 2);
-    let shift = (panel - content).saturating_sub(actual_left);
+    let actual_left = minimum_left.max((panel - library - pinned) / 2);
+    let shift = (panel - library - content).saturating_sub(actual_left);
     HqbDockLayout {
         content_width: content.min(i32::MAX as i64) as i32,
         panel_width: panel.min(i32::MAX as i64) as i32,
@@ -800,21 +803,21 @@ mod tests {
 
     #[test]
     fn dock_layout_centres_unbounded_item_count_and_applies_signed_extra_width() {
-        let base = hqb_compute_dock_layout(64, 15, 0, 100, 0, 10, 5, 3600);
+        let base = hqb_compute_dock_layout(64, 15, 0, 100, 0, 10, 5, 80, 3600);
         assert_eq!(base.content_width, 960);
-        assert_eq!(base.panel_width, 1528);
+        assert_eq!(base.panel_width, 1608);
         assert_eq!(base.center_shift, 124);
 
-        let wider = hqb_compute_dock_layout(64, 15, 0, 100, 200, 10, 5, 3600);
-        assert_eq!(wider.panel_width, 1728);
+        let wider = hqb_compute_dock_layout(64, 15, 0, 100, 200, 10, 5, 80, 3600);
+        assert_eq!(wider.panel_width, 1808);
         assert_eq!(wider.center_shift, 224);
-        let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -200, 10, 5, 3600);
-        assert_eq!(narrower.panel_width, 1328);
+        let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -200, 10, 5, 80, 3600);
+        assert_eq!(narrower.panel_width, 1408);
         assert_eq!(narrower.center_shift, 24);
         // The ten pinned tiles remain centred while the five recent tiles and divider
         // stay on their right, even when the Dock length is reduced.
-        assert_eq!(base.panel_width - base.content_width - base.center_shift,
-            (base.panel_width - 640) / 2);
+        assert_eq!(base.panel_width - 80 - base.content_width - base.center_shift,
+            (base.panel_width - 80 - 640) / 2);
     }
 
 
