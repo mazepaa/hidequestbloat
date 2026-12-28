@@ -1,3 +1,11 @@
+## 1.5.12
+- Restore the configurable recent-app limit (3–5) as a real persisted setting; apply it to A09's full queue before the Rust Dock planner.
+- Keep pinning functional with package-exact filtering and mutable fallback snapshots; align the default pinned-app limit at 10.
+- Make the Lightning Launcher visibility option affect pinned, recent, and adapter data consistently through the Rust package policy.
+- Keep the unread notification badge hidden when Horizon recreates, reattaches, or changes the visibility of its views.
+- Disable upper clouds in the verified 27,208-byte scene block by hiding all 18 cloud mesh transforms. This is separate from the three-dot dome; wind and snowflake groups remain independently controlled.
+- Preserve the direct decoded-resource path for both entry and exit transition scenes, with independent effect switches and explicit Rust regression tests.
+
 ## 1.5.11
 - Expanded Dock reads Horizon's full recent snapshot (A09, visible and overflow queues), accepts raw app records, removes pinned/duplicate packages and applies a real 3–5 recent-app limit setting before the Rust planner. Vanilla keeps the exact stock A0V order.
 - Pin-store filtering now uses the app's actual package name and safely handles immutable snapshots without breaking pin/unpin callers.
