@@ -1,3 +1,8 @@
+## 1.5.16
+- Remove the 60-second adaptive loader scan and its repeated wakeups.
+- Keep one initial loaded-library scan, then sleep on eventfd until Runtime reports a completed native-library load; no periodic scan or timer remains.
+- Preserve the native watcher as a blocking, zero-CPU event wait while no library is loading.
+
 ## 1.5.15
 - VrShell now registers a Settings.System ContentObserver before checking transition options.
 - Transition colour and effect switches are applied immediately when settings change; enabling them after VrShell starts installs the native decoded-buffer hook, and disabling all options turns off patch dispatch.
