@@ -465,23 +465,44 @@ pub fn start() -> bool {
     if STARTED.swap(true, Ordering::AcqRel) {
         return true;
     }
+    let fd = unsafe { eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK) };
+    if fd < 0 {
+        STARTED.store(false, Ordering::Release);
+        log_error(b"eventfd failed; direct decode watcher not started\0");
+        return false;
+    }
+    LOAD_EVENT_FD.store(fd, Ordering::Release);
+
     let mut thread = 0usize;
-    let result = unsafe {
-        pthread_create(&mut thread, ptr::null(), watcher, ptr::null_mut())
-    };
+    let result = unsafe { pthread_create(&mut thread, ptr::null(), watcher, ptr::null_mut()) };
     if result != 0 {
+        LOAD_EVENT_FD.store(-1, Ordering::Release);
+        unsafe { close(fd) };
         STARTED.store(false, Ordering::Release);
         log_error(b"pthread_create failed for direct decode watcher\0");
         return false;
     }
     unsafe { pthread_detach(thread) };
-    log_info(b"direct Zstandard post-decompression watcher started\0");
+    log_info(b"event-driven ZSTD loader notifications with bounded fallback started\0");
     true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_schedule_backs_off_and_stays_bounded() {
+        assert_eq!(fallback_delay_ms(0), 10);
+        assert_eq!(fallback_delay_ms(1), 20);
+        assert_eq!(fallback_delay_ms(2), 40);
+        assert_eq!(fallback_delay_ms(3), 80);
+        assert_eq!(fallback_delay_ms(4), 160);
+        assert_eq!(fallback_delay_ms(5), 320);
+        assert_eq!(fallback_delay_ms(6), 640);
+        assert_eq!(fallback_delay_ms(7), 1_000);
+        assert_eq!(fallback_delay_ms(59), 1_000);
+    }
 
     #[test]
     fn recognizes_only_aarch64_plt_and_global_data_relocations() {
