@@ -458,19 +458,25 @@ private static final String PIN_BINDER =
                 + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
 /** Default pin limit; the user can tune it from 3 to 10 in the settings screen. */
 private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
+private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
 private static int configuredDockPinLimit() {
     Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-    if (!(application instanceof android.content.Context)) return DEFAULT_DOCK_PIN_LIMIT;
-    return NativeSettings.nativeClampDockPinLimit(
-            Prefs.dockPinLimit((android.content.Context) application));
+    if (application instanceof android.content.Context) {
+        cachedDockPinLimit = NativeSettings.nativeClampDockPinLimit(
+                Prefs.dockPinLimit((android.content.Context) application));
+    }
+    return cachedDockPinLimit;
 }
 
 /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
+private static volatile int cachedDockLengthExtra;
 private static int configuredDockLengthExtra() {
     Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-    if (!(application instanceof android.content.Context)) return 0;
-    return NativeSettings.nativeClampDockLength(
-            Prefs.dockLengthExtra((android.content.Context) application));
+    if (application instanceof android.content.Context) {
+        cachedDockLengthExtra = NativeSettings.nativeClampDockLength(
+                Prefs.dockLengthExtra((android.content.Context) application));
+    }
+    return cachedDockLengthExtra;
 }
 
 /**
@@ -1194,10 +1200,13 @@ private static boolean isLightningPackage(String pkg) {
 }
 
 /** Reads the setting from the process-local, observer-invalidated preference snapshot. */
+private static volatile boolean cachedLauncherAllowed;
 private static boolean launcherAllowedInDock() {
     Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-    return application instanceof Context
-            && Prefs.showLauncherInDock((Context) application);
+    if (application instanceof Context) {
+        cachedLauncherAllowed = Prefs.showLauncherInDock((Context) application);
+    }
+    return cachedLauncherAllowed;
 }
 
 private static volatile Class<?> pinStoreIface;
