@@ -4,7 +4,7 @@
 //! replacement. The decoded-buffer policy remains in the Rust core.
 use core::ffi::{c_char, c_int, c_void};
 use core::ptr;
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use std::ffi::CStr;
 
 type ZstdDecompress = unsafe extern "C" fn(
@@ -109,7 +109,11 @@ unsafe extern "C" {
     ) -> c_int;
     fn sysconf(name: c_int) -> isize;
     fn mprotect(address: *mut c_void, length: usize, protection: c_int) -> c_int;
-    fn usleep(microseconds: u32) -> c_int;
+    fn eventfd(initial: u32, flags: c_int) -> c_int;
+    fn poll(fds: *mut PollFd, count: usize, timeout_ms: c_int) -> c_int;
+    fn read(fd: c_int, buffer: *mut c_void, count: usize) -> isize;
+    fn write(fd: c_int, buffer: *const c_void, count: usize) -> isize;
+    fn close(fd: c_int) -> c_int;
     fn pthread_create(
         thread: *mut usize,
         attributes: *const c_void,
@@ -119,6 +123,20 @@ unsafe extern "C" {
     fn pthread_detach(thread: usize) -> c_int;
     fn __android_log_print(priority: c_int, tag: *const c_char, format: *const c_char, ...) -> c_int;
     fn hqb_process_decoded_resource(data: *mut u8, len: usize) -> u32;
+}
+
+#[repr(C)]
+struct PollFd { fd: c_int, events: i16, revents: i16 }
+const POLLIN: i16 = 0x0001;
+const EFD_CLOEXEC: c_int = 0x80000;
+const EFD_NONBLOCK: c_int = 0x800;
+static LOAD_EVENT_FD: AtomicI32 = AtomicI32::new(-1);
+
+fn fallback_delay_ms(round: u32) -> c_int {
+    match round {
+        0 => 10, 1 => 20, 2 => 40, 3 => 80, 4 => 160, 5 => 320, 6 => 640,
+        _ => 1_000,
+    }
 }
 
 const LOG_TAG: &[u8] = b"HideQuestBloat/Pathway\0";
