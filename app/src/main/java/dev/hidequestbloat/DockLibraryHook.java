@@ -829,11 +829,6 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int tar
     int currentWidth = decor.getWidth();
     int currentHeight = decor.getHeight();
     if (currentWidth <= 0 || currentHeight <= 0) return;
-    View bar = apps;
-    while (bar.getParent() instanceof View) {
-        bar = (View) bar.getParent();
-        if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
-    }
     Object baseHeight = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT);
     if (!(baseHeight instanceof Integer)) {
         decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
