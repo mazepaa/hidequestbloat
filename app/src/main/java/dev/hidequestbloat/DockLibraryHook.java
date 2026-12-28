@@ -35,6 +35,8 @@ final class DockLibraryHook {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_TOUCH_HOOKED_CLASSES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>()));
+    private static final Map<Class<?>, Class<?>> LIBRARY_DISPATCH_OWNERS =
+            Collections.synchronizedMap(new WeakHashMap<Class<?>, Class<?>>());
     private static volatile int libraryId = 0;
     private static volatile boolean libraryVisibilityMigrated;
     private static volatile String libraryPkg = "";
@@ -1730,21 +1732,34 @@ private static void installNavigatorLibraryVisibilityFilter(ClassLoader cl) {
  * The adapter observes platform events only; gesture decisions and time thresholds
  * remain in the Rust Library state machine.
  */
+private static Class<?> libraryDispatchOwner(Class<?> viewClass) {
+    synchronized (LIBRARY_DISPATCH_OWNERS) {
+        if (LIBRARY_DISPATCH_OWNERS.containsKey(viewClass)) {
+            return LIBRARY_DISPATCH_OWNERS.get(viewClass);
+        }
+        Class<?> owner = viewClass;
+        while (owner != null && View.class.isAssignableFrom(owner)) {
+            try {
+                owner.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
+                break;
+            } catch (NoSuchMethodException ignored) {
+                owner = owner.getSuperclass();
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": Library dispatch method lookup failed: " + t);
+                owner = null;
+                break;
+            }
+        }
+        if (owner != null && !View.class.isAssignableFrom(owner)) owner = null;
+        LIBRARY_DISPATCH_OWNERS.put(viewClass, owner);
+        return owner;
+    }
+}
+
 private static void hookLibraryTouchLifecycle(final View library) {
     if (library == null) return;
-    Class<?> owner = library.getClass();
-    while (owner != null && View.class.isAssignableFrom(owner)) {
-        try {
-            owner.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
-            break;
-        } catch (NoSuchMethodException ignored) {
-            owner = owner.getSuperclass();
-        } catch (Throwable t) {
-            LogGate.log(TAG + ": Library dispatch method lookup failed: " + t);
-            return;
-        }
-    }
-    if (owner == null || !View.class.isAssignableFrom(owner)) {
+    Class<?> owner = libraryDispatchOwner(library.getClass());
+    if (owner == null) {
         LogGate.log(TAG + ": Library dispatchTouchEvent implementation not found");
         return;
     }
