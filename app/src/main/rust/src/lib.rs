@@ -331,6 +331,7 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
 
 
 mod elf_hook;
+mod jni_bridge;
 mod library;
 
 #[no_mangle]
