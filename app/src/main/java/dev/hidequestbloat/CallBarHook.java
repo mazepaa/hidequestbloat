@@ -29,4 +29,4 @@ final class CallBarHook {
         }
         if (hidden > 0) LogGate.log("CallBarHook: hidden " + hidden + " active call view(s)");
     }
-
+}
