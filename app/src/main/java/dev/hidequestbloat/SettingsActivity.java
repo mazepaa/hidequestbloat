@@ -718,8 +718,50 @@ public class SettingsActivity extends Activity {
         root.addView(grantNote, lp(4));
     }
 
+    /** Selects the stock or expanded Dock arrangement and persists it in Settings.System. */
+    private void addDockModeControl(LinearLayout root) {
+        root.addView(text(t("Режим док-бара", "Dock bar layout"), 15, true), lp(18));
+        root.addView(note(t(
+                "Ванильный — штатное расположение. Расширенный — часы, приложения, 5 недавних и «Библиотека» справа.",
+                "Vanilla keeps the stock arrangement. Expanded places clock, apps, five recent apps and Library at the right edge.")),
+                lp(2));
+        final MaterialButton modeButton = actionButton("", v -> {
+            final int current = Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 0) == 1 ? 1 : 0;
+            final String[] modes = {
+                    t("Ванильный", "Vanilla"),
+                    t("Расширенный", "Expanded")
+            };
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(t("Режим док-бара", "Dock bar layout"))
+                    .setSingleChoiceItems(modes, current, (dialog, which) -> {
+                        dialog.dismiss();
+                        modeButton.setEnabled(false);
+                        new Thread(() -> {
+                            final boolean ok = writeSetting(Keys.DOCK_LAYOUT_MODE, which);
+                            runOnUiThread(() -> {
+                                modeButton.setEnabled(true);
+                                if (ok) {
+                                    modeButton.setText(modes[which]);
+                                    status.setText(t("Режим сохранён. Перезапусти System UX.",
+                                            "Layout saved. Restart System UX."));
+                                } else {
+                                    status.setText(t("Не удалось сохранить режим. Проверь root.",
+                                            "Could not save layout. Check root."));
+                                }
+                            });
+                        }, "hqb-dock-mode").start();
+                    })
+                    .setNegativeButton(t("Отмена", "Cancel"), null)
+                    .show();
+        });
+        modeButton.setText(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 0) == 1
+                ? t("Расширенный", "Expanded") : t("Ванильный", "Vanilla"));
+        addWideButton(root, modeButton, 4);
+    }
+
     /** Pinned-app limit; recent apps are included automatically as they become active. */
     private void addPinLimitControl(LinearLayout root) {
+        addDockModeControl(root);
         addCountSlider(root,
                 t("Закреплённые приложения", "Pinned apps"),
                 Keys.DOCK_PIN_LIMIT, 8, 3, 10);
