@@ -1253,24 +1253,9 @@ mod tests {
         }
     }
 
-    fn particle_scene_fixture() -> Vec<u8> {
-        let names = ["particles_group1", "particles_group2", "wind_group"];
-        let mut scene = Vec::new();
-        for (index, name) in names.iter().enumerate() {
-            if !scene.is_empty() { scene.push(b','); }
-            let entity = format!(
-                "{{\"id\":{},\"name\":\"{}\",\"localScale\":{{\"x\":1.0,\"y\":1.0,\"z\":1.0}},\"localPosition\":{{\"x\":1.0,\"y\":2.0,\"z\":3.0}}}}",
-                index, name
-            );
-            scene.extend_from_slice(entity.as_bytes());
-        }
-        scene.resize(21_583, b' ');
-        scene
-    }
-
     #[test]
     fn particle_effect_switches_are_independent() {
-        let mut snowflakes = particle_scene_fixture();
+        let mut snowflakes = particle_scene_fixture(true);
         assert_eq!(
             unsafe { hqb_patch_particle_effects(snowflakes.as_mut_ptr(), snowflakes.len(), 1, 0) },
             0
@@ -1282,7 +1267,7 @@ mod tests {
         assert_eq!(snowflakes.windows(stock_scale.len())
             .filter(|window| *window == stock_scale).count(), 1);
 
-        let mut wind = particle_scene_fixture();
+        let mut wind = particle_scene_fixture(true);
         assert_eq!(
             unsafe { hqb_patch_particle_effects(wind.as_mut_ptr(), wind.len(), 0, 1) },
             0
@@ -1295,7 +1280,7 @@ mod tests {
 
     #[test]
     fn particle_effect_patch_can_disable_all_three_groups_together() {
-        let mut scene = particle_scene_fixture();
+        let mut scene = particle_scene_fixture(true);
         assert_eq!(
             unsafe { hqb_patch_particle_effects(scene.as_mut_ptr(), scene.len(), 1, 1) },
             0
