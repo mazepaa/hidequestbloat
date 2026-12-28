@@ -171,7 +171,7 @@ fn write_status(stage: &'static [u8]) {
         __android_log_print(
             4,
             LOG_STATUS_TAG.as_ptr().cast(),
-            b"HideQuestBloat/Pathway: NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d decode_hook=%d protection_failures=%d decode_calls=%d candidate_calls=%d patched_resources=%d last_decode_len=%d last_patch_flags=%d\0".as_ptr().cast(),
+            b"HideQuestBloat/Pathway: NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d decode_hook=%d protection_failures=%d decode_calls=%d candidate_calls=%d patched_resources=%d last_candidate_len=%d last_patch_flags=%d\0".as_ptr().cast(),
             stage.as_ptr().cast::<c_char>(),
             i32::from(LIBRARY_SEEN.load(Ordering::Relaxed)),
             IMPORTS_SEEN.load(Ordering::Relaxed) as i32,
@@ -435,6 +435,11 @@ unsafe extern "C" fn inspect_loaded_library(
                 .min(MAX_DYNAMIC_ENTRIES);
             break;
         }
+    }
+    if dynamic.is_null() || dynamic_entries == 0 {
+        log_error(b"libshell PT_DYNAMIC segment is missing\0");
+        write_status(b"dynamic_segment_missing\0");
+        return 1;
     }
     let Some(tables) = (unsafe {
         read_dynamic_tables(info.address, dynamic, dynamic_entries)
