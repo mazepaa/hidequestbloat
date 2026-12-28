@@ -63,6 +63,7 @@ public class SettingsActivity extends Activity {
     private MaterialButton copyLogsButton;
     private TextView grantNote;
     private MaterialButton languageButton;
+    private View dockLengthControl;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -722,8 +723,8 @@ public class SettingsActivity extends Activity {
     private void addDockModeControl(LinearLayout root) {
         root.addView(text(t("Режим док-бара", "Dock bar layout"), 15, true), lp(18));
         root.addView(note(t(
-                "Ванильный — штатное расположение. Расширенный — часы, приложения, 5 недавних и «Библиотека» справа.",
-                "Vanilla keeps the stock arrangement. Expanded places clock, apps, five recent apps and Library at the right edge.")),
+                "Ванильный — штатное расположение. Расширенный — часы, закреплённые приложения по центру, 5 недавних и «Библиотека» справа.",
+                "Vanilla keeps the stock arrangement. Expanded centres pinned apps between the clock and up to five recent apps, with Library at the far right.")),
                 lp(2));
         final MaterialButton modeButton = actionButton("", v -> {
             final MaterialButton button = (MaterialButton) v;
@@ -743,6 +744,10 @@ public class SettingsActivity extends Activity {
                                 button.setEnabled(true);
                                 if (ok) {
                                     button.setText(modes[which]);
+                                    if (dockLengthControl != null) {
+                                        dockLengthControl.setVisibility(which == 1
+                                                ? View.VISIBLE : View.GONE);
+                                    }
                                     status.setText(t("Режим сохранён. Перезапусти System UX.",
                                             "Layout saved. Restart System UX."));
                                 } else {
@@ -822,12 +827,18 @@ public class SettingsActivity extends Activity {
                 }
             });
 
-            root.addView(text(t("Длина дока", "Dock length"), 15, true), lp(18));
-            root.addView(text(t("Авто — положение по центру. Слайдер меняет длину на ±200 px с шагом 25 px.",
-                            "Auto is centred. The slider adjusts Dock length by up to ±200 px in 25 px steps."),
+            LinearLayout controls = new LinearLayout(this);
+            controls.setOrientation(LinearLayout.VERTICAL);
+            controls.addView(text(t("Длина дока", "Dock length"), 15, true), lp(18));
+            controls.addView(text(t("Авто центрирует закреплённые приложения; слайдер меняет запас длины дока на ±200 px с шагом 25 px.",
+                            "Auto centres pinned apps; the slider adjusts the expanded Dock length by up to ±200 px in 25 px steps."),
                     11, false), lp(2));
-            root.addView(value, lp(2));
-            root.addView(slider, lp(4));
+            controls.addView(value, lp(2));
+            controls.addView(slider, lp(4));
+            dockLengthControl = controls;
+            controls.setVisibility(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 0) == 1
+                    ? View.VISIBLE : View.GONE);
+            root.addView(controls, lp(4));
         }
 
         private String dockLengthLabel(int px) {
