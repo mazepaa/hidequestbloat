@@ -434,7 +434,11 @@ pub unsafe extern "C" fn hqb_filter_packages(
 fn build_dock_plan(
     packages: &[HqbStringView],
     kinds: &[HqbStringView],
+    layout_mode: u8,
 ) -> (u32, u32, Vec<i32>) {
+    const EXPANDED: u8 = 1;
+    const EXPANDED_RECENT_LIMIT: u32 = 5;
+    let expanded = layout_mode == EXPANDED;
     let count = packages.len();
     let mut keep = vec![0u8; count];
     let mut seen_divider = false;
@@ -458,12 +462,15 @@ fn build_dock_plan(
         if package_is_hidden(&packages[index]) {
             continue;
         }
-        keep[index] = 1;
         if !seen_divider {
             pinned = pinned.saturating_add(1);
         } else if kind != 3 {
+            if expanded && recent >= EXPANDED_RECENT_LIMIT {
+                continue;
+            }
             recent = recent.saturating_add(1);
         }
+        keep[index] = 1;
     }
 
     if recent == 0 {
@@ -475,14 +482,24 @@ fn build_dock_plan(
     }
 
     let mut order = Vec::with_capacity(count);
-    for index in 0..count {
-        if keep[index] != 0 && !view_matches(&kinds[index], b"LIBRARY") {
-            order.push(index as i32);
+    if expanded {
+        // Expanded layout places every retained app and navigation item before Library.
+        for index in 0..count {
+            if keep[index] != 0 && !view_matches(&kinds[index], b"LIBRARY") {
+                order.push(index as i32);
+            }
         }
-    }
-    for index in 0..count {
-        if keep[index] != 0 && view_matches(&kinds[index], b"LIBRARY") {
-            order.push(index as i32);
+        for index in 0..count {
+            if keep[index] != 0 && view_matches(&kinds[index], b"LIBRARY") {
+                order.push(index as i32);
+            }
+        }
+    } else {
+        // Vanilla mode preserves Meta's original ordering exactly.
+        for index in 0..count {
+            if keep[index] != 0 {
+                order.push(index as i32);
+            }
         }
     }
     (pinned, recent, order)
@@ -495,6 +512,7 @@ pub unsafe extern "C" fn hqb_plan_dock_items(
     packages: *const HqbStringView,
     kinds: *const HqbStringView,
     count: usize,
+    layout_mode: u8,
     plan_out: *mut i32,
 ) -> i32 {
     if count > i32::MAX as usize - 3
@@ -510,7 +528,7 @@ pub unsafe extern "C" fn hqb_plan_dock_items(
         // SAFETY: caller provides count readable kind views.
         unsafe { slice::from_raw_parts(kinds, count) }
     };
-    let (pinned, recent, order) = build_dock_plan(packages, kinds);
+    let (pinned, recent, order) = build_dock_plan(packages, kinds, layout_mode);
     // SAFETY: caller provides count+3 writable i32 slots.
     let output = unsafe { slice::from_raw_parts_mut(plan_out, count + 3) };
     output.fill(-1);
@@ -697,10 +715,56 @@ mod tests {
             sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"),
             sv(b"APP"), sv(b"NAVIGATION_ITEM"), sv(b"LIBRARY"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 1);
         assert_eq!(order, [0, 1, 3, 4, 5]);
+    }
+
+    #[test]
+    fn vanilla_dock_plan_preserves_stock_order_and_unlimited_recent_apps() {
+        let packages = [
+            sv(b"com.example.pin"),
+            sv(b""),
+            sv(b"com.example.r1"),
+            sv(b"com.example.r2"),
+            sv(b"com.example.r3"),
+            sv(b"com.example.r4"),
+            sv(b"com.example.r5"),
+            sv(b"com.example.r6"),
+            sv(b""),
+        ];
+        let kinds = [
+            sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
+            sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
+        ];
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 0);
+        assert_eq!(pinned, 1);
+        assert_eq!(recent, 6);
+        assert_eq!(order, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn expanded_dock_plan_caps_recent_apps_at_five_and_moves_library_last() {
+        let packages = [
+            sv(b"com.example.pin"),
+            sv(b""),
+            sv(b"com.example.r1"),
+            sv(b"com.example.r2"),
+            sv(b""),
+            sv(b"com.example.r3"),
+            sv(b"com.example.r4"),
+            sv(b"com.example.r5"),
+            sv(b"com.example.r6"),
+        ];
+        let kinds = [
+            sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
+            sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
+        ];
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1);
+        assert_eq!(pinned, 1);
+        assert_eq!(recent, 5);
+        assert_eq!(order, [0, 1, 2, 3, 5, 6, 7, 4]);
     }
 
     #[test]
