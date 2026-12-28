@@ -816,6 +816,43 @@ mod tests {
         hqb_set_transition_options(0, 0, 0, 0);
     }
 
+    fn particle_scene_fixture(include_second: bool) -> Vec<u8> {
+        let first = r#"{"id":1,"name":"particles_group1","localScale":{"x":1.0,"y":1.0,"z":1.0},"localPosition":{"x":0.0,"y":1.0,"z":2.0}}"#;
+        let second = r#"{"id":2,"name":"particles_group2","localScale":{"x":1.0,"y":1.0,"z":1.0},"localPosition":{"x":3.0,"y":4.0,"z":5.0}}"#;
+        let wind = r#"{"id":3,"name":"wind_group","localScale":{"x":1.0,"y":1.0,"z":1.0},"localPosition":{"x":6.0,"y":7.0,"z":8.0}}"#;
+        let mut scene = first.to_owned();
+        if include_second {
+            scene.push_str(second);
+        }
+        scene.push_str(wind);
+        scene.resize(21_583, b' ');
+        scene.into_bytes()
+    }
+
+    #[test]
+    fn particle_scene_patch_is_in_place_and_keeps_fixed_width_json() {
+        let mut scene = particle_scene_fixture(true);
+        let result = unsafe {
+            hqb_patch_particle_effects(scene.as_mut_ptr(), scene.len(), 1, 1)
+        };
+        assert_eq!(result, 0);
+        let text = std::str::from_utf8(&scene).unwrap();
+        assert_eq!(text.matches(r#""localScale":{"x":0.0,"y":0.0,"z":0.0}"#).count(), 3);
+        assert!(text.contains(r#""localPosition":{"x":0.0,"y":0.0,"z":0.0}"#));
+        assert!(text.contains(r#""localPosition":{"x":0.0,"y":0.0,"z":0.0}"#));
+    }
+
+    #[test]
+    fn particle_scene_patch_validates_all_groups_before_mutating() {
+        let mut scene = particle_scene_fixture(false);
+        let original = scene.clone();
+        let result = unsafe {
+            hqb_patch_particle_effects(scene.as_mut_ptr(), scene.len(), 1, 1)
+        };
+        assert_eq!(result, -3);
+        assert_eq!(scene, original);
+    }
+
     #[test]
     fn rejects_out_of_bounds_mesh_without_partial_changes() {
         let mut bytes = vec![0u8; 28];
