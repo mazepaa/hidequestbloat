@@ -1,3 +1,8 @@
+## 1.5.15
+- VrShell now registers a Settings.System ContentObserver before checking transition options.
+- Transition colour and effect switches are applied immediately when settings change; enabling them after VrShell starts installs the native decoded-buffer hook, and disabling all options turns off patch dispatch.
+- No timer, polling loop, or required VrShell restart was added for transition setting changes.
+
 ## 1.5.14
 - Preserve the status-pill touch target when hiding the profile avatar so clock and quick-settings actions remain clickable.
 - Treat task removal as best-effort; a successful force-stop is reported as a successful close even if Horizon has already removed the task.
