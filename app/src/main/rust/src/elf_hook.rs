@@ -107,7 +107,7 @@ static PROTECTION_FAILURES: AtomicUsize = AtomicUsize::new(0);
 static DECODE_CALLS: AtomicUsize = AtomicUsize::new(0);
 static CANDIDATE_CALLS: AtomicUsize = AtomicUsize::new(0);
 static PATCHED_RESOURCES: AtomicUsize = AtomicUsize::new(0);
-static LAST_DECODE_LEN: AtomicUsize = AtomicUsize::new(0);
+static LAST_CANDIDATE_LEN: AtomicUsize = AtomicUsize::new(0);
 static LAST_PATCH_FLAGS: AtomicUsize = AtomicUsize::new(0);
 
 unsafe extern "C" {
@@ -220,6 +220,7 @@ unsafe extern "C" fn zstd_decompress_hook(
         return decoded;
     }
 
+    LAST_CANDIDATE_LEN.store(decoded, Ordering::Relaxed);
     let candidates = CANDIDATE_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
     let flags = unsafe { hqb_process_decoded_resource(destination.cast(), decoded) };
     LAST_PATCH_FLAGS.store(flags as usize, Ordering::Relaxed);
