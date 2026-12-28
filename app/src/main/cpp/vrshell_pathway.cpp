@@ -56,7 +56,9 @@ extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t ite
 
 namespace {
 
-using ZstdDecompressFn = size_t (*)(void*, void*, size_t, const void*, size_t);
+struct ZSTD_DCtx_s;
+using ZSTD_DCtx = ZSTD_DCtx_s;
+using ZstdDecompressFn = size_t (*)(ZSTD_DCtx*, void*, size_t, const void*, size_t);
 std::atomic<ZstdDecompressFn> g_original_decompress{nullptr};
 std::atomic<bool> g_started{false};
 std::atomic<bool> g_patched{false};
@@ -83,7 +85,7 @@ void write_status(const char* stage) {
             g_particle_patches.load(std::memory_order_relaxed));
 }
 
-size_t hook_zstd_decompress(void* context, void* destination, size_t capacity,
+size_t hook_zstd_decompress(ZSTD_DCtx* context, void* destination, size_t capacity,
                             const void* source, size_t compressed_size) {
     const auto original = g_original_decompress.load(std::memory_order_acquire);
     if (original == nullptr) return static_cast<size_t>(-1);
