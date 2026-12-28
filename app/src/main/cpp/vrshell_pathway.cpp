@@ -66,7 +66,6 @@ std::atomic<bool> g_decode_hook_enabled{false};
 std::atomic<bool> g_library_seen{false};
 std::atomic<int> g_imports_seen{0};
 std::atomic<int> g_slots_patched{0};
-std::atomic<int> g_worker_state{0};
 std::atomic<int> g_mesh_patches{0};
 std::atomic<int> g_entry_patches{0};
 std::atomic<int> g_transition_patches{0};
@@ -217,11 +216,9 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
     if (matched > 0 && patched == matched &&
             g_original_decompress.load(std::memory_order_acquire) != nullptr) {
         g_patched.store(true, std::memory_order_release);
-        g_worker_state.store(3, std::memory_order_relaxed);
         write_status("hooks_installed");
         LOGI("direct decoded-buffer hook installed");
     } else {
-        g_worker_state.store(2, std::memory_order_relaxed);
         LOGE("libshell ZSTD hook incomplete: matched=%d patched=%d", matched, patched);
         write_status("hook_incomplete");
     }
@@ -229,14 +226,12 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
 }
 
 void* worker(void*) {
-    g_worker_state.store(1, std::memory_order_relaxed);
     write_status("watcher_started");
     for (int attempt = 0; attempt < 600 && !g_patched.load(std::memory_order_acquire); ++attempt) {
         dl_iterate_phdr(patch_relocations, nullptr);
         if (!g_patched.load(std::memory_order_acquire)) usleep(100'000);
     }
     if (!g_patched.load(std::memory_order_acquire)) {
-        g_worker_state.store(4, std::memory_order_relaxed);
         LOGE("timed out waiting for libshell.so ZSTD_decompressDCtx");
         write_status("timeout_no_hooks");
     }
