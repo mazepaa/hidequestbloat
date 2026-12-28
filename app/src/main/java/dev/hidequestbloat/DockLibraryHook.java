@@ -14,6 +14,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import java.lang.ref.WeakReference;
 import java.util.*;
 import de.robv.android.xposed.XC_MethodHook;
@@ -542,6 +543,8 @@ private static final class ResizeSession {
     int pendingHeight;
     int lastWidth = -1;
     int lastHeight = -1;
+    View decor;
+    ViewTreeObserver.OnGlobalLayoutListener resizeObserver;
     ResizeSession(Activity activity) { this.activity = activity; }
 }
 
@@ -785,7 +788,13 @@ private static void releaseResizeSession(Activity activity) {
     synchronized (RESIZE_SESSIONS) {
         session = RESIZE_SESSIONS.remove(activity);
     }
-    if (session == null || !session.bound) return;
+    if (session == null) return;
+    if (session.decor != null && session.resizeObserver != null) {
+        ViewTreeObserver observer = session.decor.getViewTreeObserver();
+        if (observer.isAlive()) observer.removeOnGlobalLayoutListener(session.resizeObserver);
+        session.resizeObserver = null;
+    }
+    if (!session.bound) return;
     try {
         activity.unbindService(session.connection);
     } catch (Throwable t) {
@@ -892,30 +901,43 @@ private static void applyPendingPanelResize(ResizeSession session) {
         LogGate.log(TAG + ": outer AnytimeUI panel resize requested "
                 + session.lastWidth + "x" + session.lastHeight + "px");
         final int expectedWidth = session.lastWidth;
-        final Activity activity = session.activity;
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-            @Override public void run() {
-                try {
-                    if (activity.isFinishing() || activity.getWindow() == null) return;
-                    int actualWidth = activity.getWindow().getDecorView().getWidth();
-                    if (Math.abs(actualWidth - expectedWidth) <= 2) {
-                        LogGate.log(TAG + ": outer AnytimeUI panel resize applied; width="
-                                + actualWidth + "px");
-                    } else {
-                        LogGate.log(TAG + ": outer AnytimeUI panel resize not reflected; requested="
-                                + expectedWidth + "px actual=" + actualWidth + "px");
-                        // The window may have been asleep/stopped when the transaction was
-                        // sent. Forget the last size so the next layout retries the request.
-                        if (session.lastWidth == expectedWidth) {
-                            session.lastWidth = -1;
-                            session.lastHeight = -1;
+        Activity activity = session.activity;
+        View decor = activity.isFinishing() || activity.getWindow() == null
+                ? null : activity.getWindow().getDecorView();
+        if (session.decor != null && session.resizeObserver != null) {
+            ViewTreeObserver previous = session.decor.getViewTreeObserver();
+            if (previous.isAlive()) previous.removeOnGlobalLayoutListener(session.resizeObserver);
+            session.resizeObserver = null;
+        }
+        session.decor = decor;
+        if (decor != null) {
+            ViewTreeObserver observer = decor.getViewTreeObserver();
+            if (observer.isAlive()) {
+                ViewTreeObserver.OnGlobalLayoutListener verification =
+                        new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        ViewTreeObserver current = decor.getViewTreeObserver();
+                        if (current.isAlive()) current.removeOnGlobalLayoutListener(this);
+                        if (session.resizeObserver == this) session.resizeObserver = null;
+                        int actualWidth = decor.getWidth();
+                        if (Math.abs(actualWidth - expectedWidth) <= 2) {
+                            LogGate.log(TAG + ": outer AnytimeUI panel resize applied; width="
+                                    + actualWidth + "px");
+                        } else {
+                            LogGate.log(TAG + ": outer AnytimeUI panel resize not reflected; requested="
+                                    + expectedWidth + "px actual=" + actualWidth + "px");
+                            // A later layout can retry if the Binder request was not applied.
+                            if (session.lastWidth == expectedWidth) {
+                                session.lastWidth = -1;
+                                session.lastHeight = -1;
+                            }
                         }
                     }
-                } catch (Throwable t) {
-                    LogGate.log(TAG + ": outer panel resize verification failed: " + t);
-                }
+                };
+                session.resizeObserver = verification;
+                observer.addOnGlobalLayoutListener(verification);
             }
-        }, 900L);
+        }
     } catch (Throwable t) {
         LogGate.log(TAG + ": ResizeIPC request failed: " + t);
     } finally {

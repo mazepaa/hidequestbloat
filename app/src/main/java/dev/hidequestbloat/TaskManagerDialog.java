@@ -485,7 +485,7 @@ final class TaskManagerDialog {
 
     private static void switchTo(final Context context, final TaskEntry task) {
         dismiss();
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
             @Override public void run() {
                 final ActivityManager manager =
                         (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
@@ -539,7 +539,7 @@ final class TaskManagerDialog {
                     }
                 }, 650L);
             }
-        }, 120L);
+        });
     }
 
     private static void launchTaskFallback(Context context, TaskEntry task) {
