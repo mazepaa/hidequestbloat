@@ -439,7 +439,6 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                             queueSkippedDuplicate++;
                                             continue;
                                         }
-                                        if (!visibleRecentPackages.contains(packageName)) queueAdded++;
                                     } else {
                                         queueWithoutPackage++;
                                         if (!recentIdentities.add(candidate)) {
@@ -461,6 +460,8 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                         }
                                     }
                                     recentItems.add(dockItem);
+                                    if (packageName != null
+                                            && !visibleRecentPackages.contains(packageName)) queueAdded++;
                                     if (queueTypes.length() < 700) {
                                         if (queueTypes.length() > 0) queueTypes.append(',');
                                         queueTypes.append(candidate.getClass().getName())
