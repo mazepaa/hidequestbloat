@@ -80,6 +80,7 @@ final class DockLibraryHook {
     private static native boolean[] nativeFilterPackages(String[] packageNames);
     private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds, int layoutMode);
     private static native boolean nativeIsHiddenPackage(String packageName);
+    private static native void nativeSetLauncherVisible(boolean visible);
     private static native boolean nativeContainsHiddenPackage(String text);
     static native boolean nativeIsLightningPackage(String packageName);
     static native boolean nativeIsLightningPackageOrChild(String packageName);
@@ -741,6 +742,12 @@ private static void refreshDockSettings() {
     dockRecentLimitLoaded = false;
     dockLengthLoaded = false;
     launcherAllowedLoaded = false;
+    Context context = systemContext;
+    if (context != null && nativeCoreLoaded) {
+        cachedLauncherAllowed = Prefs.showLauncherInDock(context);
+        launcherAllowedLoaded = true;
+        nativeSetLauncherVisible(cachedLauncherAllowed);
+    }
 }
 
 private static int configuredDockLayoutMode() {
@@ -1674,6 +1681,7 @@ private static boolean launcherAllowedInDock() {
         if (context != null) {
             cachedLauncherAllowed = Prefs.showLauncherInDock(context);
             launcherAllowedLoaded = true;
+            if (nativeCoreLoaded) nativeSetLauncherVisible(cachedLauncherAllowed);
         }
     }
     return cachedLauncherAllowed;
