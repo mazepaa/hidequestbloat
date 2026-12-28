@@ -6,6 +6,7 @@ on:
     inputs:
       build_type:
         description: "APK build type"
+        required: true
         default: "release"
         type: choice
         options:
@@ -84,21 +85,54 @@ jobs:
           fi
           KEYSTORE="$RUNNER_TEMP/hidequestbloat-release.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-          echo "RELEASE_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          test -s "$KEYSTORE"
+          echo "Release keystore prepared."
+
+      - name: Set up Rust core
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Test Rust core
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --manifest-path app/src/main/rust/Cargo.toml
+          cargo fmt --manifest-path app/src/main/rust/Cargo.toml -- --check
+          cargo test --locked --manifest-path app/src/main/rust/Cargo.toml
+
+      - name: Build Rust core
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          linker="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang"
+          test -x "$linker"
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$linker" \
+            cargo build --locked --manifest-path app/src/main/rust/Cargo.toml \
+            --target aarch64-linux-android --release
 
       - name: Build APK
-        shell: bash
         env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/hidequestbloat-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
         run: |
           set -euo pipefail
           if [ "$BUILD_TYPE" = "release" ]; then
-            ./gradlew assembleRelease --stacktrace
+            for name in KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+              if [ -z "${!name:-}" ]; then
+                echo "::error::Missing GitHub Actions secret $name"
+                exit 1
+              fi
+            done
+            task="assembleRelease"
           else
-            ./gradlew assembleDebug --stacktrace
+            task="assembleDebug"
           fi
+          ./gradlew --no-daemon "$task"
 
       - name: Locate APK
         id: apk
@@ -106,16 +140,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$BUILD_TYPE" = "release" ]; then
-            APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+            apk="$(ls app/build/outputs/apk/release/*.apk | head -n1)"
           else
-            APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+            apk="$(ls app/build/outputs/apk/debug/*.apk | head -n1)"
           fi
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
-          ls -la "$APK"
+          version="$(grep -E "versionName" app/build.gradle | head -n1 | sed -E 's/.*versionName[[:space:]]*\"([^\"]+)\".*/\1/')"
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HideQuestBloat-1.5.21-release
+          name: HideQuestBloat-1.5.21-${{ env.BUILD_TYPE }}
           path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
