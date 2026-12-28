@@ -24,7 +24,9 @@ final class VrshellPathway {
     private static volatile boolean nativeWatcherStarted;
 
     private static void status(String value) {
-        LogGate.log(TAG + ": " + value);
+        String marker = "HQB_PATHWAY " + TAG + ": " + value;
+        XposedBridge.log(marker);
+        LogGate.log(marker);
     }
 
     static void updateLogging(boolean enabled) {
@@ -45,7 +47,8 @@ final class VrshellPathway {
         if (loaderSignalsInstalled) return;
         XC_MethodHook signal = new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
-                nativeNotifyLibraryLoad();
+                try { nativeNotifyLibraryLoad(); }
+                catch (Throwable error) { status("NATIVE_LOAD_SIGNAL_FAILED " + error); }
             }
         };
         int hooked = 0;
@@ -75,25 +78,35 @@ final class VrshellPathway {
         if (started) return;
         started = true;
         try {
-            LogGate.log("loading native library libvrshell_pathway.so");
+            status("NATIVE_LOAD_BEGIN library=libvrshell_pathway.so abi="
+                    + android.os.Build.SUPPORTED_ABIS[0]
+                    + " process64=" + android.os.Process.is64Bit());
             System.loadLibrary("vrshell_pathway");
             nativeLibraryLoaded = true;
+            status("NATIVE_LOAD_OK library=libvrshell_pathway.so");
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
             if (animation) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
             nativeSetOptions(animation, snowflakes, clouds, wind);
+            status("NATIVE_JNI_CALLS_OK animation=" + animation + " snowflakes=" + snowflakes
+                    + " clouds=" + clouds + " wind=" + wind
+                    + " color=" + Integer.toHexString(Prefs.vrShellPathwayColor(context)));
             installLibraryLoadSignals();
-            if (!nativeStartDirectWatcher()) {
+            boolean watcherStarted = nativeStartDirectWatcher();
+            status("NATIVE_WATCHER_RESULT started=" + watcherStarted);
+            if (!watcherStarted) {
                 throw new IllegalStateException("VrShell Zstd hook could not be started");
             }
             nativeWatcherStarted = true;
             lastFailure = "";
-            status("direct decoded-buffer hook requested; FBCLAY is not read or rebuilt");
+            status("PATHWAY_INSTALL_COMPLETE decoded-buffer hook requested");
         } catch (Throwable error) {
             started = false;
             lastFailure = error.getClass().getSimpleName() + ": " + error.getMessage();
-            status("failed: " + lastFailure);
+            status("NATIVE_INIT_FAILED " + lastFailure
+                    + " nativeLibraryLoaded=" + nativeLibraryLoaded
+                    + " watcherStarted=" + nativeWatcherStarted);
             try {
-                XposedBridge.log(TAG + ": " + lastFailure);
+                XposedBridge.log(TAG + ": " + android.util.Log.getStackTraceString(error));
             } catch (Throwable ignored) {
                 // A logging failure must never affect VrShell.
             }
