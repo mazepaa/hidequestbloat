@@ -1,7 +1,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use core::slice;
-use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU32, Ordering};
 
 /// Recolour a known MESH vertex-colour stream after validating its header and bounds.
 /// RGB is replaced while each vertex's original alpha is preserved. The complete
@@ -227,8 +227,9 @@ const PATCH_ENTRY_SCENE: u32 = 8;
 const PATCH_TRANSITION_SCENE: u32 = 16;
 const PATCH_PARTICLES: u32 = 32;
 
-static TRANSITION_OPTIONS: AtomicU8 = AtomicU8::new(0);
-static TRANSITION_COLOR: AtomicU32 = AtomicU32::new(0x121214);
+// One atomic snapshot keeps option bits and RGB colour coherent for each decode.
+// Layout: [24-bit RGB in bits 8..31 | four option bits in bits 0..3].
+static TRANSITION_STATE: AtomicU32 = AtomicU32::new(0x12121400);
 
 #[no_mangle]
 pub extern "C" fn hqb_set_transition_options(
@@ -242,12 +243,16 @@ pub extern "C" fn hqb_set_transition_options(
     if snowflakes_disabled != 0 { options |= TRANSITION_SNOWFLAKES; }
     if clouds_disabled != 0 { options |= TRANSITION_CLOUDS; }
     if wind_disabled != 0 { options |= TRANSITION_WIND; }
-    TRANSITION_OPTIONS.store(options, Ordering::Release);
+    TRANSITION_STATE.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+        Some((state & 0xffff_ff00) | options)
+    }).ok();
 }
 
 #[no_mangle]
 pub extern "C" fn hqb_set_transition_color(rgb: u32) {
-    TRANSITION_COLOR.store(rgb & 0x00ff_ffff, Ordering::Release);
+    TRANSITION_STATE.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+        Some(((rgb & 0x00ff_ffff) << 8) | (state & 0x0f))
+    }).ok();
 }
 
 /// Processes only recognised VrShell transition payloads after their normal Zstd decode.
@@ -256,14 +261,15 @@ pub extern "C" fn hqb_set_transition_color(rgb: u32) {
 pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize) -> u32 {
     if data.is_null() || len < 8 { return 0; }
 
-    let options = TRANSITION_OPTIONS.load(Ordering::Acquire);
+    let state = TRANSITION_STATE.load(Ordering::Acquire);
+    let options = state & 0x0f;
     if options == 0 { return 0; }
 
     let animation = options & TRANSITION_ANIMATION != 0;
     let snowflakes = options & TRANSITION_SNOWFLAKES != 0;
     let clouds = options & TRANSITION_CLOUDS != 0;
     let wind = options & TRANSITION_WIND != 0;
-    let rgb = TRANSITION_COLOR.load(Ordering::Acquire);
+    let rgb = (state >> 8) & 0x00ff_ffff;
     let red = ((rgb >> 16) & 0xff) as u8;
     let green = ((rgb >> 8) & 0xff) as u8;
     let blue = (rgb & 0xff) as u8;
