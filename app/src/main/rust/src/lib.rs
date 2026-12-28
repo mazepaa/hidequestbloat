@@ -987,4 +987,80 @@ mod tests {
         assert_eq!(&bytes[20..23], &[0x12, 0x12, 0x14]);
         assert_eq!(bytes[23], 0xff);
     }
+
+    // ---- Dock layout: Library anchoring -------------------------------------------------
+    // Java measures children with getLeft()/getRight(), which ignore translationX, so the same
+    // inputs must always produce the same shift no matter how often the dock is re-measured.
+
+    fn layout(content: i32, library: i32, status_right: i32, inset: i32, extra: i32)
+        -> HqbDockLayout
+    {
+        hqb_compute_dock_layout(60, 0, content, status_right, extra, 0, 0, library, inset, 3600)
+    }
+
+    #[test]
+    fn library_sits_at_the_right_edge_with_the_clock_inset() {
+        // Verified on a Quest 3S: apps 438..1021, Library 60 px wide, clock inset 13, panel 1459.
+        let l = layout(643, 60, 401, 13, 0);
+        assert_eq!(l.panel_width, 1459);
+        assert_eq!(l.library_shift, 365);
+        let library_left_unshifted = 438 + (643 - 60);
+        let library_right = library_left_unshifted + l.library_shift + 60;
+        assert_eq!(library_right, l.panel_width - 13);
+    }
+
+    #[test]
+    fn library_right_edge_equals_panel_minus_inset_for_every_realistic_dock() {
+        for items in 1..=24 {
+            for status_right in [120, 401, 520] {
+                for inset in [0, 8, 13, 24] {
+                    for extra in [-40, 0, 64] {
+                        let library = 60;
+                        let content = items * 60 + library;
+                        let l = layout(content, library, status_right, inset, extra);
+                        let apps = content - library;
+                        let app_start = (l.panel_width - apps) / 2;
+                        let library_right = app_start + apps + l.library_shift + library;
+                        assert_eq!(
+                            library_right, l.panel_width - inset,
+                            "items={items} status={status_right} inset={inset} extra={extra}"
+                        );
+                        // A zero shift is what made the Library look glued to the last app.
+                        assert!(l.library_shift > 0, "shift collapsed for items={items}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn layout_is_stable_when_the_same_geometry_is_measured_again() {
+        let first = layout(643, 60, 401, 13, 0);
+        for _ in 0..8 {
+            let again = layout(643, 60, 401, 13, 0);
+            assert_eq!(again.panel_width, first.panel_width);
+            assert_eq!(again.strip_shift, first.strip_shift);
+            assert_eq!(again.library_shift, first.library_shift);
+        }
+    }
+
+    #[test]
+    fn adding_and_removing_icons_moves_only_the_panel_and_keeps_the_inset() {
+        let before = layout(643, 60, 401, 13, 0);
+        let after = layout(643 + 60, 60, 401, 13, 0);
+        assert!(after.panel_width >= before.panel_width);
+        for l in [before, after] {
+            let apps = l.content_width - 60;
+            let app_start = (l.panel_width - apps) / 2;
+            assert_eq!(app_start + apps + l.library_shift + 60, l.panel_width - 13);
+        }
+    }
+
+    #[test]
+    fn unlaid_out_strip_falls_back_to_slot_count() {
+        // Before any child is laid out Java reports 0 visible width.
+        let l = hqb_compute_dock_layout(60, 5, 0, 401, 0, 0, 0, 60, 13, 3600);
+        assert_eq!(l.content_width, 300);
+        assert!(l.library_shift >= 0);
+    }
 }

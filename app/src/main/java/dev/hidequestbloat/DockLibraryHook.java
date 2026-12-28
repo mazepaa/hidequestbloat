@@ -31,6 +31,7 @@ final class DockLibraryHook {
     private static final String LIGHTNING_SIDELOAD_PKG = "com.threethan.launcher";
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
     private static final int TAG_ADAPTIVE_GEOMETRY = 0x7ffa0209;
+    private static final int TAG_LIBRARY_ANCHOR = 0x7ffa02a1;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(
                     new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
@@ -1017,6 +1018,106 @@ private static java.lang.reflect.Method recyclerItemCountMethod(Class<?> type) {
     return null;
 }
 
+/**
+ * Keeps the Library tile at its Dock-edge position for as long as the Dock is on screen.
+ *
+ * <p>The shift is a plain {@code translationX}, and RecyclerView machinery overwrites it without
+ * any layout pass: {@code DefaultItemAnimator} resets {@code translationX} to 0 when a move/change
+ * animation ends (the Library moves whenever the number of icons changes), and a re-bound or
+ * crossfaded holder arrives as a fresh view with translation 0. {@code DynamicAppsView.onLayout}
+ * is not called afterwards, so the Library stayed glued to the last app until the next unrelated
+ * layout. This anchor re-applies the translation in an {@code OnPreDrawListener}: it runs after
+ * animators have ticked and before the frame is drawn, so the Library is never drawn at the
+ * wrong place, whatever reset it. It never returns false, so frames are never cancelled.
+ */
+private static final class LibraryAnchor
+        implements ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+    static final int UNSET = Integer.MIN_VALUE;
+    private final WeakReference<ViewGroup> appsRef;
+    private volatile int shift = UNSET;
+    private volatile int libraryId;
+    private boolean observing;
+    private long lastLogUptime;
+    private int restores;
+
+    private LibraryAnchor(ViewGroup apps) {
+        appsRef = new WeakReference<ViewGroup>(apps);
+    }
+
+    static LibraryAnchor of(ViewGroup apps) {
+        Object existing = apps.getTag(TAG_LIBRARY_ANCHOR);
+        if (existing instanceof LibraryAnchor) return (LibraryAnchor) existing;
+        LibraryAnchor anchor = new LibraryAnchor(apps);
+        apps.setTag(TAG_LIBRARY_ANCHOR, anchor);
+        apps.addOnAttachStateChangeListener(anchor);
+        if (apps.isAttachedToWindow()) anchor.startObserving(apps);
+        return anchor;
+    }
+
+    void set(int libraryId, int shift) {
+        this.libraryId = libraryId;
+        this.shift = shift;
+    }
+
+    /** Stops enforcing and puts the Library back where the stock layout placed it. */
+    void release(ViewGroup apps) {
+        if (shift == UNSET) return;
+        shift = UNSET;
+        applyToLibraries(apps, 0);
+    }
+
+    private void startObserving(View view) {
+        if (observing) return;
+        ViewTreeObserver observer = view.getViewTreeObserver();
+        if (observer.isAlive()) {
+            observer.addOnPreDrawListener(this);
+            observing = true;
+        }
+    }
+
+    private void stopObserving(View view) {
+        ViewTreeObserver observer = view.getViewTreeObserver();
+        if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+        observing = false;
+    }
+
+    @Override public void onViewAttachedToWindow(View view) { startObserving(view); }
+    @Override public void onViewDetachedFromWindow(View view) { stopObserving(view); }
+
+    /** Sets translationX on every child carrying the Library id (a crossfade has two). */
+    private int applyToLibraries(ViewGroup apps, int target) {
+        final int id = libraryId;
+        if (id == 0) return 0;
+        int corrected = 0;
+        for (int i = 0, n = apps.getChildCount(); i < n; i++) {
+            View child = apps.getChildAt(i);
+            if (child != null && child.getId() == id
+                    && Math.abs(child.getTranslationX() - target) > 0.5f) {
+                child.setTranslationX(target);
+                corrected++;
+            }
+        }
+        return corrected;
+    }
+
+    @Override public boolean onPreDraw() {
+        final int target = shift;
+        if (target == UNSET) return true;
+        ViewGroup apps = appsRef.get();
+        if (apps == null) return true;
+        if (applyToLibraries(apps, target) > 0) {
+            restores++;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastLogUptime > 500) {
+                lastLogUptime = now;
+                LogGate.log(TAG + ": Library translation restored to " + target
+                        + " (restores=" + restores + ")");
+            }
+        }
+        return true; // never cancel a frame
+    }
+}
+
 private static final class DockGeometryCache {
     final long key;
     final int contentWidth;
@@ -1050,7 +1151,12 @@ private static long dockGeometryKey(int slotWidth, int itemCount, int visibleCon
 }
 
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
-    if (configuredDockLayoutMode() != 1) return;
+    if (configuredDockLayoutMode() != 1) {
+        // Switched away from Expanded while running: stop forcing the Library shift.
+        Object anchor = apps.getTag(TAG_LIBRARY_ANCHOR);
+        if (anchor instanceof LibraryAnchor) ((LibraryAnchor) anchor).release(apps);
+        return;
+    }
     int count = 0;
     boolean adapterCountKnown = false;
     try {
@@ -1217,6 +1323,10 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         apps.setTranslationX(0);
         changed = true;
     }
+    // The anchor re-applies this shift on every frame, so animator/rebind resets cannot
+    // leave the Library glued to the last app. The direct application below makes the
+    // first frame after a layout correct without waiting for the pre-draw pass.
+    LibraryAnchor.of(apps).set(libraryId, libraryShift);
     if (libraryChild != null
             && Math.abs(libraryChild.getTranslationX() - libraryShift) > 0.5f) {
         libraryChild.setTranslationX(libraryShift);
