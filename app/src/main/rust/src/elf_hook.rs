@@ -114,6 +114,7 @@ unsafe extern "C" {
     fn read(fd: c_int, buffer: *mut c_void, count: usize) -> isize;
     fn write(fd: c_int, buffer: *const c_void, count: usize) -> isize;
     fn close(fd: c_int) -> c_int;
+    fn __errno() -> *mut c_int;
     fn pthread_create(
         thread: *mut usize,
         attributes: *const c_void,
@@ -128,6 +129,7 @@ unsafe extern "C" {
 #[repr(C)]
 struct PollFd { fd: c_int, events: i16, revents: i16 }
 const POLLIN: i16 = 0x0001;
+const EINTR: c_int = 4;
 const EFD_CLOEXEC: c_int = 0x80000;
 const EFD_NONBLOCK: c_int = 0x800;
 static LOAD_EVENT_FD: AtomicI32 = AtomicI32::new(-1);
@@ -435,9 +437,37 @@ unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
         }
     }
 
-    if !PATCHED.load(Ordering::Acquire) {
-        log_error(b"timed out waiting for libshell.so ZSTD_decompressDCtx\0");
-        write_status(b"timeout_no_hooks\0");
+    if !PATCHED.load(Ordering::Acquire) && fd >= 0 {
+        // The compatibility scan is deliberately bounded. After it is exhausted, keep
+        // a single worker blocked on eventfd rather than polling forever or discarding
+        // late Java System.load/System.loadLibrary notifications.
+        log_error(b"bounded loader fallback exhausted; waiting for load events\0");
+        write_status(b"fallback_exhausted_event_wait\0");
+        while !PATCHED.load(Ordering::Acquire) {
+            let mut descriptor = PollFd { fd, events: POLLIN, revents: 0 };
+            let result = unsafe { poll(&mut descriptor, 1, -1) };
+            if result < 0 {
+                // Signals may interrupt poll; retry without waking or spinning.
+                if unsafe { *__errno() } == EINTR {
+                    continue;
+                }
+                log_error(b"eventfd poll failed after loader fallback\0");
+                write_status(b"event_wait_failed\0");
+                break;
+            }
+            if (descriptor.revents & POLLIN) == 0 {
+                log_error(b"eventfd became unavailable after loader fallback\0");
+                write_status(b"event_wait_failed\0");
+                break;
+            }
+            let mut value = 0u64;
+            let bytes = unsafe {
+                read(fd, (&mut value as *mut u64).cast(), core::mem::size_of::<u64>())
+            };
+            if bytes == core::mem::size_of::<u64>() as isize {
+                unsafe { dl_iterate_phdr(inspect_loaded_library, ptr::null_mut()) };
+            }
+        }
     }
 
     if fd >= 0 {
