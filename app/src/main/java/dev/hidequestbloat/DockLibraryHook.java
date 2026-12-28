@@ -427,33 +427,42 @@ private static String dynamicAdapterItemPackage(Object item) {
  * Dock item kinds use different enum fields in the supplied SystemUX build:
  * X.0h3 stores the kind in A00, while X.0h2 stores it in A08.
  */
+private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Field[]>
+        DOCK_KIND_FIELDS = new java.util.concurrent.ConcurrentHashMap<>();
+
+private static java.lang.reflect.Field[] dockKindFields(Class<?> type) {
+    java.lang.reflect.Field[] cached = DOCK_KIND_FIELDS.get(type);
+    if (cached != null) return cached;
+
+    java.util.ArrayList<java.lang.reflect.Field> fields = new java.util.ArrayList<>(4);
+    for (Class<?> cls = type; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
+        for (String name : new String[]{"A00", "A08"}) {
+            try {
+                java.lang.reflect.Field field = cls.getDeclaredField(name);
+                if (field.getType() == int.class) continue;
+                field.setAccessible(true);
+                fields.add(field);
+            } catch (NoSuchFieldException | RuntimeException ignored) { }
+        }
+    }
+    java.lang.reflect.Field[] resolved = fields.toArray(new java.lang.reflect.Field[0]);
+    java.lang.reflect.Field[] previous = DOCK_KIND_FIELDS.putIfAbsent(type, resolved);
+    return previous == null ? resolved : previous;
+}
+
 private static String dockItemKind(Object item) {
     if (item == null) return null;
-    try {
-        for (Class<?> cls = item.getClass();
-             cls != null && cls != Object.class;
-             cls = cls.getSuperclass()) {
-            for (String fieldName : new String[]{"A00", "A08"}) {
-                java.lang.reflect.Field field;
-                try {
-                    field = cls.getDeclaredField(fieldName);
-                } catch (NoSuchFieldException ignored) {
-                    continue;
-                }
-                if (field.getType() == int.class) continue;
-                try {
-                    field.setAccessible(true);
-                    Object value = field.get(item);
-                    if (value == null) continue;
-                    String text = value instanceof Enum ? ((Enum<?>) value).name() : value.toString();
-                    if ("APP".equals(text) || "LIBRARY".equals(text)
-                            || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
-                        return text;
-                    }
-                } catch (Throwable ignored) { }
+    for (java.lang.reflect.Field field : dockKindFields(item.getClass())) {
+        try {
+            Object value = field.get(item);
+            if (value == null) continue;
+            String text = value instanceof Enum ? ((Enum<?>) value).name() : value.toString();
+            if ("APP".equals(text) || "LIBRARY".equals(text)
+                    || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
+                return text;
             }
-        }
-    } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { }
+    }
     return null;
 }
 
