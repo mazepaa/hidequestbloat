@@ -379,37 +379,47 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeComputeDockLayout(
 }
 
 namespace {
-bool read_java_strings(JNIEnv* env, jobjectArray array,
-                       std::vector<std::string>& storage,
-                       std::vector<HqbStringView>& views) {
-    if (array == nullptr) return false;
-    const jsize count = env->GetArrayLength(array);
-    storage.clear();
-    views.clear();
-    storage.reserve(static_cast<size_t>(count));
-    views.reserve(static_cast<size_t>(count));
-    for (jsize i = 0; i < count; ++i) {
-        auto value = static_cast<jstring>(env->GetObjectArrayElement(array, i));
-        if (env->ExceptionCheck()) return false;
-        if (value == nullptr) {
-            storage.emplace_back();
-            continue;
+class JavaStringArray {
+public:
+    explicit JavaStringArray(JNIEnv* env) : env_(env) {}
+    JavaStringArray(const JavaStringArray&) = delete;
+    JavaStringArray& operator=(const JavaStringArray&) = delete;
+    ~JavaStringArray() {
+        for (const Entry& entry : entries_) {
+            if (entry.chars != nullptr) env_->ReleaseStringUTFChars(entry.value, entry.chars);
+            if (entry.value != nullptr) env_->DeleteLocalRef(entry.value);
         }
-        const char* chars = env->GetStringUTFChars(value, nullptr);
-        if (chars == nullptr) {
-            env->DeleteLocalRef(value);
-            return false;
+    }
+    bool read(jobjectArray array) {
+        if (array == nullptr) return false;
+        const jsize count = env_->GetArrayLength(array);
+        if (env_->ExceptionCheck()) return false;
+        entries_.reserve(static_cast<size_t>(count));
+        views_.reserve(static_cast<size_t>(count));
+        static const uint8_t empty[] = {0};
+        for (jsize i = 0; i < count; ++i) {
+            auto value = static_cast<jstring>(env_->GetObjectArrayElement(array, i));
+            if (env_->ExceptionCheck()) return false;
+            entries_.push_back(Entry{value, nullptr});
+            if (value == nullptr) {
+                views_.push_back(HqbStringView{empty, 0});
+                continue;
+            }
+            const char* chars = env_->GetStringUTFChars(value, nullptr);
+            if (chars == nullptr) return false;
+            entries_.back().chars = chars;
+            views_.push_back(HqbStringView{
+                    reinterpret_cast<const uint8_t*>(chars), std::strlen(chars)});
         }
-        storage.emplace_back(chars);
-        env->ReleaseStringUTFChars(value, chars);
-        env->DeleteLocalRef(value);
+        return true;
     }
-    for (const auto& value : storage) {
-        views.push_back(HqbStringView{
-                reinterpret_cast<const uint8_t*>(value.data()), value.size()});
-    }
-    return true;
-}
+    const std::vector<HqbStringView>& views() const { return views_; }
+private:
+    struct Entry { jstring value; const char* chars; };
+    JNIEnv* env_;
+    std::vector<Entry> entries_;
+    std::vector<HqbStringView> views_;
+};
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -448,9 +458,9 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeIsLightningPackage(JNIEnv* env, jc
 extern "C" JNIEXPORT jbooleanArray JNICALL
 Java_dev_hidequestbloat_DockLibraryHook_nativeFilterPackages(
         JNIEnv* env, jclass, jobjectArray package_names) {
-    std::vector<std::string> package_storage;
-    std::vector<HqbStringView> packages;
-    if (!read_java_strings(env, package_names, package_storage, packages)) return nullptr;
+    JavaStringArray package_strings(env);
+    if (!package_strings.read(package_names)) return nullptr;
+    const auto& packages = package_strings.views();
     std::vector<uint8_t> keep(packages.size(), 0);
     const int32_t status = hqb_filter_packages(packages.data(), packages.size(), keep.data());
     if (status != 0) return nullptr;
@@ -466,12 +476,11 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeFilterPackages(
 extern "C" JNIEXPORT jintArray JNICALL
 Java_dev_hidequestbloat_DockLibraryHook_nativeFilterDockItems(
         JNIEnv* env, jclass, jobjectArray package_names, jobjectArray item_kind_names) {
-    std::vector<std::string> package_storage;
-    std::vector<std::string> kind_storage;
-    std::vector<HqbStringView> packages;
-    std::vector<HqbStringView> kinds;
-    if (!read_java_strings(env, package_names, package_storage, packages)
-            || !read_java_strings(env, item_kind_names, kind_storage, kinds)) return nullptr;
+    JavaStringArray package_strings(env);
+    JavaStringArray kind_strings(env);
+    if (!package_strings.read(package_names) || !kind_strings.read(item_kind_names)) return nullptr;
+    const auto& packages = package_strings.views();
+    const auto& kinds = kind_strings.views();
     if (kinds.size() != packages.size()) return nullptr;
     std::vector<uint8_t> keep(packages.size(), 0);
     uint32_t pinned = 0;
@@ -494,9 +503,9 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeFilterDockItems(
 extern "C" JNIEXPORT jintArray JNICALL
 Java_dev_hidequestbloat_DockLibraryHook_nativeOrderDockItems(
         JNIEnv* env, jclass, jobjectArray item_kind_names) {
-    std::vector<std::string> kind_storage;
-    std::vector<HqbStringView> kinds;
-    if (!read_java_strings(env, item_kind_names, kind_storage, kinds)) return nullptr;
+    JavaStringArray kind_strings(env);
+    if (!kind_strings.read(item_kind_names)) return nullptr;
+    const auto& kinds = kind_strings.views();
     std::vector<int32_t> order(kinds.size(), -1);
     const int32_t status = hqb_order_dock_items(
             kinds.data(), kinds.size(), order.data());
@@ -513,9 +522,9 @@ extern "C" JNIEXPORT jintArray JNICALL
 Java_dev_hidequestbloat_TaskManagerDialog_nativeGroupTaskCandidates(
         JNIEnv* env, jclass, jobjectArray package_names, jintArray task_ids) {
     if (task_ids == nullptr) return nullptr;
-    std::vector<std::string> package_storage;
-    std::vector<HqbStringView> packages;
-    if (!read_java_strings(env, package_names, package_storage, packages)) return nullptr;
+    JavaStringArray package_strings(env);
+    if (!package_strings.read(package_names)) return nullptr;
+    const auto& packages = package_strings.views();
     const jsize count = env->GetArrayLength(task_ids);
     if (static_cast<size_t>(count) != packages.size()) return nullptr;
     std::vector<jint> ids(static_cast<size_t>(count));
