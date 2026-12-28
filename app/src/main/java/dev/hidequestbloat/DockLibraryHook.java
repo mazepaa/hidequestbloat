@@ -53,6 +53,7 @@ final class DockLibraryHook {
     private static final Map<View, Float> LIBRARY_TOUCH_SLOPS = new WeakHashMap<>();
 
     private static volatile boolean nativeCoreLoaded;
+    private static volatile Context systemContext;
     private static native int nativeLibraryTapDecision(long root, long nowMs);
     private static native void nativeLibraryTapReset(long root);
     private static native long nativeLibraryDoubleTapTimeoutMs();
@@ -509,9 +510,9 @@ private static void refreshDockSettings() {
 private static int configuredDockLayoutMode() {
     int cached = cachedDockLayoutMode;
     if (cached >= 0) return cached;
-    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-    if (application instanceof android.content.Context) {
-        cached = Prefs.dockLayoutMode((android.content.Context) application);
+    Context context = systemContext;
+    if (context != null) {
+        cached = Prefs.dockLayoutMode(context);
         cachedDockLayoutMode = cached;
         return cached;
     }
@@ -519,10 +520,10 @@ private static int configuredDockLayoutMode() {
 }
 private static int configuredDockPinLimit() {
     if (!dockPinLimitLoaded) {
-        Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-        if (application instanceof android.content.Context) {
+        Context context = systemContext;
+        if (context != null) {
             cachedDockPinLimit = NativeSettings.nativeClampDockPinLimit(
-                    Prefs.dockPinLimit((android.content.Context) application));
+                    Prefs.dockPinLimit(context));
             dockPinLimitLoaded = true;
         }
     }
@@ -532,10 +533,10 @@ private static int configuredDockPinLimit() {
 /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
 private static int configuredDockLengthExtra() {
     if (!dockLengthLoaded) {
-        Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-        if (application instanceof android.content.Context) {
+        Context context = systemContext;
+        if (context != null) {
             cachedDockLengthExtra = NativeSettings.nativeClampDockLength(
-                    Prefs.dockLengthExtra((android.content.Context) application));
+                    Prefs.dockLengthExtra(context));
             dockLengthLoaded = true;
         }
     }
@@ -1273,10 +1274,14 @@ private static boolean isLightningPackage(String pkg) {
 
 /** Reads the setting from the process-local, observer-invalidated preference snapshot. */
 private static volatile boolean cachedLauncherAllowed;
+private static volatile boolean launcherAllowedLoaded;
 private static boolean launcherAllowedInDock() {
-    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-    if (application instanceof Context) {
-        cachedLauncherAllowed = Prefs.showLauncherInDock((Context) application);
+    if (!launcherAllowedLoaded) {
+        Context context = systemContext;
+        if (context != null) {
+            cachedLauncherAllowed = Prefs.showLauncherInDock(context);
+            launcherAllowedLoaded = true;
+        }
     }
     return cachedLauncherAllowed;
 }
