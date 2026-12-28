@@ -508,7 +508,7 @@ public class SettingsActivity extends Activity {
             process = new ProcessBuilder("su", "-c",
                     "pids=\"$(pidof 'com.oculus.systemux:SystemUX' 2>/dev/null; "
                             + "pidof com.oculus.systemux 2>/dev/null)\"; "
-                            + "[ -z \"$pids\" ] || kill -9 $pids")
+                            + "[ -z \"$pids\" ] || kill -TERM $pids")
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
                     .start();
@@ -696,8 +696,10 @@ public class SettingsActivity extends Activity {
                     status.setText(t("Перезапускаю VrShell и System UX…",
                             "Restarting VrShell and System UX…"));
                     new Thread(() -> {
-                        boolean shell = restartVrShell();
+                        // Restart SystemUX while VrShell is still alive; then restart VrShell
+                        // so its startup re-establishes the SystemUX service relationship.
                         boolean systemUx = restartSystemUx();
+                        boolean shell = restartVrShell();
                         runOnUiThread(() -> {
                             apply.setEnabled(true);
                             if (shell && systemUx) {
