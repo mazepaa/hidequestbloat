@@ -21,6 +21,7 @@ final class VrshellPathway {
     private static native boolean nativeStartDirectWatcher();
     private static native void nativeNotifyLibraryLoad();
     private static volatile boolean loaderSignalsInstalled;
+    private static volatile boolean nativeWatcherStarted;
 
     private static void status(String value) {
         LogGate.log(TAG + ": " + value);
@@ -84,6 +85,7 @@ final class VrshellPathway {
             if (!nativeStartDirectWatcher()) {
                 throw new IllegalStateException("VrShell Zstd hook could not be started");
             }
+            nativeWatcherStarted = true;
             lastFailure = "";
             status("direct decoded-buffer hook requested; FBCLAY is not read or rebuilt");
         } catch (Throwable error) {
@@ -99,7 +101,15 @@ final class VrshellPathway {
     }
 
     static String statusForDiagnostics() {
-        if (!lastFailure.isEmpty()) return "failed: " + lastFailure;
-        return "process-local direct hook; see HQB PATHWAY logcat markers";
+        if (!lastFailure.isEmpty()) {
+            return "failed: " + lastFailure
+                    + "; nativeLibraryLoaded=" + nativeLibraryLoaded
+                    + "; watcherStarted=" + nativeWatcherStarted
+                    + "; javaLoadSignals=" + loaderSignalsInstalled;
+        }
+        return "nativeLibraryLoaded=" + nativeLibraryLoaded
+                + "; watcherStarted=" + nativeWatcherStarted
+                + "; javaLoadSignals=" + loaderSignalsInstalled
+                + "; hook installation is not proof of decoded-resource patching; see NATIVE_STATUS";
     }
 }
