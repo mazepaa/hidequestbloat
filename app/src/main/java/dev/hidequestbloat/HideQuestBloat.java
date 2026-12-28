@@ -66,6 +66,14 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                     LogGate.setContext(context);
                     if ("com.oculus.systemux".equals(targetPackage)) {
                         DockLibraryHook.setApplicationContext(context);
+                    } else if ("com.oculus.vrshell".equals(targetPackage)) {
+                        boolean animation = Prefs.vrShellAnimationEnabled(context);
+                        boolean snowflakes = Prefs.vrShellSnowflakesDisabled(context);
+                        boolean clouds = Prefs.vrShellTopCloudsDisabled(context);
+                        boolean wind = Prefs.vrShellWindDisabled(context);
+                        if (animation || snowflakes || clouds || wind) {
+                            VrshellPathway.install(context);
+                        }
                     }
                 }
 
