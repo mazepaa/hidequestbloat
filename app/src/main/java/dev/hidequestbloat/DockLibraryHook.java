@@ -909,7 +909,6 @@ private static final class ResizeSession {
     int lastHeight = -1;
     View decor;
     ViewTreeObserver.OnGlobalLayoutListener resizeObserver;
-    java.lang.ref.WeakReference<ViewGroup> appsView;
     ResizeSession(Activity activity) { this.activity = activity; }
 }
 
@@ -1165,15 +1164,9 @@ private static void releaseResizeSession(Activity activity) {
     }
 }
 
-private static boolean requestOuterPanelResize(android.view.ViewGroup apps, int targetPanelWidth) {
+private static void requestOuterPanelResize(android.view.ViewGroup apps, int targetPanelWidth) {
     Activity activity = findActivity(apps.getContext());
-    if (activity == null || activity.getWindow() == null) return false;
-    View decor = activity.getWindow().getDecorView();
-    int currentWidth = decor.getWidth();
-    int currentHeight = decor.getHeight();
-    if (currentWidth <= 0 || currentHeight <= 0) return false;
-    // The panel may already have the requested size even when ResizeIPC is unavailable.
-    if (Math.abs(currentWidth - targetPanelWidth) <= 2) return true;
+    if (activity == null || activity.getWindow() == null) return;
     ResizeSession session;
     synchronized (RESIZE_SESSIONS) {
         session = RESIZE_SESSIONS.get(activity);
@@ -1184,8 +1177,11 @@ private static boolean requestOuterPanelResize(android.view.ViewGroup apps, int 
             session = RESIZE_SESSIONS.get(activity);
         }
     }
-    if (session == null) return false;
-    session.appsView = new java.lang.ref.WeakReference<ViewGroup>(apps);
+    if (session == null) return;
+    View decor = activity.getWindow().getDecorView();
+    int currentWidth = decor.getWidth();
+    int currentHeight = decor.getHeight();
+    if (currentWidth <= 0 || currentHeight <= 0) return;
     Object baseHeight = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT);
     if (!(baseHeight instanceof Integer)) {
         decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
@@ -1198,7 +1194,6 @@ private static boolean requestOuterPanelResize(android.view.ViewGroup apps, int 
         LogGate.log(TAG + ": Rust dock panel plan panel=" + session.pendingWidth);
     }
     if (session.remote != null) applyPendingPanelResize(session);
-    return false;
 }
 
 private static void applyPendingPanelResize(ResizeSession session) {
@@ -1250,8 +1245,6 @@ private static void applyPendingPanelResize(ResizeSession session) {
                         if (Math.abs(actualWidth - expectedWidth) <= 2) {
                             LogGate.log(TAG + ": outer AnytimeUI panel resize applied; width="
                                     + actualWidth + "px");
-                            ViewGroup apps = session.appsView == null ? null : session.appsView.get();
-                            if (apps != null) apps.requestLayout();
                         } else {
                             LogGate.log(TAG + ": outer AnytimeUI panel resize not reflected; requested="
                                     + expectedWidth + "px actual=" + actualWidth + "px");
@@ -1400,23 +1393,17 @@ private static final class LibraryAnchor
     @Override public void onViewAttachedToWindow(View view) { startObserving(view); }
     @Override public void onViewDetachedFromWindow(View view) { stopObserving(view); }
 
-    /** Sets translationX on every Library instance in the BarView tree (crossfade may duplicate it). */
-    private int applyToLibraries(ViewGroup root, int target) {
+    /** Sets translationX on every child carrying the Library id (a crossfade has two). */
+    private int applyToLibraries(ViewGroup apps, int target) {
         final int id = libraryId;
-        return id == 0 ? 0 : applyToLibraryTree(root, id, target);
-    }
-
-    private static int applyToLibraryTree(View view, int id, int target) {
-        if (view == null) return 0;
+        if (id == 0) return 0;
         int corrected = 0;
-        if (view.getId() == id && Math.abs(view.getTranslationX() - target) > 0.5f) {
-            view.setTranslationX(target);
-            corrected++;
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                corrected += applyToLibraryTree(group.getChildAt(i), id, target);
+        for (int i = 0, n = apps.getChildCount(); i < n; i++) {
+            View child = apps.getChildAt(i);
+            if (child != null && child.getId() == id
+                    && Math.abs(child.getTranslationX() - target) > 0.5f) {
+                child.setTranslationX(target);
+                corrected++;
             }
         }
         return corrected;
@@ -1445,23 +1432,15 @@ private static final class DockGeometryCache {
     final int contentWidth;
     final int panelWidth;
     final int stripShift;
-    DockGeometryCache(long key, int contentWidth, int panelWidth, int stripShift) {
+    final int libraryShift;
+    DockGeometryCache(long key, int contentWidth, int panelWidth, int stripShift,
+            int libraryShift) {
         this.key = key;
         this.contentWidth = contentWidth;
         this.panelWidth = panelWidth;
         this.stripShift = stripShift;
+        this.libraryShift = libraryShift;
     }
-}
-
-private static int leftInAncestor(View view, ViewGroup ancestor) {
-    int left = 0;
-    View current = view;
-    while (current != null && current != ancestor) {
-        left += current.getLeft();
-        android.view.ViewParent parent = current.getParent();
-        current = parent instanceof View ? (View) parent : null;
-    }
-    return current == ancestor ? left : Integer.MIN_VALUE;
 }
 
 private static long dockGeometryKey(int slotWidth, int itemCount, int visibleContentWidth,
@@ -1483,15 +1462,8 @@ private static long dockGeometryKey(int slotWidth, int itemCount, int visibleCon
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     if (configuredDockLayoutMode() != 1) {
         // Switched away from Expanded while running: stop forcing the Library shift.
-        View root = apps;
-        while (root.getParent() instanceof View) {
-            root = (View) root.getParent();
-            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(root.getClass().getName())) break;
-        }
-        if (root instanceof ViewGroup) {
-            Object anchor = root.getTag(TAG_LIBRARY_ANCHOR);
-            if (anchor instanceof LibraryAnchor) ((LibraryAnchor) anchor).release((ViewGroup) root);
-        }
+        Object anchor = apps.getTag(TAG_LIBRARY_ANCHOR);
+        if (anchor instanceof LibraryAnchor) ((LibraryAnchor) anchor).release(apps);
         return;
     }
     int count = 0;
@@ -1575,7 +1547,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         contentLeft = Math.min(contentLeft, child.getLeft());
         contentRight = Math.max(contentRight, child.getRight());
     }
-    int visibleContentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
+    final int visibleContentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
             ? contentRight - contentLeft : 0;
     final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
     if (appsLp == null) return;
@@ -1601,21 +1573,18 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // the returned dimensions; negative adjustment now shrinks outer padding instead
     // of being swallowed by the old status-inset minimum.
     int libraryId = libraryIdFor(apps.getContext());
-    View libraryChild = libraryId == 0 ? null : bar.findViewById(libraryId);
-    if (libraryChild == null || libraryChild.getVisibility() != View.VISIBLE
-            || libraryChild.getWidth() <= 0 || !(bar instanceof ViewGroup)) {
-        // The Library control is hosted by BarView independently of the app RecyclerView.
-        // Leave the stock layout intact until that real control is present.
-        return;
+    View libraryChild = null;
+    if (libraryId != 0) {
+        for (int i = 0; i < apps.getChildCount(); i++) {
+            View child = apps.getChildAt(i);
+            if (child != null && child.getId() == libraryId) { libraryChild = child; break; }
+        }
     }
-    int libraryWidth = libraryChild.getWidth();
-    boolean libraryInsideApps = false;
-    for (android.view.ViewParent parent = libraryChild.getParent();
-            parent instanceof View; parent = parent.getParent()) {
-        if (parent == apps) { libraryInsideApps = true; break; }
-        if (parent == bar) break;
-    }
-    if (!libraryInsideApps) visibleContentPx += libraryWidth;
+    // The Library is the last slot of the strip. Measure its slot so Rust can centre the
+    // app row separately and pin the Library to the right edge with the clock's inset.
+    int libraryWidth = libraryChild != null && libraryChild.getVisibility() == View.VISIBLE
+            ? Math.max(0, contentRight - libraryChild.getLeft()) : 0;
+    if (libraryWidth <= 0) libraryWidth = slotWidth;
     final int extraWidth = configuredDockLengthExtra();
     final long geometryKey = dockGeometryKey(slotWidth, count, visibleContentPx, statusRight,
             extraWidth, dockPinnedCount, dockRecentCount, libraryWidth, edgeInset);
@@ -1623,37 +1592,38 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int contentPx;
     final int targetPanel;
     final int stripShift;
+    final int libraryShift;
     if (cachedGeometry instanceof DockGeometryCache
             && ((DockGeometryCache) cachedGeometry).key == geometryKey) {
         DockGeometryCache cached = (DockGeometryCache) cachedGeometry;
         contentPx = cached.contentWidth;
         targetPanel = cached.panelWidth;
         stripShift = cached.stripShift;
+        libraryShift = cached.libraryShift;
     } else {
         int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
                 statusRight, extraWidth, dockPinnedCount, dockRecentCount, libraryWidth,
                 edgeInset);
-        if (geometry == null || geometry.length < 3) return;
+        if (geometry == null || geometry.length < 4) return;
         contentPx = geometry[0];
         targetPanel = geometry[1];
         stripShift = geometry[2];
+        libraryShift = geometry[3];
         apps.setTag(TAG_ADAPTIVE_GEOMETRY,
-                new DockGeometryCache(geometryKey, contentPx, targetPanel, stripShift));
+                new DockGeometryCache(geometryKey, contentPx, targetPanel, stripShift,
+                        libraryShift));
     }
-    // Do not resize the inner strip until the independently hosted BarView has accepted
-    // the same width. Otherwise the strip can cover the sibling Library/status controls.
-    if (!requestOuterPanelResize(apps, targetPanel)) return;
-
-    // Centre the app row in BarView coordinates while keeping the Library as a sibling.
-    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift - apps.getLeft());
+    // Give the strip the whole panel width and centre the app row with paddingLeft.
+    // The Library child is then translated INSIDE the strip bounds (no clipChildren
+    // tricks), to its right-edge position.
+    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
         apps.setPadding(appStart, apps.getPaddingTop(), 0, apps.getPaddingBottom());
         changed = true;
     }
-    int targetAppsWidth = Math.max(0, targetPanel - apps.getLeft());
-    if (appsLp.width != targetAppsWidth) {
-        appsLp.width = targetAppsWidth;
+    if (appsLp.width != targetPanel) {
+        appsLp.width = targetPanel;
         apps.setLayoutParams(appsLp);
         changed = true;
     }
@@ -1661,27 +1631,26 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         apps.setTranslationX(0);
         changed = true;
     }
-    // Library is positioned relative to BarView, not DynamicAppsView. Compute the
-    // absolute target from the panel's right edge and convert it to a local translation.
-    int currentLibraryLeft = leftInAncestor(libraryChild, (ViewGroup) bar);
-    if (currentLibraryLeft == Integer.MIN_VALUE) return;
-    int targetLibraryLeft = targetPanel - edgeInset - libraryWidth;
-    int libraryTranslation = targetLibraryLeft - currentLibraryLeft;
-    LibraryAnchor.of((ViewGroup) bar).set(libraryId, libraryTranslation);
-    if (Math.abs(libraryChild.getTranslationX() - libraryTranslation) > 0.5f) {
-        libraryChild.setTranslationX(libraryTranslation);
+    // The anchor re-applies this shift on every frame, so animator/rebind resets cannot
+    // leave the Library glued to the last app. The direct application below makes the
+    // first frame after a layout correct without waiting for the pre-draw pass.
+    LibraryAnchor.of(apps).set(libraryId, libraryShift);
+    if (libraryChild != null
+            && Math.abs(libraryChild.getTranslationX() - libraryShift) > 0.5f) {
+        libraryChild.setTranslationX(libraryShift);
         changed = true;
     }
     if (changed) {
         apps.requestLayout();
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
-                + " libraryWidth=" + libraryWidth
+                + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth
                 + " edgeInset=" + edgeInset + " items=" + count
                 + " padLeft=" + apps.getPaddingLeft()
                 + " libTx=" + (libraryChild == null ? -1 : libraryChild.getTranslationX())
                 + " davW=" + apps.getWidth());
     }
+    requestOuterPanelResize(apps, targetPanel);
 }
 
 /**
