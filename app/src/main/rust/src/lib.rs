@@ -653,11 +653,19 @@ pub extern "C" fn hqb_compute_dock_layout(
     let apps = content - library;
     let status = status_right.max(0) as i64;
     let inset = edge_inset.max(0) as i64;
-    let extra = extra_width as i64;
-    let max_panel = (max_panel_width.max(0) as i64).max(content);
+    let slider_extra = extra_width as i64;
+    // Positive values add literal panel width. Negative values compress the two
+    // 24 px side gaps proportionally, down to zero clearance at the clock boundary.
     const GAP: i64 = 24;
+    const NEGATIVE_COMPRESSION_MAX: i64 = 2 * GAP;
+    let extra = if slider_extra < 0 {
+        slider_extra.saturating_mul(NEGATIVE_COMPRESSION_MAX) / 200
+    } else {
+        slider_extra
+    };
+    let max_panel = (max_panel_width.max(0) as i64).max(content);
     let base_start = status.saturating_add(inset).saturating_add(GAP);
-    let min_start = status.saturating_add(inset).saturating_add(8);
+    let min_start = status.saturating_add(inset);
     let min_panel = apps.saturating_add(2 * min_start);
     let requested = apps.saturating_add(2 * base_start).saturating_add(extra);
     let panel = requested.max(min_panel).min(max_panel.max(min_panel));
@@ -740,6 +748,29 @@ mod tests {
         assert_eq!(pinned, 1);
         assert_eq!(recent, 1);
         assert_eq!(order, [0, 1, 3, 4, 5]);
+    }
+
+    #[test]
+    fn expanded_dock_plan_accepts_full_recent_queue_after_pinned_and_divider() {
+        let packages = [
+            sv(b"com.example.p1"), sv(b"com.example.p2"), sv(b"com.example.p3"),
+            sv(b"com.example.p4"), sv(b"com.example.p5"), sv(b"com.example.p6"),
+            sv(b"com.example.p7"), sv(b"com.example.p8"), sv(b"com.example.p9"),
+            sv(b"com.example.p10"), sv(b"com.example.p11"), sv(b""),
+            sv(b"com.example.r1"), sv(b"com.example.r2"), sv(b"com.example.r3"),
+            sv(b"com.example.r4"), sv(b"com.example.r5"), sv(b"com.example.r6"),
+            sv(b""),
+        ];
+        let kinds = [
+            sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
+            sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
+            sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
+            sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
+        ];
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1);
+        assert_eq!(pinned, 11);
+        assert_eq!(recent, 5);
+        assert_eq!(order, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18]);
     }
 
     #[test]
@@ -831,10 +862,15 @@ mod tests {
         assert_eq!(wider.strip_shift, 144);
         assert_eq!(wider.library_shift, 144);
         let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -200, 10, 5, 80, 0, 3600);
-        // Clamped to the minimum panel that still clears the status pill.
-        assert_eq!(narrower.panel_width, 1096);
-        assert_eq!(narrower.strip_shift, 28);
-        assert_eq!(narrower.library_shift, 28);
+        // The negative range compresses both 24 px side gaps to zero without crossing the clock.
+        assert_eq!(narrower.panel_width, 1080);
+        assert_eq!(narrower.strip_shift, 20);
+        assert_eq!(narrower.library_shift, 20);
+
+        let half_compact = hqb_compute_dock_layout(64, 15, 0, 100, -100, 10, 5, 80, 0, 3600);
+        assert_eq!(half_compact.panel_width, 1104);
+        assert_eq!(half_compact.strip_shift, 32);
+        assert_eq!(half_compact.library_shift, 32);
 
         let inset = hqb_compute_dock_layout(64, 15, 0, 100, 0, 10, 5, 80, 20, 3600);
         assert_eq!(inset.panel_width, 1168);
@@ -842,6 +878,14 @@ mod tests {
         let inset_app_start = (inset.panel_width - inset.content_width) - inset.strip_shift;
         assert_eq!(inset_app_start, 144);
         assert_eq!(inset.panel_width - (inset_app_start + 880 + inset.library_shift + 80), 20);
+        let compact_inset = hqb_compute_dock_layout(64, 15, 0, 100, -200, 10, 5, 80, 20, 3600);
+        assert_eq!(compact_inset.panel_width, 1120);
+        assert_eq!(compact_inset.strip_shift, 40);
+        assert_eq!(compact_inset.library_shift, 20);
+        let compact_app_start = (compact_inset.panel_width - compact_inset.content_width)
+                - compact_inset.strip_shift;
+        assert_eq!(compact_app_start, 120);
+        assert_eq!(compact_app_start, 100 + 20);
     }
 
     #[test]
