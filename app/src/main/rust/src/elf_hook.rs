@@ -441,8 +441,10 @@ unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
     }
 
     if fd >= 0 {
+        // Keep the process-lifetime eventfd open: a concurrent JNI notifier may have
+        // loaded its descriptor just before this store. Closing it here could race
+        // with that write and target a recycled descriptor number.
         let _ = LOAD_EVENT_FD.compare_exchange(fd, -1, Ordering::AcqRel, Ordering::Acquire);
-        unsafe { close(fd) };
     }
     ptr::null_mut()
 }
