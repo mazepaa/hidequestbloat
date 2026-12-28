@@ -490,8 +490,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         }
 
                         Object divider = dividerItems.isEmpty() ? null : dividerItems.get(0);
-                        if (!recentItems.isEmpty() && divider == null
-                                && "DIVIDER".equals(dockItemKind(modelDivider))) {
+                        if (!recentItems.isEmpty() && divider == null && modelDivider != null) {
                             divider = modelDivider;
                         }
                         if (!recentItems.isEmpty() && divider == null) {
@@ -609,20 +608,44 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
         }
         java.util.List<?> source = (java.util.List<?>) value;
         String[] packages = new String[source.size()];
+        String[] kinds = new String[source.size()];
+        boolean hasDivider = false;
         for (int i = 0; i < source.size(); i++) {
-            packages[i] = dynamicAdapterItemPackage(source.get(i));
+            Object item = source.get(i);
+            packages[i] = dynamicAdapterItemPackage(item);
+            String kind = dockItemKind(item);
+            if (kind == null && packages[i] != null && !packages[i].isEmpty()) kind = "APP";
+            kinds[i] = kind;
+            if ("DIVIDER".equals(kind)) hasDivider = true;
         }
-        boolean[] keep = nativeFilterPackages(packages);
-        if (keep == null || keep.length != source.size()) return;
+
         java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
-        for (int i = 0; i < source.size(); i++) {
-            if (keep[i]) filtered.add(source.get(i));
+        if (label.startsWith("data source") && configuredDockLayoutMode() == 1 && hasDivider) {
+            // A0V is not the only route into RecyclerView: Horizon can repopulate the
+            // data-source list directly. Apply the same Rust planner at that boundary
+            // so recent limits and divider removal survive those updates as well.
+            int[] plan = nativePlanDockItems(packages, kinds, 1, configuredDockRecentLimit());
+            if (plan == null || plan.length < 3 || plan[2] < 0
+                    || plan[2] > source.size() || plan.length != plan[2] + 3) return;
+            for (int i = 0; i < plan[2]; i++) {
+                int index = plan[i + 3];
+                if (index < 0 || index >= source.size()) return;
+                filtered.add(source.get(index));
+            }
+        } else {
+            boolean[] keep = nativeFilterPackages(packages);
+            if (keep == null || keep.length != source.size()) return;
+            for (int i = 0; i < source.size(); i++) {
+                if (keep[i]) filtered.add(source.get(i));
+            }
         }
         int removed = source.size() - filtered.size();
         if (removed > 0) setObjectFieldCompat(owner, fieldName, filtered);
         String message = TAG + ": Rust DynamicAppsContentAdapter "
                 + ("adapter".equals(label) ? "" : label + " ")
-                + "items=" + source.size() + " hiddenRemoved=" + removed;
+                + "items=" + source.size() + " hiddenRemoved=" + removed
+                + " plannedRecent=" + (label.startsWith("data source")
+                    && configuredDockLayoutMode() == 1 && hasDivider);
         String previous = DOCK_FILTER_LOG_STATES.put(label, message);
         if (!message.equals(previous)) {
             LogGate.log(message);
