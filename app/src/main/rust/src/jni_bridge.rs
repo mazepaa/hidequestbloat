@@ -433,7 +433,8 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativePlan
     if status != 0 || plan[2] < 0 || plan[2] as usize > packages.len() {
         return ptr::null_mut();
     }
-    plan.truncate(plan[2] as usize + 3);
+    let kept_count = plan[2] as usize;
+    plan.truncate(kept_count + 3);
     unsafe { make_int_array(env, &plan) }
 }
 
