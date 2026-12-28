@@ -67,13 +67,10 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                     if ("com.oculus.systemux".equals(targetPackage)) {
                         DockLibraryHook.setApplicationContext(context);
                     } else if ("com.oculus.vrshell".equals(targetPackage)) {
-                        boolean animation = Prefs.vrShellAnimationEnabled(context);
-                        boolean snowflakes = Prefs.vrShellSnowflakesDisabled(context);
-                        boolean clouds = Prefs.vrShellTopCloudsDisabled(context);
-                        boolean wind = Prefs.vrShellWindDisabled(context);
-                        if (animation || snowflakes || clouds || wind) {
-                            VrshellPathway.install(context);
-                        }
+                        // Register the event-driven settings observer even when all
+                        // transition patches are currently stock. Enabling an effect
+                        // later must activate the native hook without a process restart.
+                        VrshellPathway.install(context);
                     }
                 }
 
