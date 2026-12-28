@@ -576,8 +576,10 @@ pub fn start() -> bool {
     let mut thread = 0usize;
     let result = unsafe { pthread_create(&mut thread, ptr::null(), watcher, ptr::null_mut()) };
     if result != 0 {
-        LOAD_EVENT_FD.store(-1, Ordering::Release);
-        unsafe { close(fd) };
+        let _guard = LOAD_EVENT_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if LOAD_EVENT_FD.compare_exchange(fd, -1, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            unsafe { close(fd) };
+        }
         STARTED.store(false, Ordering::Release);
         log_error(b"pthread_create failed for direct decode watcher\0");
         return false;

@@ -1,3 +1,7 @@
+## 1.5.6
+
+- Close the native loader eventfd after the watcher exits and when thread creation fails. Serialize the rare JNI notifier write against shutdown so the descriptor is not leaked and cannot be reused while a notifier still writes to it.
+
 ## 1.5.5
 
 - Remove the redundant Activity.onResume fallback hook. Android 14 dispatches resumed activities through Activity.performResume → Instrumentation.callActivityOnResume, so the Instrumentation hook already covers overrides that skip super.onResume(). This removes a second global lifecycle hook without reducing coverage.
