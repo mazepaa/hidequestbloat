@@ -1,6 +1,11 @@
 package dev.hidequestbloat;
 
 import android.content.Context;
+import android.database.ContentObserver;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
 
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XC_MethodHook;
@@ -11,6 +16,9 @@ final class VrshellPathway {
     private static volatile boolean started;
     private static volatile boolean nativeLibraryLoaded;
     private static volatile String lastFailure = "";
+    private static volatile Context applicationContext;
+    private static volatile boolean settingsObserverInstalled;
+    private static ContentObserver settingsObserver;
 
     private VrshellPathway() {}
 
@@ -67,21 +75,78 @@ final class VrshellPathway {
     }
 
     static synchronized void install(Context context) {
+        if (context == null) return;
+        Context app = context.getApplicationContext();
+        applicationContext = app != null ? app : context;
+        registerSettingsObserver(applicationContext);
+        applySettings(applicationContext);
+    }
+
+    /** Settings changes are event-driven; no timer or process restart is required. */
+    private static void registerSettingsObserver(Context context) {
+        if (settingsObserverInstalled || context == null) return;
+        try {
+            ContentObserver observer = new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override public void onChange(boolean selfChange, Uri uri) {
+                    Context current = applicationContext;
+                    if (current != null) applySettings(current);
+                }
+            };
+            context.getContentResolver().registerContentObserver(
+                    Settings.System.CONTENT_URI, true, observer);
+            settingsObserver = observer;
+            settingsObserverInstalled = true;
+            status("SETTINGS_OBSERVER_READY");
+        } catch (Throwable error) {
+            status("SETTINGS_OBSERVER_FAILED " + error);
+        }
+    }
+
+    private static synchronized void applySettings(Context context) {
         final boolean animation = Prefs.vrShellAnimationEnabled(context);
         final boolean snowflakes = Prefs.vrShellSnowflakesDisabled(context);
         final boolean clouds = Prefs.vrShellTopCloudsDisabled(context);
         final boolean wind = Prefs.vrShellWindDisabled(context);
-        if (!animation && !snowflakes && !clouds && !wind) {
-            status("skipped: stock transition and effects are enabled");
+        final boolean active = animation || snowflakes || clouds || wind;
+
+        if (!active) {
+            if (nativeLibraryLoaded) {
+                try {
+                    nativeSetOptions(false, false, false, false);
+                    status("SETTINGS_UPDATED all transition patches disabled");
+                } catch (Throwable error) {
+                    status("SETTINGS_UPDATE_FAILED " + error);
+                }
+            } else {
+                status("stock transition and effects selected; observer remains active");
+            }
+            return;
+        }
+
+        final int color = Prefs.vrShellPathwayColor(context);
+        if (started && nativeLibraryLoaded && nativeWatcherStarted) {
+            try {
+                if (animation) nativeSetTargetColor(color);
+                nativeSetOptions(animation, snowflakes, clouds, wind);
+                status("SETTINGS_UPDATED animation=" + animation
+                        + " snowflakes_disabled=" + snowflakes
+                        + " top_clouds_disabled=" + clouds
+                        + " wind_disabled=" + wind
+                        + " color=" + Integer.toHexString(color));
+            } catch (Throwable error) {
+                lastFailure = error.getClass().getSimpleName() + ": " + error.getMessage();
+                status("SETTINGS_UPDATE_FAILED " + lastFailure);
+            }
             return;
         }
         if (started) return;
+
         started = true;
         status("VRSHELL_SETTINGS_SNAPSHOT animation=" + animation
                 + " snowflakes_disabled=" + snowflakes
                 + " top_clouds_disabled=" + clouds
                 + " wind_disabled=" + wind
-                + " color=" + Integer.toHexString(Prefs.vrShellPathwayColor(context))
+                + " color=" + Integer.toHexString(color)
                 + " diagnostic_logs=" + Prefs.read(context, Keys.DIAGNOSTIC_LOGS, 0));
         try {
             status("NATIVE_LOAD_BEGIN library=libvrshell_pathway.so abi="
@@ -91,11 +156,11 @@ final class VrshellPathway {
             nativeLibraryLoaded = true;
             status("NATIVE_LOAD_OK library=libvrshell_pathway.so");
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
-            if (animation) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
+            if (animation) nativeSetTargetColor(color);
             nativeSetOptions(animation, snowflakes, clouds, wind);
             status("NATIVE_JNI_CALLS_OK animation=" + animation + " snowflakes=" + snowflakes
                     + " clouds=" + clouds + " wind=" + wind
-                    + " color=" + Integer.toHexString(Prefs.vrShellPathwayColor(context)));
+                    + " color=" + Integer.toHexString(color));
             installLibraryLoadSignals();
             boolean watcherStarted = nativeStartDirectWatcher();
             status("NATIVE_WATCHER_RESULT started=" + watcherStarted);
@@ -124,11 +189,13 @@ final class VrshellPathway {
             return "failed: " + lastFailure
                     + "; nativeLibraryLoaded=" + nativeLibraryLoaded
                     + "; watcherStarted=" + nativeWatcherStarted
-                    + "; javaLoadSignals=" + loaderSignalsInstalled;
+                    + "; javaLoadSignals=" + loaderSignalsInstalled
+                    + "; settingsObserver=" + settingsObserverInstalled;
         }
         return "nativeLibraryLoaded=" + nativeLibraryLoaded
                 + "; watcherStarted=" + nativeWatcherStarted
                 + "; javaLoadSignals=" + loaderSignalsInstalled
+                + "; settingsObserver=" + settingsObserverInstalled
                 + "; hook installation is not proof of decoded-resource patching; see NATIVE_STATUS";
     }
 }
