@@ -78,9 +78,11 @@ final class PauseCardHook {
                     }
                 }
             });
+            XposedBridge.log("HideQuestBloat: SYSTEMUX_PAUSE_CARD_HOOK_INSTALLED class=" + className);
             LogGate.log("PauseCardHook installed");
         } catch (Throwable t) {
-            LogGate.log("PauseCardHook unavailable: " + t);
+            XposedBridge.log("HideQuestBloat: SYSTEMUX_PAUSE_CARD_HOOK_FAILED "
+                    + android.util.Log.getStackTraceString(t));
         }
     }
 }
