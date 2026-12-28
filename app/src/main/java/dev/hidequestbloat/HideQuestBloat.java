@@ -56,6 +56,20 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                 private boolean initialized;
 
                 @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length == 0
+                            || !(param.args[0] instanceof Application)) return;
+                    Application application = (Application) param.args[0];
+                    if (!targetPackage.equals(application.getPackageName())) return;
+                    Context context = application.getApplicationContext();
+                    if (context == null) context = application;
+                    LogGate.setContext(context);
+                    if ("com.oculus.systemux".equals(targetPackage)) {
+                        DockLibraryHook.setApplicationContext(context);
+                    }
+                }
+
+                @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     if (initialized || param.args == null || param.args.length == 0
                             || !(param.args[0] instanceof Application)) return;
@@ -66,14 +80,11 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                     if (context == null) context = application;
                     try {
                         if ("com.oculus.systemux".equals(targetPackage)) {
-                            DockLibraryHook.setApplicationContext(context);
-                            LogGate.setContext(context);
                             XposedBridge.log("HideQuestBloat: SYSTEMUX_APPLICATION_STARTUP "
                                     + "process=" + lpparam.processName);
                             LogGate.log("SystemUX Application startup reached; process="
                                     + lpparam.processName);
                         } else if ("com.oculus.vrshell".equals(targetPackage)) {
-                            LogGate.setContext(context);
                             XposedBridge.log("HideQuestBloat: VRSHELL_APPLICATION_STARTUP "
                                     + "process=" + lpparam.processName);
                             LogGate.log("VrShell Application startup reached; process="
