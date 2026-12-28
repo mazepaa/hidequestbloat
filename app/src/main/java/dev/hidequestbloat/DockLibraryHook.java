@@ -32,6 +32,8 @@ final class DockLibraryHook {
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
+    private static final Map<ViewGroup, Integer> LIBRARY_ORIGINAL_POSITIONS =
+            Collections.synchronizedMap(new WeakHashMap<ViewGroup, Integer>());
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_TOUCH_HOOKED_CLASSES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>()));
@@ -117,18 +119,31 @@ final class DockLibraryHook {
             ViewGroup parent = (ViewGroup) parentObject;
             int before = parent.indexOfChild(library);
             int count = parent.getChildCount();
-            if (configuredDockLayoutMode() == 1 && before >= 0 && before < count - 1) {
-                ViewGroup.LayoutParams layoutParams = library.getLayoutParams();
-                parent.removeView(library);
-                parent.addView(library, parent.getChildCount(), layoutParams);
-                parent.requestLayout();
-                LogGate.log(TAG + ": Library moved to last child in "
-                        + parent.getClass().getName() + " (" + before + " -> "
-                        + parent.indexOfChild(library) + ", children=" + count + ")");
-            } else {
-                LogGate.log(TAG + ": Library parent order already last/unknown parent="
-                        + parent.getClass().getName() + " index=" + before
-                        + " children=" + count);
+            if (before >= 0 && count > 0) {
+                Integer original;
+                synchronized (LIBRARY_ORIGINAL_POSITIONS) {
+                    original = LIBRARY_ORIGINAL_POSITIONS.get(parent);
+                    if (original == null) {
+                        original = before;
+                        LIBRARY_ORIGINAL_POSITIONS.put(parent, original);
+                    }
+                }
+                int target = configuredDockLayoutMode() == 1
+                        ? count - 1 : Math.min(original, count - 1);
+                if (before != target) {
+                    ViewGroup.LayoutParams layoutParams = library.getLayoutParams();
+                    parent.removeView(library);
+                    parent.addView(library, Math.min(target, parent.getChildCount()), layoutParams);
+                    parent.requestLayout();
+                    LogGate.log(TAG + ": Library position changed "
+                            + before + " -> " + parent.indexOfChild(library)
+                            + " mode=" + (configuredDockLayoutMode() == 1 ? "expanded" : "vanilla")
+                            + " parent=" + parent.getClass().getName());
+                } else {
+                    LogGate.log(TAG + ": Library position already correct mode="
+                            + (configuredDockLayoutMode() == 1 ? "expanded" : "vanilla")
+                            + " index=" + before + " children=" + count);
+                }
             }
         } else {
             LogGate.log(TAG + ": Library has no ViewGroup parent: "
