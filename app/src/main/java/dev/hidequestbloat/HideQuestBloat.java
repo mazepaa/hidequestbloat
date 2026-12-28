@@ -105,9 +105,8 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                                     + " snowflakes_disabled=" + snowflakes
                                     + " top_clouds_disabled=" + clouds
                                     + " wind_disabled=" + wind);
-                            if (animation || snowflakes || clouds || wind) {
-                                VrshellPathway.install(context);
-                            } else {
+                            // The hook was already installed before Application.onCreate.
+                            if (!(animation || snowflakes || clouds || wind)) {
                                 XposedBridge.log("HideQuestBloat: VrShell transition hook skipped; "
                                         + "all transition options are stock");
                             }

@@ -421,6 +421,7 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativePlan
     package_names: jobjectArray,
     item_kind_names: jobjectArray,
     layout_mode: jint,
+    recent_limit: jint,
 ) -> jintArray {
     let mut package_strings = JavaStringArray::new(env);
     let mut kind_strings = JavaStringArray::new(env);
@@ -436,7 +437,10 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativePlan
 
     let mut plan = vec![-1i32; packages.len() + 3];
     let status = unsafe {
-        hqb_plan_dock_items(packages.as_ptr(), kinds.as_ptr(), packages.len(), u8::from(layout_mode == 1), plan.as_mut_ptr())
+        hqb_plan_dock_items(
+            packages.as_ptr(), kinds.as_ptr(), packages.len(), u8::from(layout_mode == 1),
+            recent_limit.max(0) as u32, plan.as_mut_ptr(),
+        )
     };
     if status != 0 || plan[2] < 0 || plan[2] as usize > packages.len() {
         return ptr::null_mut();

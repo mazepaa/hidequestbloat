@@ -1,3 +1,11 @@
+## 1.5.13
+- Recent apps: the 3-5 limit is applied by the Rust planner after hidden packages are removed, so hidden apps do not consume visible slots. Pinned apps are never counted or trimmed; Vanilla keeps the stock list. The A09 lookup is cached and searches superclasses.
+- Notifications: the button and unread badge are enforced on attach and visibility changes, including late Horizon re-creation, without polling or timers. Resource ids are resolved once per package.
+- Clock: the status pill inset is re-applied on attach; the Library inset uses the configured inset instead of the pill's current translation.
+- Transition: the exit scene receives both the dome patch and selected RGB. Wind, snowflakes and clouds remain independent.
+- Pinning: excluded entries are removed individually; the pin list is never cleared and re-filled.
+- Startup: the VrShell hook is installed once, before Application.onCreate.
+
 ## 1.5.12
 - Restore the configurable recent-app limit (3–5) as a real persisted setting; apply it to A09's full queue before the Rust Dock planner.
 - Keep pinning functional with package-exact filtering and mutable fallback snapshots; align the default pinned-app limit at 10.

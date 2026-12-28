@@ -78,7 +78,8 @@ final class DockLibraryHook {
             int visibleContentWidth, int statusRight, int extraWidth,
             int pinnedCount, int recentCount, int libraryWidth, int edgeInset);
     private static native boolean[] nativeFilterPackages(String[] packageNames);
-    private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds, int layoutMode);
+    private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds,
+            int layoutMode, int recentLimit);
     private static native boolean nativeIsHiddenPackage(String packageName);
     private static native void nativeSetLauncherVisible(boolean visible);
     private static native boolean nativeContainsHiddenPackage(String text);
@@ -308,6 +309,28 @@ private static void installDynamicAppsDataSourceFilter(ClassLoader cl) {
     }
 }
 
+private static volatile java.lang.reflect.Method recentSnapshotMethod;
+
+/** Calls A09() on the view model's data model, resolving the method once (also on a superclass). */
+private static Object invokeRecentSnapshot(Object viewModel) throws Throwable {
+    final Object model = XposedHelpers.getObjectField(viewModel, "A02");
+    if (model == null) return null;
+    java.lang.reflect.Method method = recentSnapshotMethod;
+    if (method == null || !method.getDeclaringClass().isInstance(model)) {
+        method = null;
+        for (Class<?> type = model.getClass();
+             type != null && type != Object.class && method == null; type = type.getSuperclass()) {
+            try {
+                method = type.getDeclaredMethod("A09");
+            } catch (NoSuchMethodException ignored) { }
+        }
+        if (method == null) throw new NoSuchMethodException("A09 on " + model.getClass().getName());
+        method.setAccessible(true);
+        recentSnapshotMethod = method;
+    }
+    return method.invoke(model);
+}
+
 /**
  * DynamicAppsViewModel.A0V() builds the Dock list in stock order:
  * pinned apps, Library marker, visible recent apps, then a navigation item.
@@ -377,11 +400,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         }
 
                         try {
-                            Object dynamicModel = XposedHelpers.getObjectField(param.thisObject, "A02");
-                            java.lang.reflect.Method allRecentMethod =
-                                    dynamicModel.getClass().getDeclaredMethod("A09");
-                            allRecentMethod.setAccessible(true);
-                            Object allRecentResult = allRecentMethod.invoke(dynamicModel);
+                            Object allRecentResult = invokeRecentSnapshot(param.thisObject);
                             if (allRecentResult instanceof java.util.List) {
                                 fullQueueRead = true;
                                 java.util.List<?> allRecent = (java.util.List<?>) allRecentResult;
@@ -481,9 +500,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             recentItems.clear();
                             queueAdded = 0;
                         }
-                        if (recentItems.size() > recentLimit) {
-                            recentItems.subList(recentLimit, recentItems.size()).clear();
-                        }
+                        // Rust applies the limit after hidden packages are filtered.
 
                         working = new java.util.ArrayList<>(pinnedItems.size()
                                 + recentItems.size() + navigationItems.size()
@@ -505,7 +522,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         packages[i] = dynamicAdapterItemPackage(item);
                         kinds[i] = dockItemKind(item);
                     }
-                    int[] plan = nativePlanDockItems(packages, kinds, layoutMode);
+                    int[] plan = nativePlanDockItems(packages, kinds, layoutMode, recentLimit);
                     if (plan == null || plan.length < 3 || plan[2] < 0
                             || plan[2] > working.size() || plan.length != plan[2] + 3) {
                         LogGate.log(TAG + ": Rust Dock planner returned an invalid result; source kept");
@@ -1499,9 +1516,8 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         View child = ((ViewGroup) bar).getChildAt(i);
         if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
             statusRight = Math.max(statusRight, child.getRight());
-            // The clock pill is translated by the Dock inset; the Library uses the same
-            // inset from the right bar edge.
-            edgeInset = Math.round(child.getTranslationX());
+            // The Library uses the configured clock inset even before the first apply pass.
+            edgeInset = Math.round(ProfileHook.clockInsetPx(child.getContext()));
         }
     }
 
@@ -2006,10 +2022,14 @@ private static void hookPinMax(Class<?> impl) {
                     }
                     if (visible.size() != list.size()) {
                         try {
-                            @SuppressWarnings("unchecked")
-                            java.util.List<Object> mutable = (java.util.List<Object>) list;
-                            mutable.clear();
-                            mutable.addAll(visible);
+                            // Remove excluded entries individually; never empty and re-fill the pin store.
+                            java.util.Set<Object> keep = java.util.Collections.newSetFromMap(
+                                    new java.util.IdentityHashMap<Object, Boolean>());
+                            keep.addAll(visible);
+                            java.util.Iterator<?> iterator = list.iterator();
+                            while (iterator.hasNext()) {
+                                if (!keep.contains(iterator.next())) iterator.remove();
+                            }
                         } catch (Throwable immutableResult) {
                             // Some firmware builds expose a read-only pin snapshot.
                             // Return a mutable filtered copy rather than breaking pin/unpin.

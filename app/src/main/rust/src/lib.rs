@@ -359,6 +359,7 @@ const PATCH_ENTRY_SCENE: u32 = 8;
 const PATCH_TRANSITION_SCENE: u32 = 16;
 const PATCH_PARTICLES: u32 = 32;
 const PATCH_UPPER_CLOUDS: u32 = 64;
+const PATCH_EXIT_TINT: u32 = 128;
 
 // One atomic snapshot keeps option bits and RGB colour coherent for each decode.
 // Layout: [24-bit RGB in bits 8..31 | four option bits in bits 0..3].
@@ -388,13 +389,21 @@ pub extern "C" fn hqb_set_transition_color(rgb: u32) {
     }).ok();
 }
 
-/// Processes only recognised VrShell transition payloads after their normal Zstd decode.
-/// Returns a bitmask of successful edits; unknown or malformed payloads remain untouched.
-#[no_mangle]
-pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize) -> u32 {
-    if data.is_null() || len < 8 { return 0; }
+const ENTRY_TINT_MARKER: &[u8] =
+    br#""x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0"#;
+const ENTRY_SKY_MARKER: &[u8] = br#""name":"pathway_light_sky""#;
 
-    let state = TRANSITION_STATE.load(Ordering::Acquire);
+unsafe fn patch_tint_if_present(data: *mut u8, len: usize, red: u8, green: u8, blue: u8) -> bool {
+    let bytes = unsafe { slice::from_raw_parts(data, len) };
+    bytes.first() == Some(&b'{')
+        && find_bytes(bytes, ENTRY_TINT_MARKER, 0).is_some()
+        && find_bytes(bytes, ENTRY_SKY_MARKER, 0).is_some()
+        && unsafe { hqb_patch_entry_scene(data, len, red, green, blue) } == 0
+}
+
+/// Pure transition-resource policy for one decoded buffer; state is the packed [RGB | options].
+unsafe fn process_decoded(data: *mut u8, len: usize, state: u32) -> u32 {
+    let options = (state & 0x0f) as u8;
     let options = (state & 0x0f) as u8;
     if options == 0 { return 0; }
 
@@ -428,14 +437,12 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
                 if unsafe { hqb_patch_transition_scene(data, len) } == 0 {
                     patched |= PATCH_TRANSITION_SCENE;
                 }
+                if unsafe { patch_tint_if_present(data, len, red, green, blue) } {
+                    patched |= PATCH_EXIT_TINT;
+                }
             }
             _ if len <= 65_536 => {
-                let bytes = unsafe { slice::from_raw_parts(data, len) };
-                if bytes.first() == Some(&b'{')
-                    && find_bytes(bytes, br#""x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0"#, 0).is_some()
-                    && find_bytes(bytes, br#""name":"pathway_light_sky""#, 0).is_some()
-                    && unsafe { hqb_patch_entry_scene(data, len, red, green, blue) } == 0
-                {
+                if unsafe { patch_tint_if_present(data, len, red, green, blue) } {
                     patched |= PATCH_ENTRY_SCENE;
                 }
             }
@@ -461,6 +468,13 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
     }
 
     patched
+}
+
+/// Processes only recognised VrShell transition payloads after their normal Zstd decode.
+#[no_mangle]
+pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize) -> u32 {
+    if data.is_null() || len < 8 { return 0; }
+    unsafe { process_decoded(data, len, TRANSITION_STATE.load(Ordering::Acquire)) }
 }
 
 
@@ -587,9 +601,10 @@ fn build_dock_plan(
     packages: &[HqbStringView],
     kinds: &[HqbStringView],
     layout_mode: u8,
+    recent_limit: u32,
 ) -> (u32, u32, Vec<i32>) {
     const EXPANDED: u8 = 1;
-    const EXPANDED_RECENT_LIMIT: u32 = 5;
+    let expanded_recent_limit = recent_limit.clamp(3, 5);
     let expanded = layout_mode == EXPANDED;
     let count = packages.len();
     let mut keep = vec![0u8; count];
@@ -617,7 +632,7 @@ fn build_dock_plan(
         if !seen_divider {
             pinned = pinned.saturating_add(1);
         } else if kind != 3 {
-            if expanded && recent >= EXPANDED_RECENT_LIMIT {
+            if expanded && recent >= expanded_recent_limit {
                 continue;
             }
             recent = recent.saturating_add(1);
@@ -665,6 +680,7 @@ pub unsafe extern "C" fn hqb_plan_dock_items(
     kinds: *const HqbStringView,
     count: usize,
     layout_mode: u8,
+    recent_limit: u32,
     plan_out: *mut i32,
 ) -> i32 {
     if count > i32::MAX as usize - 3
@@ -680,7 +696,7 @@ pub unsafe extern "C" fn hqb_plan_dock_items(
         // SAFETY: caller provides count readable kind views.
         unsafe { slice::from_raw_parts(kinds, count) }
     };
-    let (pinned, recent, order) = build_dock_plan(packages, kinds, layout_mode);
+    let (pinned, recent, order) = build_dock_plan(packages, kinds, layout_mode, recent_limit);
     // SAFETY: caller provides count+3 writable i32 slots.
     let output = unsafe { slice::from_raw_parts_mut(plan_out, count + 3) };
     output.fill(-1);
@@ -896,7 +912,7 @@ mod tests {
             sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"),
             sv(b"APP"), sv(b"NAVIGATION_ITEM"), sv(b"LIBRARY"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 1);
         assert_eq!(order, [0, 1, 3, 4, 5]);
@@ -919,7 +935,7 @@ mod tests {
             sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
             sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
         assert_eq!(pinned, 11);
         assert_eq!(recent, 5);
         assert_eq!(order, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18]);
@@ -942,7 +958,7 @@ mod tests {
             sv(b"APP"), sv(b"LIBRARY"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"),
             sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 0);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 0, 5);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 6);
         assert_eq!(order, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
@@ -966,7 +982,7 @@ mod tests {
             sv(b"UNKNOWN_RECENT_RECORD"),
             sv(b"LIBRARY"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 2);
         assert_eq!(order, [0, 1, 2, 3, 4]);
@@ -989,7 +1005,7 @@ mod tests {
             sv(b"APP"), sv(b"LIBRARY"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"),
             sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 5);
         assert_eq!(order, [0, 2, 3, 4, 5, 6, 7, 1]);
@@ -1356,6 +1372,118 @@ mod tests {
         let original = scene.clone();
         assert_eq!(unsafe { hqb_patch_upper_clouds_scene(scene.as_mut_ptr(), scene.len()) }, -5);
         assert_eq!(scene, original);
+    }
+
+    // ---- Recent limit and transition dispatch regression tests ----------------------------
+
+    fn views<'a>(values: &'a [&'a [u8]]) -> Vec<HqbStringView> {
+        values.iter().map(|v| HqbStringView { data: v.as_ptr(), len: v.len() }).collect()
+    }
+
+    #[test]
+    fn recent_limit_counts_visible_apps_after_hidden_packages_are_removed() {
+        let packages = views(&[
+            b"com.example.pinned", b"", b"com.oculus.browser", b"com.oculus.store",
+            b"messenger_system_app", b"com.example.a", b"com.example.b", b"com.example.c",
+            b"com.example.d", b"",
+        ]);
+        let kinds = views(&[
+            b"APP", b"DIVIDER", b"APP", b"APP", b"APP", b"APP", b"APP", b"APP", b"APP",
+            b"LIBRARY",
+        ]);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 3);
+        assert_eq!((pinned, recent), (1, 3));
+        assert_eq!(order, vec![0, 1, 5, 6, 7, 9]);
+        let (_, recent_five, _) = build_dock_plan(&packages, &kinds, 1, 5);
+        assert_eq!(recent_five, 4);
+    }
+
+    #[test]
+    fn recent_limit_never_trims_pinned_apps_or_vanilla_order() {
+        let packages = views(&[
+            b"p1", b"p2", b"p3", b"p4", b"p5", b"p6", b"", b"r1", b"r2", b"r3", b"r4", b"",
+        ]);
+        let kinds = views(&[
+            b"APP", b"APP", b"APP", b"APP", b"APP", b"APP", b"DIVIDER", b"APP", b"APP", b"APP",
+            b"APP", b"LIBRARY",
+        ]);
+        let (pinned, recent, _) = build_dock_plan(&packages, &kinds, 1, 3);
+        assert_eq!((pinned, recent), (6, 3));
+        let (_, vanilla_recent, vanilla) = build_dock_plan(&packages, &kinds, 0, 3);
+        assert_eq!(vanilla_recent, 4);
+        assert_eq!(vanilla, (0..12).collect::<Vec<i32>>());
+        assert_eq!(build_dock_plan(&packages, &kinds, 1, 0).1, 3);
+        assert_eq!(build_dock_plan(&packages, &kinds, 1, 99).1, 4);
+    }
+
+    fn exit_scene_fixture() -> Vec<u8> {
+        let mut scene = br#"{"id":1,"name":"sky_paint_dark","localScale":{"x":1.0,"y":0.9999999403953552,"z":1.0}},{"id":2,"tint":{"x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0},"name":"pathway_light_sky","localScale":{"x":1.0000001192092896,"y":1.0,"z":1.0000001192092896}}"#.to_vec();
+        scene.resize(24_377, b' ');
+        scene
+    }
+
+    #[test]
+    fn exit_scene_gets_dome_patch_and_selected_tint() {
+        let mut scene = exit_scene_fixture();
+        let state = (0x345678u32 << 8) | u32::from(TRANSITION_ANIMATION);
+        let flags = unsafe { process_decoded(scene.as_mut_ptr(), scene.len(), state) };
+        assert_eq!(flags, PATCH_TRANSITION_SCENE | PATCH_EXIT_TINT);
+        let text = core::str::from_utf8(&scene).unwrap();
+        assert!(text.contains(r#""localScale":{"x":0.0,"y":0.0000000000000000,"z":0.0}"#));
+        assert!(text.contains(r#""x":0.20392156862745"#));
+        assert!(!text.contains("0.4000000059604645"));
+    }
+
+    #[test]
+    fn exit_scene_without_tint_still_hides_dome() {
+        let mut scene = exit_scene_fixture();
+        let text = core::str::from_utf8(&scene).unwrap().replace(
+            r#""tint":{"x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0},"#, "");
+        scene = text.into_bytes();
+        scene.resize(24_377, b' ');
+        let state = (0x345678u32 << 8) | u32::from(TRANSITION_ANIMATION);
+        assert_eq!(unsafe { process_decoded(scene.as_mut_ptr(), scene.len(), state) },
+                   PATCH_TRANSITION_SCENE);
+    }
+
+    #[test]
+    fn cloud_switch_dispatches_valid_upper_cloud_scene() {
+        let mut scene = Vec::new();
+        for mesh in 0..9 {
+            for copy in 0..2 {
+                let name = if mesh == 0 { "\"long_cube1\"".to_string() }
+                    else { format!("\"long_cube1({mesh})\"") };
+                let entity = format!(
+                    "{{\"id\":{},\"name\":{},\"localScale\":{{\"x\":0.3746824264526367,\"y\":1.006808876991272,\"z\":0.3746824264526367}}}}",
+                    mesh * 2 + copy, name
+                );
+                if !scene.is_empty() { scene.push(b','); }
+                scene.extend_from_slice(entity.as_bytes());
+            }
+        }
+        scene.resize(27_208, b' ');
+        let original = scene.clone();
+        let flags = unsafe { process_decoded(scene.as_mut_ptr(), scene.len(), u32::from(TRANSITION_CLOUDS)) };
+        assert_eq!(flags, PATCH_UPPER_CLOUDS);
+        assert_ne!(scene, original);
+        assert_eq!(scene.windows(5).filter(|w| *w == b"\"x\":0").count(), 18);
+        assert_eq!(scene.windows(5).filter(|w| *w == b"\"y\":0").count(), 18);
+        assert_eq!(scene.windows(5).filter(|w| *w == b"\"z\":0").count(), 18);
+    }
+
+    #[test]
+    fn transition_switches_leave_unselected_resource_types_untouched() {
+        let mut particles = particle_scene_fixture(true);
+        let before = particles.clone();
+        assert_eq!(unsafe { process_decoded(particles.as_mut_ptr(), particles.len(),
+            u32::from(TRANSITION_CLOUDS)) }, 0);
+        assert_eq!(particles, before);
+
+        let mut clouds = vec![b' '; 27_208];
+        let before = clouds.clone();
+        assert_eq!(unsafe { process_decoded(clouds.as_mut_ptr(), clouds.len(),
+            u32::from(TRANSITION_WIND | TRANSITION_SNOWFLAKES)) }, 0);
+        assert_eq!(clouds, before);
     }
 
     #[test]

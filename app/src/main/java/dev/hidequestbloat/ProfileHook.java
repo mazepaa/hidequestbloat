@@ -20,10 +20,7 @@ final class ProfileHook {
                 status.setTag(TAG_STATUS_WIDTH, status.getWidth());
                 setWidth(status, status.getWidth());
             }
-            int dp = Prefs.dockInset(decor.getContext());
-            if (dp <= 0) dp = FALLBACK_INSET_DP;
-            float inset = dp * decor.getResources().getDisplayMetrics().density;
-            if (Math.abs(status.getTranslationX() - inset) > .5f) status.setTranslationX(inset);
+            applyClockInset(status);
         }
         View photo = find(decor, pkg, "profile_photo");
         if (photo != null) {
@@ -37,6 +34,20 @@ final class ProfileHook {
         for (String id : IDS) {
             View view = find(decor, pkg, id);
             if (view != null) hide(view, id);
+        }
+    }
+
+    static float clockInsetPx(android.content.Context context) {
+        if (context == null || !Prefs.hideProfile(context)) return 0f;
+        int dp = Prefs.dockInset(context);
+        if (dp <= 0) dp = FALLBACK_INSET_DP;
+        return dp * context.getResources().getDisplayMetrics().density;
+    }
+
+    static void applyClockInset(View status) {
+        final float inset = clockInsetPx(status.getContext());
+        if (inset > 0f && Math.abs(status.getTranslationX() - inset) > .5f) {
+            status.setTranslationX(inset);
         }
     }
 
