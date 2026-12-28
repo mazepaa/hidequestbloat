@@ -105,12 +105,11 @@ final class Prefs {
 
     static final int DEFAULT_PATHWAY_COLOR = 0x121214;
 
-    private static void refresh(Context c) {
+    private static synchronized void refresh(Context c) {
         long now = android.os.SystemClock.uptimeMillis();
         long last = readAt;
         if (last != 0 && now - last < TTL_MS) return;
         if (c == null) return;
-        readAt = now;
         // User-selected defaults: hide the selected dock items.
         hideProfile = read(c, Keys.HIDE_PROFILE, 1) == 1;
         hideCallBar = read(c, Keys.HIDE_CALLBAR, 1) == 1;
@@ -125,6 +124,8 @@ final class Prefs {
         transparentDestinationCard = read(c, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));
+        // Publish the cache timestamp only after every field has been refreshed.
+        readAt = now;
     }
 
     static int read(Context c, String key) {
