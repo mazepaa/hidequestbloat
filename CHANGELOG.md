@@ -1,3 +1,9 @@
+## 1.5.18
+- Keep the Library button anchored in the BarView hierarchy, including when it is hosted beside DynamicAppsView rather than inside the app list.
+- Wait for the outer AnytimeUI panel resize before changing the inner dock width, preventing the app strip from overlapping the Library or clipping the status area.
+- Let Horizon measure SystemStatusView naturally; remove the stale first-layout width pin that could crop the profile avatar.
+- Hide the unread-badge container together with its text so the empty blue dot is removed as well.
+
 ## 1.5.17
 - Correct NUL-terminated native watcher status markers after removing the adaptive fallback.
 - Keep the event-driven watcher diagnostics compatible with the existing NATIVE_STATUS reader.
