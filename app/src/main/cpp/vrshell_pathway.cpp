@@ -73,7 +73,8 @@ std::atomic<int> g_transition_patches{0};
 std::atomic<int> g_particle_patches{0};
 
 void write_status(const char* stage) {
-    LOGI("NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d decode_hook=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d",
+    __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+            "HideQuestBloat/Pathway: NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d decode_hook=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d",
             stage, g_library_seen.load(std::memory_order_relaxed) ? 1 : 0,
             g_imports_seen.load(std::memory_order_relaxed),
             g_slots_patched.load(std::memory_order_relaxed),
@@ -213,7 +214,7 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
 
     g_imports_seen.store(matched, std::memory_order_relaxed);
     g_slots_patched.store(patched, std::memory_order_relaxed);
-    if (matched == 1 && patched == 1 &&
+    if (matched > 0 && patched == matched &&
             g_original_decompress.load(std::memory_order_acquire) != nullptr) {
         g_patched.store(true, std::memory_order_release);
         g_worker_state.store(3, std::memory_order_relaxed);
