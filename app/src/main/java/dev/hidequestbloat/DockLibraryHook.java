@@ -49,6 +49,8 @@ final class DockLibraryHook {
     private static Runnable pendingLibraryTap;
     private static View pendingLibraryHoldRoot;
     private static Runnable pendingLibraryHold;
+    // Touch events arrive on the main thread; weak keys avoid retaining recycled Library views.
+    private static final Map<View, Float> LIBRARY_TOUCH_SLOPS = new WeakHashMap<>();
 
     private static volatile boolean nativeCoreLoaded;
     private static native int nativeLibraryTapDecision(long root, long nowMs);
@@ -1851,6 +1853,9 @@ private static void handleLibraryTouchEvent(final View root, MotionEvent event) 
         case MotionEvent.ACTION_DOWN:
             nativeLibraryHoldBegin(key, android.os.SystemClock.uptimeMillis(),
                     event.getRawX(), event.getRawY());
+            LIBRARY_TOUCH_SLOPS.put(root, nativeLibraryTouchSlop(
+                    ViewConfiguration.get(root.getContext()).getScaledTouchSlop(),
+                    root.getResources().getDisplayMetrics().density));
             if (pendingLibraryHold != null) LIBRARY_TAP_HANDLER.removeCallbacks(pendingLibraryHold);
             pendingLibraryHoldRoot = root;
             pendingLibraryHold = new Runnable() {
@@ -1867,15 +1872,15 @@ private static void handleLibraryTouchEvent(final View root, MotionEvent event) 
             LIBRARY_TAP_HANDLER.postDelayed(pendingLibraryHold, nativeLibraryHoldTimeoutMs());
             break;
         case MotionEvent.ACTION_MOVE:
-            float density = root.getResources().getDisplayMetrics().density;
-            float slop = nativeLibraryTouchSlop(
-                    ViewConfiguration.get(root.getContext()).getScaledTouchSlop(), density);
-            if (nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), slop) == 0) {
+            Float slop = LIBRARY_TOUCH_SLOPS.get(root);
+            if (slop != null
+                    && nativeLibraryHoldMove(key, event.getRawX(), event.getRawY(), slop) == 0) {
                 cancelPendingLibraryHold(root);
             }
             break;
         case MotionEvent.ACTION_UP:
         case MotionEvent.ACTION_CANCEL:
+            LIBRARY_TOUCH_SLOPS.remove(root);
             nativeLibraryHoldEnd(key);
             cancelPendingLibraryHold(root);
             break;
