@@ -54,10 +54,13 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                         try {
                             Context context = (Context) param.args[0];
                             LogGate.setContext(context);
+                            XposedBridge.log("HideQuestBloat: SYSTEMUX_APPLICATION_ATTACH process="
+                                    + lpparam.processName + " user=" + android.os.UserHandle.myUserId());
                             LogGate.log("SystemUX Application.attach reached; process="
                                     + lpparam.processName);
                         } catch (Throwable t) {
-                            XposedBridge.log("HideQuestBloat: SystemUX logger startup failed: " + t);
+                            XposedBridge.log("HideQuestBloat: SYSTEMUX_APPLICATION_ATTACH_FAILED "
+                                    + android.util.Log.getStackTraceString(t));
                         }
                     }
                 });
