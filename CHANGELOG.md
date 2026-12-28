@@ -1,3 +1,8 @@
+## 1.5.7
+- Remove all runtime references to the unavailable Xposed AndroidAppHelper; capture the real SystemUX Application context from Application.attach and use it for dock settings.
+- Cache the Lightning-in-dock preference with the other process settings; refresh the snapshot through the existing SystemUX lifecycle path.
+- Fixes the Rust Dock filter failure caused by the compile-only AndroidAppHelper stub returning null and not existing in the host process.
+
 ## 1.5.6
 
 - Close the native loader eventfd after the watcher exits and when thread creation fails. Serialize the rare JNI notifier write against shutdown so the descriptor is not leaked and cannot be reused while a notifier still writes to it.
