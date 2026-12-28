@@ -1808,6 +1808,9 @@ private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
 
 private static boolean isHiddenPin(Object item) {
     if (item == null) return false;
+    if (item instanceof String) {
+        return nativeIsHiddenPackage((String) item);
+    }
     String packageName = DockItemMatcher.packageName(item);
     return packageName != null && nativeIsHiddenPackage(packageName);
 }
