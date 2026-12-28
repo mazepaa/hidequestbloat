@@ -1,3 +1,11 @@
+## 1.5.14
+- Preserve the status-pill touch target when hiding the profile avatar so clock and quick-settings actions remain clickable.
+- Treat task removal as best-effort; a successful force-stop is reported as a successful close even if Horizon has already removed the task.
+- Apply the Expanded recent-app planner at the live data-source update boundary as well as the ViewModel result.
+- Identify the divider through the ViewModel's canonical A0F item and do not count package-less structural records as recent apps.
+- Reuse A0V Dock wrappers for raw A09 app records rather than inserting incompatible raw App objects into RecyclerView's model.
+- Add Rust regression coverage for removing an empty recent divider.
+
 ## 1.5.13
 - Recent apps: the 3-5 limit is applied by the Rust planner after hidden packages are removed, so hidden apps do not consume visible slots. Pinned apps are never counted or trimmed; Vanilla keeps the stock list. The A09 lookup is cached and searches superclasses.
 - Notifications: the button and unread badge are enforced on attach and visibility changes, including late Horizon re-creation, without polling or timers. Resource ids are resolved once per package.
