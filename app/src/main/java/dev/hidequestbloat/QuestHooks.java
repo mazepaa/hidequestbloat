@@ -127,7 +127,6 @@ public final class QuestHooks {
     private static void logSettingsSnapshotOnce(android.content.Context context, String packageName) {
         synchronized (QuestHooks.class) { if (settingsSnapshotLogged) return; settingsSnapshotLogged = true; }
         String snapshot = TAG + ": SYSTEMUX_SETTINGS_SNAPSHOT package=" + packageName
-                + " user=" + android.os.UserHandle.myUserId()
                 + " profile=" + Prefs.read(context, Keys.HIDE_PROFILE, 1)
                 + " callbar=" + Prefs.read(context, Keys.HIDE_CALLBAR, 1)
                 + " library=" + Prefs.read(context, Keys.LIBRARY_REMAP, 1)
