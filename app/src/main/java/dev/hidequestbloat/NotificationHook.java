@@ -15,8 +15,7 @@ final class NotificationHook {
         "notifications_premium_badge"
     };
     private static final String[] BADGE_IDS = {
-        "notifications_badge", "notifications_badge_container",
-        "notifications_badge_text"
+        "notifications_badge", "notifications_badge_text"
     };
     private static final String STATUS_ID = "system_status_view";
 
