@@ -397,9 +397,13 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                 java.util.Collections.newSetFromMap(
                                         new java.util.IdentityHashMap<Object, Boolean>());
                         java.util.HashSet<String> visibleRecentPackages = new java.util.HashSet<>();
+                        java.util.HashMap<String, Object> visibleRecentWrappers = new java.util.HashMap<>();
                         for (Object item : sourceRecentItems) {
                             String packageName = dynamicAdapterItemPackage(item);
-                            if (packageName != null) visibleRecentPackages.add(packageName);
+                            if (packageName != null) {
+                                visibleRecentPackages.add(packageName);
+                                visibleRecentWrappers.put(packageName, item);
+                            }
                         }
 
                         try {
@@ -443,7 +447,20 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                             continue;
                                         }
                                     }
-                                    recentItems.add(candidate);
+                                    Object dockItem = candidate;
+                                    if (candidateKind == null) {
+                                        // Some Horizon versions return raw App records from
+                                        // A09, while A0V/RecyclerView requires Dock-item wrappers.
+                                        // Reuse the matching wrapper already emitted by A0V;
+                                        // never inject a raw App into the adapter model.
+                                        dockItem = packageName == null
+                                                ? null : visibleRecentWrappers.get(packageName);
+                                        if (dockItem == null) {
+                                            queueWithoutPackage++;
+                                            continue;
+                                        }
+                                    }
+                                    recentItems.add(dockItem);
                                     if (queueTypes.length() < 700) {
                                         if (queueTypes.length() > 0) queueTypes.append(',');
                                         queueTypes.append(candidate.getClass().getName())
