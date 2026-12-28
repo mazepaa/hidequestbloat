@@ -177,7 +177,6 @@ pub unsafe extern "C" fn hqb_patch_transition_scene(data: *mut u8, len: usize) -
 }
 
 #[no_mangle]
-#[no_mangle]
 pub unsafe extern "C" fn hqb_patch_particle_effects(
     data: *mut u8,
     len: usize,
