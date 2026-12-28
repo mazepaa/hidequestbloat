@@ -1,3 +1,8 @@
+## 1.5.8
+- Replace the split Application.attach/onCreate startup hooks with the framework Instrumentation.callApplicationOnCreate dispatch point. It runs after Application.attach has established the real Context and does not depend on app overrides calling super.onCreate().
+- Resolve target processes by package identity or exact package process name, including named subprocesses; log every delivered package callback before target filtering so LSPosed scope delivery is diagnosable.
+- Keep Dock and transition initialization isolated per target process. No periodic Java lifecycle polling is introduced.
+
 ## 1.5.7
 - Remove all runtime references to the unavailable Xposed AndroidAppHelper; capture the real SystemUX Application context from Application.attach and use it for dock settings.
 - Cache the Lightning-in-dock preference with the other process settings; refresh the snapshot through the existing SystemUX lifecycle path.
