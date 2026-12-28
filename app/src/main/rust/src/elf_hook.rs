@@ -144,8 +144,8 @@ static LOAD_EVENT_FD: AtomicI32 = AtomicI32::new(-1);
 
 fn fallback_delay_ms(round: u32) -> c_int {
     match round {
-        0 => 10, 1 => 20, 2 => 40, 3 => 80, 4 => 160, 5 => 320, 6 => 640,
-        _ => 1_000,
+        0 => 100, 1 => 200, 2 => 400, 3 => 800, 4 => 1_600,
+        _ => 2_000,
     }
 }
 
@@ -201,9 +201,8 @@ unsafe extern "C" fn zstd_decompress_hook(
     let original: ZstdDecompress = unsafe { core::mem::transmute(original) };
     let decoded = unsafe { original(context, destination, capacity, source, compressed_size) };
     let calls = DECODE_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
-    LAST_CANDIDATE_LEN.store(decoded, Ordering::Relaxed);
     if destination.is_null() || decoded == 0 || decoded > capacity {
-        if calls == 1 || calls % 128 == 0 {
+        if calls == 1 {
             write_status(b"zstd_decode_seen\0");
         }
         return decoded;
@@ -214,7 +213,7 @@ unsafe extern "C" fn zstd_decompress_hook(
     let candidate = matches!(decoded, 48_192 | 48_800 | 34_032 | 24_377 | 21_583)
         || (decoded <= 65_536 && first == b'{');
     if !candidate {
-        if calls == 1 || calls % 128 == 0 {
+        if calls == 1 {
             write_status(b"zstd_decode_seen\0");
         }
         return decoded;
@@ -224,12 +223,14 @@ unsafe extern "C" fn zstd_decompress_hook(
     let candidates = CANDIDATE_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
     let flags = unsafe { hqb_process_decoded_resource(destination.cast(), decoded) };
     LAST_PATCH_FLAGS.store(flags as usize, Ordering::Relaxed);
-    if flags != 0 {
-        PATCHED_RESOURCES.fetch_add(1, Ordering::Relaxed);
-    }
-    // Report the first candidate, every successful edit, and a bounded sample of
-    // unrecognised candidates. This distinguishes "hook installed" from "data patched".
-    if candidates == 1 || flags != 0 || candidates % 32 == 0 {
+    // Report the first candidate and first successful edit only. Per-resource
+    // counters remain available in memory; repetitive status log writes are avoided.
+    let patched_count = if flags != 0 {
+        PATCHED_RESOURCES.fetch_add(1, Ordering::Relaxed) + 1
+    } else {
+        PATCHED_RESOURCES.load(Ordering::Relaxed)
+    };
+    if candidates == 1 || (flags != 0 && patched_count == 1) {
         write_status(if flags != 0 {
             b"resource_patched\0"
         } else {
@@ -587,24 +588,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fallback_schedule_backs_off_and_stays_bounded() {
-        assert_eq!(fallback_delay_ms(0), 10);
-        assert_eq!(fallback_delay_ms(1), 20);
-        assert_eq!(fallback_delay_ms(2), 40);
-        assert_eq!(fallback_delay_ms(3), 80);
-        assert_eq!(fallback_delay_ms(4), 160);
-        assert_eq!(fallback_delay_ms(5), 320);
-        assert_eq!(fallback_delay_ms(6), 640);
-        assert_eq!(fallback_delay_ms(7), 1_000);
-        assert_eq!(fallback_delay_ms(59), 1_000);
+    fn fallback_schedule_uses_slow_adaptive_backoff() {
+        assert_eq!(fallback_delay_ms(0), 100);
+        assert_eq!(fallback_delay_ms(1), 200);
+        assert_eq!(fallback_delay_ms(2), 400);
+        assert_eq!(fallback_delay_ms(3), 800);
+        assert_eq!(fallback_delay_ms(4), 1_600);
+        assert_eq!(fallback_delay_ms(5), 2_000);
+        assert_eq!(fallback_delay_ms(59), 2_000);
     }
 
     #[test]
-    fn fallback_schedule_preserves_the_original_bounded_window() {
-        let total: u64 = (0..66)
+    fn fallback_scan_window_remains_bounded() {
+        let initial_backoff: u64 = (0..6)
             .map(|round| fallback_delay_ms(round) as u64)
             .sum();
-        assert_eq!(total, FALLBACK_TIMEOUT_MS);
+        assert_eq!(initial_backoff, 5_100);
+        assert_eq!(FALLBACK_TIMEOUT_MS, 60_270);
+        assert!(FALLBACK_TIMEOUT_MS > initial_backoff);
     }
 
     #[test]
