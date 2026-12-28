@@ -89,7 +89,7 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                     initialized = true;
                     try {
                         XposedBridge.log("HideQuestBloat: VRSHELL_APPLICATION_STARTUP reached; process="
-                                + lpparam.processName + "; method=" + param.method.getName());
+                                + lpparam.processName);
                         LogGate.setContext(context);
                         LogGate.log("Application startup reached for " + lpparam.packageName
                                 + " process=" + lpparam.processName);
