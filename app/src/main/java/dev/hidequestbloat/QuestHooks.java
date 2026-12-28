@@ -5,7 +5,6 @@ import android.app.Instrumentation;
 import android.view.View;
 import android.view.ViewTreeObserver;
 
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -21,8 +20,8 @@ public final class QuestHooks {
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
     private static final int TAG_LAYOUT_WATCHER = 0x7ffa0203;
-    private static final Set<String> INSTALLED_PACKAGES =
-            Collections.synchronizedSet(new HashSet<String>());
+    // Access is already guarded by the class monitor in install().
+    private static final Set<String> INSTALLED_PACKAGES = new HashSet<String>();
 
     private QuestHooks() {}
 
