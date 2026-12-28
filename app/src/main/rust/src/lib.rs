@@ -3,6 +3,8 @@
 use core::slice;
 use core::sync::atomic::{AtomicU32, Ordering};
 
+static SHOW_LAUNCHER_IN_DOCK: AtomicU32 = AtomicU32::new(0);
+
 /// Recolour a known MESH vertex-colour stream after validating its header and bounds.
 /// RGB is replaced while each vertex's original alpha is preserved. The complete
 /// layout is checked before any write, so malformed buffers are left untouched.
@@ -470,11 +472,29 @@ const LIGHTNING_PACKAGES: [&[u8]; 2] = [
     b"com.threethan.launcher.metastore",
 ];
 
-fn package_is_hidden(package: &HqbStringView) -> bool {
+fn package_is_hidden_with_launcher_setting(
+    package: &HqbStringView,
+    launcher_visible: bool,
+) -> bool {
     if package.data.is_null() { return false; }
     // SAFETY: JNI owns this readable byte span for this call.
     let value = unsafe { slice::from_raw_parts(package.data, package.len) };
+    if launcher_visible && LIGHTNING_PACKAGES.iter().any(|entry| value == *entry) {
+        return false;
+    }
     HIDDEN_PACKAGES.iter().any(|entry| value == *entry)
+}
+
+fn package_is_hidden(package: &HqbStringView) -> bool {
+    package_is_hidden_with_launcher_setting(
+        package,
+        SHOW_LAUNCHER_IN_DOCK.load(Ordering::Acquire) != 0,
+    )
+}
+
+#[no_mangle]
+pub extern "C" fn hqb_set_launcher_visible(visible: u8) {
+    SHOW_LAUNCHER_IN_DOCK.store(u32::from(visible != 0), Ordering::Release);
 }
 
 fn text_contains_hidden_package(text: &HqbStringView) -> bool {
@@ -1245,6 +1265,27 @@ mod tests {
         let hidden_scale = b"\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
         assert_eq!(scene.windows(hidden_scale.len())
             .filter(|window| *window == hidden_scale).count(), 3);
+    }
+
+    #[test]
+    fn launcher_visibility_setting_only_exempts_lightning_packages() {
+        let launcher = HqbStringView {
+            data: b"com.threethan.launcher".as_ptr(),
+            len: b"com.threethan.launcher".len(),
+        };
+        let metastore = HqbStringView {
+            data: b"com.threethan.launcher.metastore".as_ptr(),
+            len: b"com.threethan.launcher.metastore".len(),
+        };
+        let browser = HqbStringView {
+            data: b"com.oculus.browser".as_ptr(),
+            len: b"com.oculus.browser".len(),
+        };
+        assert!(package_is_hidden_with_launcher_setting(&launcher, false));
+        assert!(package_is_hidden_with_launcher_setting(&metastore, false));
+        assert!(!package_is_hidden_with_launcher_setting(&launcher, true));
+        assert!(!package_is_hidden_with_launcher_setting(&metastore, true));
+        assert!(package_is_hidden_with_launcher_setting(&browser, true));
     }
 
     #[test]
