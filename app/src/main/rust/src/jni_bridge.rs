@@ -16,10 +16,11 @@ use crate::library::{
     hqb_library_touch_slop, hqb_library_was_recently_held,
 };
 use jni_sys::{
-    jboolean, jbooleanArray, jclass, jfloat, jint, jintArray, jlong, jobject, jobjectArray,
-    jstring, JNIEnv, JNI_FALSE, JNI_TRUE,
+    jboolean, jbooleanArray, jbyteArray, jclass, jfloat, jint, jintArray, jlong, jobject, jobjectArray,
+    jstring, JNIEnv, JNI_ABORT, JNI_FALSE, JNI_TRUE,
 };
 use core::ffi::c_char;
+use std::ffi::CString;
 use core::ptr;
 use core::sync::atomic::{AtomicBool, Ordering};
 
@@ -576,6 +577,90 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeClam
     value: jint,
 ) -> jint {
     crate::settings::hqb_clamp_dock_length(value)
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeScanPinDex(
+    env: *mut JNIEnv,
+    _class: jclass,
+    dex_array: jbyteArray,
+    target_descriptor: jstring,
+) -> jobjectArray {
+    if env.is_null() || dex_array.is_null() || target_descriptor.is_null() {
+        return ptr::null_mut();
+    }
+    let api = unsafe { table(env) };
+    let length = unsafe { (api.GetArrayLength.unwrap())(env, dex_array) };
+    if length < 0 {
+        return ptr::null_mut();
+    }
+    let bytes = unsafe {
+        (api.GetByteArrayElements.unwrap())(env, dex_array, ptr::null_mut())
+    };
+    if bytes.is_null() {
+        return ptr::null_mut();
+    }
+
+    let scanned = unsafe {
+        with_java_string(env, target_descriptor, |target_data, target_len| {
+            let target_bytes = core::slice::from_raw_parts(target_data, target_len);
+            let Ok(target) = core::str::from_utf8(target_bytes) else {
+                return Vec::new();
+            };
+            let dex_bytes = core::slice::from_raw_parts(bytes.cast::<u8>(), length as usize);
+            crate::dex::scan_pin_dex(dex_bytes, target)
+        })
+    };
+    unsafe {
+        (api.ReleaseByteArrayElements.unwrap())(env, dex_array, bytes, JNI_ABORT);
+    }
+    let Some(classes) = scanned else {
+        return ptr::null_mut();
+    };
+    if classes.len() > jint::MAX as usize {
+        return ptr::null_mut();
+    }
+
+    let string_class = unsafe {
+        (api.FindClass.unwrap())(env, b"java/lang/String\0".as_ptr().cast())
+    };
+    if string_class.is_null() || unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } {
+        return ptr::null_mut();
+    }
+    let result = unsafe {
+        (api.NewObjectArray.unwrap())(
+            env,
+            classes.len() as jint,
+            string_class,
+            ptr::null_mut(),
+        )
+    };
+    if result.is_null() || unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } {
+        unsafe { (api.DeleteLocalRef.unwrap())(env, string_class) };
+        return ptr::null_mut();
+    }
+
+    for (index, class_name) in classes.iter().enumerate() {
+        let Ok(encoded) = CString::new(class_name.as_bytes()) else {
+            unsafe { (api.DeleteLocalRef.unwrap())(env, string_class) };
+            return ptr::null_mut();
+        };
+        let value = unsafe { (api.NewStringUTF.unwrap())(env, encoded.as_ptr()) };
+        if value.is_null() {
+            unsafe { (api.DeleteLocalRef.unwrap())(env, string_class) };
+            return ptr::null_mut();
+        }
+        unsafe {
+            (api.SetObjectArrayElement.unwrap())(env, result, index as jint, value);
+            (api.DeleteLocalRef.unwrap())(env, value);
+        }
+        if unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } {
+            unsafe { (api.DeleteLocalRef.unwrap())(env, string_class) };
+            return ptr::null_mut();
+        }
+    }
+    unsafe { (api.DeleteLocalRef.unwrap())(env, string_class) };
+    result
 }
 
 #[no_mangle]
