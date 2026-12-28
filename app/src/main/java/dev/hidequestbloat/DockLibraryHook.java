@@ -81,7 +81,6 @@ final class DockLibraryHook {
             if (nativeCoreLoaded) return;
             XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_LOAD_BEGIN library=libvrshell_pathway.so abi=" + android.os.Build.SUPPORTED_ABIS[0]);
             System.loadLibrary("vrshell_pathway");
-            nativeCoreLoaded = true;
             XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_LOAD_OK library=libvrshell_pathway.so");
             int[] smoke = nativeComputeDockLayout(64, 1, 64, 64, 0, 1, 0, 80);
             if (smoke == null || smoke.length != 3 || !nativeIsHiddenPackage("com.oculus.browser")) {
@@ -89,6 +88,7 @@ final class DockLibraryHook {
             }
             XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_JNI_SMOKE_OK layout="
                     + java.util.Arrays.toString(smoke) + " packageFilter=ok");
+            nativeCoreLoaded = true;
             LogGate.log(TAG + ": Rust dock core loaded in SystemUX");
         }
     }
