@@ -458,47 +458,19 @@ private static final String PIN_BINDER =
                 + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
 /** Default pin limit; the user can tune it from 3 to 10 in the settings screen. */
 private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
-private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
-private static volatile long pinLimitReadAt = 0;
-
 private static int configuredDockPinLimit() {
-    long now = android.os.SystemClock.uptimeMillis();
-    if (pinLimitReadAt != 0 && now - pinLimitReadAt < 300) return cachedDockPinLimit;
-    try {
-        Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-        if (application instanceof android.content.Context) {
-            android.content.Context app = (android.content.Context) application;
-            int value = Prefs.read(app, Keys.DOCK_PIN_LIMIT, DEFAULT_DOCK_PIN_LIMIT);
-            cachedDockPinLimit = NativeSettings.nativeClampDockPinLimit(value);
-            pinLimitReadAt = now;
-            return cachedDockPinLimit;
-        }
-    } catch (Throwable t) {
-        LogGate.log(TAG + ": cannot read configured pin limit: " + t);
-    }
-    return cachedDockPinLimit;
+    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+    if (!(application instanceof android.content.Context)) return DEFAULT_DOCK_PIN_LIMIT;
+    return NativeSettings.nativeClampDockPinLimit(
+            Prefs.dockPinLimit((android.content.Context) application, DEFAULT_DOCK_PIN_LIMIT));
 }
 
 /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
-private static volatile int cachedDockLengthExtra = 0;
-private static volatile long dockLengthReadAt = 0;
-
 private static int configuredDockLengthExtra() {
-    long now = android.os.SystemClock.uptimeMillis();
-    if (dockLengthReadAt != 0 && now - dockLengthReadAt < 300) return cachedDockLengthExtra;
-    try {
-        Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-        if (application instanceof android.content.Context) {
-            android.content.Context app = (android.content.Context) application;
-            int value = Prefs.read(app, Keys.DOCK_LENGTH, 0);
-            cachedDockLengthExtra = NativeSettings.nativeClampDockLength(value);
-            dockLengthReadAt = now;
-            return cachedDockLengthExtra;
-        }
-    } catch (Throwable t) {
-        LogGate.log(TAG + ": cannot read configured dock length: " + t);
-    }
-    return cachedDockLengthExtra;
+    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+    if (!(application instanceof android.content.Context)) return 0;
+    return NativeSettings.nativeClampDockLength(
+            Prefs.dockLengthExtra((android.content.Context) application));
 }
 
 /**

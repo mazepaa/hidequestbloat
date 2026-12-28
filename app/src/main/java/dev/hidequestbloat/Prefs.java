@@ -23,6 +23,9 @@ final class Prefs {
     private static volatile boolean hidePassthrough = false;
     private static volatile boolean transparentDestinationCard = true;
     private static volatile int dockInset = 10;
+    private static volatile int dockPinLimit = 10;
+    private static volatile int dockLengthExtra;
+    private static volatile boolean showLauncherInDock;
     private static volatile boolean cacheValid;
     private static volatile boolean observerAttempted;
     private static volatile boolean observerAvailable;
@@ -55,6 +58,16 @@ final class Prefs {
     static int dockInset(Context c) {
         refresh(c);
         return dockInset;
+    }
+
+    static int dockPinLimit(Context c, int defaultValue) {
+        refresh(c);
+        return dockPinLimit;
+    }
+
+    static int dockLengthExtra(Context c) {
+        refresh(c);
+        return dockLengthExtra;
     }
 
     static boolean batteryPercent(Context c) {
@@ -105,7 +118,8 @@ final class Prefs {
 
     /** Whether Lightning Launcher stays visible in the dock (off by default). */
     static boolean showLauncherInDock(Context c) {
-        return c != null && read(c, Keys.SHOW_LAUNCHER_IN_DOCK, 0) == 1;
+        refresh(c);
+        return showLauncherInDock;
     }
 
     /** Transition colour as 0xRRGGBB; defaults to graphite. */
@@ -155,6 +169,9 @@ final class Prefs {
         transparentDestinationCard = read(c, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));
+        dockPinLimit = read(c, Keys.DOCK_PIN_LIMIT, 10);
+        dockLengthExtra = read(c, Keys.DOCK_LENGTH, 0);
+        showLauncherInDock = read(c, Keys.SHOW_LAUNCHER_IN_DOCK, 0) == 1;
         cacheValid = observerAvailable;
     }
 
