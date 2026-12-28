@@ -5,6 +5,7 @@
 use core::ffi::{c_char, c_int, c_void};
 use core::ptr;
 use std::ffi::CStr;
+use std::time::{Duration, Instant};
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
 type ZstdDecompress = unsafe extern "C" fn(
@@ -92,6 +93,7 @@ const PROT_READ: c_int = 1;
 const PROT_WRITE: c_int = 2;
 const MAX_DYNAMIC_ENTRIES: usize = 4096;
 const MAX_RELOCATION_BYTES: usize = 4 * 1024 * 1024;
+const FALLBACK_TIMEOUT_MS: u64 = 60_270;
 
 static ORIGINAL_DECOMPRESS: AtomicUsize = AtomicUsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -419,12 +421,16 @@ unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
     write_status(b"watcher_started\0");
     let fd = LOAD_EVENT_FD.load(Ordering::Acquire);
     let mut fallback_round = 0u32;
+    let fallback_started = Instant::now();
+    let fallback_window = Duration::from_millis(FALLBACK_TIMEOUT_MS);
 
     // First scan is immediate for libraries loaded before LSPosed finished attaching.
     unsafe { dl_iterate_phdr(inspect_loaded_library, ptr::null_mut()) };
 
-    while !PATCHED.load(Ordering::Acquire) && fallback_round < 66 {
-        let timeout = fallback_delay_ms(fallback_round);
+    while !PATCHED.load(Ordering::Acquire) && fallback_started.elapsed() < fallback_window {
+        let remaining = fallback_window.saturating_sub(fallback_started.elapsed());
+        let remaining_ms = remaining.as_millis().min(c_int::MAX as u128) as c_int;
+        let timeout = fallback_delay_ms(fallback_round).min(remaining_ms.max(1));
         let mut descriptor = PollFd { fd, events: POLLIN, revents: 0 };
         let result = if fd >= 0 {
             unsafe { poll(&mut descriptor, 1, timeout) }
@@ -543,6 +549,14 @@ mod tests {
         assert_eq!(fallback_delay_ms(6), 640);
         assert_eq!(fallback_delay_ms(7), 1_000);
         assert_eq!(fallback_delay_ms(59), 1_000);
+    }
+
+    #[test]
+    fn fallback_schedule_preserves_the_original_bounded_window() {
+        let total: u64 = (0..66)
+            .map(|round| fallback_delay_ms(round) as u64)
+            .sum();
+        assert_eq!(total, FALLBACK_TIMEOUT_MS);
     }
 
     #[test]
