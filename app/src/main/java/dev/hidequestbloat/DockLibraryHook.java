@@ -30,7 +30,6 @@ final class DockLibraryHook {
     private static final String ID_LIBRARY = "navigation_button_library";
     private static final String LIGHTNING_SIDELOAD_PKG = "com.threethan.launcher";
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
-    private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int TAG_ADAPTIVE_GEOMETRY = 0x7ffa0209;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(

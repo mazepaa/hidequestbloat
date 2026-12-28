@@ -1,3 +1,8 @@
+## 1.5.4
+
+- Cache the Library touch-slop threshold once per press instead of recalculating it and crossing JNI on every controller-ray move.
+- Remove the unused Dock view-tag constant; preserve existing tap, double-tap, and long-press behavior.
+
 ## 1.5.3
 
 - Reduce SystemUX UI-hook work: coalesce lifecycle applies and use a one-shot layout observer instead of re-running every feature on every global layout.
