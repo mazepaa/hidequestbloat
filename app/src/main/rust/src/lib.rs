@@ -635,7 +635,7 @@ fn build_dock_plan(
             // Vanilla retains Horizon's original item set and ordering.
             if !seen_divider {
                 pinned = pinned.saturating_add(1);
-            } else {
+            } else if kind != 3 {
                 recent = recent.saturating_add(1);
             }
             keep[index] = 1;
