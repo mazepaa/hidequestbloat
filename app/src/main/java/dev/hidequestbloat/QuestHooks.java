@@ -63,18 +63,8 @@ public final class QuestHooks {
                     + " error=" + android.util.Log.getStackTraceString(t));
         }
 
-        // Compatibility fallback for frameworks that bypass the Instrumentation hook.
-        // scheduleApply() coalesces this with the normal Instrumentation callback.
-        try {
-            Set<XC_MethodHook.Unhook> activityHooks =
-                    XposedBridge.hookAllMethods(Activity.class, "onResume", resumeHook);
-            String marker = TAG + ": " + packageName + " ACTIVITY_RESUME_FALLBACK_HOOKS="
-                    + (activityHooks == null ? 0 : activityHooks.size());
-            XposedBridge.log(marker); LogGate.log(marker);
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + ": ACTIVITY_RESUME_FALLBACK_HOOK_FAILED package=" + packageName
-                    + " error=" + android.util.Log.getStackTraceString(t));
-        }
+        // Activity.performResume dispatches through Instrumentation.callActivityOnResume,
+        // including when an Activity override skips super.onResume(); one hook covers both.
 
         if (PKG_SYSTEMUX.equals(packageName)) {
             DockLibraryHook.install(lpparam);

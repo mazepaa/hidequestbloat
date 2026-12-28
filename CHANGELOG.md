@@ -1,3 +1,7 @@
+## 1.5.5
+
+- Remove the redundant Activity.onResume fallback hook. Android 14 dispatches resumed activities through Activity.performResume → Instrumentation.callActivityOnResume, so the Instrumentation hook already covers overrides that skip super.onResume(). This removes a second global lifecycle hook without reducing coverage.
+
 ## 1.5.4
 
 - Cache the Library touch-slop threshold once per press instead of recalculating it and crossing JNI on every controller-ray move.
