@@ -98,7 +98,10 @@ final class DockLibraryHook {
 
     private DockLibraryHook() {}
     static void install(XC_LoadPackage.LoadPackageParam lpparam) {
-        if (lpparam == null || (!PKG_SYSTEMUX.equals(lpparam.packageName)\n                && (lpparam.processName == null\n                || !(PKG_SYSTEMUX.equals(lpparam.processName)\n                || lpparam.processName.startsWith(PKG_SYSTEMUX + ":"))))) return;
+        if (lpparam == null || (!PKG_SYSTEMUX.equals(lpparam.packageName)
+                && (lpparam.processName == null
+                || !(PKG_SYSTEMUX.equals(lpparam.processName)
+                || lpparam.processName.startsWith(PKG_SYSTEMUX + ":"))))) return;
         try {
             loadNativeCore();
             XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_CORE_READY");
