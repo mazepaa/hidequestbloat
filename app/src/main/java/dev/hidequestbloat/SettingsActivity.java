@@ -784,6 +784,9 @@ public class SettingsActivity extends Activity {
         addCountSlider(root,
                 t("Закреплённые приложения", "Pinned apps"),
                 Keys.DOCK_PIN_LIMIT, 8, 3, 10);
+        addCountSlider(root,
+                t("Недавние приложения", "Recent apps"),
+                Keys.DOCK_RECENT_LIMIT, 5, 3, 5);
         addDockLengthSlider(root);
     }
 
@@ -876,7 +879,8 @@ public class SettingsActivity extends Activity {
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, key, defaultValue);
-            current = NativeSettings.nativeClampDockPinLimit(current);
+            current = Math.max(min, Math.min(max,
+                    NativeSettings.nativeClampDockPinLimit(current)));
             slider.setValue((float) current);
             value.setText(current + " " + t("прил.", "apps"));
             final int initial = current;
