@@ -1,3 +1,7 @@
+## 1.5.17
+- Correct NUL-terminated native watcher status markers after removing the adaptive fallback.
+- Keep the event-driven watcher diagnostics compatible with the existing NATIVE_STATUS reader.
+
 ## 1.5.16
 - Remove the 60-second adaptive loader scan and its repeated wakeups.
 - Keep one initial loaded-library scan, then sleep on eventfd until Runtime reports a completed native-library load; no periodic scan or timer remains.
