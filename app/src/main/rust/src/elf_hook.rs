@@ -576,6 +576,22 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_table_reader_honors_pt_dynamic_extent_and_terminator() {
+        let backing = [0u64; 4];
+        let base = backing.as_ptr() as usize;
+        let entries = [
+            Elf64Dyn { tag: DT_SYMTAB, value: 0 },
+            Elf64Dyn { tag: DT_STRTAB, value: 8 },
+            Elf64Dyn { tag: DT_NULL, value: 0 },
+        ];
+        let complete = unsafe { read_dynamic_tables(base, entries.as_ptr(), entries.len()) };
+        assert!(complete.is_some());
+
+        let truncated = unsafe { read_dynamic_tables(base, entries.as_ptr(), entries.len() - 1) };
+        assert!(truncated.is_none());
+    }
+
+    #[test]
     fn relocation_info_splits_symbol_and_type() {
         let symbol = 0x1234_5678u64;
         let kind = R_AARCH64_JUMP_SLOT as u64;
