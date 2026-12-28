@@ -493,29 +493,44 @@ private static final String PIN_BINDER =
 /** Default pin limit; the user can tune it from 3 to 10 in the settings screen. */
 private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
 private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
+private static volatile boolean dockPinLimitLoaded;
+private static volatile int cachedDockLayoutMode = -1;
+private static volatile int cachedDockLengthExtra;
+private static volatile boolean dockLengthLoaded;
+
+/** Read settings once per SystemUX process; Apply restarts SystemUX after setting changes. */
 private static int configuredDockLayoutMode() {
+    int cached = cachedDockLayoutMode;
+    if (cached >= 0) return cached;
     Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
     if (application instanceof android.content.Context) {
-        return Prefs.dockLayoutMode((android.content.Context) application);
+        cached = Prefs.dockLayoutMode((android.content.Context) application);
+        cachedDockLayoutMode = cached;
+        return cached;
     }
     return 0;
 }
 private static int configuredDockPinLimit() {
-    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-    if (application instanceof android.content.Context) {
-        cachedDockPinLimit = NativeSettings.nativeClampDockPinLimit(
-                Prefs.dockPinLimit((android.content.Context) application));
+    if (!dockPinLimitLoaded) {
+        Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+        if (application instanceof android.content.Context) {
+            cachedDockPinLimit = NativeSettings.nativeClampDockPinLimit(
+                    Prefs.dockPinLimit((android.content.Context) application));
+            dockPinLimitLoaded = true;
+        }
     }
     return cachedDockPinLimit;
 }
 
 /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
-private static volatile int cachedDockLengthExtra;
 private static int configuredDockLengthExtra() {
-    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-    if (application instanceof android.content.Context) {
-        cachedDockLengthExtra = NativeSettings.nativeClampDockLength(
-                Prefs.dockLengthExtra((android.content.Context) application));
+    if (!dockLengthLoaded) {
+        Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+        if (application instanceof android.content.Context) {
+            cachedDockLengthExtra = NativeSettings.nativeClampDockLength(
+                    Prefs.dockLengthExtra((android.content.Context) application));
+            dockLengthLoaded = true;
+        }
     }
     return cachedDockLengthExtra;
 }
@@ -527,8 +542,6 @@ private static int configuredDockLengthExtra() {
  * Navigator UI. The first laid-out app tile supplies the real slot width (including margins),
  * so the strip grows and shrinks with pinned + recent items without hard-coding dp values.
  */
-private static final int TAG_ADAPTIVE_APPS_BASE_WIDTH = 0x7ffa0211;
-private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0212;
 private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
 /**
  * Stock left edge of the DynamicAppsView inside the AnytimeUI bar (px): stock bar is
@@ -547,6 +560,9 @@ private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateip
 private static final int RESIZE_IPC_TRANSACTION = 101;
 private static final java.util.Map<Activity, ResizeSession> RESIZE_SESSIONS =
         java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Activity, ResizeSession>());
+private static final java.util.Set<Activity> RESIZE_ATTEMPTED =
+        java.util.Collections.synchronizedSet(
+                java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Activity, Boolean>()));
 
 private static final class ResizeSession {
     final Activity activity;
@@ -583,6 +599,7 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Activity) {
                     final Activity activity = (Activity) param.thisObject;
+                    RESIZE_ATTEMPTED.remove(activity);
                     prepareResizeSession(activity);
                 }
             }
@@ -738,6 +755,7 @@ private static void onDockAdapterChanged(Object adapter) {
 
 private static void prepareResizeSession(final Activity activity) {
     if (configuredDockLayoutMode() != 1 || activity == null || activity.isFinishing()) return;
+    if (!RESIZE_ATTEMPTED.add(activity)) return;
     synchronized (RESIZE_SESSIONS) {
         if (RESIZE_SESSIONS.containsKey(activity)) return;
     }
@@ -794,6 +812,7 @@ private static void prepareResizeSession(final Activity activity) {
 
 private static void releaseResizeSession(Activity activity) {
     ResizeSession session;
+    RESIZE_ATTEMPTED.remove(activity);
     synchronized (RESIZE_SESSIONS) {
         session = RESIZE_SESSIONS.remove(activity);
     }
