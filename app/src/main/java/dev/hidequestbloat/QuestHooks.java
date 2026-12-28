@@ -34,8 +34,8 @@ public final class QuestHooks {
     /** Installs the lifecycle observer once for each target process. */
     public static void install(final XC_LoadPackage.LoadPackageParam lpparam) {
         final String packageName = lpparam.packageName;
-        XposedBridge.log(TAG + ": install package=" + packageName
-                + " process=" + lpparam.processName);
+        XposedBridge.log(TAG + ": " + packageName.toUpperCase(java.util.Locale.ROOT)
+                + "_HOOKS_BEGIN process=" + lpparam.processName + " classLoader=" + lpparam.classLoader);
         synchronized (QuestHooks.class) {
             if (!INSTALLED_PACKAGES.add(packageName)) {
                 XposedBridge.log(TAG + ": hooks already installed for " + packageName);
@@ -54,26 +54,32 @@ public final class QuestHooks {
         try {
             Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
                     Instrumentation.class, "callActivityOnResume", resumeHook);
-            LogGate.log(TAG + ": instrumentation hooks="
-                    + (hooks == null ? 0 : hooks.size()) + " for " + packageName);
+            String marker = TAG + ": " + packageName + " INSTRUMENTATION_HOOKS="
+                    + (hooks == null ? 0 : hooks.size());
+            XposedBridge.log(marker); LogGate.log(marker);
         } catch (Throwable t) {
-            LogGate.log(TAG + ": instrumentation hook failed for " + packageName + ": " + t);
+            XposedBridge.log(TAG + ": INSTRUMENTATION_HOOK_FAILED package=" + packageName
+                    + " error=" + android.util.Log.getStackTraceString(t));
         }
 
         // Activity.onResume is retained as a compatibility fallback.
         try {
             Set<XC_MethodHook.Unhook> hooks =
                     XposedBridge.hookAllMethods(Activity.class, "onResume", resumeHook);
-            LogGate.log(TAG + ": activity hooks=" + (hooks == null ? 0 : hooks.size())
-                    + " for " + packageName);
+            String marker = TAG + ": " + packageName + " ACTIVITY_RESUME_HOOKS="
+                    + (hooks == null ? 0 : hooks.size());
+            XposedBridge.log(marker); LogGate.log(marker);
         } catch (Throwable t) {
-            LogGate.log(TAG + ": activity hook failed for " + packageName + ": " + t);
+            XposedBridge.log(TAG + ": ACTIVITY_RESUME_HOOK_FAILED package=" + packageName
+                    + " error=" + android.util.Log.getStackTraceString(t));
         }
 
         if (PKG_SYSTEMUX.equals(packageName)) {
             DockLibraryHook.install(lpparam);
             PauseCardHook.install(lpparam.classLoader);
         }
+        XposedBridge.log(TAG + ": " + packageName.toUpperCase(java.util.Locale.ROOT)
+                + "_HOOKS_INSTALL_COMPLETE");
     }
 
     private static void onResume(XC_MethodHook.MethodHookParam param, String packageName) {
