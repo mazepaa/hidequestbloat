@@ -2,8 +2,11 @@
 
 - Add a persisted Vanilla / Expanded Dock layout selector with Russian and English labels.
 - Preserve Horizon's original Library position and Dock item order in Vanilla mode.
-- In Expanded mode, place Library at the right edge after pinned apps and a maximum of five recent apps; retain the clock outside the app strip.
-- Restore the original Library view position when switching back to Vanilla.
+- In Expanded mode, centre pinned apps in the Dock, keep up to five recent apps and the divider to their right, and place Library at the far right; retain the clock at the left.
+- Show the adjustable Dock-length slider only in Expanded mode; preserve pinned-app centring as the panel width changes.
+- Restore the original Library view position and stock sizing when switching back to Vanilla.
+- Add unconditional VrShell LSPosed load/attach markers and include them in copied diagnostics so missing injection is distinguishable from a native hook failure.
+- Mark intentional VrShell/SystemUX restarts initiated by Apply in logcat.
 - Expand transition diagnostics with watcher state, ELF table/relocation status, Zstandard decode counters, candidate resource length, and patch flags.
 
 ## 1.4.74
