@@ -1,3 +1,11 @@
+## 1.5.0
+
+- Add a persisted Vanilla / Expanded Dock layout selector with Russian and English labels.
+- Preserve Horizon's original Library position and Dock item order in Vanilla mode.
+- In Expanded mode, place Library at the right edge after pinned apps and a maximum of five recent apps; retain the clock outside the app strip.
+- Restore the original Library view position when switching back to Vanilla.
+- Expand transition diagnostics with watcher state, ELF table/relocation status, Zstandard decode counters, candidate resource length, and patch flags.
+
 ## 1.4.74
 
 - Keep VrShell transition processing on the direct post-Zstandard decode path; remove the unused FBCLAY replacement, asset interception, and recompression implementation.
