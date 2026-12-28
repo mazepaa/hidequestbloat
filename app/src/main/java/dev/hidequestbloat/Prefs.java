@@ -60,7 +60,7 @@ final class Prefs {
         return dockInset;
     }
 
-    static int dockPinLimit(Context c, int defaultValue) {
+    static int dockPinLimit(Context c) {
         refresh(c);
         return dockPinLimit;
     }

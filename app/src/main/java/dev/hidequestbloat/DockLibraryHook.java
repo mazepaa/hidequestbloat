@@ -462,7 +462,7 @@ private static int configuredDockPinLimit() {
     Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
     if (!(application instanceof android.content.Context)) return DEFAULT_DOCK_PIN_LIMIT;
     return NativeSettings.nativeClampDockPinLimit(
-            Prefs.dockPinLimit((android.content.Context) application, DEFAULT_DOCK_PIN_LIMIT));
+            Prefs.dockPinLimit((android.content.Context) application));
 }
 
 /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
