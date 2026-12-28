@@ -726,17 +726,17 @@ mod tests {
         let packages = [
             sv(b"com.example.pin"),
             sv(b""),
+            sv(b""),
             sv(b"com.example.r1"),
             sv(b"com.example.r2"),
             sv(b"com.example.r3"),
             sv(b"com.example.r4"),
             sv(b"com.example.r5"),
             sv(b"com.example.r6"),
-            sv(b""),
         ];
         let kinds = [
-            sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
-            sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
+            sv(b"APP"), sv(b"LIBRARY"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"),
+            sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
         ];
         let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 0);
         assert_eq!(pinned, 1);
@@ -749,22 +749,22 @@ mod tests {
         let packages = [
             sv(b"com.example.pin"),
             sv(b""),
+            sv(b""),
             sv(b"com.example.r1"),
             sv(b"com.example.r2"),
-            sv(b""),
             sv(b"com.example.r3"),
             sv(b"com.example.r4"),
             sv(b"com.example.r5"),
             sv(b"com.example.r6"),
         ];
         let kinds = [
-            sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
+            sv(b"APP"), sv(b"LIBRARY"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"),
             sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
         ];
         let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 5);
-        assert_eq!(order, [0, 1, 2, 3, 5, 6, 7, 4]);
+        assert_eq!(order, [0, 2, 3, 4, 5, 6, 7, 1]);
     }
 
     #[test]
