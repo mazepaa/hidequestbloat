@@ -196,6 +196,13 @@ mod tests {
     }
 
     #[test]
+    fn library_touch_slop_preserves_platform_scaling_and_fallback() {
+        assert_eq!(hqb_library_touch_slop(10.0, 2.0), 56.0);
+        assert_eq!(hqb_library_touch_slop(f32::NAN, 2.0), 28.0);
+        assert_eq!(hqb_library_touch_slop(10.0, 0.0), 28.0);
+    }
+
+    #[test]
     fn library_hidden_identifier_match_is_exact() {
         for value in [b"aui_bar_library".as_slice(),
                       b"AUI_BAR_LIBRARY".as_slice(),
