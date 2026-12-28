@@ -79,8 +79,10 @@ final class DockLibraryHook {
         if (nativeCoreLoaded) return;
         synchronized (DockLibraryHook.class) {
             if (nativeCoreLoaded) return;
+            XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_LOAD_BEGIN library=libvrshell_pathway.so abi=" + android.os.Build.SUPPORTED_ABIS[0]);
             System.loadLibrary("vrshell_pathway");
             nativeCoreLoaded = true;
+            XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_LOAD_OK library=libvrshell_pathway.so");
             LogGate.log(TAG + ": Rust dock core loaded in SystemUX");
         }
     }
@@ -90,6 +92,7 @@ final class DockLibraryHook {
         if (lpparam == null || !PKG_SYSTEMUX.equals(lpparam.packageName)) return;
         try {
             loadNativeCore();
+            XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_CORE_READY");
             hookLibraryClickListener();
             installNavigatorLibraryVisibilityFilter(lpparam.classLoader);
             installPinLimit(lpparam);
@@ -100,7 +103,12 @@ final class DockLibraryHook {
             installDynamicAppsViewModelFilter(lpparam.classLoader);
             installAdaptiveDockWidth(lpparam.classLoader);
             LogGate.log("DockLibraryHook installed");
-        } catch (Throwable t) { LogGate.log("DockLibraryHook install failed: " + t); }
+            XposedBridge.log(TAG + ": SYSTEMUX_DOCK_LIBRARY_HOOKS_COMPLETE nativeCoreLoaded=" + nativeCoreLoaded);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": SYSTEMUX_DOCK_LIBRARY_INSTALL_FAILED nativeCoreLoaded=" + nativeCoreLoaded
+                    + " error=" + android.util.Log.getStackTraceString(t));
+            LogGate.log("DockLibraryHook install failed: " + t);
+        }
     }
     static void apply(View decor, String pkg) {
         if (decor == null || !PKG_SYSTEMUX.equals(pkg)) return;
@@ -1779,6 +1787,10 @@ private static Class<?> libraryDispatchOwner(Class<?> viewClass) {
 
 private static void hookLibraryTouchLifecycle(final View library) {
     if (library == null) return;
+    if (!nativeCoreLoaded) {
+        XposedBridge.log(TAG + ": LIBRARY_TOUCH_HOOK_SKIPPED reason=native-core-not-loaded");
+        return;
+    }
     Class<?> owner = libraryDispatchOwner(library.getClass());
     if (owner == null) {
         LogGate.log(TAG + ": Library dispatchTouchEvent implementation not found");
