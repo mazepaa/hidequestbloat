@@ -323,6 +323,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     if (!(result instanceof java.util.List)) return;
                     java.util.List<?> source = (java.util.List<?>) result;
                     int layoutMode = configuredDockLayoutMode();
+                    int recentLimit = layoutMode == 1 ? configuredDockRecentLimit() : 5;
                     java.util.ArrayList<Object> working;
                     int queueSize = 0;
                     int queueAdded = 0;
@@ -478,6 +479,9 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             recentItems.clear();
                             queueAdded = 0;
                         }
+                        if (recentItems.size() > recentLimit) {
+                            recentItems.subList(recentLimit, recentItems.size()).clear();
+                        }
 
                         working = new java.util.ArrayList<>(pinnedItems.size()
                                 + recentItems.size() + navigationItems.size()
@@ -545,7 +549,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             + " queueAdded=" + queueAdded + " fullQueue=" + fullQueueRead
                             + " removed=" + (working.size() - keptCount)
                             + " layout=" + (layoutMode == 1 ? "expanded" : "vanilla")
-                            + " recentLimit=" + (layoutMode == 1 ? "5" : "unlimited");
+                            + " recentLimit=" + (layoutMode == 1 ? recentLimit : "unlimited");
                     if (!policy.equals(lastDockPolicyLog)) {
                         lastDockPolicyLog = policy;
                         LogGate.log(policy);
@@ -717,6 +721,8 @@ private static final String PIN_BINDER =
 private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
 private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
 private static volatile boolean dockPinLimitLoaded;
+private static volatile int cachedDockRecentLimit = 5;
+private static volatile boolean dockRecentLimitLoaded;
 private static volatile int cachedDockLayoutMode = -1;
 private static volatile int cachedDockLengthExtra;
 private static volatile boolean dockLengthLoaded;
@@ -733,6 +739,7 @@ static void setApplicationContext(Context context) {
 private static void refreshDockSettings() {
     cachedDockLayoutMode = -1;
     dockPinLimitLoaded = false;
+    dockRecentLimitLoaded = false;
     dockLengthLoaded = false;
     launcherAllowedLoaded = false;
 }
@@ -758,6 +765,18 @@ private static int configuredDockPinLimit() {
         }
     }
     return cachedDockPinLimit;
+}
+
+private static int configuredDockRecentLimit() {
+    if (!dockRecentLimitLoaded) {
+        Context context = systemContext;
+        if (context != null) {
+            cachedDockRecentLimit = Math.max(3, Math.min(5,
+                    Prefs.dockRecentLimit(context)));
+            dockRecentLimitLoaded = true;
+        }
+    }
+    return cachedDockRecentLimit;
 }
 
 /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
