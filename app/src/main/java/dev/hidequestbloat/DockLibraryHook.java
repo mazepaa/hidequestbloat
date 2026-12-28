@@ -32,6 +32,14 @@ final class DockLibraryHook {
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
     private static final int TAG_ADAPTIVE_GEOMETRY = 0x7ffa0209;
     private static final int TAG_LIBRARY_ANCHOR = 0x7ffa02a1;
+    private static final Map<ViewGroup, String> LIBRARY_POSITION_STATES =
+            Collections.synchronizedMap(new WeakHashMap<ViewGroup, String>());
+    private static final Map<View, Boolean> LIBRARY_ARMED_VIEWS =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> DOCK_FILTER_LOG_STATES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile String lastDockPolicyLog = "";
+    private static volatile String lastFilteredPinnedJson = "";
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(
                     new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
@@ -123,58 +131,72 @@ final class DockLibraryHook {
             LogGate.log("DockLibraryHook install failed: " + t);
         }
     }
+    /** Apply Dock structure independently of the optional Library gesture remap. */
+    static void applyDockLayout(View decor, String pkg) {
+        if (decor == null || !PKG_SYSTEMUX.equals(pkg)) return;
+        positionLibraryButton(decor);
+    }
+
     static void apply(View decor, String pkg) {
         if (decor == null || !PKG_SYSTEMUX.equals(pkg)) return;
         armLibraryButton(decor);
     }
 
-    private static void armLibraryButton(View decor) {
+    /** Keep Library last in Expanded and restore its stock index in Vanilla. */
+    private static void positionLibraryButton(View decor) {
         int id = libraryIdFor(decor.getContext());
-        if (id == 0) {
-            LogGate.log(TAG + ": Library resource id unavailable");
-            return;
-        }
+        if (id == 0) return;
         View library = decor.findViewById(id);
         if (library == null) return;
-        hookLibraryTouchLifecycle(library);
-        // Restore the long-press gesture of 1.4.55: the framework calls performLongClick
-        // after the long-press timeout, which our hook maps to the stock Library.
-        library.setLongClickable(true);
         android.view.ViewParent parentObject = library.getParent();
-        if (parentObject instanceof ViewGroup) {
-            ViewGroup parent = (ViewGroup) parentObject;
-            int before = parent.indexOfChild(library);
-            int count = parent.getChildCount();
-            if (before >= 0 && count > 0) {
-                Integer original;
-                synchronized (LIBRARY_ORIGINAL_POSITIONS) {
-                    original = LIBRARY_ORIGINAL_POSITIONS.get(parent);
-                    if (original == null) {
-                        original = before;
-                        LIBRARY_ORIGINAL_POSITIONS.put(parent, original);
-                    }
-                }
-                int target = configuredDockLayoutMode() == 1
-                        ? count - 1 : Math.min(original, count - 1);
-                if (before != target) {
-                    ViewGroup.LayoutParams layoutParams = library.getLayoutParams();
-                    parent.removeView(library);
-                    parent.addView(library, Math.min(target, parent.getChildCount()), layoutParams);
-                    parent.requestLayout();
-                    LogGate.log(TAG + ": Library position changed "
-                            + before + " -> " + parent.indexOfChild(library)
-                            + " mode=" + (configuredDockLayoutMode() == 1 ? "expanded" : "vanilla")
-                            + " parent=" + parent.getClass().getName());
-                } else {
-                    LogGate.log(TAG + ": Library position already correct mode="
-                            + (configuredDockLayoutMode() == 1 ? "expanded" : "vanilla")
-                            + " index=" + before + " children=" + count);
-                }
+        if (!(parentObject instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) parentObject;
+        int before = parent.indexOfChild(library);
+        int count = parent.getChildCount();
+        if (before < 0 || count == 0) return;
+        Integer original;
+        synchronized (LIBRARY_ORIGINAL_POSITIONS) {
+            original = LIBRARY_ORIGINAL_POSITIONS.get(parent);
+            if (original == null) {
+                original = before;
+                LIBRARY_ORIGINAL_POSITIONS.put(parent, original);
             }
-        } else {
-            LogGate.log(TAG + ": Library has no ViewGroup parent: "
-                    + (parentObject == null ? "null" : parentObject.getClass().getName()));
         }
+        int mode = configuredDockLayoutMode();
+        int target = mode == 1 ? count - 1 : Math.min(original, count - 1);
+        String state = mode + ":" + target + ":" + count;
+        if (before != target) {
+            ViewGroup.LayoutParams layoutParams = library.getLayoutParams();
+            parent.removeView(library);
+            parent.addView(library, Math.min(target, parent.getChildCount()), layoutParams);
+            parent.requestLayout();
+            state = mode + ":" + parent.indexOfChild(library) + ":" + parent.getChildCount();
+            LIBRARY_POSITION_STATES.put(parent, state);
+            LogGate.log(TAG + ": Library position changed " + before + " -> "
+                    + parent.indexOfChild(library) + " mode="
+                    + (mode == 1 ? "expanded" : "vanilla"));
+        } else {
+            String previous = LIBRARY_POSITION_STATES.put(parent, state);
+            if (!state.equals(previous)) {
+                LogGate.log(TAG + ": Library position already correct mode="
+                        + (mode == 1 ? "expanded" : "vanilla")
+                        + " index=" + before + " children=" + count);
+            }
+        }
+    }
+
+    /** Gesture hooks are installed only when hqb_library_remap is enabled. */
+    private static void armLibraryButton(View decor) {
+        int id = libraryIdFor(decor.getContext());
+        if (id == 0) return;
+        View library = decor.findViewById(id);
+        if (library == null) return;
+        synchronized (LIBRARY_ARMED_VIEWS) {
+            if (LIBRARY_ARMED_VIEWS.containsKey(library)) return;
+            LIBRARY_ARMED_VIEWS.put(library, Boolean.TRUE);
+        }
+        hookLibraryTouchLifecycle(library);
+        library.setLongClickable(true);
         LogGate.log(TAG + ": stock Library view armed id=" + id);
     }
 
@@ -190,7 +212,10 @@ private static void installDynamicPinFilter(ClassLoader cl) {
                 String filtered = filterPinnedJson((String) r);
                 if (filtered != null && !filtered.equals(r)) {
                     param.setResult(filtered);
-                    LogGate.log(TAG + ": dynamic pins filtered");
+                    if (!filtered.equals(lastFilteredPinnedJson)) {
+                        lastFilteredPinnedJson = filtered;
+                        LogGate.log(TAG + ": dynamic pins filtered");
+                    }
                 }
             }
         });
@@ -297,48 +322,124 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     Object result = param.getResult();
                     if (!(result instanceof java.util.List)) return;
                     java.util.List<?> source = (java.util.List<?>) result;
-                    String[] packages = new String[source.size()];
-                    String[] kinds = new String[source.size()];
-                    for (int i = 0; i < source.size(); i++) {
-                        Object item = source.get(i);
+                    int layoutMode = configuredDockLayoutMode();
+                    java.util.ArrayList<Object> working = new java.util.ArrayList<>(source);
+                    int queueSize = 0;
+                    int queueAdded = 0;
+                    boolean fullQueueRead = false;
+                    if (layoutMode == 1) {
+                        try {
+                            Object dynamicModel = XposedHelpers.getObjectField(param.thisObject, "A02");
+                            java.lang.reflect.Method allRecentMethod =
+                                    dynamicModel.getClass().getDeclaredMethod("A09");
+                            allRecentMethod.setAccessible(true);
+                            Object allRecentResult = allRecentMethod.invoke(dynamicModel);
+                            if (allRecentResult instanceof java.util.List) {
+                                fullQueueRead = true;
+                                java.util.List<?> allRecent = (java.util.List<?>) allRecentResult;
+                                queueSize = allRecent.size();
+                                java.util.HashSet<String> knownPackages = new java.util.HashSet<>();
+                                java.util.Set<Object> knownObjects =
+                                        java.util.Collections.newSetFromMap(
+                                                new java.util.IdentityHashMap<Object, Boolean>());
+                                for (Object item : working) {
+                                    String packageName = dynamicAdapterItemPackage(item);
+                                    if (packageName != null) knownPackages.add(packageName);
+                                    else knownObjects.add(item);
+                                }
+                                java.util.ArrayList<Object> candidates = new java.util.ArrayList<>();
+                                for (Object candidate : allRecent) {
+                                    if (!"APP".equals(dockItemKind(candidate))) continue;
+                                    String packageName = dynamicAdapterItemPackage(candidate);
+                                    if (packageName != null) {
+                                        if (HIDDEN_PINS.contains(packageName)
+                                                || !knownPackages.add(packageName)) continue;
+                                    } else if (!knownObjects.add(candidate)) {
+                                        continue;
+                                    }
+                                    candidates.add(candidate);
+                                }
+                                boolean hasDivider = false;
+                                int dividerInsertAt = working.size();
+                                for (int i = 0; i < working.size(); i++) {
+                                    String kind = dockItemKind(working.get(i));
+                                    if ("DIVIDER".equals(kind)) {
+                                        hasDivider = true;
+                                        break;
+                                    }
+                                    if (dividerInsertAt == working.size()
+                                            && ("LIBRARY".equals(kind)
+                                            || "NAVIGATION_ITEM".equals(kind))) {
+                                        dividerInsertAt = i;
+                                    }
+                                }
+                                if (!candidates.isEmpty() && !hasDivider) {
+                                    Object divider = XposedHelpers.getObjectField(param.thisObject, "A0F");
+                                    if (divider != null && "DIVIDER".equals(dockItemKind(divider))) {
+                                        working.add(dividerInsertAt, divider);
+                                    }
+                                }
+                                working.addAll(candidates);
+                                queueAdded = candidates.size();
+                            }
+                        } catch (Throwable t) {
+                            LogGate.log(TAG + ": full recent queue snapshot unavailable: " + t);
+                        }
+                    }
+                    String[] packages = new String[working.size()];
+                    String[] kinds = new String[working.size()];
+                    for (int i = 0; i < working.size(); i++) {
+                        Object item = working.get(i);
                         packages[i] = dynamicAdapterItemPackage(item);
                         kinds[i] = dockItemKind(item);
                     }
-
-                    // One Rust call filters, counts and stably moves Library to the right edge.
-                    // The returned indices address the original source list directly.
-                    int layoutMode = configuredDockLayoutMode();
                     int[] plan = nativePlanDockItems(packages, kinds, layoutMode);
                     if (plan == null || plan.length < 3 || plan[2] < 0
-                            || plan[2] > source.size() || plan.length != plan[2] + 3) {
+                            || plan[2] > working.size() || plan.length != plan[2] + 3) {
                         LogGate.log(TAG + ": Rust Dock planner returned an invalid result; source kept");
                         return;
                     }
-
                     int keptCount = plan[2];
                     dockPinnedCount = plan[0];
                     dockRecentCount = plan[1];
+                    dockFixedCount = 0;
+                    dockDividerCount = 0;
                     java.util.ArrayList<Object> ordered = new java.util.ArrayList<>(keptCount);
-                    boolean reordered = false;
                     for (int i = 0; i < keptCount; i++) {
                         int sourceIndex = plan[i + 3];
-                        if (sourceIndex < 0 || sourceIndex >= source.size()) {
+                        if (sourceIndex < 0 || sourceIndex >= working.size()) {
                             LogGate.log(TAG + ": Rust Dock planner returned an invalid source index; source kept");
                             return;
                         }
-                        if (sourceIndex != i) reordered = true;
-                        ordered.add(source.get(sourceIndex));
+                        String kind = kinds[sourceIndex];
+                        if ("LIBRARY".equals(kind) || "NAVIGATION_ITEM".equals(kind)) {
+                            dockFixedCount++;
+                        } else if ("DIVIDER".equals(kind)) {
+                            dockDividerCount++;
+                        }
+                        ordered.add(working.get(sourceIndex));
                     }
-                    if (keptCount != source.size() || reordered) param.setResult(ordered);
-
-                    LogGate.log(TAG + ": Rust Dock policy source=" + source.size()
-                            + " pinned=" + dockPinnedCount
-                            + " recent=" + dockRecentCount
-                            + " removed=" + (source.size() - keptCount)
+                    boolean changed = ordered.size() != source.size();
+                    if (!changed) {
+                        for (int i = 0; i < ordered.size(); i++) {
+                            if (ordered.get(i) != source.get(i)) {
+                                changed = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (changed) param.setResult(ordered);
+                    String policy = TAG + ": Rust Dock policy source=" + source.size()
+                            + " model=" + working.size() + " pinned=" + dockPinnedCount
+                            + " recent=" + dockRecentCount + " queue=" + queueSize
+                            + " queueAdded=" + queueAdded + " fullQueue=" + fullQueueRead
+                            + " removed=" + (working.size() - keptCount)
                             + " layout=" + (layoutMode == 1 ? "expanded" : "vanilla")
-                            + " libraryPosition=" + (layoutMode == 1 ? "right-edge" : "stock")
-                            + " reordered=" + reordered
-                            + " recentLimit=" + (layoutMode == 1 ? "5" : "unlimited"));
+                            + " recentLimit=" + (layoutMode == 1 ? "5" : "unlimited");
+                    if (!policy.equals(lastDockPolicyLog)) {
+                        lastDockPolicyLog = policy;
+                        LogGate.log(policy);
+                    }
                 } catch (Throwable t) {
                     XposedBridge.log(TAG + ": Rust Dock filter failed: " + t);
                     LogGate.log(TAG + ": Rust Dock filter failed: " + t);
@@ -382,8 +483,11 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
         String message = TAG + ": Rust DynamicAppsContentAdapter "
                 + ("adapter".equals(label) ? "" : label + " ")
                 + "items=" + source.size() + " hiddenRemoved=" + removed;
-        LogGate.log(message);
-        XposedBridge.log(message);
+        String previous = DOCK_FILTER_LOG_STATES.put(label, message);
+        if (!message.equals(previous)) {
+            LogGate.log(message);
+            XposedBridge.log(message);
+        }
     } catch (Throwable t) {
         String message = TAG + ": DynamicAppsContentAdapter "
                 + ("adapter".equals(label) ? "item filter" : label + " filter")
@@ -1190,7 +1294,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // are only a fallback when RecyclerView/its adapter is not available; taking max()
     // here can preserve stale slots after the adapter has removed items.
     int modelCount = dockPinnedCount + dockRecentCount
-            + (dockRecentCount > 0 ? 1 : 0) + 1;
+            + dockDividerCount + dockFixedCount;
     if (!adapterCountKnown) count = modelCount;
     if (adapterCount != lastLoggedAdapterCount || count != lastLoggedDockCount) {
         lastLoggedAdapterCount = adapterCount;
@@ -1456,6 +1560,8 @@ private static volatile boolean pinLimitLogged;
 // Counts are captured from the actual SystemUX pin store and recent-app model.
 private static volatile int dockPinnedCount;
 private static volatile int dockRecentCount;
+private static volatile int dockFixedCount;
+private static volatile int dockDividerCount;
 private static volatile int lastLoggedAdapterCount = Integer.MIN_VALUE;
 private static volatile int lastLoggedDockCount = Integer.MIN_VALUE;
 private static final java.util.Set<Class<?>> PIN_HOOKED =
