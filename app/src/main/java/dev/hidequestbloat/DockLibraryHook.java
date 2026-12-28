@@ -691,8 +691,13 @@ private static String filterPinnedJson(String json) {
         String[] packages = new String[arr.length()];
         for (int i = 0; i < arr.length(); i++) {
             org.json.JSONObject item = arr.optJSONObject(i);
-            packages[i] = item == null ? null
-                    : item.optString("appPackageName", item.optString("packageName", ""));
+            if (item == null) {
+                packages[i] = null;
+            } else {
+                String packageName = item.optString("appPackageName", "");
+                if (packageName.isEmpty()) packageName = item.optString("packageName", "");
+                packages[i] = packageName;
+            }
         }
 
         // JSON parsing and object preservation stay in Java; Rust applies the
