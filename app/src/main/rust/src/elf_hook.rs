@@ -412,7 +412,7 @@ unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
     // First scan is immediate for libraries loaded before LSPosed finished attaching.
     unsafe { dl_iterate_phdr(inspect_loaded_library, ptr::null_mut()) };
 
-    while !PATCHED.load(Ordering::Acquire) && fallback_round < 60 {
+    while !PATCHED.load(Ordering::Acquire) && fallback_round < 66 {
         let timeout = fallback_delay_ms(fallback_round);
         let mut descriptor = PollFd { fd, events: POLLIN, revents: 0 };
         let result = if fd >= 0 {
