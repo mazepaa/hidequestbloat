@@ -1472,6 +1472,21 @@ mod tests {
     }
 
     #[test]
+    fn particle_dispatch_keeps_wind_and_snowflakes_independent() {
+        let hidden = b"\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
+
+        let mut wind = particle_scene_fixture(true);
+        assert_eq!(unsafe { process_decoded(wind.as_mut_ptr(), wind.len(),
+            u32::from(TRANSITION_WIND)) }, PATCH_PARTICLES);
+        assert_eq!(wind.windows(hidden.len()).filter(|w| *w == hidden).count(), 1);
+
+        let mut snowflakes = particle_scene_fixture(true);
+        assert_eq!(unsafe { process_decoded(snowflakes.as_mut_ptr(), snowflakes.len(),
+            u32::from(TRANSITION_SNOWFLAKES)) }, PATCH_PARTICLES);
+        assert_eq!(snowflakes.windows(hidden.len()).filter(|w| *w == hidden).count(), 2);
+    }
+
+    #[test]
     fn transition_switches_leave_unselected_resource_types_untouched() {
         let mut particles = particle_scene_fixture(true);
         let before = particles.clone();
