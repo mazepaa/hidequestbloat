@@ -24,7 +24,7 @@
      final int appStart = Math.max(0, (targetPanel - contentPx) - Math.max(0, stripShift));
      boolean changed = false;
      if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
-@@ -1531,18 +1532,45 @@
+@@ -1531,18 +1532,52 @@
          apps.setTranslationX(0);
          changed = true;
      }
@@ -33,10 +33,17 @@
 -        libraryChild.setTranslationX(0);
 -        changed = true;
 +    // Stop DefaultItemAnimator from resetting Library translationX every bind.
++    // XposedHelpers stub has no callMethod — plain reflection only.
 +    try {
-+        Object animator = XposedHelpers.callMethod(apps, "getItemAnimator");
-+        if (animator != null) {
-+            XposedHelpers.callMethod(apps, "setItemAnimator", new Object[] { null });
++        java.lang.reflect.Method setAnim = null;
++        for (java.lang.reflect.Method m : apps.getClass().getMethods()) {
++            if ("setItemAnimator".equals(m.getName()) && m.getParameterTypes().length == 1) {
++                setAnim = m;
++                break;
++            }
++        }
++        if (setAnim != null) {
++            setAnim.invoke(apps, new Object[] { null });
 +            LogGate.log(TAG + ": adaptive Dock ItemAnimator cleared");
 +        }
 +    } catch (Throwable ignored) {}
