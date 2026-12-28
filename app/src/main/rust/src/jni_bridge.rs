@@ -714,4 +714,12 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeIsLi
 }
 
 #[no_mangle]
+pub unsafe extern "system" fn Java_dev_hidequestbloat_VrshellPathway_nativeNotifyLibraryLoad(
+    _env: *mut JNIEnv,
+    _class: jclass,
+) {
+    crate::elf_hook::notify_library_load();
+}
+
+#[no_mangle]
 pub extern "C" fn hqb_force_link_jni_bridge() {}
