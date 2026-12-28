@@ -406,20 +406,55 @@ unsafe extern "C" fn inspect_loaded_library(
 
 unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
     write_status(b"watcher_started\0");
-    for _ in 0..600 {
-        if PATCHED.load(Ordering::Acquire) {
-            return ptr::null_mut();
+    let fd = LOAD_EVENT_FD.load(Ordering::Acquire);
+    let mut fallback_round = 0u32;
+
+    // First scan is immediate for libraries loaded before LSPosed finished attaching.
+    unsafe { dl_iterate_phdr(inspect_loaded_library, ptr::null_mut()) };
+
+    while !PATCHED.load(Ordering::Acquire) && fallback_round < 60 {
+        let timeout = fallback_delay_ms(fallback_round);
+        let mut descriptor = PollFd { fd, events: POLLIN, revents: 0 };
+        let result = if fd >= 0 {
+            unsafe { poll(&mut descriptor, 1, timeout) }
+        } else {
+            -1
+        };
+
+        if result > 0 && (descriptor.revents & POLLIN) != 0 {
+            let mut value = 0u64;
+            unsafe { read(fd, (&mut value as *mut u64).cast(), core::mem::size_of::<u64>()) };
+            // Multiple concurrent library loads are coalesced by eventfd.
+        } else {
+            // Timeout/error fallback catches native dlopen paths not seen by Java hooks.
+            fallback_round = fallback_round.saturating_add(1);
         }
-        unsafe { dl_iterate_phdr(inspect_loaded_library, ptr::null_mut()) };
+
         if !PATCHED.load(Ordering::Acquire) {
-            unsafe { usleep(100_000) };
+            unsafe { dl_iterate_phdr(inspect_loaded_library, ptr::null_mut()) };
         }
     }
+
     if !PATCHED.load(Ordering::Acquire) {
         log_error(b"timed out waiting for libshell.so ZSTD_decompressDCtx\0");
         write_status(b"timeout_no_hooks\0");
     }
+
+    if fd >= 0 {
+        let _ = LOAD_EVENT_FD.compare_exchange(fd, -1, Ordering::AcqRel, Ordering::Acquire);
+        unsafe { close(fd) };
+    }
     ptr::null_mut()
+}
+
+pub fn notify_library_load() {
+    let fd = LOAD_EVENT_FD.load(Ordering::Acquire);
+    if fd < 0 { return; }
+    let value = 1u64;
+    unsafe {
+        // Nonblocking eventfd: EAGAIN means an earlier notification is already pending.
+        write(fd, (&value as *const u64).cast(), core::mem::size_of::<u64>());
+    }
 }
 
 pub fn set_logging(enabled: bool) {
