@@ -664,4 +664,40 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeScan
 }
 
 #[no_mangle]
+pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeDockItemKind(
+    env: *mut JNIEnv,
+    _class: jclass,
+    value: jstring,
+) -> jstring {
+    let kind = unsafe {
+        with_java_string(env, value, |data, len| {
+            crate::dock::classify_item_kind(core::slice::from_raw_parts(data, len))
+        })
+    }.flatten();
+    let Some(kind) = kind else {
+        return ptr::null_mut();
+    };
+    let api = unsafe { table(env) };
+    unsafe { (api.NewStringUTF.unwrap())(env, kind.as_ptr().cast()) }
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeShouldInspectDockObject(
+    env: *mut JNIEnv,
+    _class: jclass,
+    class_name: jstring,
+    is_container: jboolean,
+) -> jboolean {
+    let inspect = unsafe {
+        with_java_string(env, class_name, |data, len| {
+            crate::dock::should_inspect_class(
+                core::slice::from_raw_parts(data, len),
+                is_container != 0,
+            )
+        })
+    }.unwrap_or(false);
+    if inspect { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
 pub extern "C" fn hqb_force_link_jni_bridge() {}
