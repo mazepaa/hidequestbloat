@@ -58,7 +58,7 @@ final class DockItemMatcher {
     }
 
     private static boolean isLightning(String value) {
-        return value != null && DockLibraryHook.nativeIsLightningPackage(value);
+        return value != null && DockLibraryHook.nativeIsLightningPackageOrChild(value);
     }
 
     private static boolean containsLightning(Object owner, int depth, Set<Object> visited) {
