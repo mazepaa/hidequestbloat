@@ -70,6 +70,7 @@ std::atomic<int> g_mesh_patches{0};
 std::atomic<int> g_entry_patches{0};
 std::atomic<int> g_transition_patches{0};
 std::atomic<int> g_particle_patches{0};
+std::atomic<int> g_incomplete_reports{0};
 
 void write_status(const char* stage) {
     __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
@@ -126,7 +127,6 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
             std::strstr(info->dlpi_name, "libshell.so") == nullptr) return 0;
 
     g_library_seen.store(true, std::memory_order_relaxed);
-    write_status("libshell_found");
     const uintptr_t base = static_cast<uintptr_t>(info->dlpi_addr);
     const ElfW(Dyn)* dynamic = nullptr;
     for (ElfW(Half) i = 0; i < info->dlpi_phnum; ++i) {
@@ -219,8 +219,11 @@ int patch_relocations(dl_phdr_info* info, size_t, void*) {
         write_status("hooks_installed");
         LOGI("direct decoded-buffer hook installed");
     } else {
-        LOGE("libshell ZSTD hook incomplete: matched=%d patched=%d", matched, patched);
-        write_status("hook_incomplete");
+        const int report = g_incomplete_reports.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (report == 1 || report % 50 == 0) {
+            LOGE("libshell ZSTD hook incomplete: matched=%d patched=%d", matched, patched);
+            write_status("hook_incomplete");
+        }
     }
     return 1;
 }
