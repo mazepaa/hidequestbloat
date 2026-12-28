@@ -47,9 +47,9 @@ final class VrshellPathway {
     }
 
     /**
-     * Runtime's Java loading wrappers provide an immediate signal when a library is
-     * loaded through System.load/System.loadLibrary. Native dlopen callers may bypass
-     * these wrappers, so Rust retains a bounded adaptive fallback scan.
+     * Runtime's Java loading wrappers notify the native watcher after
+     * System.load/System.loadLibrary completes. An immediate ELF scan covers libraries
+     * loaded before LSPosed attached; subsequent discovery is event-driven, without polling.
      */
     private static void installLibraryLoadSignals() {
         if (loaderSignalsInstalled) return;
