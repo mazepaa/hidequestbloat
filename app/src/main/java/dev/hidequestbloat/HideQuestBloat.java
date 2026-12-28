@@ -70,22 +70,28 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
         if (!"com.oculus.vrshell".equals(lpparam.packageName)) return;
 
         try {
-            XposedBridge.log("HideQuestBloat: VRSHELL_ATTACH_HOOK_INSTALLING; process="
+            XposedBridge.log("HideQuestBloat: VRSHELL_STARTUP_HOOKS_INSTALLING; process="
                     + lpparam.processName);
-            java.util.Set<XC_MethodHook.Unhook> attachHooks =
-                    XposedBridge.hookAllMethods(Application.class, "attach", new XC_MethodHook() {
+            XC_MethodHook startupHook = new XC_MethodHook() {
                 private boolean initialized;
 
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     if (initialized) return;
+                    Context context = null;
+                    if (param.args != null && param.args.length > 0
+                            && param.args[0] instanceof Context) {
+                        context = (Context) param.args[0];
+                    } else if (param.thisObject instanceof Context) {
+                        context = (Context) param.thisObject;
+                    }
+                    if (context == null) return;
                     initialized = true;
                     try {
-                        Context context = (Context) param.args[0];
-                        XposedBridge.log("HideQuestBloat: VRSHELL_APPLICATION_ATTACH reached; process="
-                                + lpparam.processName);
+                        XposedBridge.log("HideQuestBloat: VRSHELL_APPLICATION_STARTUP reached; process="
+                                + lpparam.processName + "; method=" + param.method.getName());
                         LogGate.setContext(context);
-                        LogGate.log("Application.attach reached for " + lpparam.packageName
+                        LogGate.log("Application startup reached for " + lpparam.packageName
                                 + " process=" + lpparam.processName);
                         boolean animationEnabled = Prefs.vrShellAnimationEnabled(context);
                         boolean snowflakesDisabled = Prefs.vrShellSnowflakesDisabled(context);
@@ -100,17 +106,24 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                             LogGate.log("calling VrshellPathway.install");
                             VrshellPathway.install(context);
                         } else {
-                            LogGate.log("VrShell FBCLAY patch skipped: animation and all effects are stock");
+                            LogGate.log("VrShell transition hook skipped: animation and all effects are stock");
                         }
                     } catch (Throwable t) {
                         XposedBridge.log("HideQuestBloat: transition hook startup failed: " + t);
                     }
                 }
-            });
-            XposedBridge.log("HideQuestBloat: VRSHELL_ATTACH_HOOK_INSTALLED count="
-                    + (attachHooks == null ? 0 : attachHooks.size()));
+            };
+            java.util.Set<XC_MethodHook.Unhook> attachHooks =
+                    XposedBridge.hookAllMethods(Application.class, "attach", startupHook);
+            // Some Android builds may bypass the expected attach callback; onCreate is
+            // a second, still-early lifecycle signal before VrShell activities are started.
+            java.util.Set<XC_MethodHook.Unhook> createHooks =
+                    XposedBridge.hookAllMethods(Application.class, "onCreate", startupHook);
+            XposedBridge.log("HideQuestBloat: VRSHELL_STARTUP_HOOKS_INSTALLED attach="
+                    + (attachHooks == null ? 0 : attachHooks.size())
+                    + " onCreate=" + (createHooks == null ? 0 : createHooks.size()));
         } catch (Throwable t) {
-            XposedBridge.log("HideQuestBloat: could not attach VrShell transition hook: " + t);
+            XposedBridge.log("HideQuestBloat: could not install VrShell startup hooks: " + t);
         }
     }
 }
