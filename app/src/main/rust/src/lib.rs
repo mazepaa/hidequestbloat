@@ -803,16 +803,18 @@ mod tests {
         let base = hqb_compute_dock_layout(64, 15, 0, 100, 0, 10, 5, 3600);
         assert_eq!(base.content_width, 960);
         assert_eq!(base.panel_width, 1528);
-        assert_eq!(base.center_shift, 248);
+        assert_eq!(base.center_shift, 124);
 
         let wider = hqb_compute_dock_layout(64, 15, 0, 100, 200, 10, 5, 3600);
         assert_eq!(wider.panel_width, 1728);
+        assert_eq!(wider.center_shift, 224);
         let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -200, 10, 5, 3600);
         assert_eq!(narrower.panel_width, 1328);
-        assert_eq!(narrower.center_shift, 48);
+        assert_eq!(narrower.center_shift, 24);
         // The ten pinned tiles remain centred while the five recent tiles and divider
         // stay on their right, even when the Dock length is reduced.
-        assert_eq!(base.center_shift + 640, (base.panel_width - 640) / 2 + 640);
+        assert_eq!(base.panel_width - base.content_width - base.center_shift,
+            (base.panel_width - 640) / 2);
     }
 
 
