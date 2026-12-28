@@ -27,7 +27,7 @@ final class DiagnosticsCollector {
     private static final String SCRIPT =
             "LOGDIR=/data/adb/lspd/log\n"
             + "echo '=== HQB PATHWAY ==='\n"
-            + "for f in /data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log /data/user/0/com.meta.environment.prod.nuxd/files/hidequestbloat-pathway.log; do\n"
+            + "for f in /data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log; do\n"
             + "  if [ -r \"$f\" ]; then echo \"-- $(basename \"$f\") --\"; tail -n 16 \"$f\"; else echo \"-- missing: $(basename \"$f\") --\"; fi\n"
             + "done\n"
             + "echo '=== PROCESS DEATHS ==='\n"
