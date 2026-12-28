@@ -50,12 +50,6 @@ final class DockItemMatcher {
         return readStringField(app, "packageName");
     }
 
-    /** Returns the canonical launcher marker only when the item represents Lightning. */
-    static String lightningPackage(Object item) {
-        String packageName = packageName(item);
-        return isLightning(packageName) ? LIGHTNING : null;
-    }
-
     private static Method[] packageAccessors(Class<?> type) {
         Method[] cached = PACKAGE_ACCESSORS.get(type);
         if (cached != null) return cached;
