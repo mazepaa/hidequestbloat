@@ -417,10 +417,10 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeIsHiddenPackage(JNIEnv* env, jclas
     if (input == nullptr) return JNI_FALSE;
     const char* chars = env->GetStringUTFChars(input, nullptr);
     if (chars == nullptr) return JNI_FALSE;
-    const std::string value(chars);
+    const bool hidden = hqb_is_hidden_package(
+            reinterpret_cast<const uint8_t*>(chars), std::strlen(chars)) != 0;
     env->ReleaseStringUTFChars(input, chars);
-    return hqb_is_hidden_package(reinterpret_cast<const uint8_t*>(value.data()), value.size())
-            ? JNI_TRUE : JNI_FALSE;
+    return hidden ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -428,10 +428,10 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeContainsHiddenPackage(JNIEnv* env,
     if (input == nullptr) return JNI_FALSE;
     const char* chars = env->GetStringUTFChars(input, nullptr);
     if (chars == nullptr) return JNI_FALSE;
-    const std::string value(chars);
+    const bool contains = hqb_contains_hidden_package(
+            reinterpret_cast<const uint8_t*>(chars), std::strlen(chars)) != 0;
     env->ReleaseStringUTFChars(input, chars);
-    return hqb_contains_hidden_package(reinterpret_cast<const uint8_t*>(value.data()), value.size())
-            ? JNI_TRUE : JNI_FALSE;
+    return contains ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -439,10 +439,10 @@ Java_dev_hidequestbloat_DockLibraryHook_nativeIsLightningPackage(JNIEnv* env, jc
     if (input == nullptr) return JNI_FALSE;
     const char* chars = env->GetStringUTFChars(input, nullptr);
     if (chars == nullptr) return JNI_FALSE;
-    const std::string value(chars);
+    const bool lightning = hqb_is_lightning_package(
+            reinterpret_cast<const uint8_t*>(chars), std::strlen(chars)) != 0;
     env->ReleaseStringUTFChars(input, chars);
-    return hqb_is_lightning_package(reinterpret_cast<const uint8_t*>(value.data()), value.size())
-            ? JNI_TRUE : JNI_FALSE;
+    return lightning ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jbooleanArray JNICALL
