@@ -471,7 +471,8 @@ public class SettingsActivity extends Activity {
 
     /** Restarts VrShell so its direct transition hooks are attached to the new process. */
     private boolean restartVrShell() {
-        // Stop and explicitly relaunch the shell activity; the headset session stays active.
+        // This is an intentional force-stop/relaunch, not a spontaneous VrShell crash.
+        android.util.Log.i("HideQuestBloat/Apply", "requesting explicit VrShell force-stop/relaunch");
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c",
@@ -480,8 +481,13 @@ public class SettingsActivity extends Activity {
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
                     .start();
-            return process.waitFor(8, TimeUnit.SECONDS) && process.exitValue() == 0;
+            boolean completed = process.waitFor(8, TimeUnit.SECONDS);
+            int exitCode = completed ? process.exitValue() : -1;
+            android.util.Log.i("HideQuestBloat/Apply", "VrShell restart completed="
+                    + completed + " exitCode=" + exitCode);
+            return completed && exitCode == 0;
         } catch (Throwable t) {
+            android.util.Log.e("HideQuestBloat/Apply", "VrShell restart failed", t);
             return false;
         } finally {
             if (process != null) process.destroy();
@@ -496,6 +502,7 @@ public class SettingsActivity extends Activity {
      * explicit launch or fixed sleep is needed.
      */
     private boolean restartSystemUx() {
+        android.util.Log.i("HideQuestBloat/Apply", "requesting explicit SystemUX process restart");
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c",
@@ -505,8 +512,13 @@ public class SettingsActivity extends Activity {
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
                     .start();
-            return process.waitFor(8, TimeUnit.SECONDS) && process.exitValue() == 0;
+            boolean completed = process.waitFor(8, TimeUnit.SECONDS);
+            int exitCode = completed ? process.exitValue() : -1;
+            android.util.Log.i("HideQuestBloat/Apply", "SystemUX restart completed="
+                    + completed + " exitCode=" + exitCode);
+            return completed && exitCode == 0;
         } catch (Throwable t) {
+            android.util.Log.e("HideQuestBloat/Apply", "SystemUX restart failed", t);
             return false;
         } finally {
             if (process != null) process.destroy();
