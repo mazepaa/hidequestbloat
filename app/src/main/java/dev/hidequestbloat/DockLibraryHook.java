@@ -69,7 +69,9 @@ final class DockLibraryHook {
     private static native int[] nativeOrderDockItems(String[] itemKinds);
     private static native boolean nativeIsHiddenPackage(String packageName);
     private static native boolean nativeContainsHiddenPackage(String text);
-    private static native boolean nativeIsLightningPackage(String packageName);
+    static native boolean nativeIsLightningPackage(String packageName);
+    private static native String nativeDockItemKind(String value);
+    static native boolean nativeShouldInspectDockObject(String className, boolean isContainer);
     private static native int nativeClampDockPinLimit(int value);
     private static native int nativeClampDockLength(int value);
     private static native String[] nativeScanPinDex(byte[] dex, String targetDescriptor);
@@ -460,10 +462,8 @@ private static String dockItemKind(Object item) {
             Object value = field.get(item);
             if (value == null) continue;
             String text = value instanceof Enum ? ((Enum<?>) value).name() : value.toString();
-            if ("APP".equals(text) || "LIBRARY".equals(text)
-                    || "NAVIGATION_ITEM".equals(text) || "DIVIDER".equals(text)) {
-                return text;
-            }
+            String kind = nativeDockItemKind(text);
+            if (kind != null) return kind;
         } catch (Throwable ignored) { }
     }
     return null;
