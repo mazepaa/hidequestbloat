@@ -4,7 +4,6 @@ import android.view.View;
 
 /** Hides the profile avatar while preserving the original status-pill width and inset. */
 final class ProfileHook {
-    private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int VISIBILITY = View.GONE;
     private static final int FALLBACK_INSET_DP = 10;
     private static final String[] IDS = {"profile_button", "profile_button_hit_target"};
@@ -14,12 +13,8 @@ final class ProfileHook {
         if (decor == null) return;
         View status = findStatus(decor, pkg);
         if (status != null) {
-            Object saved = status.getTag(TAG_STATUS_WIDTH);
-            if (saved instanceof Integer) setWidth(status, (Integer) saved);
-            else if (status.getWidth() > 0) {
-                status.setTag(TAG_STATUS_WIDTH, status.getWidth());
-                setWidth(status, status.getWidth());
-            }
+            // Keep the SystemStatusView under Horizon's own measurement. Pinning the first
+            // non-zero width can preserve a transient pre-layout width and clip the avatar.
             applyClockInset(status);
         }
         View photo = find(decor, pkg, "profile_photo");
@@ -75,11 +70,5 @@ final class ProfileHook {
         try {
             if (view.getVisibility() != VISIBILITY) view.setVisibility(VISIBILITY);
         } catch (Throwable t) { LogGate.log("ProfileHook: hide " + name + " failed: " + t); }
-    }
-    private static void setWidth(View view, int width) {
-        try {
-            android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
-            if (lp != null && lp.width != width) { lp.width = width; view.setLayoutParams(lp); }
-        } catch (Throwable t) { LogGate.log("ProfileHook: width pin failed: " + t); }
     }
 }
