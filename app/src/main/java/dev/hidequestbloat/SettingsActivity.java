@@ -469,8 +469,7 @@ public class SettingsActivity extends Activity {
 
     /** Restarts VrShell so its direct transition hooks are attached to the new process. */
     private boolean restartVrShell() {
-        // Killing the shell restarts it through the shell service; the headset itself
-        // stays up, so the user keeps their session and no module switch changes.
+        // Stop and explicitly relaunch the shell activity; the headset session stays active.
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c",
@@ -498,7 +497,8 @@ public class SettingsActivity extends Activity {
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c",
-                    "pids=\"$(pidof 'com.oculus.systemux:SystemUX') $(pidof com.oculus.systemux)\"; "
+                    "pids=\"$(pidof 'com.oculus.systemux:SystemUX' 2>/dev/null; "
+                            + "pidof com.oculus.systemux 2>/dev/null)\"; "
                             + "[ -z \"$pids\" ] || kill -9 $pids")
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
