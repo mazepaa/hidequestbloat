@@ -2022,13 +2022,17 @@ private static void hookPinMax(Class<?> impl) {
                     }
                     if (visible.size() != list.size()) {
                         try {
-                            // Remove excluded entries individually; never empty and re-fill the pin store.
-                            java.util.Set<Object> keep = java.util.Collections.newSetFromMap(
-                                    new java.util.IdentityHashMap<Object, Boolean>());
-                            keep.addAll(visible);
+                            // Remove excluded entries in order. Count occurrences, not object identities:
+                            // Horizon may repeat the same adapter object in its snapshot.
+                            int kept = 0;
                             java.util.Iterator<?> iterator = list.iterator();
                             while (iterator.hasNext()) {
-                                if (!keep.contains(iterator.next())) iterator.remove();
+                                Object item = iterator.next();
+                                if (kept >= limit || isHiddenPin(item)) {
+                                    iterator.remove();
+                                } else {
+                                    kept++;
+                                }
                             }
                         } catch (Throwable immutableResult) {
                             // Some firmware builds expose a read-only pin snapshot.
