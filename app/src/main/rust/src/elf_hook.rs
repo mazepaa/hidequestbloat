@@ -144,7 +144,7 @@ fn write_status(stage: &'static [u8]) {
             4,
             LOG_STATUS_TAG.as_ptr().cast(),
             b"HideQuestBloat/Pathway: NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d decode_hook=%d\0".as_ptr().cast(),
-            stage.as_ptr().cast(),
+            stage.as_ptr().cast::<c_char>(),
             i32::from(LIBRARY_SEEN.load(Ordering::Relaxed)),
             IMPORTS_SEEN.load(Ordering::Relaxed) as i32,
             SLOTS_PATCHED.load(Ordering::Relaxed) as i32,
@@ -197,7 +197,6 @@ unsafe fn make_slot_writable(slot: *mut usize) -> bool {
     if unsafe { mprotect(page as *mut c_void, page_size, PROT_READ | PROT_WRITE) } != 0 {
         return false;
     }
-    let original = ORIGINAL_DECOMPRESS.load(Ordering::Acquire);
     let replacement = zstd_decompress_hook as usize;
     unsafe { slot.write(replacement) };
     // Match the existing RELRO restoration behavior.
