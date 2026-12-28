@@ -12,11 +12,14 @@ import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Identifies Lightning Launcher in Horizon OS dynamic dock item models. */
 final class DockItemMatcher {
     private static final String LIGHTNING = "com.threethan.launcher";
     private static final int MAX_SCAN_DEPTH = 4;
+    private static final ConcurrentHashMap<Class<?>, Field[]> SCAN_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method[]> PACKAGE_ACCESSORS = new ConcurrentHashMap<>();
 
     private DockItemMatcher() {}
 
@@ -24,21 +27,13 @@ final class DockItemMatcher {
     static String lightningPackage(Object item) {
         if (item == null) return null;
 
-        // A03 is the package accessor on Horizon's X.0h3 navigator item base.
-        // It is not guaranteed to be public: getMethod() silently missed
-        // package-private/protected overrides in some obfuscated model variants.
-        for (Class<?> cls = item.getClass();
-             cls != null && cls != Object.class;
-             cls = cls.getSuperclass()) {
+        // Cache the accessor chain per runtime class; RecyclerView repeatedly sees the same model types.
+        for (Method method : packageAccessors(item.getClass())) {
             try {
-                Method method = cls.getDeclaredMethod("A03");
-                method.setAccessible(true);
                 Object result = method.invoke(item);
                 if (result instanceof String && isLightning((String) result)) {
                     return LIGHTNING;
                 }
-            } catch (NoSuchMethodException ignored) {
-                // Check the next superclass.
             } catch (Throwable ignored) {
                 // A broken accessor must not prevent the field-based fallbacks.
             }
@@ -57,6 +52,53 @@ final class DockItemMatcher {
         return null;
     }
 
+    private static Method[] packageAccessors(Class<?> type) {
+        Method[] cached = PACKAGE_ACCESSORS.get(type);
+        if (cached != null) return cached;
+        java.util.ArrayList<Method> methods = new java.util.ArrayList<>(2);
+        for (Class<?> cls = type; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
+            if (isPlatformClass(cls)) break;
+            try {
+                Method method = cls.getDeclaredMethod("A03");
+                method.setAccessible(true);
+                methods.add(method);
+            } catch (NoSuchMethodException ignored) {
+            } catch (Throwable ignored) {
+                // Continue through the hierarchy if one obfuscated variant is inaccessible.
+            }
+        }
+        Method[] resolved = methods.toArray(new Method[0]);
+        Method[] previous = PACKAGE_ACCESSORS.putIfAbsent(type, resolved);
+        return previous == null ? resolved : previous;
+    }
+
+    private static Field[] scanFields(Class<?> type) {
+        Field[] cached = SCAN_FIELDS.get(type);
+        if (cached != null) return cached;
+        java.util.ArrayList<Field> fields = new java.util.ArrayList<>(8);
+        for (Class<?> cls = type; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
+            if (isPlatformClass(cls)) break;
+            for (Field field : cls.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
+                try {
+                    field.setAccessible(true);
+                    fields.add(field);
+                } catch (Throwable ignored) {
+                    // Cache only fields that can actually be read.
+                }
+            }
+        }
+        Field[] resolved = fields.toArray(new Field[0]);
+        Field[] previous = SCAN_FIELDS.putIfAbsent(type, resolved);
+        return previous == null ? resolved : previous;
+    }
+
+    private static boolean isPlatformClass(Class<?> type) {
+        String name = type.getName();
+        return name.startsWith("android.") || name.startsWith("java.")
+                || name.startsWith("javax.") || name.startsWith("kotlin.");
+    }
+
     private static boolean isLightning(String value) {
         return value != null && DockLibraryHook.nativeIsLightningPackageOrChild(value);
     }
@@ -70,30 +112,20 @@ final class DockItemMatcher {
         String platformPackage = packageFromPlatformObject(owner);
         if (isLightning(platformPackage)) return true;
 
-        for (Class<?> cls = owner.getClass();
-             cls != null && cls != Object.class;
-             cls = cls.getSuperclass()) {
-            String name = cls.getName();
-            if (name.startsWith("android.") || name.startsWith("java.")
-                    || name.startsWith("javax.") || name.startsWith("kotlin.")) break;
-
-            for (Field field : cls.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
-                try {
-                    field.setAccessible(true);
-                    Object value = field.get(owner);
-                    if (value instanceof String) {
-                        if (isLightning((String) value)) return true;
-                    } else if (shouldInspect(value)) {
-                        if (containsLightning(value, depth + 1, visited)) return true;
-                    } else if (value instanceof ComponentName || value instanceof Intent
-                            || value instanceof ActivityInfo || value instanceof ApplicationInfo
-                            || value instanceof ResolveInfo) {
-                        if (isLightning(packageFromPlatformObject(value))) return true;
-                    }
-                } catch (Throwable ignored) {
-                    // Hidden/API-restricted fields are skipped; other fields are still checked.
+        for (Field field : scanFields(owner.getClass())) {
+            try {
+                Object value = field.get(owner);
+                if (value instanceof String) {
+                    if (isLightning((String) value)) return true;
+                } else if (shouldInspect(value)) {
+                    if (containsLightning(value, depth + 1, visited)) return true;
+                } else if (value instanceof ComponentName || value instanceof Intent
+                        || value instanceof ActivityInfo || value instanceof ApplicationInfo
+                        || value instanceof ResolveInfo) {
+                    if (isLightning(packageFromPlatformObject(value))) return true;
                 }
+            } catch (Throwable ignored) {
+                // Hidden/API-restricted fields are skipped; other fields are still checked.
             }
         }
         return false;
