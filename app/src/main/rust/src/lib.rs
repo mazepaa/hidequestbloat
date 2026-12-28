@@ -176,7 +176,6 @@ pub unsafe extern "C" fn hqb_patch_transition_scene(data: *mut u8, len: usize) -
     0
 }
 
-#[no_mangle]
 #[derive(Clone, Copy)]
 struct NumericPatch {
     start: usize,
@@ -185,6 +184,7 @@ struct NumericPatch {
 
 /// Hide the 18 upper-cloud mesh transforms in the dedicated Quest 3S scene block.
 /// Shared sky meshes and the three-dot transition dome are deliberately untouched.
+#[no_mangle]
 pub unsafe extern "C" fn hqb_patch_upper_clouds_scene(data: *mut u8, len: usize) -> i32 {
     if data.is_null() || len != 27_208 { return -1; }
     let bytes = unsafe { slice::from_raw_parts_mut(data, len) };
@@ -268,6 +268,7 @@ pub unsafe extern "C" fn hqb_patch_upper_clouds_scene(data: *mut u8, len: usize)
     0
 }
 
+#[no_mangle]
 pub unsafe extern "C" fn hqb_patch_particle_effects(
     data: *mut u8,
     len: usize,
