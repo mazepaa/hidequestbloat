@@ -1,0 +1,107 @@
+--- a/app/src/main/java/dev/hidequestbloat/DockLibraryHook.java
++++ b/app/src/main/java/dev/hidequestbloat/DockLibraryHook.java
+@@ -14,6 +14,7 @@
+ import android.view.View;
+ import android.view.ViewConfiguration;
+ import android.view.ViewGroup;
++import android.view.ViewParent;
+ import android.view.ViewTreeObserver;
+ import java.lang.ref.WeakReference;
+ import java.util.*;
+@@ -1511,11 +1512,11 @@
+                 new DockGeometryCache(geometryKey, contentPx, targetPanel, stripShift,
+                         libraryShift));
+     }
+-    // Expanded geometry without translationX tricks:
++    // Expanded geometry (no PreDraw / LibraryAnchor):
+     // 1) widen the strip to the computed panel width
+-    // 2) centre the content with paddingLeft
+-    // 3) Library stays the last adapter item (Rust plan) — rightmost visible icon
+-    // No LibraryAnchor / per-frame translationX: RecyclerView owns child transforms.
++    // 2) padLeft = app_start so the app row is centred between clock and Library
++    // 3) one-shot translationX = library_shift pins Library to panel - edgeInset
++    // ItemAnimator is cleared so RecyclerView does not zero translationX on bind/move.
+     final int appStart = Math.max(0, (targetPanel - contentPx) - Math.max(0, stripShift));
+     boolean changed = false;
+     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
+@@ -1531,18 +1532,45 @@
+         apps.setTranslationX(0);
+         changed = true;
+     }
+-    // Drop any stale translation left by older builds so the Library is not off-screen.
+-    if (libraryChild != null && Math.abs(libraryChild.getTranslationX()) > 0.5f) {
+-        libraryChild.setTranslationX(0);
+-        changed = true;
++    // Stop DefaultItemAnimator from resetting Library translationX every bind.
++    try {
++        Object animator = XposedHelpers.callMethod(apps, "getItemAnimator");
++        if (animator != null) {
++            XposedHelpers.callMethod(apps, "setItemAnimator", new Object[] { null });
++            LogGate.log(TAG + ": adaptive Dock ItemAnimator cleared");
++        }
++    } catch (Throwable ignored) {}
++    // If Library is not a direct child of DynamicAppsView, look one level up (BarView).
++    if (libraryChild == null && libraryId != 0) {
++        ViewParent p = apps.getParent();
++        if (p instanceof ViewGroup) {
++            ViewGroup parent = (ViewGroup) p;
++            for (int i = 0, n = parent.getChildCount(); i < n; i++) {
++                View child = parent.getChildAt(i);
++                if (child != null && child.getId() == libraryId) {
++                    libraryChild = child;
++                    break;
++                }
++            }
++        }
++    }
++    // Pin Library to the right edge. Re-apply when shift drifts (adapter rebinds).
++    if (libraryChild != null && libraryShift >= 0) {
++        float desired = libraryShift;
++        if (Math.abs(libraryChild.getTranslationX() - desired) > 0.5f) {
++            libraryChild.setTranslationX(desired);
++            changed = true;
++        }
+     }
+     if (changed) {
+         apps.requestLayout();
+         LogGate.log(TAG + ": adaptive Dock content=" + contentPx
+                 + " panel=" + targetPanel + " stripShift=" + stripShift
++                + " libraryShift=" + libraryShift
+                 + " libraryWidth=" + libraryWidth
+                 + " edgeInset=" + edgeInset + " items=" + count
+                 + " padLeft=" + apps.getPaddingLeft()
++                + " libTx=" + (libraryChild != null ? libraryChild.getTranslationX() : -1)
+                 + " davW=" + apps.getWidth());
+     }
+     requestOuterPanelResize(apps, targetPanel);
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -21,8 +21,8 @@
+         applicationId "dev.hidequestbloat"
+         minSdk 31
+         targetSdk 36
+-        versionCode 169
+-        versionName "1.5.20"
++        versionCode 170
++        versionName "1.5.21"
+         resConfigs "en", "ru"
+         ndk { abiFilters 'arm64-v8a' }
+     }
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,15 @@
++## 1.5.21
++
++### Dock Expanded layout restored (no LibraryAnchor)
++- Re-apply Rust `library_shift` as a **one-shot** `translationX` on the Library child so it sits at the panel's right edge with the clock inset.
++- Clear RecyclerView `ItemAnimator` so rebinds no longer zero that translation (root cause of the old PreDraw/LibraryAnchor loop).
++- Discover Library as a DynamicAppsView child or as a BarView sibling when needed.
++- Keep narrow `isLibraryView` click gating from 1.5.20 (non-app buttons stay clickable).
++- Vanilla still clears padding/translation via `clearExpandedGeometry`.
++
++### Unchanged
++- Pinned limit 3–10, recent limit 3–5, adaptive panel width, stock Library on long-press, Lightning remap.
++
+ ## 1.5.20
+ 
+ - Dock: remove LibraryAnchor and per-frame translationX; Library stays the last Expanded item via the Rust plan and is no longer pushed off-screen.
