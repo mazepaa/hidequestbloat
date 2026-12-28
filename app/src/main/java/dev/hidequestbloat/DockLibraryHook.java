@@ -1168,6 +1168,12 @@ private static void releaseResizeSession(Activity activity) {
 private static boolean requestOuterPanelResize(android.view.ViewGroup apps, int targetPanelWidth) {
     Activity activity = findActivity(apps.getContext());
     if (activity == null || activity.getWindow() == null) return false;
+    View decor = activity.getWindow().getDecorView();
+    int currentWidth = decor.getWidth();
+    int currentHeight = decor.getHeight();
+    if (currentWidth <= 0 || currentHeight <= 0) return false;
+    // The panel may already have the requested size even when ResizeIPC is unavailable.
+    if (Math.abs(currentWidth - targetPanelWidth) <= 2) return true;
     ResizeSession session;
     synchronized (RESIZE_SESSIONS) {
         session = RESIZE_SESSIONS.get(activity);
@@ -1179,12 +1185,7 @@ private static boolean requestOuterPanelResize(android.view.ViewGroup apps, int 
         }
     }
     if (session == null) return false;
-    View decor = activity.getWindow().getDecorView();
-    int currentWidth = decor.getWidth();
-    int currentHeight = decor.getHeight();
-    if (currentWidth <= 0 || currentHeight <= 0) return false;
     session.appsView = new java.lang.ref.WeakReference<ViewGroup>(apps);
-    if (Math.abs(currentWidth - targetPanelWidth) <= 2) return true;
     Object baseHeight = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT);
     if (!(baseHeight instanceof Integer)) {
         decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
@@ -1444,14 +1445,11 @@ private static final class DockGeometryCache {
     final int contentWidth;
     final int panelWidth;
     final int stripShift;
-    final int libraryShift;
-    DockGeometryCache(long key, int contentWidth, int panelWidth, int stripShift,
-            int libraryShift) {
+    DockGeometryCache(long key, int contentWidth, int panelWidth, int stripShift) {
         this.key = key;
         this.contentWidth = contentWidth;
         this.panelWidth = panelWidth;
         this.stripShift = stripShift;
-        this.libraryShift = libraryShift;
     }
 }
 
@@ -1625,26 +1623,22 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     final int contentPx;
     final int targetPanel;
     final int stripShift;
-    final int libraryShift;
     if (cachedGeometry instanceof DockGeometryCache
             && ((DockGeometryCache) cachedGeometry).key == geometryKey) {
         DockGeometryCache cached = (DockGeometryCache) cachedGeometry;
         contentPx = cached.contentWidth;
         targetPanel = cached.panelWidth;
         stripShift = cached.stripShift;
-        libraryShift = cached.libraryShift;
     } else {
         int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
                 statusRight, extraWidth, dockPinnedCount, dockRecentCount, libraryWidth,
                 edgeInset);
-        if (geometry == null || geometry.length < 4) return;
+        if (geometry == null || geometry.length < 3) return;
         contentPx = geometry[0];
         targetPanel = geometry[1];
         stripShift = geometry[2];
-        libraryShift = geometry[3];
         apps.setTag(TAG_ADAPTIVE_GEOMETRY,
-                new DockGeometryCache(geometryKey, contentPx, targetPanel, stripShift,
-                        libraryShift));
+                new DockGeometryCache(geometryKey, contentPx, targetPanel, stripShift));
     }
     // Do not resize the inner strip until the independently hosted BarView has accepted
     // the same width. Otherwise the strip can cover the sibling Library/status controls.
@@ -1657,8 +1651,9 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         apps.setPadding(appStart, apps.getPaddingTop(), 0, apps.getPaddingBottom());
         changed = true;
     }
-    if (appsLp.width != targetPanel) {
-        appsLp.width = targetPanel;
+    int targetAppsWidth = Math.max(0, targetPanel - apps.getLeft());
+    if (appsLp.width != targetAppsWidth) {
+        appsLp.width = targetAppsWidth;
         apps.setLayoutParams(appsLp);
         changed = true;
     }
@@ -1681,7 +1676,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         apps.requestLayout();
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
-                + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth
+                + " libraryWidth=" + libraryWidth
                 + " edgeInset=" + edgeInset + " items=" + count
                 + " padLeft=" + apps.getPaddingLeft()
                 + " libTx=" + (libraryChild == null ? -1 : libraryChild.getTranslationX())
