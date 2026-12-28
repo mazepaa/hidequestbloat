@@ -386,6 +386,13 @@ private static String dynamicAdapterItemPackage(Object item) {
  */
 private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Field[]>
         DOCK_KIND_FIELDS = new java.util.concurrent.ConcurrentHashMap<>();
+private static final String[] DOCK_KIND_FIELD_NAMES = {"A00", "A08"};
+private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Method>
+        RECYCLER_ADAPTER_GETTERS = new java.util.concurrent.ConcurrentHashMap<>();
+private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Field>
+        RECYCLER_ADAPTER_FIELDS = new java.util.concurrent.ConcurrentHashMap<>();
+private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Method>
+        RECYCLER_ITEM_COUNT_METHODS = new java.util.concurrent.ConcurrentHashMap<>();
 
 private static java.lang.reflect.Field[] dockKindFields(Class<?> type) {
     java.lang.reflect.Field[] cached = DOCK_KIND_FIELDS.get(type);
@@ -393,7 +400,7 @@ private static java.lang.reflect.Field[] dockKindFields(Class<?> type) {
 
     java.util.ArrayList<java.lang.reflect.Field> fields = new java.util.ArrayList<>(4);
     for (Class<?> cls = type; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
-        for (String name : new String[]{"A00", "A08"}) {
+        for (String name : DOCK_KIND_FIELD_NAMES) {
             try {
                 java.lang.reflect.Field field = cls.getDeclaredField(name);
                 if (field.getType() == int.class) continue;
@@ -949,6 +956,52 @@ private static Activity findActivity(Context context) {
     return null;
 }
 
+private static java.lang.reflect.Method recyclerAdapterGetter(Class<?> type) {
+    java.lang.reflect.Method cached = RECYCLER_ADAPTER_GETTERS.get(type);
+    if (cached != null) return cached;
+    try {
+        java.lang.reflect.Method resolved = type.getMethod("getAdapter");
+        java.lang.reflect.Method previous = RECYCLER_ADAPTER_GETTERS.putIfAbsent(type, resolved);
+        return previous == null ? resolved : previous;
+    } catch (Throwable ignored) {
+        return null;
+    }
+}
+
+private static java.lang.reflect.Field recyclerAdapterField(Class<?> type) {
+    java.lang.reflect.Field cached = RECYCLER_ADAPTER_FIELDS.get(type);
+    if (cached != null) return cached;
+    for (Class<?> cls = type; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
+        try {
+            java.lang.reflect.Field resolved = cls.getDeclaredField("mAdapter");
+            resolved.setAccessible(true);
+            java.lang.reflect.Field previous = RECYCLER_ADAPTER_FIELDS.putIfAbsent(type, resolved);
+            return previous == null ? resolved : previous;
+        } catch (NoSuchFieldException ignored) {
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+    return null;
+}
+
+private static java.lang.reflect.Method recyclerItemCountMethod(Class<?> type) {
+    java.lang.reflect.Method cached = RECYCLER_ITEM_COUNT_METHODS.get(type);
+    if (cached != null) return cached;
+    for (Class<?> cls = type; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
+        try {
+            java.lang.reflect.Method resolved = cls.getDeclaredMethod("getItemCount");
+            resolved.setAccessible(true);
+            java.lang.reflect.Method previous = RECYCLER_ITEM_COUNT_METHODS.putIfAbsent(type, resolved);
+            return previous == null ? resolved : previous;
+        } catch (NoSuchMethodException ignored) {
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+    return null;
+}
+
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     int count = 0;
     boolean adapterCountKnown = false;
@@ -956,33 +1009,26 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     try {
         Object adapter = null;
         try {
-            adapter = apps.getClass().getMethod("getAdapter").invoke(apps);
+            java.lang.reflect.Method getter = recyclerAdapterGetter(apps.getClass());
+            if (getter != null) adapter = getter.invoke(apps);
         } catch (Throwable ignored) { }
         if (adapter == null) {
-            // RecyclerView.mAdapter is the private backing field.
-            for (Class<?> c = apps.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                try {
-                    java.lang.reflect.Field f = c.getDeclaredField("mAdapter");
-                    f.setAccessible(true);
-                    adapter = f.get(apps);
-                    break;
-                } catch (NoSuchFieldException ignored) { }
-            }
+            // Cached RecyclerView.mAdapter fallback for framework variants without getAdapter().
+            try {
+                java.lang.reflect.Field field = recyclerAdapterField(apps.getClass());
+                if (field != null) adapter = field.get(apps);
+            } catch (Throwable ignored) { }
         }
         if (adapter != null) {
             adapterInfo = adapter.getClass().getName();
-            for (Class<?> c = adapter.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                try {
-                    java.lang.reflect.Method m = c.getDeclaredMethod("getItemCount");
-                    m.setAccessible(true);
-                    Object result = m.invoke(adapter);
-                    if (result instanceof Integer) {
-                        count = (Integer) result;
-                        adapterCountKnown = true;
-                    }
-                    adapterInfo += " items=" + count;
-                    break;
-                } catch (NoSuchMethodException ignored) { }
+            java.lang.reflect.Method itemCount = recyclerItemCountMethod(adapter.getClass());
+            if (itemCount != null) {
+                Object result = itemCount.invoke(adapter);
+                if (result instanceof Integer) {
+                    count = (Integer) result;
+                    adapterCountKnown = true;
+                }
+                adapterInfo += " items=" + count;
             }
         }
     } catch (Throwable t) {
