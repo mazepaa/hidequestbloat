@@ -879,8 +879,7 @@ public class SettingsActivity extends Activity {
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, key, defaultValue);
-            current = Math.max(min, Math.min(max,
-                    NativeSettings.nativeClampDockPinLimit(current)));
+            current = Math.max(min, Math.min(max, current));
             slider.setValue((float) current);
             value.setText(current + " " + t("прил.", "apps"));
             final int initial = current;
