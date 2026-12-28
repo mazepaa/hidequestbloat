@@ -1,3 +1,10 @@
+## 1.4.74
+
+- Keep VrShell transition processing on the direct post-Zstandard decode path; remove the unused FBCLAY replacement, asset interception, and recompression implementation.
+- Remove the bundled Zstandard build dependency; the hook calls the original VrShell decoder and edits only validated decoded buffers.
+- Reduce decode-hook overhead by filtering unrelated resource sizes before entering Rust.
+- Optimize Rust mesh recolouring to a single validated pass and remove temporary scene-buffer copies for entry and exit scene edits.
+
 ## 1.4.73
 
 - Restore the proven in-memory FBCLAY asset interception path for VrShell transitions instead of patching arbitrary Zstandard decode results.
