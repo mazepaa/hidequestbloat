@@ -12,3 +12,7 @@
 
 # Activity entry point.
 -keep class dev.hidequestbloat.SettingsActivity { *; }
+
+# Xposed feature classes are invoked from framework callbacks and native JNI symbols.
+# Keep all module-owned class/method names stable in release builds.
+-keep class dev.hidequestbloat.** { *; }
