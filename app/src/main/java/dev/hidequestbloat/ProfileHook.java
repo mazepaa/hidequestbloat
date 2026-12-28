@@ -2,7 +2,7 @@ package dev.hidequestbloat;
 
 import android.view.View;
 
-/** Hides the profile avatar while preserving the original status-pill width and inset. */
+/** Hides the profile avatar while leaving status-pill sizing to Horizon. */
 final class ProfileHook {
     private static final int VISIBILITY = View.GONE;
     private static final int FALLBACK_INSET_DP = 10;
