@@ -550,7 +550,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             + " queueAdded=" + queueAdded + " fullQueue=" + fullQueueRead
                             + " removed=" + (working.size() - keptCount)
                             + " layout=" + (layoutMode == 1 ? "expanded" : "vanilla")
-                            + " recentLimit=" + (layoutMode == 1 ? recentLimit : "unlimited");
+                            + " recentLimit=" + (layoutMode == 1 ? Integer.toString(recentLimit) : "unlimited");
                     if (!policy.equals(lastDockPolicyLog)) {
                         lastDockPolicyLog = policy;
                         LogGate.log(policy);
