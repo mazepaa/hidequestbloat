@@ -31,6 +31,7 @@ final class DockLibraryHook {
     private static final String LIGHTNING_SIDELOAD_PKG = "com.threethan.launcher";
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
+    private static final int TAG_ADAPTIVE_GEOMETRY = 0x7ffa0209;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(
                     new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
@@ -583,12 +584,6 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
                 if (param.thisObject instanceof Activity) {
                     final Activity activity = (Activity) param.thisObject;
                     prepareResizeSession(activity);
-                    if (activity.getWindow() != null) {
-                        final View decor = activity.getWindow().getDecorView();
-                        if (decor != null) decor.post(new Runnable() {
-                            @Override public void run() { apply(decor, PKG_SYSTEMUX); }
-                        });
-                    }
                 }
             }
         });
@@ -816,8 +811,7 @@ private static void releaseResizeSession(Activity activity) {
     }
 }
 
-private static void requestOuterPanelResize(android.view.ViewGroup apps, int desiredAppsWidth,
-        int slotWidth, int itemCount) {
+private static void requestOuterPanelResize(android.view.ViewGroup apps, int targetPanelWidth) {
     Activity activity = findActivity(apps.getContext());
     if (activity == null || activity.getWindow() == null) return;
     ResizeSession session;
@@ -867,31 +861,11 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int des
         decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
         baseHeight = currentHeight;
     }
-    int statusRight = 0;
-    for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
-        View child = ((ViewGroup) bar).getChildAt(i);
-        if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
-            statusRight = Math.max(statusRight, child.getRight());
-        }
-    }
-    final int contentWidth = desiredAppsWidth;
-    final int extra = configuredDockLengthExtra();
-    int libraryWidth = 0;
-    int libraryId = libraryIdFor(apps.getContext());
-    View library = libraryId == 0 ? null : bar.findViewById(libraryId);
-    if (library != null && library.getVisibility() == View.VISIBLE) {
-        libraryWidth = Math.max(library.getWidth(), library.getMeasuredWidth());
-    }
-    int[] geometry = nativeComputeDockLayout(slotWidth, itemCount, contentWidth, statusRight,
-            extra, dockPinnedCount, dockRecentCount, libraryWidth);
-    if (geometry == null || geometry.length < 3) return;
-    session.pendingWidth = geometry[1];
+    session.pendingWidth = targetPanelWidth;
     session.pendingHeight = (Integer) baseHeight;
     if (session.pendingWidth != session.lastWidth
             || session.pendingHeight != session.lastHeight) {
-        LogGate.log(TAG + ": Rust dock panel plan content=" + contentWidth
-                + " requestedExtra=" + extra + " panel=" + session.pendingWidth
-                + " statusRight=" + statusRight);
+        LogGate.log(TAG + ": Rust dock panel plan panel=" + session.pendingWidth);
     }
     if (session.remote != null) applyPendingPanelResize(session);
 }
@@ -1027,6 +1001,33 @@ private static java.lang.reflect.Method recyclerItemCountMethod(Class<?> type) {
     return null;
 }
 
+private static final class DockGeometryCache {
+    final long key;
+    final int contentWidth;
+    final int panelWidth;
+    final float centerShift;
+    DockGeometryCache(long key, int contentWidth, int panelWidth, float centerShift) {
+        this.key = key;
+        this.contentWidth = contentWidth;
+        this.panelWidth = panelWidth;
+        this.centerShift = centerShift;
+    }
+}
+
+private static long dockGeometryKey(int slotWidth, int itemCount, int visibleContentWidth,
+        int statusRight, int extraWidth, int pinnedCount, int recentCount, int libraryWidth) {
+    long hash = 0xcbf29ce484222325L;
+    hash = (hash ^ slotWidth) * 0x100000001b3L;
+    hash = (hash ^ itemCount) * 0x100000001b3L;
+    hash = (hash ^ visibleContentWidth) * 0x100000001b3L;
+    hash = (hash ^ statusRight) * 0x100000001b3L;
+    hash = (hash ^ extraWidth) * 0x100000001b3L;
+    hash = (hash ^ pinnedCount) * 0x100000001b3L;
+    hash = (hash ^ recentCount) * 0x100000001b3L;
+    hash = (hash ^ libraryWidth) * 0x100000001b3L;
+    return hash;
+}
+
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     if (configuredDockLayoutMode() != 1) return;
     int count = 0;
@@ -1135,13 +1136,29 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     View library = libraryId == 0 ? null : bar.findViewById(libraryId);
     int libraryWidth = library != null && library.getVisibility() == View.VISIBLE
             ? Math.max(library.getWidth(), library.getMeasuredWidth()) : 0;
-    int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
-            statusRight, configuredDockLengthExtra(), dockPinnedCount, dockRecentCount,
-            libraryWidth);
-    if (geometry == null || geometry.length < 3) return;
-    final int contentPx = geometry[0];
-    final int targetPanel = geometry[1];
-    final float centerShift = geometry[2];
+    final int extraWidth = configuredDockLengthExtra();
+    final long geometryKey = dockGeometryKey(slotWidth, count, visibleContentPx, statusRight,
+            extraWidth, dockPinnedCount, dockRecentCount, libraryWidth);
+    Object cachedGeometry = apps.getTag(TAG_ADAPTIVE_GEOMETRY);
+    final int contentPx;
+    final int targetPanel;
+    final float centerShift;
+    if (cachedGeometry instanceof DockGeometryCache
+            && ((DockGeometryCache) cachedGeometry).key == geometryKey) {
+        DockGeometryCache cached = (DockGeometryCache) cachedGeometry;
+        contentPx = cached.contentWidth;
+        targetPanel = cached.panelWidth;
+        centerShift = cached.centerShift;
+    } else {
+        int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
+                statusRight, extraWidth, dockPinnedCount, dockRecentCount, libraryWidth);
+        if (geometry == null || geometry.length < 3) return;
+        contentPx = geometry[0];
+        targetPanel = geometry[1];
+        centerShift = geometry[2];
+        apps.setTag(TAG_ADAPTIVE_GEOMETRY,
+                new DockGeometryCache(geometryKey, contentPx, targetPanel, centerShift));
+    }
     boolean changed = false;
     if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
         apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
@@ -1162,7 +1179,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " panel=" + targetPanel + " shift=" + centerShift
                 + " items=" + count);
     }
-    requestOuterPanelResize(apps, contentPx, slotWidth, count);
+    requestOuterPanelResize(apps, targetPanel);
 }
 
 /**
