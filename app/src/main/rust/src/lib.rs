@@ -177,6 +177,97 @@ pub unsafe extern "C" fn hqb_patch_transition_scene(data: *mut u8, len: usize) -
 }
 
 #[no_mangle]
+#[derive(Clone, Copy)]
+struct NumericPatch {
+    start: usize,
+    end: usize,
+}
+
+/// Hide the 18 upper-cloud mesh transforms in the dedicated Quest 3S scene block.
+/// Shared sky meshes and the three-dot transition dome are deliberately untouched.
+pub unsafe extern "C" fn hqb_patch_upper_clouds_scene(data: *mut u8, len: usize) -> i32 {
+    if data.is_null() || len != 27_208 { return -1; }
+    let bytes = unsafe { slice::from_raw_parts_mut(data, len) };
+    const NAME_PREFIX: &[u8] = b"\"name\":\"long_cube1";
+    const SCALE_MARKER: &[u8] = b"\"localScale\":{";
+    const NEXT_ENTITY: &[u8] = b"},{\"id\":";
+    let empty = NumericPatch { start: 0, end: 0 };
+    let mut numeric = [empty; 54];
+    let mut numeric_count = 0usize;
+    let mut per_mesh = [0u8; 9];
+    let mut patched = 0usize;
+    let mut cursor = 0usize;
+
+    while let Some(name_at) = find_bytes(bytes, NAME_PREFIX, cursor) {
+        let suffix_at = name_at + NAME_PREFIX.len();
+        if suffix_at >= len { break; }
+        let mesh_index = match bytes[suffix_at] {
+            b'"' => 0usize,
+            b'(' => {
+                if suffix_at + 3 >= len
+                    || bytes[suffix_at + 1] < b'1'
+                    || bytes[suffix_at + 1] > b'8'
+                    || bytes[suffix_at + 2] != b')'
+                    || bytes[suffix_at + 3] != b'"'
+                {
+                    return -2;
+                }
+                (bytes[suffix_at + 1] - b'0') as usize
+            }
+            _ => {
+                cursor = suffix_at;
+                continue;
+            }
+        };
+
+        let entity_end = find_bytes(bytes, NEXT_ENTITY, suffix_at).unwrap_or(len);
+        let Some(scale_at) = find_bytes(bytes, SCALE_MARKER, suffix_at) else { return -3; };
+        if scale_at >= entity_end { return -3; }
+        let scale_start = scale_at + SCALE_MARKER.len();
+        let Some(scale_end) = find_bytes(bytes, b"}", scale_start) else { return -3; };
+        if scale_end >= entity_end
+            || find_bytes(bytes, SCALE_MARKER, scale_end + 1)
+                .is_some_and(|next| next < entity_end)
+        {
+            return -3;
+        }
+
+        for axis in [b"\"x\":".as_slice(), b"\"y\":", b"\"z\":"] {
+            let Some(key_at) = find_bytes(bytes, axis, scale_start) else { return -4; };
+            if key_at >= scale_end { return -4; }
+            let value_start = key_at + axis.len();
+            let Some(relative_end) = bytes[value_start..=scale_end]
+                .iter().position(|byte| *byte == b',' || *byte == b'}')
+            else { return -4; };
+            let value_end = value_start + relative_end;
+            if value_end == value_start || numeric_count >= numeric.len() { return -4; }
+            for byte in &bytes[value_start..value_end] {
+                if !byte.is_ascii_digit() && *byte != b'.' && *byte != b'-' {
+                    return -4;
+                }
+            }
+            numeric[numeric_count] = NumericPatch { start: value_start, end: value_end };
+            numeric_count += 1;
+        }
+
+        per_mesh[mesh_index] = per_mesh[mesh_index].saturating_add(1);
+        patched += 1;
+        cursor = entity_end.saturating_add(1);
+    }
+
+    if patched != 18 || numeric_count != 54 || per_mesh.iter().any(|count| *count != 2) {
+        return -5;
+    }
+
+    // Validate all transforms before changing any of them.
+    for patch in &numeric[..numeric_count] {
+        for byte in &mut bytes[patch.start..patch.end] {
+            if byte.is_ascii_digit() { *byte = b'0'; }
+        }
+    }
+    0
+}
+
 pub unsafe extern "C" fn hqb_patch_particle_effects(
     data: *mut u8,
     len: usize,
@@ -226,6 +317,7 @@ const PATCH_PATHWAY_LIGHT_FLOOR: u32 = 4;
 const PATCH_ENTRY_SCENE: u32 = 8;
 const PATCH_TRANSITION_SCENE: u32 = 16;
 const PATCH_PARTICLES: u32 = 32;
+const PATCH_UPPER_CLOUDS: u32 = 64;
 
 // One atomic snapshot keeps option bits and RGB colour coherent for each decode.
 // Layout: [24-bit RGB in bits 8..31 | four option bits in bits 0..3].
@@ -308,10 +400,11 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
             }
             _ => {}
         }
-    } else if clouds && len == 24_377 {
-        if unsafe { hqb_patch_transition_scene(data, len) } == 0 {
-            patched |= PATCH_TRANSITION_SCENE;
-        }
+    }
+
+    if clouds && len == 27_208
+        && unsafe { hqb_patch_upper_clouds_scene(data, len) } == 0 {
+        patched |= PATCH_UPPER_CLOUDS;
     }
 
     if (snowflakes || wind) && len == 21_583 {
@@ -1099,6 +1192,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn upper_cloud_patch_hides_all_eighteen_mesh_transforms() {
+        let mut scene = Vec::new();
+        for mesh in 0..9 {
+            for copy in 0..2 {
+                let name = if mesh == 0 {
+                    "\"long_cube1\"".to_string()
+                } else {
+                    format!("\"long_cube1({mesh})\"")
+                };
+                let entity = format!(
+                    "{{\"id\":{},\"name\":{},\"localScale\":{{\"x\":0.3746824264526367,\"y\":1.006808876991272,\"z\":0.3746824264526367}}}}",
+                    mesh * 2 + copy, name
+                );
+                if !scene.is_empty() { scene.push(b','); }
+                scene.extend_from_slice(entity.as_bytes());
+            }
+        }
+        scene.resize(27_208, b' ');
+        assert_eq!(unsafe { hqb_patch_upper_clouds_scene(scene.as_mut_ptr(), scene.len()) }, 0);
+        assert_eq!(scene.windows(5).filter(|w| *w == b"\"x\":0").count(), 18);
+        assert_eq!(scene.windows(5).filter(|w| *w == b"\"y\":0").count(), 18);
+        assert_eq!(scene.windows(5).filter(|w| *w == b"\"z\":0").count(), 18);
+    }
+
+    #[test]
+    fn upper_cloud_patch_rejects_an_incomplete_scene_without_partial_edits() {
+        let mut scene = b"{\"id\":0,\"name\":\"long_cube1\",\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}}".to_vec();
+        scene.resize(27_208, b' ');
+        let original = scene.clone();
+        assert_eq!(unsafe { hqb_patch_upper_clouds_scene(scene.as_mut_ptr(), scene.len()) }, -5);
+        assert_eq!(scene, original);
     }
 
     #[test]
