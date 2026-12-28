@@ -330,7 +330,18 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
 }
 
 
+mod elf_hook;
 mod library;
+
+#[no_mangle]
+pub extern "C" fn hqb_set_native_logging(enabled: u8) {
+    elf_hook::set_logging(enabled != 0);
+}
+
+#[no_mangle]
+pub extern "C" fn hqb_start_direct_watcher() -> u8 {
+    u8::from(elf_hook::start())
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
