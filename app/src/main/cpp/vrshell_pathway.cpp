@@ -54,10 +54,11 @@ extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t ite
         int32_t visible_content_width, int32_t status_right, int32_t extra_width,
         int32_t max_panel_width);
 
-namespace {
-
 struct ZSTD_DCtx_s;
 using ZSTD_DCtx = ZSTD_DCtx_s;
+
+namespace {
+
 using ZstdDecompressFn = size_t (*)(ZSTD_DCtx*, void*, size_t, const void*, size_t);
 std::atomic<ZstdDecompressFn> g_original_decompress{nullptr};
 std::atomic<bool> g_started{false};
