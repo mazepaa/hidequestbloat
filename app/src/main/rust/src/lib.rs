@@ -615,10 +615,20 @@ pub unsafe extern "C" fn hqb_group_task_candidates(
 pub struct HqbDockLayout {
     pub content_width: i32,
     pub panel_width: i32,
-    pub center_shift: i32,
+    pub strip_shift: i32,
+    pub library_shift: i32,
 }
 
-/// Compute the full-width dock strip and centered panel geometry.
+/// Compute the symmetric Dock geometry shared by the clock and the Library button.
+///
+/// The app row (every slot except the Library slot) is centred in the bar, while the
+/// Library slot sits at the right edge with the same inset as the clock has on the left.
+/// The automatic panel width is `apps + 2 * (status_right + edge_inset + gap)`; the signed
+/// `extra_width` (settings slider) modifies it, clamped so the row never overlaps the
+/// status pill.
+///
+/// Java gives the strip the full panel width and centres the row with paddingLeft, then
+/// translates the Library child inside the strip bounds by `library_shift`.
 #[no_mangle]
 pub extern "C" fn hqb_compute_dock_layout(
     slot_width: i32,
@@ -626,38 +636,40 @@ pub extern "C" fn hqb_compute_dock_layout(
     visible_content_width: i32,
     status_right: i32,
     extra_width: i32,
-    pinned_count: i32,
-    recent_count: i32,
+    _pinned_count: i32,
+    _recent_count: i32,
     library_width: i32,
+    edge_inset: i32,
     max_panel_width: i32,
 ) -> HqbDockLayout {
     let slot = slot_width.max(0) as i64;
     let count = item_count.max(0) as i64;
     let visible = visible_content_width.max(0) as i64;
-    let content = visible.max(slot.saturating_mul(count));
-    let pinned = slot.saturating_mul(pinned_count.max(0) as i64).min(content);
-    // The adapter's remainder contains the divider and the recent-app group.
-    // Keep that entire right-hand group clear while centring pinned apps on the panel.
-    let recent_group = content.saturating_sub(pinned)
-        .max(slot.saturating_mul(recent_count.max(0) as i64));
-    let library = library_width.max(0) as i64;
+    // Prefer the real laid-out extent when the strip has children: it is the exact
+    // width the app row + Library occupy, so the right inset equals the clock inset.
+    // Fall back to the adapter slot count only before the strip is laid out.
+    let content = if visible > 0 { visible } else { slot.saturating_mul(count) };
+    let library = (library_width.max(0) as i64).min(content);
+    let apps = content - library;
     let status = status_right.max(0) as i64;
-    let margin = status.saturating_add(24);
-    let minimum_left = status.saturating_add(8);
-    let minimum_panel = (pinned.saturating_add(2 * recent_group).saturating_add(library).saturating_add(16))
-        .max(pinned.saturating_add(library).saturating_add(2 * minimum_left));
-    let automatic_panel = pinned.saturating_add(2 * recent_group)
-        .saturating_add(library).saturating_add(2 * margin);
-    let requested_panel = automatic_panel.saturating_add(extra_width as i64);
-    let max_panel = max_panel_width.max(0) as i64;
-    let panel = minimum_panel.max(requested_panel.min(max_panel.max(minimum_panel)));
-    // Position the pinned group at the panel centre; the divider/recent group follows it.
-    let actual_left = minimum_left.max((panel - library - pinned) / 2);
-    let shift = (panel - library - content).saturating_sub(actual_left);
+    let inset = edge_inset.max(0) as i64;
+    let extra = extra_width as i64;
+    let max_panel = (max_panel_width.max(0) as i64).max(content);
+    const GAP: i64 = 24;
+    let base_start = status.saturating_add(inset).saturating_add(GAP);
+    let min_start = status.saturating_add(inset).saturating_add(8);
+    let min_panel = apps.saturating_add(2 * min_start);
+    let requested = apps.saturating_add(2 * base_start).saturating_add(extra);
+    let panel = requested.max(min_panel).min(max_panel.max(min_panel));
+    let app_start = (panel - apps) / 2;
+    // Where the strip would start when it fills the panel, then where the Library sits.
+    let strip_shift = (panel - content) - app_start;
+    let library_shift = (panel - inset - library) - (app_start + apps);
     HqbDockLayout {
         content_width: content.min(i32::MAX as i64) as i32,
         panel_width: panel.min(i32::MAX as i64) as i32,
-        center_shift: shift.clamp(0, i32::MAX as i64) as i32,
+        strip_shift: strip_shift.min(i32::MAX as i64) as i32,
+        library_shift: library_shift.max(0).min(i32::MAX as i64) as i32,
     }
 }
 
@@ -802,22 +814,53 @@ mod tests {
     }
 
     #[test]
-    fn dock_layout_centres_unbounded_item_count_and_applies_signed_extra_width() {
-        let base = hqb_compute_dock_layout(64, 15, 0, 100, 0, 10, 5, 80, 3600);
+    fn dock_layout_centres_app_row_and_pins_library_at_clock_inset() {
+        let base = hqb_compute_dock_layout(64, 15, 0, 100, 0, 10, 5, 80, 0, 3600);
         assert_eq!(base.content_width, 960);
-        assert_eq!(base.panel_width, 1608);
-        assert_eq!(base.center_shift, 124);
+        assert_eq!(base.panel_width, 1128);
+        assert_eq!(base.strip_shift, 44);
+        assert_eq!(base.library_shift, 44);
+        // App row (everything except Library) is centred: left margin == right margin.
+        let app_start = (base.panel_width - base.content_width) - base.strip_shift;
+        assert_eq!(app_start, (base.panel_width - 880) / 2);
+        // Library right edge sits `edge_inset` px from the right panel edge.
+        assert_eq!(base.panel_width - (app_start + 880 + base.library_shift + 80), 0);
 
-        let wider = hqb_compute_dock_layout(64, 15, 0, 100, 200, 10, 5, 80, 3600);
-        assert_eq!(wider.panel_width, 1808);
-        assert_eq!(wider.center_shift, 224);
-        let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -200, 10, 5, 80, 3600);
-        assert_eq!(narrower.panel_width, 1408);
-        assert_eq!(narrower.center_shift, 24);
-        // The ten pinned tiles remain centred while the five recent tiles and divider
-        // stay on their right, even when the Dock length is reduced.
-        assert_eq!(base.panel_width - 80 - base.content_width - base.center_shift,
-            (base.panel_width - 80 - 640) / 2);
+        let wider = hqb_compute_dock_layout(64, 15, 0, 100, 200, 10, 5, 80, 0, 3600);
+        assert_eq!(wider.panel_width, 1328);
+        assert_eq!(wider.strip_shift, 144);
+        assert_eq!(wider.library_shift, 144);
+        let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -200, 10, 5, 80, 0, 3600);
+        // Clamped to the minimum panel that still clears the status pill.
+        assert_eq!(narrower.panel_width, 1096);
+        assert_eq!(narrower.strip_shift, 28);
+        assert_eq!(narrower.library_shift, 28);
+
+        let inset = hqb_compute_dock_layout(64, 15, 0, 100, 0, 10, 5, 80, 20, 3600);
+        assert_eq!(inset.panel_width, 1168);
+        assert_eq!(inset.strip_shift, 64);
+        let inset_app_start = (inset.panel_width - inset.content_width) - inset.strip_shift;
+        assert_eq!(inset_app_start, 144);
+        assert_eq!(inset.panel_width - (inset_app_start + 880 + inset.library_shift + 80), 20);
+    }
+
+    #[test]
+    fn dock_layout_uses_measured_extent_for_exact_inset_and_auto_centring() {
+        // 11 slots: 10 apps + Library, pitch 63, last tile width 60 -> measured 690.
+        let visible = hqb_compute_dock_layout(63, 11, 690, 417, 0, 10, 0, 60, 13, 3600);
+        assert_eq!(visible.content_width, 690);
+        assert_eq!(visible.panel_width, 1538);
+        assert_eq!(visible.strip_shift, 394);
+        assert_eq!(visible.library_shift, 381);
+        // app_start = 454, apps = 630 -> Library at 1084 + 381 = 1465 .. 1525 = panel - 13.
+        assert_eq!(visible.panel_width - 13, 1465 + 60);
+
+        // More icons: the panel grows and the row re-centres automatically.
+        let more = hqb_compute_dock_layout(63, 12, 753, 417, 0, 11, 0, 60, 13, 3600);
+        assert_eq!(more.panel_width, 1601);
+        let more_start = (more.panel_width - more.content_width) - more.strip_shift;
+        assert_eq!(more_start, (more.panel_width - 693) / 2);
+        assert_eq!(more.panel_width - (more_start + 693 + more.library_shift + 60), 13);
     }
 
 

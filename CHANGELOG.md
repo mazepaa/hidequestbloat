@@ -1,3 +1,8 @@
+## 1.5.9
+- Expanded Dock: centre the app row and pin Library to the right edge with the same inset as the clock (measured from the status pill translation). The strip takes the whole panel width, the app row is centred with `paddingLeft` and Library is translated inside the strip bounds; the geometry uses the measured strip extent, so it re-centres automatically when the number of icons changes. Vanilla mode is untouched.
+- Restore Library long press opening the stock Library: `setLongClickable` plus a `performLongClick` hook launches it directly and marks the press so the following click is suppressed; `performClick` interception keeps single/double tap reliable when SystemUX replaces the listener; the remap switch is respected in every path.
+- Raise the Library hold drift tolerance to 120 dp and stop `ACTION_CANCEL` from cancelling a pending hold (real ray movement is still handled by `ACTION_MOVE`).
+
 ## 1.5.8
 - Replace the split Application.attach/onCreate startup hooks with the framework Instrumentation.callApplicationOnCreate dispatch point. It runs after Application.attach has established the real Context and does not depend on app overrides calling super.onCreate().
 - Resolve target processes by package identity or exact package process name, including named subprocesses; log every delivered package callback before target filtering so LSPosed scope delivery is diagnosable.

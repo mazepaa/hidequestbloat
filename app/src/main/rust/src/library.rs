@@ -18,7 +18,9 @@ const LIBRARY_DOUBLE_TAP_WINDOW_MS: u64 = 360;
 const LIBRARY_HOLD_TIMEOUT_MS: u64 = 560;
 const LIBRARY_HOLD_DEBOUNCE_MS: u64 = 450;
 const LIBRARY_TOUCH_SLOP_MULTIPLIER: f32 = 2.5;
-const LIBRARY_TOUCH_SLOP_MIN_DP: f32 = 28.0;
+// A controller ray drifts naturally while the user holds the button. Cancel a hold
+// only after a deliberate movement of several tiles (~120 dp), not a couple of cm.
+const LIBRARY_TOUCH_SLOP_MIN_DP: f32 = 120.0;
 
 #[no_mangle]
 pub extern "C" fn hqb_library_double_tap_timeout_ms() -> u64 {
@@ -197,9 +199,11 @@ mod tests {
 
     #[test]
     fn library_touch_slop_preserves_platform_scaling_and_fallback() {
-        assert_eq!(hqb_library_touch_slop(10.0, 2.0), 56.0);
-        assert_eq!(hqb_library_touch_slop(f32::NAN, 2.0), 28.0);
-        assert_eq!(hqb_library_touch_slop(10.0, 0.0), 28.0);
+        assert_eq!(hqb_library_touch_slop(10.0, 2.0), 240.0);
+        assert_eq!(hqb_library_touch_slop(f32::NAN, 2.0), 120.0);
+        assert_eq!(hqb_library_touch_slop(10.0, 0.0), 120.0);
+        // Quest 3S density 1.25: 120 * 1.25 = 150 px, not the tiny platform slop.
+        assert_eq!(hqb_library_touch_slop(10.0, 1.25), 150.0);
     }
 
     #[test]
