@@ -40,12 +40,11 @@ pub unsafe extern "C" fn hqb_recolour_mesh(
     if end > len { return -3; }
 
     // Single validated pass: update RGB and preserve source alpha.
-    let mut offset = colour_offset;
-    for _ in 0..vertex_count {
+    for vertex in 0..vertex_count {
+        let offset = colour_offset + vertex * stride;
         bytes[offset] = red;
         bytes[offset + 1] = green;
         bytes[offset + 2] = blue;
-        offset += stride;
     }
     0
 }
