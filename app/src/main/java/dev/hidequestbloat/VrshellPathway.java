@@ -77,6 +77,12 @@ final class VrshellPathway {
         }
         if (started) return;
         started = true;
+        status("VRSHELL_SETTINGS_SNAPSHOT animation=" + animation
+                + " snowflakes_disabled=" + snowflakes
+                + " top_clouds_disabled=" + clouds
+                + " wind_disabled=" + wind
+                + " color=" + Integer.toHexString(Prefs.vrShellPathwayColor(context))
+                + " diagnostic_logs=" + Prefs.read(context, Keys.DIAGNOSTIC_LOGS, 0));
         try {
             status("NATIVE_LOAD_BEGIN library=libvrshell_pathway.so abi="
                     + android.os.Build.SUPPORTED_ABIS[0]
