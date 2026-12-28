@@ -820,13 +820,13 @@ mod tests {
         let first = r#"{"id":1,"name":"particles_group1","localScale":{"x":1.0,"y":1.0,"z":1.0},"localPosition":{"x":0.0,"y":1.0,"z":2.0}}"#;
         let second = r#"{"id":2,"name":"particles_group2","localScale":{"x":1.0,"y":1.0,"z":1.0},"localPosition":{"x":3.0,"y":4.0,"z":5.0}}"#;
         let wind = r#"{"id":3,"name":"wind_group","localScale":{"x":1.0,"y":1.0,"z":1.0},"localPosition":{"x":6.0,"y":7.0,"z":8.0}}"#;
-        let mut scene = first.to_owned();
+        let mut scene = first.as_bytes().to_vec();
         if include_second {
-            scene.push_str(second);
+            scene.extend_from_slice(second.as_bytes());
         }
-        scene.push_str(wind);
-        scene.resize(21_583, ' ');
-        scene.into_bytes()
+        scene.extend_from_slice(wind.as_bytes());
+        scene.resize(21_583, b' ');
+        scene
     }
 
     #[test]
