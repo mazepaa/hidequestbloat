@@ -16,7 +16,7 @@ public final class Keys {
     public static final String HIDE_NOTIFICATIONS = "hqb_hide_notifications";
     /** Hide the dock's passthrough button (1 = on). */
     public static final String HIDE_PASSTHROUGH = "hqb_hide_passthrough";
-    /** Maximum number of pinned dock apps (3–10, default 8). */
+    /** Maximum number of pinned dock apps (3–10, default 10). */
     public static final String DOCK_PIN_LIMIT = "hqb_dock_pin_limit";
     /** Maximum number of recent dock apps in Expanded mode (3–5, default 5). */
     public static final String DOCK_RECENT_LIMIT = "hqb_dock_recent_limit";
