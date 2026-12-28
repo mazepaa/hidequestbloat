@@ -63,8 +63,7 @@ final class DockLibraryHook {
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames);
-    private static native int[] nativeFilterDockItems(String[] packageNames, String[] itemKinds);
-    private static native int[] nativeOrderDockItems(String[] itemKinds);
+    private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds);
     private static native boolean nativeIsHiddenPackage(String packageName);
     private static native boolean nativeContainsHiddenPackage(String text);
     static native boolean nativeIsLightningPackage(String packageName);
@@ -268,53 +267,35 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         kinds[i] = dockItemKind(item);
                     }
 
-                    // Rust owns the policy mapping for APP/LIBRARY/DIVIDER/NAVIGATION_ITEM.
-                    int[] decision = nativeFilterDockItems(
-                            packages, kinds);
-                    if (decision == null || decision.length != source.size() + 2) {
-                        LogGate.log(TAG + ": Rust Dock filter returned an invalid result; source kept");
+                    // One Rust call filters, counts and stably moves Library to the right edge.
+                    // The returned indices address the original source list directly.
+                    int[] plan = nativePlanDockItems(packages, kinds);
+                    if (plan == null || plan.length < 3 || plan[2] < 0
+                            || plan[2] > source.size() || plan.length != plan[2] + 3) {
+                        LogGate.log(TAG + ": Rust Dock planner returned an invalid result; source kept");
                         return;
                     }
 
-                    java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
-                    java.util.ArrayList<String> filteredKinds = new java.util.ArrayList<>(source.size());
-                    for (int i = 0; i < source.size(); i++) {
-                        if (decision[i + 2] != 0) {
-                            filtered.add(source.get(i));
-                            filteredKinds.add(kinds[i]);
-                        }
-                    }
-                    dockPinnedCount = decision[0];
-                    dockRecentCount = decision[1];
-
-                    // Rust owns Dock ordering: pinned/recent/navigation retain their
-                    // relative order and the Library slot is always the final item.
-                    int[] order = nativeOrderDockItems(
-                            filteredKinds.toArray(new String[0]));
-                    if (order == null || order.length != filtered.size()) {
-                        LogGate.log(TAG + ": Rust Dock order returned invalid plan; source kept");
-                        return;
-                    }
-                    java.util.ArrayList<Object> ordered = new java.util.ArrayList<>(filtered.size());
-                    boolean[] used = new boolean[filtered.size()];
-                    for (int index : order) {
-                        if (index < 0 || index >= filtered.size() || used[index]) {
-                            LogGate.log(TAG + ": Rust Dock order contained invalid index; source kept");
+                    int keptCount = plan[2];
+                    dockPinnedCount = plan[0];
+                    dockRecentCount = plan[1];
+                    java.util.ArrayList<Object> ordered = new java.util.ArrayList<>(keptCount);
+                    boolean reordered = false;
+                    for (int i = 0; i < keptCount; i++) {
+                        int sourceIndex = plan[i + 3];
+                        if (sourceIndex < 0 || sourceIndex >= source.size()) {
+                            LogGate.log(TAG + ": Rust Dock planner returned an invalid source index; source kept");
                             return;
                         }
-                        used[index] = true;
-                        ordered.add(filtered.get(index));
+                        if (sourceIndex != i) reordered = true;
+                        ordered.add(source.get(sourceIndex));
                     }
-                    boolean reordered = false;
-                    for (int i = 0; i < order.length; i++) {
-                        if (order[i] != i) { reordered = true; break; }
-                    }
-                    if (filtered.size() != source.size() || reordered) param.setResult(ordered);
+                    if (keptCount != source.size() || reordered) param.setResult(ordered);
 
                     LogGate.log(TAG + ": Rust Dock policy source=" + source.size()
                             + " pinned=" + dockPinnedCount
                             + " recent=" + dockRecentCount
-                            + " removed=" + (source.size() - filtered.size())
+                            + " removed=" + (source.size() - keptCount)
                             + " libraryPosition=right-edge"
                             + " reordered=" + reordered
                             + " recentLimit=unlimited");
