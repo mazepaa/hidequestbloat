@@ -63,7 +63,8 @@ final class DockLibraryHook {
     private static native boolean nativeLibraryWasRecentlyHeld(long root, long nowMs);
     private static native boolean nativeIsLibraryHiddenId(String value);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
-            int visibleContentWidth, int statusRight, int extraWidth);
+            int visibleContentWidth, int statusRight, int extraWidth,
+            int pinnedCount, int recentCount);
     private static native boolean[] nativeFilterPackages(String[] packageNames);
     private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds, int layoutMode);
     private static native boolean nativeIsHiddenPackage(String packageName);
@@ -801,7 +802,8 @@ private static void releaseResizeSession(Activity activity) {
     }
 }
 
-private static void requestOuterPanelResize(android.view.ViewGroup apps, int desiredAppsWidth) {
+private static void requestOuterPanelResize(android.view.ViewGroup apps, int desiredAppsWidth,
+        int slotWidth, int itemCount) {
     Activity activity = findActivity(apps.getContext());
     if (activity == null || activity.getWindow() == null) return;
     ResizeSession session;
@@ -860,7 +862,8 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int des
     }
     final int contentWidth = desiredAppsWidth;
     final int extra = configuredDockLengthExtra();
-    int[] geometry = nativeComputeDockLayout(0, 0, contentWidth, statusRight, extra);
+    int[] geometry = nativeComputeDockLayout(slotWidth, itemCount, contentWidth, statusRight,
+            extra, dockPinnedCount, dockRecentCount);
     if (geometry == null || geometry.length < 3) return;
     session.pendingWidth = geometry[1];
     session.pendingHeight = (Integer) baseHeight;
@@ -1109,7 +1112,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // the returned dimensions; negative adjustment now shrinks outer padding instead
     // of being swallowed by the old status-inset minimum.
     int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
-            statusRight, configuredDockLengthExtra());
+            statusRight, configuredDockLengthExtra(), dockPinnedCount, dockRecentCount);
     if (geometry == null || geometry.length < 3) return;
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
@@ -1134,7 +1137,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " panel=" + targetPanel + " shift=" + centerShift
                 + " items=" + count);
     }
-    requestOuterPanelResize(apps, contentPx);
+    requestOuterPanelResize(apps, contentPx, slotWidth, count);
 }
 
 /**
