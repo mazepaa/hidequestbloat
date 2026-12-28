@@ -6,6 +6,7 @@ use core::ffi::{c_char, c_int, c_void};
 use core::ptr;
 use std::ffi::CStr;
 use std::time::{Duration, Instant};
+use std::sync::Mutex;
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
 type ZstdDecompress = unsafe extern "C" fn(
@@ -141,6 +142,8 @@ const EINTR: c_int = 4;
 const EFD_CLOEXEC: c_int = 0x80000;
 const EFD_NONBLOCK: c_int = 0x800;
 static LOAD_EVENT_FD: AtomicI32 = AtomicI32::new(-1);
+// Serialize the rare notifier write against descriptor shutdown to close eventfd safely.
+static LOAD_EVENT_LOCK: Mutex<()> = Mutex::new(());
 
 fn fallback_delay_ms(round: u32) -> c_int {
     match round {
@@ -535,15 +538,16 @@ unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
     }
 
     if fd >= 0 {
-        // Keep the process-lifetime eventfd open: a concurrent JNI notifier may have
-        // loaded its descriptor just before this store. Closing it here could race
-        // with that write and target a recycled descriptor number.
-        let _ = LOAD_EVENT_FD.compare_exchange(fd, -1, Ordering::AcqRel, Ordering::Acquire);
+        let _guard = LOAD_EVENT_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if LOAD_EVENT_FD.compare_exchange(fd, -1, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            unsafe { close(fd); }
+        }
     }
     ptr::null_mut()
 }
 
 pub fn notify_library_load() {
+    let _guard = LOAD_EVENT_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let fd = LOAD_EVENT_FD.load(Ordering::Acquire);
     if fd < 0 { return; }
     let value = 1u64;
