@@ -67,8 +67,6 @@ final class DockLibraryHook {
     static native boolean nativeIsLightningPackageOrChild(String packageName);
     private static native String nativeDockItemKind(String value);
     static native boolean nativeShouldInspectDockObject(String className, boolean isContainer);
-    private static native int nativeClampDockPinLimit(int value);
-    private static native int nativeClampDockLength(int value);
     private static native String[] nativeScanPinDex(byte[] dex, String targetDescriptor);
 
     private static void loadNativeCore() {
@@ -469,7 +467,7 @@ private static int configuredDockPinLimit() {
         if (application instanceof android.content.Context) {
             android.content.Context app = (android.content.Context) application;
             int value = Prefs.read(app, Keys.DOCK_PIN_LIMIT, DEFAULT_DOCK_PIN_LIMIT);
-            cachedDockPinLimit = nativeClampDockPinLimit(value);
+            cachedDockPinLimit = NativeSettings.nativeClampDockPinLimit(value);
             pinLimitReadAt = now;
             return cachedDockPinLimit;
         }
@@ -491,7 +489,7 @@ private static int configuredDockLengthExtra() {
         if (application instanceof android.content.Context) {
             android.content.Context app = (android.content.Context) application;
             int value = Prefs.read(app, Keys.DOCK_LENGTH, 0);
-            cachedDockLengthExtra = nativeClampDockLength(value);
+            cachedDockLengthExtra = NativeSettings.nativeClampDockLength(value);
             dockLengthReadAt = now;
             return cachedDockLengthExtra;
         }

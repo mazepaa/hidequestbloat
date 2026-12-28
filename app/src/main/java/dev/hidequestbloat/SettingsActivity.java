@@ -38,8 +38,6 @@ public class SettingsActivity extends Activity {
     }
 
     private static native int nativeParseColour(String raw);
-    private static native int nativeClampDockPinLimit(int value);
-    private static native int nativeClampDockLength(int value);
     private static native int nativeNormalizeDockLengthSlider(int value);
 
     private static final int SU_TIMEOUT_SEC = 8;
@@ -807,7 +805,7 @@ public class SettingsActivity extends Activity {
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, key, defaultValue);
-            current = nativeClampDockPinLimit(current);
+            current = NativeSettings.nativeClampDockPinLimit(current);
             slider.setValue((float) current);
             value.setText(current + " " + t("прил.", "apps"));
             final int initial = current;

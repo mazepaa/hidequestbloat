@@ -501,7 +501,7 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_SettingsActivity_nativePar
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_SettingsActivity_nativeClampDockPinLimit(
+pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClampDockPinLimit(
     _env: *mut JNIEnv,
     _class: jclass,
     value: jint,
@@ -510,7 +510,7 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_SettingsActivity_nativeCla
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_SettingsActivity_nativeClampDockLength(
+pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClampDockLength(
     _env: *mut JNIEnv,
     _class: jclass,
     value: jint,
@@ -525,24 +525,6 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_SettingsActivity_nativeNor
     value: jint,
 ) -> jint {
     crate::settings::hqb_normalize_dock_length_slider(value)
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeClampDockPinLimit(
-    _env: *mut JNIEnv,
-    _class: jclass,
-    value: jint,
-) -> jint {
-    crate::settings::hqb_clamp_dock_pin_limit(value)
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeClampDockLength(
-    _env: *mut JNIEnv,
-    _class: jclass,
-    value: jint,
-) -> jint {
-    crate::settings::hqb_clamp_dock_length(value)
 }
 
 #[no_mangle]
