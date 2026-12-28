@@ -73,18 +73,20 @@ public final class RootTaskActionReceiver extends BroadcastReceiver {
                 try {
                     // This receiver runs under dev.hidequestbloat's app UID.
                     // Magisk therefore authorizes root for HideQuestBloat itself.
-                    StringBuilder shell = new StringBuilder("am force-stop --user current ")
-                            .append(packageName).append(" || exit $?; TASK_RESULT=0; ");
+                    StringBuilder shell = new StringBuilder();
                     if (requestedTaskIds != null) {
                         int accepted = 0;
                         for (int taskId : requestedTaskIds) {
                             if (taskId <= 0 || taskId > 10000000 || accepted >= 32) continue;
+                            // Removing a task can legitimately fail after force-stop or
+                            // when Horizon has already evicted it. That must not turn a
+                            // successful app close into a user-visible failure.
                             shell.append("am task remove ").append(taskId)
-                                    .append(" || TASK_RESULT=$?; ");
+                                    .append(" >/dev/null 2>&1 || true; ");
                             accepted++;
                         }
                     }
-                    shell.append("exit $TASK_RESULT");
+                    shell.append("am force-stop --user current ").append(packageName);
                     String shellCommand = shell.toString();
                     command = new ProcessBuilder("su", "-c", shellCommand)
                             .redirectErrorStream(true)
