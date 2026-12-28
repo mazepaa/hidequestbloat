@@ -11,7 +11,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@style/Theme.QuestAlpha">
+        android:theme="@style/Theme.HideQuestBloat">
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="Quest / Horizon OS dock customization" />
         <meta-data android:name="xposedminversion" android:value="82" />

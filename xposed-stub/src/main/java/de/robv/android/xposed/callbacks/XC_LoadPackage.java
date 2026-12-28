@@ -5,7 +5,5 @@ public abstract class XC_LoadPackage extends XCallback {
         public String packageName;
         public String processName;
         public ClassLoader classLoader;
-        public Object appInfo;
-        public boolean isFirstApplication;
     }
 }
