@@ -3,38 +3,6 @@
 use core::slice;
 use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
-const FBCLAY_MAGIC: &[u8; 16] = b"FBCLAYPACKAGE01\0";
-
-/// Validate the fixed FBCLAY header and return its index offset.
-/// Returns 0 on success, negative values for malformed input.
-#[no_mangle]
-pub unsafe extern "C" fn hqb_validate_fbclay_header(
-    data: *const u8,
-    len: usize,
-    index_out: *mut u32,
-) -> i32 {
-    if data.is_null() || index_out.is_null() || len < 24 {
-        return -1;
-    }
-
-    // SAFETY: the caller supplies a readable buffer of len bytes.
-    let bytes = unsafe { slice::from_raw_parts(data, len) };
-    if &bytes[..16] != FBCLAY_MAGIC {
-        return -2;
-    }
-
-    let index = u32::from_le_bytes([
-        bytes[16], bytes[17], bytes[18], bytes[19],
-    ]);
-    if index < 24 || index as usize >= len {
-        return -3;
-    }
-
-    // SAFETY: index_out was checked for null and points to writable u32 storage.
-    unsafe { *index_out = index };
-    0
-}
-
 /// Recolour a known MESH vertex-colour stream after validating its header and bounds.
 /// RGB is replaced while each vertex's original alpha is preserved. The complete
 /// layout is checked before any write, so malformed buffers are left untouched.
@@ -51,7 +19,7 @@ pub unsafe extern "C" fn hqb_recolour_mesh(
     green: u8,
     blue: u8,
 ) -> i32 {
-    if data.is_null() || len != expected_len || len < 8 || stride < 4 {
+    if data.is_null() || len != expected_len || len < 8 || stride < 4 || vertex_count == 0 {
         return -1;
     }
 
@@ -61,34 +29,23 @@ pub unsafe extern "C" fn hqb_recolour_mesh(
         return -2;
     }
 
-    let Some(last_start) = vertex_count
-        .checked_sub(1)
-        .and_then(|n| n.checked_mul(stride))
+    // The final vertex bound proves every earlier stride-based address is valid.
+    let Some(last_start) = (vertex_count - 1)
+        .checked_mul(stride)
         .and_then(|n| colour_offset.checked_add(n))
     else {
         return -3;
     };
-    if last_start.checked_add(4).map_or(true, |end| end > len) {
-        return -3;
-    }
+    let Some(end) = last_start.checked_add(4) else { return -3; };
+    if end > len { return -3; }
 
-    // Validate every computed vertex address before writing anything.
-    for vertex in 0..vertex_count {
-        let Some(offset) = vertex.checked_mul(stride)
-            .and_then(|n| colour_offset.checked_add(n)) else {
-            return -3;
-        };
-        if offset.checked_add(4).map_or(true, |end| end > len) {
-            return -3;
-        }
-    }
-
-    for vertex in 0..vertex_count {
-        let offset = colour_offset + vertex * stride;
+    // Single validated pass: update RGB and preserve source alpha.
+    let mut offset = colour_offset;
+    for _ in 0..vertex_count {
         bytes[offset] = red;
         bytes[offset + 1] = green;
         bytes[offset + 2] = blue;
-        // Alpha is deliberately preserved. Some VrShell meshes are not white.
+        offset += stride;
     }
     0
 }
@@ -162,45 +119,42 @@ fn patch_named_group_scale(data: &mut [u8], group_name: &str) -> bool {
 pub unsafe extern "C" fn hqb_patch_entry_scene(data: *mut u8, len: usize) -> i32 {
     if data.is_null() || len == 0 { return -1; }
     let bytes = unsafe { slice::from_raw_parts_mut(data, len) };
-    let mut working = bytes.to_vec();
 
     let original_tint = b"\"x\":0.4000000059604645,\"y\":0.10000000149011612,\"z\":0.5,\"w\":0.0";
     let replacement_tint = b"\"x\":1.0000000000000000,\"y\":0.0000000000000000,\"z\":0.00,\"w\":0.0";
     if original_tint.len() != replacement_tint.len() { return -2; }
-    let Some(tint) = find_unique(&working, original_tint) else { return -3; };
-    working[tint..tint + replacement_tint.len()].copy_from_slice(replacement_tint);
+    let Some(tint) = find_unique(bytes, original_tint) else { return -3; };
 
     let sky_marker = b"\"name\":\"pathway_light_sky\"";
-    let Some(sky) = find_unique(&working, sky_marker) else { return -4; };
+    let Some(sky) = find_unique(bytes, sky_marker) else { return -4; };
     let original_scale = b"\"localScale\":{\"x\":1.0000001192092896,\"y\":1.0,\"z\":1.0000001192092896}";
     let normalized_scale = b"\"localScale\":{\"x\":1.0000000000000000,\"y\":1.0,\"z\":1.0000000000000000}";
     if original_scale.len() != normalized_scale.len() { return -5; }
-    let entity_end = find_bytes(&working, b"{\"id\":", sky + sky_marker.len()).unwrap_or(working.len());
-    let Some(scale) = find_bytes(&working, original_scale, sky) else { return -6; };
+    let entity_end = find_bytes(bytes, b"{\"id\":", sky + sky_marker.len()).unwrap_or(bytes.len());
+    let Some(scale) = find_bytes(bytes, original_scale, sky) else { return -6; };
     if scale >= entity_end { return -7; }
-    working[scale..scale + normalized_scale.len()].copy_from_slice(normalized_scale);
 
-    bytes.copy_from_slice(&working);
+    // Every match is validated before mutating the caller's decoded buffer.
+    bytes[tint..tint + replacement_tint.len()].copy_from_slice(replacement_tint);
+    bytes[scale..scale + normalized_scale.len()].copy_from_slice(normalized_scale);
     0
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn hqb_patch_transition_scene(data: *mut u8, len: usize) -> i32 {
-    if data.is_null() || len != 24377 { return -1; }
+    if data.is_null() || len != 24_377 { return -1; }
     let bytes = unsafe { slice::from_raw_parts_mut(data, len) };
-    let mut working = bytes.to_vec();
     let marker = b"\"name\":\"sky_paint_dark\"";
-    let Some(entity) = find_unique(&working, marker) else { return -2; };
+    let Some(entity) = find_unique(bytes, marker) else { return -2; };
     let original = b"\"localScale\":{\"x\":1.0,\"y\":0.9999999403953552,\"z\":1.0}";
     let hidden = b"\"localScale\":{\"x\":0.0,\"y\":0.0000000000000000,\"z\":0.0}";
     if original.len() != hidden.len() { return -3; }
-    let Some(scale) = find_bytes(&working, original, entity) else { return -4; };
-    let entity_end = find_bytes(&working, b"{\"id\":", entity + marker.len()).unwrap_or(working.len());
-    if scale >= entity_end || find_bytes(&working, original, scale + original.len()).is_some() {
+    let Some(scale) = find_bytes(bytes, original, entity) else { return -4; };
+    let entity_end = find_bytes(bytes, b"{\"id\":", entity + marker.len()).unwrap_or(bytes.len());
+    if scale >= entity_end || find_bytes(bytes, original, scale + original.len()).is_some() {
         return -5;
     }
-    working[scale..scale + hidden.len()].copy_from_slice(hidden);
-    bytes.copy_from_slice(&working);
+    bytes[scale..scale + hidden.len()].copy_from_slice(hidden);
     0
 }
 
@@ -286,63 +240,52 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
     let mut patched = 0;
 
     if animation {
-        let mesh_layout = match len {
-            48_192 => Some((17_616, 1_529, PATCH_SKY_PAINT)),
-            48_800 => Some((17_648, 1_558, PATCH_PATHWAY_LIGHT_SKY)),
-            34_032 => Some((12_240, 1_090, PATCH_PATHWAY_LIGHT_FLOOR)),
-            _ => None,
-        };
-        if let Some((colour_offset, vertex_count, patch_flag)) = mesh_layout {
-            let is_mesh = {
-                let bytes = unsafe { slice::from_raw_parts(data, len) };
-                &bytes[4..8] == b"MESH"
-            };
-            if is_mesh && unsafe {
-                hqb_recolour_mesh(
-                    data, len, len, colour_offset, vertex_count, 20, red, green, blue,
-                )
-            } == 0 {
-                patched |= patch_flag;
+        match len {
+            48_192 | 48_800 | 34_032 => {
+                let (colour_offset, vertex_count, patch_flag) = match len {
+                    48_192 => (17_616, 1_529, PATCH_SKY_PAINT),
+                    48_800 => (17_648, 1_558, PATCH_PATHWAY_LIGHT_SKY),
+                    _ => (12_240, 1_090, PATCH_PATHWAY_LIGHT_FLOOR),
+                };
+                if unsafe {
+                    hqb_recolour_mesh(
+                        data, len, len, colour_offset, vertex_count, 20, red, green, blue,
+                    )
+                } == 0 {
+                    patched |= patch_flag;
+                }
             }
+            24_377 => {
+                if unsafe { hqb_patch_transition_scene(data, len) } == 0 {
+                    patched |= PATCH_TRANSITION_SCENE;
+                }
+            }
+            _ if len <= 65_536 => {
+                let bytes = unsafe { slice::from_raw_parts(data, len) };
+                if bytes.first() == Some(&b'{')
+                    && find_bytes(bytes, br#""x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0"#, 0).is_some()
+                    && find_bytes(bytes, br#""name":"pathway_light_sky""#, 0).is_some()
+                    && unsafe { hqb_patch_entry_scene(data, len) } == 0
+                {
+                    patched |= PATCH_ENTRY_SCENE;
+                }
+            }
+            _ => {}
         }
-
-        let is_entry_scene = {
-            let bytes = unsafe { slice::from_raw_parts(data, len) };
-            len <= 65_536
-                && bytes.first() == Some(&b'{')
-                && find_bytes(bytes, br#""x":0.4000000059604645,"y":0.10000000149011612,"z":0.5,"w":0.0"#, 0).is_some()
-                && find_bytes(bytes, br#""name":"pathway_light_sky""#, 0).is_some()
-        };
-        if is_entry_scene && unsafe { hqb_patch_entry_scene(data, len) } == 0 {
-            patched |= PATCH_ENTRY_SCENE;
-        }
-    }
-
-    if animation || clouds {
-        let is_transition_scene = {
-            let bytes = unsafe { slice::from_raw_parts(data, len) };
-            len == 24_377
-                && find_bytes(bytes, br#""name":"sky_paint_dark""#, 0).is_some()
-        };
-        if is_transition_scene && unsafe { hqb_patch_transition_scene(data, len) } == 0 {
+    } else if clouds && len == 24_377 {
+        if unsafe { hqb_patch_transition_scene(data, len) } == 0 {
             patched |= PATCH_TRANSITION_SCENE;
         }
     }
 
-    if snowflakes || wind {
-        let is_particle_scene = {
-            let bytes = unsafe { slice::from_raw_parts(data, len) };
-            len == 21_583
-                && ((snowflakes
-                    && find_bytes(bytes, br#""name":"particles_group1""#, 0).is_some())
-                    || (wind
-                        && find_bytes(bytes, br#""name":"wind_group""#, 0).is_some()))
-        };
-        if is_particle_scene
-            && unsafe {
-                hqb_patch_particle_effects(data, len, u8::from(snowflakes), u8::from(wind))
-            } == 0
-        {
+    if (snowflakes || wind) && len == 21_583 {
+        let bytes = unsafe { slice::from_raw_parts(data, len) };
+        let candidate = (snowflakes
+            && find_bytes(bytes, br#""name":"particles_group1""#, 0).is_some())
+            || (wind && find_bytes(bytes, br#""name":"wind_group""#, 0).is_some());
+        if candidate && unsafe {
+            hqb_patch_particle_effects(data, len, u8::from(snowflakes), u8::from(wind))
+        } == 0 {
             patched |= PATCH_PARTICLES;
         }
     }
@@ -841,19 +784,6 @@ mod tests {
             }
         }
         hqb_set_transition_options(0, 0, 0, 0);
-    }
-
-    #[test]
-    fn accepts_valid_fbclay_header() {
-        let mut bytes = [0u8; 32];
-        bytes[..16].copy_from_slice(FBCLAY_MAGIC);
-        bytes[16..20].copy_from_slice(&24u32.to_le_bytes());
-        let mut index = 0;
-        let result = unsafe {
-            hqb_validate_fbclay_header(bytes.as_ptr(), bytes.len(), &mut index)
-        };
-        assert_eq!(result, 0);
-        assert_eq!(index, 24);
     }
 
     #[test]
