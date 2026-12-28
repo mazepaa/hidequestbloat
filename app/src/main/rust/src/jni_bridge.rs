@@ -700,4 +700,18 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeShou
 }
 
 #[no_mangle]
+pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeIsLightningPackageOrChild(
+    env: *mut JNIEnv,
+    _class: jclass,
+    value: jstring,
+) -> jboolean {
+    let matches = unsafe {
+        with_java_string(env, value, |data, len| {
+            crate::dock::is_lightning_package(core::slice::from_raw_parts(data, len))
+        })
+    }.unwrap_or(false);
+    if matches { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
 pub extern "C" fn hqb_force_link_jni_bridge() {}
