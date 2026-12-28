@@ -330,9 +330,12 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeComp
     visible_content_width: jint,
     status_right: jint,
     extra_width: jint,
+    pinned_count: jint,
+    recent_count: jint,
 ) -> jintArray {
     let layout = hqb_compute_dock_layout(
-        slot_width, item_count, visible_content_width, status_right, extra_width, 3600,
+        slot_width, item_count, visible_content_width, status_right, extra_width,
+        pinned_count, recent_count, 3600,
     );
     unsafe {
         make_int_array(
