@@ -53,6 +53,7 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                         initialized = true;
                         try {
                             Context context = (Context) param.args[0];
+                            DockLibraryHook.setApplicationContext(context);
                             LogGate.setContext(context);
                             XposedBridge.log("HideQuestBloat: SYSTEMUX_APPLICATION_ATTACH process="
                                     + lpparam.processName);
