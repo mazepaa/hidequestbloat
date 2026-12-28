@@ -99,6 +99,14 @@ jobs:
             cargo build --manifest-path app/src/main/rust/Cargo.toml \
             --target aarch64-linux-android --release
 
+      - name: Export Cargo dependency lock for reproducible builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: hqb-cargo-lock-audit
+          path: app/src/main/rust/Cargo.lock
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Build APK
         env:
           RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/hidequestbloat-release.jks
