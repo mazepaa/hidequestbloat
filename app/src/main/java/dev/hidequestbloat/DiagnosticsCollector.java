@@ -19,7 +19,7 @@ import java.util.List;
  */
 final class DiagnosticsCollector {
     private static final int MAX_LINES = 90;
-    private static final int MAX_LINE_CHARS = 220;
+    private static final int MAX_LINE_CHARS = 420;
     private static final long TIMEOUT_MS = 15_000;
 
     // Keep the report focused: recent module decisions, relevant process deaths,
