@@ -41,8 +41,6 @@ final class DockLibraryHook {
     private static volatile int libraryId = 0;
     private static volatile boolean libraryVisibilityMigrated;
     private static volatile String libraryPkg = "";
-    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Method>
-            PACKAGE_ACCESSORS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Object LIBRARY_TAP_LOCK = new Object();
     private static final Handler LIBRARY_TAP_HANDLER = new Handler(Looper.getMainLooper());
     private static View pendingLibraryTapRoot;
@@ -379,54 +377,7 @@ private static void filterDynamicAppsAdapterItems(Object adapter) {
 }
 
 private static String dynamicAdapterItemPackage(Object item) {
-    if (item == null) return null;
-
-    // Lightning can be represented by BarItemData / AppPanelData instead of App.
-    // Keep the existing direct App/packageName checks as a fallback for other entries.
-    String lightning = DockItemMatcher.lightningPackage(item);
-    if (lightning != null) return lightning;
-
-    // X.0h3.A03() is the actual package-name accessor for model items returned
-    // by DynamicAppsViewModel. Read it for every package, not only Lightning.
-    Class<?> itemClass = item.getClass();
-    java.lang.reflect.Method accessor = PACKAGE_ACCESSORS.get(itemClass);
-    if (accessor == null) {
-        for (Class<?> cls = itemClass;
-             cls != null && cls != Object.class;
-             cls = cls.getSuperclass()) {
-            try {
-                accessor = cls.getDeclaredMethod("A03");
-                accessor.setAccessible(true);
-                PACKAGE_ACCESSORS.putIfAbsent(itemClass, accessor);
-                break;
-            } catch (NoSuchMethodException ignored) {
-                // Check the next superclass.
-            } catch (Throwable ignored) {
-                break;
-            }
-        }
-    }
-    if (accessor != null) {
-        try {
-            Object packageName = accessor.invoke(item);
-            if (packageName instanceof String) return (String) packageName;
-        } catch (Throwable ignored) {
-            // Keep the field fallbacks below.
-        }
-    }
-
-    try {
-        Object direct = XposedHelpers.getObjectField(item, "packageName");
-        if (direct instanceof String) return (String) direct;
-    } catch (Throwable ignored) { }
-    try {
-        Object app = XposedHelpers.getObjectField(item, "A02");
-        if (app != null) {
-            Object packageName = XposedHelpers.getObjectField(app, "packageName");
-            if (packageName instanceof String) return (String) packageName;
-        }
-    } catch (Throwable ignored) { }
-    return null;
+    return DockItemMatcher.packageName(item);
 }
 
 /**
