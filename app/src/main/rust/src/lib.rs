@@ -797,6 +797,30 @@ mod tests {
     }
 
     #[test]
+    fn expanded_dock_plan_treats_untyped_a09_queue_records_as_recent_apps() {
+        let packages = [
+            sv(b"com.example.pin"),
+            sv(b""),
+            sv(b"com.example.recent1"),
+            sv(b"com.example.recent2"),
+            sv(b""),
+        ];
+        // A09 may return raw app records without A0V's Dock-item enum.
+        // Unknown kinds after the divider must remain eligible as recent apps.
+        let kinds = [
+            sv(b"APP"),
+            sv(b"DIVIDER"),
+            sv(b""),
+            sv(b"UNKNOWN_RECENT_RECORD"),
+            sv(b"LIBRARY"),
+        ];
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1);
+        assert_eq!(pinned, 1);
+        assert_eq!(recent, 2);
+        assert_eq!(order, [0, 1, 2, 3, 4]);
+    }
+
+    #[test]
     fn expanded_dock_plan_caps_recent_apps_at_five_and_moves_library_last() {
         let packages = [
             sv(b"com.example.pin"),
