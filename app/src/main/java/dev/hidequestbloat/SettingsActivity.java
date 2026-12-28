@@ -467,15 +467,15 @@ public class SettingsActivity extends Activity {
         }, "hqb-copy-diagnostics").start();
     }
 
-    /** Applies only the VrShell FBCLAY transition replacement or restores the stock asset. */
+    /** Restarts VrShell so its direct transition hooks are attached to the new process. */
     private boolean restartVrShell() {
         // Killing the shell restarts it through the shell service; the headset itself
         // stays up, so the user keeps their session and no module switch changes.
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c",
-                    "kill $(pidof com.oculus.vrshell); sleep 2; nohup am start -n "
-                            + "com.oculus.vrshell/.MainActivity >/dev/null 2>&1")
+                    "am force-stop com.oculus.vrshell && "
+                            + "am start -n com.oculus.vrshell/.MainActivity")
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
                     .start();
@@ -491,15 +491,15 @@ public class SettingsActivity extends Activity {
      * Restarts System UX, which re-runs the module's dock hooks.
      *
      * <p>The process is named {@code com.oculus.systemux:SystemUX}, so pidof on the package
-     * name alone misses it. It is started by the system after being killed, so no explicit
-     * am start is needed; a short wait is kept so the caller sees the new process.
+     * name alone misses it. The system respawns the process after the kill request; no
+     * explicit launch or fixed sleep is needed.
      */
     private boolean restartSystemUx() {
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c",
-                    "kill -9 $(pidof 'com.oculus.systemux:SystemUX') $(pidof com.oculus.systemux) "
-                            + "2>/dev/null; sleep 2")
+                    "pids=\"$(pidof 'com.oculus.systemux:SystemUX') $(pidof com.oculus.systemux)\"; "
+                            + "[ -z \"$pids\" ] || kill -9 $pids")
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
                     .start();
