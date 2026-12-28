@@ -341,7 +341,6 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         for (Object item : source) {
                             String kind = dockItemKind(item);
                             String packageName = dynamicAdapterItemPackage(item);
-                            if (packageName != null && HIDDEN_PINS.contains(packageName)) continue;
                             if ("LIBRARY".equals(kind)) {
                                 libraryItems.add(item);
                                 afterRecentBoundary = true;
@@ -388,8 +387,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                     if (!"APP".equals(dockItemKind(candidate))) continue;
                                     String packageName = dynamicAdapterItemPackage(candidate);
                                     if (packageName != null) {
-                                        if (HIDDEN_PINS.contains(packageName)
-                                                || pinnedPackages.contains(packageName)
+                                        if (pinnedPackages.contains(packageName)
                                                 || !recentPackages.add(packageName)) continue;
                                         if (!visibleRecentPackages.contains(packageName)) queueAdded++;
                                     } else if (!recentIdentities.add(candidate)) {
@@ -414,8 +412,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                 if (!"APP".equals(dockItemKind(item))) continue;
                                 String packageName = dynamicAdapterItemPackage(item);
                                 if (packageName != null) {
-                                    if (HIDDEN_PINS.contains(packageName)
-                                            || pinnedPackages.contains(packageName)
+                                    if (pinnedPackages.contains(packageName)
                                             || !recentPackages.add(packageName)) continue;
                                 } else if (!recentIdentities.add(item)) {
                                     continue;
