@@ -85,6 +85,8 @@ fn locate_named_group_patch(data: &[u8], marker: &[u8]) -> Option<NamedGroupPatc
     let entity_end = find_bytes(data, b"{\"id\":", entity_start).unwrap_or(data.len());
 
     let original_scale = b"\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
+    let hidden_scale = b"\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
+    if original_scale.len() != hidden_scale.len() { return None; }
     let scale_start = find_bytes(data, original_scale, group)?;
     if scale_start >= entity_end
         || find_bytes(data, original_scale, scale_start + original_scale.len())
@@ -105,7 +107,7 @@ fn locate_named_group_patch(data: &[u8], marker: &[u8]) -> Option<NamedGroupPatc
         let key_at = find_bytes(data, key, position)?;
         if key_at >= position_end { return None; }
         let value_start = key_at + key.len();
-        let value_end = value_start + data[value_start..position_end]
+        let value_end = value_start + data[value_start..=position_end]
             .iter().position(|byte| *byte == b',' || *byte == b'}')?;
         let number = &data[value_start..value_end];
         if number.is_empty() { return None; }
