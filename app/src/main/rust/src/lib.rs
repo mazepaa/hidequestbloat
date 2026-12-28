@@ -617,22 +617,41 @@ fn build_dock_plan(
             else if view_matches(&kinds[index], b"DIVIDER") { 2 }
             else if view_matches(&kinds[index], b"NAVIGATION_ITEM") { 3 }
             else { 0 };
+
         if kind == 2 {
             seen_divider = true;
             keep[index] = 1;
             continue;
         }
-        if kind == 1 {
+        if kind == 1 || kind == 3 {
             keep[index] = 1;
             continue;
         }
         if package_is_hidden(&packages[index]) {
             continue;
         }
+
+        if !expanded {
+            // Vanilla retains Horizon's original item set and ordering.
+            if !seen_divider {
+                pinned = pinned.saturating_add(1);
+            } else {
+                recent = recent.saturating_add(1);
+            }
+            keep[index] = 1;
+            continue;
+        }
+
+        // In Expanded, only package-bearing app records are apps. An untyped
+        // structural item with no package must not consume a recent slot or
+        // keep an otherwise-empty divider visible.
+        if packages[index].data.is_null() || packages[index].len == 0 {
+            continue;
+        }
         if !seen_divider {
             pinned = pinned.saturating_add(1);
-        } else if kind != 3 {
-            if expanded && recent >= expanded_recent_limit {
+        } else {
+            if recent >= expanded_recent_limit {
                 continue;
             }
             recent = recent.saturating_add(1);
@@ -1396,6 +1415,15 @@ mod tests {
         assert_eq!(order, vec![0, 1, 5, 6, 7, 9]);
         let (_, recent_five, _) = build_dock_plan(&packages, &kinds, 1, 5);
         assert_eq!(recent_five, 4);
+    }
+
+    #[test]
+    fn expanded_dock_plan_drops_untyped_empty_records_and_empty_divider() {
+        let packages = views(&[b"pinned", b"", b"", b""]);
+        let kinds = views(&[b"APP", b"DIVIDER", b"UNKNOWN", b"LIBRARY"]);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
+        assert_eq!((pinned, recent), (1, 0));
+        assert_eq!(order, vec![0, 3]);
     }
 
     #[test]
