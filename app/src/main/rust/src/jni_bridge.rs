@@ -3,8 +3,8 @@
 //! The bridge keeps Java strings pinned only for the duration of a core call and
 //! passes borrowed byte views to the policy layer. No per-element String copies.
 use crate::{
-    hqb_compute_dock_layout, hqb_contains_hidden_package, hqb_filter_dock_items,
-    hqb_filter_packages, hqb_group_task_candidates, hqb_is_hidden_package, hqb_plan_dock_items,
+    hqb_compute_dock_layout, hqb_contains_hidden_package, hqb_filter_packages,
+    hqb_group_task_candidates, hqb_is_hidden_package, hqb_plan_dock_items,
     hqb_is_lightning_package, hqb_order_dock_items, hqb_set_transition_color,
     hqb_set_transition_options, hqb_start_direct_watcher, hqb_set_native_logging,
     HqbStringView,
@@ -408,49 +408,6 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeFilt
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeFilterDockItems(
-    env: *mut JNIEnv,
-    _class: jclass,
-    package_names: jobjectArray,
-    item_kind_names: jobjectArray,
-) -> jintArray {
-    let mut package_strings = JavaStringArray::new(env);
-    let mut kind_strings = JavaStringArray::new(env);
-    if !unsafe { package_strings.read(package_names) }
-        || !unsafe { kind_strings.read(item_kind_names) }
-    {
-        return ptr::null_mut();
-    }
-    let packages = package_strings.views();
-    let kinds = kind_strings.views();
-    if kinds.len() != packages.len() || packages.len() > jint::MAX as usize - 2 {
-        return ptr::null_mut();
-    }
-
-    let mut keep = vec![0u8; packages.len()];
-    let mut pinned = 0u32;
-    let mut recent = 0u32;
-    let status = unsafe {
-        hqb_filter_dock_items(
-            packages.as_ptr(),
-            kinds.as_ptr(),
-            packages.len(),
-            keep.as_mut_ptr(),
-            &mut pinned,
-            &mut recent,
-        )
-    };
-    if status != 0 {
-        return ptr::null_mut();
-    }
-    let mut values = Vec::with_capacity(packages.len() + 2);
-    values.push(pinned as jint);
-    values.push(recent as jint);
-    values.extend(keep.into_iter().map(|value| if value != 0 { 1 } else { 0 }));
-    unsafe { make_int_array(env, &values) }
-}
-
-#[no_mangle]
 pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativePlanDockItems(
     env: *mut JNIEnv,
     _class: jclass,
@@ -478,28 +435,6 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativePlan
     }
     plan.truncate(plan[2] as usize + 3);
     unsafe { make_int_array(env, &plan) }
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeOrderDockItems(
-    env: *mut JNIEnv,
-    _class: jclass,
-    item_kind_names: jobjectArray,
-) -> jintArray {
-    let mut strings = JavaStringArray::new(env);
-    if !unsafe { strings.read(item_kind_names) } {
-        return ptr::null_mut();
-    }
-    let kinds = strings.views();
-    if kinds.len() > jint::MAX as usize {
-        return ptr::null_mut();
-    }
-    let mut order = vec![-1i32; kinds.len()];
-    let status = unsafe { hqb_order_dock_items(kinds.as_ptr(), kinds.len(), order.as_mut_ptr()) };
-    if status != 0 {
-        return ptr::null_mut();
-    }
-    unsafe { make_int_array(env, &order) }
 }
 
 #[no_mangle]
