@@ -181,7 +181,7 @@ fn write_status(stage: &'static [u8]) {
             DECODE_CALLS.load(Ordering::Relaxed) as i32,
             CANDIDATE_CALLS.load(Ordering::Relaxed) as i32,
             PATCHED_RESOURCES.load(Ordering::Relaxed) as i32,
-            LAST_DECODE_LEN.load(Ordering::Relaxed) as i32,
+            LAST_CANDIDATE_LEN.load(Ordering::Relaxed) as i32,
             LAST_PATCH_FLAGS.load(Ordering::Relaxed) as i32,
         );
     }
@@ -201,7 +201,7 @@ unsafe extern "C" fn zstd_decompress_hook(
     let original: ZstdDecompress = unsafe { core::mem::transmute(original) };
     let decoded = unsafe { original(context, destination, capacity, source, compressed_size) };
     let calls = DECODE_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
-    LAST_DECODE_LEN.store(decoded, Ordering::Relaxed);
+    LAST_CANDIDATE_LEN.store(decoded, Ordering::Relaxed);
     if destination.is_null() || decoded == 0 || decoded > capacity {
         if calls == 1 || calls % 128 == 0 {
             write_status(b"zstd_decode_seen\0");
