@@ -1,5 +1,7 @@
 ## 1.5.2
 
+- Rename the call-dot setting to **Activity dot** (RU: **Точка активности**) and clarify that it hides the indicator during calls, screen recording, and other active states; keep the existing Settings.System key unchanged.
+
 - Fix call-panel hiding against the actual `active_call_bar` resource in the target SystemUX build.
 - Keep all module-owned Xposed/JNI bridge classes and names intact in release builds.
 
