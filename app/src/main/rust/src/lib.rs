@@ -244,7 +244,7 @@ pub extern "C" fn hqb_set_transition_options(
     if clouds_disabled != 0 { options |= TRANSITION_CLOUDS; }
     if wind_disabled != 0 { options |= TRANSITION_WIND; }
     TRANSITION_STATE.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
-        Some((state & 0xffff_ff00) | options)
+        Some((state & 0xffff_ff00) | u32::from(options))
     }).ok();
 }
 
@@ -262,7 +262,7 @@ pub unsafe extern "C" fn hqb_process_decoded_resource(data: *mut u8, len: usize)
     if data.is_null() || len < 8 { return 0; }
 
     let state = TRANSITION_STATE.load(Ordering::Acquire);
-    let options = state & 0x0f;
+    let options = (state & 0x0f) as u8;
     if options == 0 { return 0; }
 
     let animation = options & TRANSITION_ANIMATION != 0;
