@@ -1,6 +1,5 @@
 package dev.hidequestbloat;
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -15,7 +14,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import java.util.*;
 import de.robv.android.xposed.XC_MethodHook;
@@ -1205,32 +1203,12 @@ private static boolean isLightningPackage(String pkg) {
     return nativeIsLightningPackage(pkg);
 }
 
-/**
- * Reads the "show launcher in dock" setting, cached for a second.
- *
- * <p>These hooks run inside System UX, so the value comes from the system settings the
- * settings screen writes. The default hides the tile.
- */
+/** Reads the setting from the process-local, observer-invalidated preference snapshot. */
 private static boolean launcherAllowedInDock() {
-    final long now = android.os.SystemClock.uptimeMillis();
-    if (now - dockPrefReadAt < 1000) return launcherAllowed;
-    dockPrefReadAt = now;
-    try {
-        Class<?> thread = Class.forName("android.app.ActivityThread");
-        java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
-        current.setAccessible(true);
-        Object app = current.invoke(null);
-        if (app instanceof android.content.Context) {
-            launcherAllowed = Prefs.showLauncherInDock((android.content.Context) app);
-        }
-    } catch (Throwable ignored) {
-        // Keep the previous value; the default stays "hidden".
-    }
-    return launcherAllowed;
+    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+    return application instanceof Context
+            && Prefs.showLauncherInDock((Context) application);
 }
-
-private static volatile boolean launcherAllowed = false;
-private static volatile long dockPrefReadAt = 0;
 
 private static volatile Class<?> pinStoreIface;
 private static volatile String pinMaxMethod;

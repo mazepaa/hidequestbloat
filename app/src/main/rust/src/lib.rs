@@ -347,10 +347,6 @@ pub extern "C" fn hqb_start_direct_watcher() -> u8 {
     u8::from(elf_hook::start())
 }
 
-#[no_mangle]
-pub extern "C" fn hqb_notify_library_load() {
-    elf_hook::notify_library_load();
-}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -429,104 +425,6 @@ pub unsafe extern "C" fn hqb_filter_packages(
     let keep = if count == 0 { &mut [] } else { unsafe { slice::from_raw_parts_mut(keep_out, count) } };
     for (index, package) in packages.iter().enumerate() {
         keep[index] = if package_is_hidden(package) { 0 } else { 1 };
-    }
-    0
-}
-
-/// Filter the Dock's ordered model. Kinds: 0=app/unknown, 1=Library,
-/// 2=divider, 3=navigation. Recent apps are deliberately unlimited.
-#[no_mangle]
-pub unsafe extern "C" fn hqb_filter_dock_items(
-    packages: *const HqbStringView,
-    kinds: *const HqbStringView,
-    count: usize,
-    keep_out: *mut u8,
-    pinned_count_out: *mut u32,
-    recent_count_out: *mut u32,
-) -> i32 {
-    if (count > 0 && (packages.is_null() || kinds.is_null() || keep_out.is_null()))
-        || pinned_count_out.is_null() || recent_count_out.is_null() {
-        return -1;
-    }
-    // SAFETY: the JNI bridge owns all buffers for the duration of this call.
-    let packages = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(packages, count) } };
-    let kinds = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(kinds, count) } };
-    let keep = if count == 0 { &mut [] } else { unsafe { slice::from_raw_parts_mut(keep_out, count) } };
-    let mut seen_divider = false;
-    let mut pinned = 0u32;
-    let mut recent = 0u32;
-
-    for index in 0..count {
-        let kind = if view_matches(&kinds[index], b"LIBRARY") { 1 }
-            else if view_matches(&kinds[index], b"DIVIDER") { 2 }
-            else if view_matches(&kinds[index], b"NAVIGATION_ITEM") { 3 }
-            else { 0 };
-        if kind == 2 {
-            seen_divider = true;
-            keep[index] = 1;
-            continue;
-        }
-        if kind == 1 {
-            keep[index] = 1;
-            continue;
-        }
-        if package_is_hidden(&packages[index]) {
-            keep[index] = 0;
-            continue;
-        }
-        keep[index] = 1;
-        if !seen_divider {
-            pinned = pinned.saturating_add(1);
-        } else if kind != 3 {
-            recent = recent.saturating_add(1);
-        }
-    }
-
-    if recent == 0 {
-        for index in 0..count {
-            if view_matches(&kinds[index], b"DIVIDER") {
-                keep[index] = 0;
-            }
-        }
-    }
-    unsafe {
-        *pinned_count_out = pinned;
-        *recent_count_out = recent;
-    }
-    0
-}
-
-
-/// Produce a stable Dock permutation with every Library slot at the far right.
-/// All non-Library items retain their source order. The returned indices address
-/// the original item array and are consumed by the Java ViewModel adapter.
-#[no_mangle]
-pub unsafe extern "C" fn hqb_order_dock_items(
-    kinds: *const HqbStringView,
-    count: usize,
-    order_out: *mut i32,
-) -> i32 {
-    if count > 0 && (kinds.is_null() || order_out.is_null()) { return -1; }
-    let kinds = if count == 0 { &[] } else {
-        // SAFETY: JNI owns count readable kind views for this call.
-        unsafe { slice::from_raw_parts(kinds, count) }
-    };
-    let order = if count == 0 { &mut [] } else {
-        // SAFETY: JNI provides count writable output indices.
-        unsafe { slice::from_raw_parts_mut(order_out, count) }
-    };
-    let mut cursor = 0usize;
-    for index in 0..count {
-        if !view_matches(&kinds[index], b"LIBRARY") {
-            order[cursor] = index as i32;
-            cursor += 1;
-        }
-    }
-    for index in 0..count {
-        if view_matches(&kinds[index], b"LIBRARY") {
-            order[cursor] = index as i32;
-            cursor += 1;
-        }
     }
     0
 }
@@ -786,47 +684,6 @@ mod tests {
     }
 
     #[test]
-    fn dock_filter_preserves_library_and_has_no_recent_limit() {
-        let packages = [
-            sv(b"com.example.pinned"),
-            sv(b""),
-            sv(b"com.example.recent1"),
-            sv(b"com.example.recent2"),
-            sv(b"com.example.recent3"),
-            sv(b""),
-        ];
-        let kinds = [
-            sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"),
-            sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
-        ];
-        let mut keep = [0u8; 6];
-        let mut pinned = 0u32;
-        let mut recent = 0u32;
-        let result = unsafe {
-            hqb_filter_dock_items(
-                packages.as_ptr(), kinds.as_ptr(), 6,
-                keep.as_mut_ptr(), &mut pinned, &mut recent,
-            )
-        };
-        assert_eq!(result, 0);
-        assert_eq!(keep, [1, 1, 1, 1, 1, 1]);
-        assert_eq!(pinned, 1);
-        assert_eq!(recent, 3);
-    }
-
-
-    #[test]
-    fn dock_order_moves_library_to_right_edge_without_reordering_other_items() {
-        let kinds = [
-            sv(b"APP"), sv(b"LIBRARY"), sv(b"APP"),
-            sv(b"DIVIDER"), sv(b"NAVIGATION_ITEM"), sv(b"LIBRARY"),
-        ];
-        let mut order = [0i32; 6];
-        assert_eq!(unsafe { hqb_order_dock_items(kinds.as_ptr(), kinds.len(), order.as_mut_ptr()) }, 0);
-        assert_eq!(order, [0, 2, 3, 4, 1, 5]);
-    }
-
-    #[test]
     fn combined_dock_plan_filters_and_orders_without_intermediate_lists() {
         let packages = [
             sv(b"com.example.pinned"),
@@ -844,14 +701,6 @@ mod tests {
         assert_eq!(pinned, 1);
         assert_eq!(recent, 1);
         assert_eq!(order, [0, 1, 3, 4, 5]);
-    }
-
-    #[test]
-    fn dock_order_without_library_is_identity() {
-        let kinds = [sv(b"APP"), sv(b"DIVIDER"), sv(b"NAVIGATION_ITEM")];
-        let mut order = [0i32; 3];
-        assert_eq!(unsafe { hqb_order_dock_items(kinds.as_ptr(), kinds.len(), order.as_mut_ptr()) }, 0);
-        assert_eq!(order, [0, 1, 2]);
     }
 
     #[test]

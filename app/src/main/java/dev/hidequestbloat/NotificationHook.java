@@ -1,7 +1,6 @@
 package dev.hidequestbloat;
 
 import android.view.View;
-import android.content.res.Resources;
 
 /** Hides notification controls and the unread badge. */
 final class NotificationHook {

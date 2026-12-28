@@ -1,15 +1,17 @@
 package dev.hidequestbloat;
 
 import android.content.Context;
+import android.database.ContentObserver;
+import android.net.Uri;
 import android.provider.Settings;
 
 /**
  * Cached read of Settings.System options inside the hooked Quest processes.
- * A layout pass can ask for them many times per second, so the values live for 300 ms.
+ * A layout pass can ask for them many times per second. SettingsProvider change notifications
+ * invalidate the process-local snapshot, avoiding time-based polling.
  */
 final class Prefs {
 
-    private static final long TTL_MS = 300;
 
     private static volatile boolean hideProfile = false;
     private static volatile boolean hideCallBar = false;
@@ -21,7 +23,17 @@ final class Prefs {
     private static volatile boolean hidePassthrough = false;
     private static volatile boolean transparentDestinationCard = true;
     private static volatile int dockInset = 10;
-    private static volatile long readAt = 0;
+    private static volatile boolean cacheValid;
+    private static volatile boolean observerAttempted;
+    private static volatile boolean observerAvailable;
+    private static final ContentObserver SETTINGS_OBSERVER = new ContentObserver(null) {
+        @Override public void onChange(boolean selfChange, Uri uri) {
+            synchronized (Prefs.class) {
+                cacheValid = false;
+            }
+            LogGate.onSettingsChanged();
+        }
+    };
 
     private Prefs() {}
 
@@ -105,11 +117,30 @@ final class Prefs {
 
     static final int DEFAULT_PATHWAY_COLOR = 0x121214;
 
+    static void registerObserver(Context context) {
+        if (context == null || observerAttempted) return;
+        synchronized (Prefs.class) {
+            if (observerAttempted) return;
+            observerAttempted = true;
+            Context app = context.getApplicationContext();
+            if (app == null) app = context;
+            try {
+                app.getContentResolver().registerContentObserver(
+                        Settings.System.CONTENT_URI, true, SETTINGS_OBSERVER);
+                observerAvailable = true;
+            } catch (Throwable error) {
+                observerAvailable = false;
+                de.robv.android.xposed.XposedBridge.log(
+                        "HideQuestBloat: Settings.System observer unavailable; "
+                                + "preference snapshot caching disabled: " + error);
+            }
+        }
+    }
+
     private static synchronized void refresh(Context c) {
-        long now = android.os.SystemClock.uptimeMillis();
-        long last = readAt;
-        if (last != 0 && now - last < TTL_MS) return;
         if (c == null) return;
+        registerObserver(c);
+        if (observerAvailable && cacheValid) return;
         // User-selected defaults: hide the selected dock items.
         hideProfile = read(c, Keys.HIDE_PROFILE, 1) == 1;
         hideCallBar = read(c, Keys.HIDE_CALLBAR, 1) == 1;
@@ -124,8 +155,7 @@ final class Prefs {
         transparentDestinationCard = read(c, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));
-        // Publish the cache timestamp only after every field has been refreshed.
-        readAt = now;
+        cacheValid = observerAvailable;
     }
 
     static int read(Context c, String key) {
@@ -151,7 +181,6 @@ final class Prefs {
 final class LogGate {
     private static volatile android.content.Context appContext;
     private static volatile boolean enabled = false;
-    private static volatile long checkedAt = 0;
     private static java.io.File logFile;
     private static final long MAX_LOG_BYTES = 256L * 1024L;
 
@@ -159,9 +188,10 @@ final class LogGate {
 
     static synchronized void setContext(android.content.Context context) {
         if (context == null) return;
-        appContext = context;
-        enabled = Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
-        checkedAt = android.os.SystemClock.uptimeMillis();
+        android.content.Context app = context.getApplicationContext();
+        appContext = app == null ? context : app;
+        Prefs.registerObserver(appContext);
+        enabled = Prefs.read(appContext, Keys.DIAGNOSTIC_LOGS) == 1;
         try {
             logFile = new java.io.File(context.getFilesDir(), "hidequestbloat-pathway.log");
             if (logFile.exists() && logFile.length() > MAX_LOG_BYTES) {
@@ -176,22 +206,13 @@ final class LogGate {
         }
     }
 
+    static void onSettingsChanged() {
+        android.content.Context context = appContext;
+        enabled = context != null && Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
+    }
+
     static void log(String message) {
         try {
-            long now = android.os.SystemClock.uptimeMillis();
-            if (now - checkedAt >= 1000) {
-                android.content.Context context = appContext;
-                if (context == null) {
-                    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
-                    if (application instanceof android.content.Context) {
-                        context = (android.content.Context) application;
-                        appContext = context;
-                    }
-                }
-                if (context != null) enabled = Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
-                else enabled = false;
-                checkedAt = now;
-            }
             if (!enabled) return;
             String line = java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())
                     + " HideQuestBloat: " + message + System.lineSeparator();

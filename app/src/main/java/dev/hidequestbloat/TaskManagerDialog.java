@@ -24,7 +24,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import java.util.concurrent.TimeUnit;
 
 import java.util.ArrayList;
 import java.util.List;
