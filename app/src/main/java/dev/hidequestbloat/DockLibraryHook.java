@@ -468,9 +468,9 @@ private static int configuredDockPinLimit() {
     long now = android.os.SystemClock.uptimeMillis();
     if (pinLimitReadAt != 0 && now - pinLimitReadAt < 300) return cachedDockPinLimit;
     try {
-        android.content.Context app =
-                de.robv.android.xposed.AndroidAppHelper.currentApplication();
-        if (app != null) {
+        Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+        if (application instanceof android.content.Context) {
+            android.content.Context app = (android.content.Context) application;
             int value = Prefs.read(app, Keys.DOCK_PIN_LIMIT, DEFAULT_DOCK_PIN_LIMIT);
             cachedDockPinLimit = nativeClampDockPinLimit(value);
             pinLimitReadAt = now;
@@ -490,9 +490,9 @@ private static int configuredDockLengthExtra() {
     long now = android.os.SystemClock.uptimeMillis();
     if (dockLengthReadAt != 0 && now - dockLengthReadAt < 300) return cachedDockLengthExtra;
     try {
-        android.content.Context app =
-                de.robv.android.xposed.AndroidAppHelper.currentApplication();
-        if (app != null) {
+        Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+        if (application instanceof android.content.Context) {
+            android.content.Context app = (android.content.Context) application;
             int value = Prefs.read(app, Keys.DOCK_LENGTH, 0);
             cachedDockLengthExtra = nativeClampDockLength(value);
             dockLengthReadAt = now;
