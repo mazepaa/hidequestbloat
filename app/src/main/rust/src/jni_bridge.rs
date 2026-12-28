@@ -5,7 +5,7 @@
 use crate::{
     hqb_compute_dock_layout, hqb_contains_hidden_package, hqb_filter_packages,
     hqb_group_task_candidates, hqb_is_hidden_package, hqb_plan_dock_items,
-    hqb_is_lightning_package, hqb_order_dock_items, hqb_set_transition_color,
+    hqb_is_lightning_package, hqb_set_transition_color,
     hqb_set_transition_options, hqb_start_direct_watcher, hqb_set_native_logging,
     HqbStringView,
 };
