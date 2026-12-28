@@ -531,6 +531,98 @@ pub unsafe extern "C" fn hqb_order_dock_items(
     0
 }
 
+/// Build the final Dock permutation in one pass over the source model.
+/// Result indices address the original Java list; the Library item is stably moved last.
+fn build_dock_plan(
+    packages: &[HqbStringView],
+    kinds: &[HqbStringView],
+) -> (u32, u32, Vec<i32>) {
+    let count = packages.len();
+    let mut keep = vec![0u8; count];
+    let mut seen_divider = false;
+    let mut pinned = 0u32;
+    let mut recent = 0u32;
+
+    for index in 0..count {
+        let kind = if view_matches(&kinds[index], b"LIBRARY") { 1 }
+            else if view_matches(&kinds[index], b"DIVIDER") { 2 }
+            else if view_matches(&kinds[index], b"NAVIGATION_ITEM") { 3 }
+            else { 0 };
+        if kind == 2 {
+            seen_divider = true;
+            keep[index] = 1;
+            continue;
+        }
+        if kind == 1 {
+            keep[index] = 1;
+            continue;
+        }
+        if package_is_hidden(&packages[index]) {
+            continue;
+        }
+        keep[index] = 1;
+        if !seen_divider {
+            pinned = pinned.saturating_add(1);
+        } else if kind != 3 {
+            recent = recent.saturating_add(1);
+        }
+    }
+
+    if recent == 0 {
+        for index in 0..count {
+            if view_matches(&kinds[index], b"DIVIDER") {
+                keep[index] = 0;
+            }
+        }
+    }
+
+    let mut order = Vec::with_capacity(count);
+    for index in 0..count {
+        if keep[index] != 0 && !view_matches(&kinds[index], b"LIBRARY") {
+            order.push(index as i32);
+        }
+    }
+    for index in 0..count {
+        if keep[index] != 0 && view_matches(&kinds[index], b"LIBRARY") {
+            order.push(index as i32);
+        }
+    }
+    (pinned, recent, order)
+}
+
+/// JNI batch API: plan[0]=pinned, plan[1]=recent, plan[2]=kept count,
+/// plan[3..] are ordered indices into the original item list.
+#[no_mangle]
+pub unsafe extern "C" fn hqb_plan_dock_items(
+    packages: *const HqbStringView,
+    kinds: *const HqbStringView,
+    count: usize,
+    plan_out: *mut i32,
+) -> i32 {
+    if count > i32::MAX as usize - 3
+        || (count > 0 && (packages.is_null() || kinds.is_null()))
+        || plan_out.is_null() {
+        return -1;
+    }
+    let packages = if count == 0 { &[] } else {
+        // SAFETY: caller provides count readable package views.
+        unsafe { slice::from_raw_parts(packages, count) }
+    };
+    let kinds = if count == 0 { &[] } else {
+        // SAFETY: caller provides count readable kind views.
+        unsafe { slice::from_raw_parts(kinds, count) }
+    };
+    let (pinned, recent, order) = build_dock_plan(packages, kinds);
+    // SAFETY: caller provides count+3 writable i32 slots.
+    let output = unsafe { slice::from_raw_parts_mut(plan_out, count + 3) };
+    output.fill(-1);
+    output[0] = pinned as i32;
+    output[1] = recent as i32;
+    output[2] = order.len() as i32;
+    output[3..3 + order.len()].copy_from_slice(&order);
+    0
+}
+
 /// Group task candidates by package while filtering framework/system UI packages.
 /// Output: -1 excluded, -2 duplicate task ID, >=0 stable package-group index.
 #[no_mangle]
@@ -732,6 +824,26 @@ mod tests {
         let mut order = [0i32; 6];
         assert_eq!(unsafe { hqb_order_dock_items(kinds.as_ptr(), kinds.len(), order.as_mut_ptr()) }, 0);
         assert_eq!(order, [0, 2, 3, 4, 1, 5]);
+    }
+
+    #[test]
+    fn combined_dock_plan_filters_and_orders_without_intermediate_lists() {
+        let packages = [
+            sv(b"com.example.pinned"),
+            sv(b""),
+            sv(b"com.oculus.browser"),
+            sv(b"com.example.recent"),
+            sv(b""),
+            sv(b""),
+        ];
+        let kinds = [
+            sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"),
+            sv(b"APP"), sv(b"NAVIGATION_ITEM"), sv(b"LIBRARY"),
+        ];
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds);
+        assert_eq!(pinned, 1);
+        assert_eq!(recent, 1);
+        assert_eq!(order, [0, 1, 3, 4, 5]);
     }
 
     #[test]
