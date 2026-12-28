@@ -213,7 +213,7 @@ unsafe extern "C" fn zstd_decompress_hook(
 
     // Fast reject avoids entering the policy core for unrelated resources.
     let first = unsafe { *(destination.cast::<u8>()) };
-    let candidate = matches!(decoded, 48_192 | 48_800 | 34_032 | 24_377 | 21_583)
+    let candidate = matches!(decoded, 48_192 | 48_800 | 34_032 | 27_208 | 24_377 | 21_583)
         || (decoded <= 65_536 && first == b'{');
     if !candidate {
         if calls == 1 {
