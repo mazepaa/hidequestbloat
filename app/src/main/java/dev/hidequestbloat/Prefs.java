@@ -209,6 +209,7 @@ final class LogGate {
     static void onSettingsChanged() {
         android.content.Context context = appContext;
         enabled = context != null && Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
+        VrshellPathway.updateLogging(enabled);
     }
 
     static void log(String message) {

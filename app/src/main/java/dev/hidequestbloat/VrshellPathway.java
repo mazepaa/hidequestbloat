@@ -9,6 +9,7 @@ import de.robv.android.xposed.XC_MethodHook;
 final class VrshellPathway {
     private static final String TAG = "HideQuestBloat/Pathway";
     private static volatile boolean started;
+    private static volatile boolean nativeLibraryLoaded;
     private static volatile String lastFailure = "";
 
     private VrshellPathway() {}
@@ -23,6 +24,15 @@ final class VrshellPathway {
 
     private static void status(String value) {
         LogGate.log(TAG + ": " + value);
+    }
+
+    static void updateLogging(boolean enabled) {
+        if (!nativeLibraryLoaded) return;
+        try {
+            nativeSetLogging(enabled);
+        } catch (Throwable ignored) {
+            // Diagnostics must never destabilize the hooked VrShell process.
+        }
     }
 
     /**
@@ -66,6 +76,7 @@ final class VrshellPathway {
         try {
             LogGate.log("loading native library libvrshell_pathway.so");
             System.loadLibrary("vrshell_pathway");
+            nativeLibraryLoaded = true;
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
             if (animation) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
             nativeSetOptions(animation, snowflakes, clouds, wind);
@@ -73,6 +84,7 @@ final class VrshellPathway {
             if (!nativeStartDirectWatcher()) {
                 throw new IllegalStateException("VrShell Zstd hook could not be started");
             }
+            lastFailure = "";
             status("direct decoded-buffer hook requested; FBCLAY is not read or rebuilt");
         } catch (Throwable error) {
             started = false;
