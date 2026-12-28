@@ -20,6 +20,10 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
 
         if (!QuestHooks.isTarget(lpparam.packageName)) return;
 
+        if ("com.oculus.vrshell".equals(lpparam.packageName)) {
+            XposedBridge.log("HideQuestBloat: VRSHELL_LOAD_PACKAGE entered; process="
+                    + lpparam.processName + "; classLoader=" + lpparam.classLoader);
+        }
         if ("com.oculus.systemux".equals(lpparam.packageName)) {
             XposedBridge.log("HideQuestBloat: SYSTEMUX_LOAD_PACKAGE entered; process="
                     + lpparam.processName);
@@ -66,7 +70,10 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
         if (!"com.oculus.vrshell".equals(lpparam.packageName)) return;
 
         try {
-            XposedBridge.hookAllMethods(Application.class, "attach", new XC_MethodHook() {
+            XposedBridge.log("HideQuestBloat: VRSHELL_ATTACH_HOOK_INSTALLING; process="
+                    + lpparam.processName);
+            java.util.Set<XC_MethodHook.Unhook> attachHooks =
+                    XposedBridge.hookAllMethods(Application.class, "attach", new XC_MethodHook() {
                 private boolean initialized;
 
                 @Override
@@ -75,6 +82,8 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                     initialized = true;
                     try {
                         Context context = (Context) param.args[0];
+                        XposedBridge.log("HideQuestBloat: VRSHELL_APPLICATION_ATTACH reached; process="
+                                + lpparam.processName);
                         LogGate.setContext(context);
                         LogGate.log("Application.attach reached for " + lpparam.packageName
                                 + " process=" + lpparam.processName);
@@ -98,6 +107,8 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                     }
                 }
             });
+            XposedBridge.log("HideQuestBloat: VRSHELL_ATTACH_HOOK_INSTALLED count="
+                    + (attachHooks == null ? 0 : attachHooks.size()));
         } catch (Throwable t) {
             XposedBridge.log("HideQuestBloat: could not attach VrShell transition hook: " + t);
         }
