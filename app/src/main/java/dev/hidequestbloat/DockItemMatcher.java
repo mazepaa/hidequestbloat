@@ -23,16 +23,17 @@ final class DockItemMatcher {
 
     private DockItemMatcher() {}
 
-    /** Returns the canonical Lightning package marker, or null for any other item. */
-    static String lightningPackage(Object item) {
+    /** Returns the item's package, or the canonical Lightning package for wrapped launcher items. */
+    static String packageName(Object item) {
         if (item == null) return null;
-
-        // Cache the accessor chain per runtime class; RecyclerView repeatedly sees the same model types.
+        String firstAccessorValue = null;
         for (Method method : packageAccessors(item.getClass())) {
             try {
                 Object result = method.invoke(item);
-                if (result instanceof String && isLightning((String) result)) {
-                    return LIGHTNING;
+                if (result instanceof String) {
+                    String packageName = (String) result;
+                    if (firstAccessorValue == null) firstAccessorValue = packageName;
+                    if (isLightning(packageName)) return LIGHTNING;
                 }
             } catch (Throwable ignored) {
                 // A broken accessor must not prevent the field-based fallbacks.
@@ -41,15 +42,18 @@ final class DockItemMatcher {
 
         Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
         if (containsLightning(item, 0, visited)) return LIGHTNING;
+        if (firstAccessorValue != null) return firstAccessorValue;
 
-        String packageName = readStringField(item, "packageName");
-        if (isLightning(packageName)) return LIGHTNING;
-
+        String direct = readStringField(item, "packageName");
+        if (direct != null) return direct;
         Object app = readObjectField(item, "A02");
-        packageName = readStringField(app, "packageName");
-        if (isLightning(packageName)) return LIGHTNING;
+        return readStringField(app, "packageName");
+    }
 
-        return null;
+    /** Returns the canonical launcher marker only when the item represents Lightning. */
+    static String lightningPackage(Object item) {
+        String packageName = packageName(item);
+        return isLightning(packageName) ? LIGHTNING : null;
     }
 
     private static Method[] packageAccessors(Class<?> type) {
