@@ -5,6 +5,7 @@
 - Transition: the exit scene receives both the dome patch and selected RGB. Wind, snowflakes and clouds remain independent.
 - Pinning: excluded entries are removed individually; the pin list is never cleared and re-filled.
 - Startup: the VrShell hook is installed once, before Application.onCreate.
+- Regression coverage: dock recent limits, exit-scene tint and valid cloud-resource dispatch are tested in the Rust core.
 
 ## 1.5.12
 - Restore the configurable recent-app limit (3–5) as a real persisted setting; apply it to A09's full queue before the Rust Dock planner.
