@@ -627,8 +627,6 @@ private static String dynamicAdapterItemPackage(Object item) {
 private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Field[]>
         DOCK_KIND_FIELDS = new java.util.concurrent.ConcurrentHashMap<>();
 private static final String[] DOCK_KIND_FIELD_NAMES = {"A00", "A08"};
-private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Field[]>
-        PIN_STRING_FIELDS = new java.util.concurrent.ConcurrentHashMap<>();
 private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Method>
         RECYCLER_ADAPTER_GETTERS = new java.util.concurrent.ConcurrentHashMap<>();
 private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Field>
@@ -1808,34 +1806,10 @@ private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
     }
 }
 
-private static java.lang.reflect.Field[] pinStringFields(Class<?> type) {
-    java.lang.reflect.Field[] cached = PIN_STRING_FIELDS.get(type);
-    if (cached != null) return cached;
-    java.util.ArrayList<java.lang.reflect.Field> fields = new java.util.ArrayList<>(4);
-    for (Class<?> cls = type; cls != null && cls != Object.class; cls = cls.getSuperclass()) {
-        for (java.lang.reflect.Field field : cls.getDeclaredFields()) {
-            if (field.getType() != String.class) continue;
-            try {
-                field.setAccessible(true);
-                fields.add(field);
-            } catch (Throwable ignored) { }
-        }
-    }
-    java.lang.reflect.Field[] resolved = fields.toArray(new java.lang.reflect.Field[0]);
-    java.lang.reflect.Field[] previous = PIN_STRING_FIELDS.putIfAbsent(type, resolved);
-    return previous == null ? resolved : previous;
-}
-
 private static boolean isHiddenPin(Object item) {
     if (item == null) return false;
-    if (nativeContainsHiddenPackage(String.valueOf(item))) return true;
-    for (java.lang.reflect.Field field : pinStringFields(item.getClass())) {
-        try {
-            Object value = field.get(item);
-            if (value instanceof String && nativeIsHiddenPackage((String) value)) return true;
-        } catch (Throwable ignored) { }
-    }
-    return false;
+    String packageName = DockItemMatcher.packageName(item);
+    return packageName != null && nativeIsHiddenPackage(packageName);
 }
 
 /** Reads the APK dex directly and returns classes that implement {@code ifaceName}. */
