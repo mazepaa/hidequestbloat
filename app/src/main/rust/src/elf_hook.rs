@@ -461,7 +461,7 @@ unsafe extern "C" fn inspect_loaded_library(
 }
 
 unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
-    write_status(b"watcher_started\\0");
+    write_status(b"watcher_started\0");
     let fd = LOAD_EVENT_FD.load(Ordering::Acquire);
 
     // One immediate scan covers libshell loaded before LSPosed attached.
@@ -471,8 +471,8 @@ unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
     // poll(-1) sleeps in the kernel and consumes no CPU while no library is loading.
     while !PATCHED.load(Ordering::Acquire) {
         if fd < 0 {
-            log_error(b"loader eventfd is unavailable\\0");
-            write_status(b"event_wait_failed\\0");
+            log_error(b"loader eventfd is unavailable\0");
+            write_status(b"event_wait_failed\0");
             break;
         }
         let mut descriptor = PollFd { fd, events: POLLIN, revents: 0 };
@@ -481,13 +481,13 @@ unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
             if unsafe { *__errno() } == EINTR {
                 continue;
             }
-            log_error(b"eventfd poll failed\\0");
-            write_status(b"event_wait_failed\\0");
+            log_error(b"eventfd poll failed\0");
+            write_status(b"event_wait_failed\0");
             break;
         }
         if (descriptor.revents & POLLIN) == 0 {
-            log_error(b"eventfd became unavailable\\0");
-            write_status(b"event_wait_failed\\0");
+            log_error(b"eventfd became unavailable\0");
+            write_status(b"event_wait_failed\0");
             break;
         }
         let mut value = 0u64;
@@ -499,8 +499,8 @@ unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
         } else if bytes < 0 && unsafe { *__errno() } == EINTR {
             continue;
         } else {
-            log_error(b"eventfd read failed\\0");
-            write_status(b"event_wait_failed\\0");
+            log_error(b"eventfd read failed\0");
+            write_status(b"event_wait_failed\0");
             break;
         }
     }
@@ -553,7 +553,7 @@ pub fn start() -> bool {
         return false;
     }
     unsafe { pthread_detach(thread) };
-    log_info(b"event-driven ZSTD loader notifications with bounded fallback started\0");
+    log_info(b"event-driven ZSTD loader notifications started\0");
     true
 }
 
