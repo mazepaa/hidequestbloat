@@ -54,199 +54,23 @@ extern "C" HqbDockLayout hqb_compute_dock_layout(int32_t slot_width, int32_t ite
         int32_t visible_content_width, int32_t status_right, int32_t extra_width,
         int32_t max_panel_width);
 
-struct ZSTD_DCtx_s;
-using ZSTD_DCtx = ZSTD_DCtx_s;
-
 namespace {
-
-using ZstdDecompressFn = size_t (*)(ZSTD_DCtx*, void*, size_t, const void*, size_t);
-std::atomic<ZstdDecompressFn> g_original_decompress{nullptr};
-std::atomic<bool> g_started{false};
-std::atomic<bool> g_patched{false};
 std::atomic<bool> g_decode_hook_enabled{false};
-std::atomic<bool> g_library_seen{false};
-std::atomic<int> g_imports_seen{0};
-std::atomic<int> g_slots_patched{0};
-std::atomic<int> g_mesh_patches{0};
-std::atomic<int> g_entry_patches{0};
-std::atomic<int> g_transition_patches{0};
-std::atomic<int> g_particle_patches{0};
-std::atomic<int> g_incomplete_reports{0};
 
 void write_status(const char* stage) {
     __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
-            "HideQuestBloat/Pathway: NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d decode_hook=%d mesh_patches=%d entry_patches=%d transition_patches=%d particle_patches=%d",
-            stage, g_library_seen.load(std::memory_order_relaxed) ? 1 : 0,
-            g_imports_seen.load(std::memory_order_relaxed),
-            g_slots_patched.load(std::memory_order_relaxed),
-            g_decode_hook_enabled.load(std::memory_order_relaxed) ? 1 : 0,
-            g_mesh_patches.load(std::memory_order_relaxed),
-            g_entry_patches.load(std::memory_order_relaxed),
-            g_transition_patches.load(std::memory_order_relaxed),
-            g_particle_patches.load(std::memory_order_relaxed));
+            "HideQuestBloat/Pathway: NATIVE_STATUS stage=%s decode_hook=%d",
+            stage, g_decode_hook_enabled.load(std::memory_order_relaxed) ? 1 : 0);
 }
-
-size_t hook_zstd_decompress(ZSTD_DCtx* context, void* destination, size_t capacity,
-                            const void* source, size_t compressed_size) {
-    const auto original = g_original_decompress.load(std::memory_order_acquire);
-    if (original == nullptr) return static_cast<size_t>(-1);
-    const size_t decoded = original(context, destination, capacity, source, compressed_size);
-    if (destination == nullptr || decoded == 0 || decoded > capacity) return decoded;
-
-    // Avoid a Rust FFI call for the overwhelmingly common unrelated resources.
-    const bool candidate = decoded == 48'192 || decoded == 48'800 ||
-            decoded == 34'032 || decoded == 24'377 || decoded == 21'583 ||
-            (decoded <= 65'536 && static_cast<const uint8_t*>(destination)[0] == '{');
-    if (!candidate) return decoded;
-
-    const uint32_t flags = hqb_process_decoded_resource(
-            static_cast<uint8_t*>(destination), decoded);
-    if ((flags & 0x07U) != 0) g_mesh_patches.fetch_add(1, std::memory_order_relaxed);
-    if ((flags & 0x08U) != 0) g_entry_patches.fetch_add(1, std::memory_order_relaxed);
-    if ((flags & 0x10U) != 0) g_transition_patches.fetch_add(1, std::memory_order_relaxed);
-    if ((flags & 0x20U) != 0) g_particle_patches.fetch_add(1, std::memory_order_relaxed);
-    return decoded;
-}
-
-bool replace_slot(ElfW(Addr)* slot, void* replacement) {
-    if (slot == nullptr || replacement == nullptr) return false;
-    const long page_size = sysconf(_SC_PAGESIZE);
-    if (page_size <= 0) return false;
-    const uintptr_t page = reinterpret_cast<uintptr_t>(slot) &
-            ~static_cast<uintptr_t>(page_size - 1);
-    if (mprotect(reinterpret_cast<void*>(page), static_cast<size_t>(page_size),
-                 PROT_READ | PROT_WRITE) != 0) return false;
-    *slot = reinterpret_cast<ElfW(Addr)>(replacement);
-    // libshell's relocation pages are RELRO/read-only after relocation.
-    const bool restored = mprotect(reinterpret_cast<void*>(page),
-            static_cast<size_t>(page_size), PROT_READ) == 0;
-    return restored;
-}
-
-int patch_relocations(dl_phdr_info* info, size_t, void*) {
-    if (info == nullptr || info->dlpi_name == nullptr ||
-            std::strstr(info->dlpi_name, "libshell.so") == nullptr) return 0;
-
-    g_library_seen.store(true, std::memory_order_relaxed);
-    const uintptr_t base = static_cast<uintptr_t>(info->dlpi_addr);
-    const ElfW(Dyn)* dynamic = nullptr;
-    for (ElfW(Half) i = 0; i < info->dlpi_phnum; ++i) {
-        if (info->dlpi_phdr[i].p_type == PT_DYNAMIC) {
-            dynamic = reinterpret_cast<const ElfW(Dyn)*>(
-                    base + info->dlpi_phdr[i].p_vaddr);
-            break;
-        }
-    }
-    if (dynamic == nullptr) return 1;
-
-    const ElfW(Sym)* symtab = nullptr;
-    const char* strtab = nullptr;
-    const void* jmprel = nullptr;
-    const void* rela_table = nullptr;
-    const void* rel_table = nullptr;
-    size_t relasz = 0;
-    size_t relsz = 0;
-    size_t pltrelsz = 0;
-    ElfW(Sword) pltrel = DT_RELA;
-    for (const ElfW(Dyn)* entry = dynamic; entry->d_tag != DT_NULL; ++entry) {
-        switch (entry->d_tag) {
-            case DT_SYMTAB: symtab = reinterpret_cast<const ElfW(Sym)*>(base + entry->d_un.d_ptr); break;
-            case DT_STRTAB: strtab = reinterpret_cast<const char*>(base + entry->d_un.d_ptr); break;
-            case DT_JMPREL: jmprel = reinterpret_cast<const void*>(base + entry->d_un.d_ptr); break;
-            case DT_RELA: rela_table = reinterpret_cast<const void*>(base + entry->d_un.d_ptr); break;
-            case DT_RELASZ: relasz = static_cast<size_t>(entry->d_un.d_val); break;
-            case DT_REL: rel_table = reinterpret_cast<const void*>(base + entry->d_un.d_ptr); break;
-            case DT_RELSZ: relsz = static_cast<size_t>(entry->d_un.d_val); break;
-            case DT_PLTRELSZ: pltrelsz = static_cast<size_t>(entry->d_un.d_val); break;
-            case DT_PLTREL: pltrel = static_cast<ElfW(Sword)>(entry->d_un.d_val); break;
-        }
-    }
-    if (symtab == nullptr || strtab == nullptr) return 1;
-
-    int matched = 0;
-    int patched = 0;
-    ElfW(Addr)* seen_slots[8] = {};
-    size_t seen_count = 0;
-    auto apply = [&](ElfW(Addr) offset, ElfW(Xword) info_value) {
-        const auto type = ELF64_R_TYPE(info_value);
-        if (type != R_AARCH64_JUMP_SLOT && type != R_AARCH64_GLOB_DAT) return;
-        const size_t symbol_index = ELF64_R_SYM(info_value);
-        const char* name = strtab + symtab[symbol_index].st_name;
-        if (std::strcmp(name, "ZSTD_decompressDCtx") != 0) return;
-
-        auto* slot = reinterpret_cast<ElfW(Addr)*>(base + offset);
-        for (size_t i = 0; i < seen_count; ++i) if (seen_slots[i] == slot) return;
-        if (seen_count < 8) seen_slots[seen_count++] = slot;
-        ++matched;
-
-        const auto current = reinterpret_cast<ZstdDecompressFn>(*slot);
-        if (current == nullptr) return;
-        if (current != hook_zstd_decompress) {
-            g_original_decompress.store(current, std::memory_order_release);
-            if (!replace_slot(slot, reinterpret_cast<void*>(hook_zstd_decompress))) return;
-        }
-        ++patched;
-        LOGI("patched libshell ZSTD_decompressDCtx relocation type=%u",
-                static_cast<unsigned>(type));
-    };
-
-    if (rela_table != nullptr && relasz != 0) {
-        const auto* entries = static_cast<const ElfW(Rela)*>(rela_table);
-        for (size_t i = 0; i < relasz / sizeof(ElfW(Rela)); ++i)
-            apply(entries[i].r_offset, entries[i].r_info);
-    }
-    if (rel_table != nullptr && relsz != 0) {
-        const auto* entries = static_cast<const ElfW(Rel)*>(rel_table);
-        for (size_t i = 0; i < relsz / sizeof(ElfW(Rel)); ++i)
-            apply(entries[i].r_offset, entries[i].r_info);
-    }
-    if (jmprel != nullptr && pltrelsz != 0) {
-        if (pltrel == DT_RELA) {
-            const auto* entries = static_cast<const ElfW(Rela)*>(jmprel);
-            for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rela)); ++i)
-                apply(entries[i].r_offset, entries[i].r_info);
-        } else if (pltrel == DT_REL) {
-            const auto* entries = static_cast<const ElfW(Rel)*>(jmprel);
-            for (size_t i = 0; i < pltrelsz / sizeof(ElfW(Rel)); ++i)
-                apply(entries[i].r_offset, entries[i].r_info);
-        }
-    }
-
-    g_imports_seen.store(matched, std::memory_order_relaxed);
-    g_slots_patched.store(patched, std::memory_order_relaxed);
-    if (matched > 0 && patched == matched &&
-            g_original_decompress.load(std::memory_order_acquire) != nullptr) {
-        g_patched.store(true, std::memory_order_release);
-        write_status("hooks_installed");
-        LOGI("direct decoded-buffer hook installed");
-    } else {
-        const int report = g_incomplete_reports.fetch_add(1, std::memory_order_relaxed) + 1;
-        if (report == 1 || report % 50 == 0) {
-            LOGE("libshell ZSTD hook incomplete: matched=%d patched=%d", matched, patched);
-            write_status("hook_incomplete");
-        }
-    }
-    return 1;
-}
-
-void* worker(void*) {
-    write_status("watcher_started");
-    for (int attempt = 0; attempt < 600 && !g_patched.load(std::memory_order_acquire); ++attempt) {
-        dl_iterate_phdr(patch_relocations, nullptr);
-        if (!g_patched.load(std::memory_order_acquire)) usleep(100'000);
-    }
-    if (!g_patched.load(std::memory_order_acquire)) {
-        LOGE("timed out waiting for libshell.so ZSTD_decompressDCtx");
-        write_status("timeout_no_hooks");
-    }
-    return nullptr;
-}
-
 } // namespace
+
+extern "C" uint8_t hqb_set_native_logging(uint8_t enabled);
+extern "C" uint8_t hqb_start_direct_watcher();
+
 
 extern "C" JNIEXPORT void JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativeSetLogging(JNIEnv*, jclass, jboolean enabled) {
-    g_logging.store(enabled == JNI_TRUE, std::memory_order_relaxed);
+    hqb_set_native_logging(enabled == JNI_TRUE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -274,17 +98,7 @@ Java_dev_hidequestbloat_VrshellPathway_nativeSetOptions(
 extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_hidequestbloat_VrshellPathway_nativeStartDirectWatcher(JNIEnv*, jclass) {
     if (!g_decode_hook_enabled.load(std::memory_order_acquire)) return JNI_FALSE;
-    if (g_started.exchange(true, std::memory_order_acq_rel)) return JNI_TRUE;
-    pthread_t thread;
-    const int result = pthread_create(&thread, nullptr, worker, nullptr);
-    if (result != 0) {
-        LOGE("pthread_create failed for direct decode watcher: %d", result);
-        g_started.store(false, std::memory_order_release);
-        return JNI_FALSE;
-    }
-    pthread_detach(thread);
-    LOGI("direct Zstandard post-decompression watcher started");
-    return JNI_TRUE;
+    return hqb_start_direct_watcher() != 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 /** Rust-backed Library tap state machine, shared by every nested dock view. */
