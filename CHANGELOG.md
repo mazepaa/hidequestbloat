@@ -1,9 +1,12 @@
 ## 1.5.2
 
-- Rename the call-dot setting to **Activity dot** (RU: **Точка активности**) and clarify that it hides the indicator during calls, screen recording, and other active states; keep the existing Settings.System key unchanged.
-
+- Reduce SystemUX UI-hook work: coalesce lifecycle applies and use a one-shot layout observer instead of re-running every feature on every global layout.
+- Cache adaptive Dock geometry while its measured inputs are unchanged; remove the duplicate Rust JNI geometry calculation and redundant panel hierarchy scan.
+- Reduce VrShell loader fallback wakeups with a slower adaptive backoff while preserving the bounded 60-second scan and event-driven wait.
+- Limit native decode status logging to the first decode/candidate and first successful patch; retain in-memory counters and error reporting.
 - Fix call-panel hiding against the actual `active_call_bar` resource in the target SystemUX build.
 - Keep all module-owned Xposed/JNI bridge classes and names intact in release builds.
+- Rename the call-dot setting to **Activity dot** (RU: **Точка активности**) and clarify that it hides the indicator during calls, screen recording, and other active states; keep the existing Settings.System key unchanged.
 
 ## 1.5.1
 
