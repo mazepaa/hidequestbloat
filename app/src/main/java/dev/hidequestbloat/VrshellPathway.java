@@ -3,6 +3,7 @@ package dev.hidequestbloat;
 import android.content.Context;
 
 import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XC_MethodHook;
 
 /** Installs the in-process VrShell post-decompression transition hook. */
 final class VrshellPathway {
@@ -17,9 +18,38 @@ final class VrshellPathway {
     private static native void nativeSetOptions(boolean animationEnabled,
             boolean snowflakesDisabled, boolean topCloudsDisabled, boolean windDisabled);
     private static native boolean nativeStartDirectWatcher();
+    private static native void nativeNotifyLibraryLoad();
+    private static volatile boolean loaderSignalsInstalled;
 
     private static void status(String value) {
         LogGate.log(TAG + ": " + value);
+    }
+
+    /**
+     * Runtime's Java loading wrappers provide an immediate signal when a library is
+     * loaded through System.load/System.loadLibrary. Native dlopen callers may bypass
+     * these wrappers, so Rust retains a bounded adaptive fallback scan.
+     */
+    private static void installLibraryLoadSignals() {
+        if (loaderSignalsInstalled) return;
+        XC_MethodHook signal = new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                if (param.getThrowable() == null) nativeNotifyLibraryLoad();
+            }
+        };
+        int hooked = 0;
+        for (String method : new String[]{"loadLibrary0", "load0"}) {
+            try {
+                java.util.Set<XC_MethodHook.Unhook> hooks =
+                        XposedBridge.hookAllMethods(Runtime.class, method, signal);
+                if (hooks != null) hooked += hooks.size();
+            } catch (Throwable error) {
+                LogGate.log(TAG + ": Runtime." + method + " hook unavailable: " + error);
+            }
+        }
+        loaderSignalsInstalled = hooked > 0;
+        LogGate.log(TAG + ": Java native-load signals=" + hooked
+                + "; adaptive native-loader fallback remains enabled");
     }
 
     static synchronized void install(Context context) {
@@ -39,6 +69,7 @@ final class VrshellPathway {
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
             if (animation) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
             nativeSetOptions(animation, snowflakes, clouds, wind);
+            installLibraryLoadSignals();
             if (!nativeStartDirectWatcher()) {
                 throw new IllegalStateException("VrShell Zstd hook could not be started");
             }
