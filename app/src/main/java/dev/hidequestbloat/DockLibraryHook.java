@@ -323,11 +323,57 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     if (!(result instanceof java.util.List)) return;
                     java.util.List<?> source = (java.util.List<?>) result;
                     int layoutMode = configuredDockLayoutMode();
-                    java.util.ArrayList<Object> working = new java.util.ArrayList<>(source);
+                    java.util.ArrayList<Object> working;
                     int queueSize = 0;
                     int queueAdded = 0;
                     boolean fullQueueRead = false;
+
                     if (layoutMode == 1) {
+                        java.util.ArrayList<Object> pinnedItems = new java.util.ArrayList<>();
+                        java.util.ArrayList<Object> sourceRecentItems = new java.util.ArrayList<>();
+                        java.util.ArrayList<Object> libraryItems = new java.util.ArrayList<>();
+                        java.util.ArrayList<Object> navigationItems = new java.util.ArrayList<>();
+                        java.util.ArrayList<Object> dividerItems = new java.util.ArrayList<>();
+                        boolean afterRecentBoundary = false;
+
+                        // A0V can put Library before the visible recent subset. Split by
+                        // item kind first; A09 below supplies the canonical full recent queue.
+                        for (Object item : source) {
+                            String kind = dockItemKind(item);
+                            String packageName = dynamicAdapterItemPackage(item);
+                            if (packageName != null && HIDDEN_PINS.contains(packageName)) continue;
+                            if ("LIBRARY".equals(kind)) {
+                                libraryItems.add(item);
+                                afterRecentBoundary = true;
+                            } else if ("NAVIGATION_ITEM".equals(kind)) {
+                                navigationItems.add(item);
+                            } else if ("DIVIDER".equals(kind)) {
+                                dividerItems.add(item);
+                                afterRecentBoundary = true;
+                            } else if (afterRecentBoundary) {
+                                sourceRecentItems.add(item);
+                            } else {
+                                pinnedItems.add(item);
+                            }
+                        }
+
+                        java.util.HashSet<String> pinnedPackages = new java.util.HashSet<>();
+                        for (Object item : pinnedItems) {
+                            String packageName = dynamicAdapterItemPackage(item);
+                            if (packageName != null) pinnedPackages.add(packageName);
+                        }
+
+                        java.util.ArrayList<Object> recentItems = new java.util.ArrayList<>();
+                        java.util.HashSet<String> recentPackages = new java.util.HashSet<>();
+                        java.util.Set<Object> recentIdentities =
+                                java.util.Collections.newSetFromMap(
+                                        new java.util.IdentityHashMap<Object, Boolean>());
+                        java.util.HashSet<String> visibleRecentPackages = new java.util.HashSet<>();
+                        for (Object item : sourceRecentItems) {
+                            String packageName = dynamicAdapterItemPackage(item);
+                            if (packageName != null) visibleRecentPackages.add(packageName);
+                        }
+
                         try {
                             Object dynamicModel = XposedHelpers.getObjectField(param.thisObject, "A02");
                             java.lang.reflect.Method allRecentMethod =
@@ -338,66 +384,74 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                 fullQueueRead = true;
                                 java.util.List<?> allRecent = (java.util.List<?>) allRecentResult;
                                 queueSize = allRecent.size();
-                                java.util.HashSet<String> knownPackages = new java.util.HashSet<>();
-                                java.util.Set<Object> knownObjects =
-                                        java.util.Collections.newSetFromMap(
-                                                new java.util.IdentityHashMap<Object, Boolean>());
-                                for (Object item : working) {
-                                    String packageName = dynamicAdapterItemPackage(item);
-                                    if (packageName != null) knownPackages.add(packageName);
-                                    else knownObjects.add(item);
-                                }
-                                java.util.ArrayList<Object> candidates = new java.util.ArrayList<>();
                                 for (Object candidate : allRecent) {
                                     if (!"APP".equals(dockItemKind(candidate))) continue;
                                     String packageName = dynamicAdapterItemPackage(candidate);
                                     if (packageName != null) {
                                         if (HIDDEN_PINS.contains(packageName)
-                                                || !knownPackages.add(packageName)) continue;
-                                    } else if (!knownObjects.add(candidate)) {
+                                                || pinnedPackages.contains(packageName)
+                                                || !recentPackages.add(packageName)) continue;
+                                        if (!visibleRecentPackages.contains(packageName)) queueAdded++;
+                                    } else if (!recentIdentities.add(candidate)) {
                                         continue;
                                     }
-                                    candidates.add(candidate);
+                                    recentItems.add(candidate);
                                 }
-                                boolean hasDivider = false;
-                                int dividerInsertAt = working.size();
-                                for (int i = 0; i < working.size(); i++) {
-                                    String kind = dockItemKind(working.get(i));
-                                    if ("DIVIDER".equals(kind)) {
-                                        hasDivider = true;
-                                        break;
-                                    }
-                                    if (dividerInsertAt == working.size()
-                                            && ("LIBRARY".equals(kind)
-                                            || "NAVIGATION_ITEM".equals(kind))) {
-                                        dividerInsertAt = i;
-                                    }
-                                }
-                                if (!candidates.isEmpty() && !hasDivider) {
-                                    Object divider = XposedHelpers.getObjectField(param.thisObject, "A0F");
-                                    if (divider != null && "DIVIDER".equals(dockItemKind(divider))) {
-                                        working.add(dividerInsertAt, divider);
-                                    }
-                                }
-                                int recentInsertAt = working.size();
-                                boolean afterDivider = false;
-                                for (int i = 0; i < working.size(); i++) {
-                                    String kind = dockItemKind(working.get(i));
-                                    if ("DIVIDER".equals(kind)) {
-                                        afterDivider = true;
-                                    } else if (afterDivider && ("NAVIGATION_ITEM".equals(kind)
-                                            || "LIBRARY".equals(kind))) {
-                                        recentInsertAt = i;
-                                        break;
-                                    }
-                                }
-                                working.addAll(recentInsertAt, candidates);
-                                queueAdded = candidates.size();
                             }
                         } catch (Throwable t) {
-                            LogGate.log(TAG + ": full recent queue snapshot unavailable: " + t);
+                            String error = TAG + ": full recent queue snapshot unavailable: " + t;
+                            String previous = DOCK_FILTER_LOG_STATES.put("recent-queue-error", error);
+                            if (!error.equals(previous)) LogGate.log(error);
                         }
+
+                        // A09 is the canonical visible+overflow snapshot. If it is absent on
+                        // another Horizon build, keep the visible subset that A0V did return.
+                        if (!fullQueueRead) {
+                            recentItems.clear();
+                            recentPackages.clear();
+                            recentIdentities.clear();
+                            for (Object item : sourceRecentItems) {
+                                if (!"APP".equals(dockItemKind(item))) continue;
+                                String packageName = dynamicAdapterItemPackage(item);
+                                if (packageName != null) {
+                                    if (HIDDEN_PINS.contains(packageName)
+                                            || pinnedPackages.contains(packageName)
+                                            || !recentPackages.add(packageName)) continue;
+                                } else if (!recentIdentities.add(item)) {
+                                    continue;
+                                }
+                                recentItems.add(item);
+                            }
+                        }
+
+                        Object divider = dividerItems.isEmpty() ? null : dividerItems.get(0);
+                        if (!recentItems.isEmpty() && divider == null) {
+                            try {
+                                Object candidate = XposedHelpers.getObjectField(param.thisObject, "A0F");
+                                if ("DIVIDER".equals(dockItemKind(candidate))) divider = candidate;
+                            } catch (Throwable ignored) { }
+                        }
+                        if (!recentItems.isEmpty() && divider == null) {
+                            String error = TAG + ": recent apps withheld because Horizon divider A0F is unavailable";
+                            String previous = DOCK_FILTER_LOG_STATES.put("recent-divider-error", error);
+                            if (!error.equals(previous)) LogGate.log(error);
+                            recentItems.clear();
+                            queueAdded = 0;
+                        }
+
+                        working = new java.util.ArrayList<>(pinnedItems.size()
+                                + recentItems.size() + navigationItems.size()
+                                + libraryItems.size() + (recentItems.isEmpty() ? 0 : 1));
+                        working.addAll(pinnedItems);
+                        if (!recentItems.isEmpty()) working.add(divider);
+                        working.addAll(recentItems);
+                        working.addAll(navigationItems);
+                        working.addAll(libraryItems);
+                    } else {
+                        // Vanilla is deliberately untouched: use Horizon's exact A0V result.
+                        working = new java.util.ArrayList<>(source);
                     }
+
                     String[] packages = new String[working.size()];
                     String[] kinds = new String[working.size()];
                     for (int i = 0; i < working.size(); i++) {
@@ -411,6 +465,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         LogGate.log(TAG + ": Rust Dock planner returned an invalid result; source kept");
                         return;
                     }
+
                     int keptCount = plan[2];
                     dockPinnedCount = plan[0];
                     dockRecentCount = plan[1];
@@ -443,6 +498,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         }
                     }
                     if (changed) param.setResult(ordered);
+
                     String policy = TAG + ": Rust Dock policy source=" + source.size()
                             + " model=" + working.size() + " pinned=" + dockPinnedCount
                             + " recent=" + dockRecentCount + " queue=" + queueSize
