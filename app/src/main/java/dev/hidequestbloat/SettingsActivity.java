@@ -726,6 +726,7 @@ public class SettingsActivity extends Activity {
                 "Vanilla keeps the stock arrangement. Expanded places clock, apps, five recent apps and Library at the right edge.")),
                 lp(2));
         final MaterialButton modeButton = actionButton("", v -> {
+            final MaterialButton button = (MaterialButton) v;
             final int current = Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 0) == 1 ? 1 : 0;
             final String[] modes = {
                     t("Ванильный", "Vanilla"),
@@ -735,13 +736,13 @@ public class SettingsActivity extends Activity {
                     .setTitle(t("Режим док-бара", "Dock bar layout"))
                     .setSingleChoiceItems(modes, current, (dialog, which) -> {
                         dialog.dismiss();
-                        modeButton.setEnabled(false);
+                        button.setEnabled(false);
                         new Thread(() -> {
                             final boolean ok = writeSetting(Keys.DOCK_LAYOUT_MODE, which);
                             runOnUiThread(() -> {
-                                modeButton.setEnabled(true);
+                                button.setEnabled(true);
                                 if (ok) {
-                                    modeButton.setText(modes[which]);
+                                    button.setText(modes[which]);
                                     status.setText(t("Режим сохранён. Перезапусти System UX.",
                                             "Layout saved. Restart System UX."));
                                 } else {
