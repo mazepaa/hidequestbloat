@@ -72,6 +72,7 @@ final class DockLibraryHook {
     private static native boolean nativeIsLightningPackage(String packageName);
     private static native int nativeClampDockPinLimit(int value);
     private static native int nativeClampDockLength(int value);
+    private static native String[] nativeScanPinDex(byte[] dex, String targetDescriptor);
 
     private static void loadNativeCore() {
         if (nativeCoreLoaded) return;
@@ -1457,61 +1458,11 @@ private static byte[] readAll(java.io.InputStream in, int hint) throws java.io.I
 }
 
 private static void scanPinDex(byte[] dex, String targetDescriptor, java.util.List<String> out) {
-    java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(dex).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-    int stringIdsSize = b.getInt(0x38), stringIdsOff = b.getInt(0x3c);
-    int typeIdsSize = b.getInt(0x40), typeIdsOff = b.getInt(0x44);
-    int classDefsSize = b.getInt(0x60), classDefsOff = b.getInt(0x64);
-
-    byte[] want = targetDescriptor.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-    int wantString = -1;
-    for (int i = 0; i < stringIdsSize; i++) {
-        if (pinStringEquals(b, b.getInt(stringIdsOff + i * 4), want)) {
-            wantString = i;
-            break;
-        }
+    if (dex == null || targetDescriptor == null || out == null) return;
+    String[] matches = nativeScanPinDex(dex, targetDescriptor);
+    if (matches != null) {
+        java.util.Collections.addAll(out, matches);
     }
-    if (wantString < 0) return;
-    int wantType = -1;
-    for (int i = 0; i < typeIdsSize; i++) {
-        if (b.getInt(typeIdsOff + i * 4) == wantString) {
-            wantType = i;
-            break;
-        }
-    }
-    if (wantType < 0) return;
-
-    for (int i = 0; i < classDefsSize; i++) {
-        int def = classDefsOff + i * 32;
-        int interfacesOff = b.getInt(def + 12);
-        if (interfacesOff == 0) continue;
-        int count = b.getInt(interfacesOff);
-        for (int k = 0; k < count; k++) {
-            if ((b.getShort(interfacesOff + 4 + k * 2) & 0xffff) == wantType) {
-                int classType = b.getInt(def);
-                String d = pinReadString(b,
-                        b.getInt(stringIdsOff + b.getInt(typeIdsOff + classType * 4) * 4));
-                if (d.length() > 2 && d.charAt(0) == 'L' && d.endsWith(";")) {
-                    out.add(d.substring(1, d.length() - 1).replace('/', '.'));
-                }
-                break;
-            }
-        }
-    }
-}
-
-private static boolean pinStringEquals(java.nio.ByteBuffer b, int off, byte[] want) {
-    while ((b.get(off++) & 0x80) != 0) { /* skip uleb128 */ }
-    for (byte w : want) if (b.get(off++) != w) return false;
-    return b.get(off) == 0;
-}
-
-private static String pinReadString(java.nio.ByteBuffer b, int off) {
-    while ((b.get(off++) & 0x80) != 0) { /* skip uleb128 */ }
-    int end = off;
-    while (b.get(end) != 0) end++;
-    byte[] bytes = new byte[end - off];
-    for (int i = 0; i < bytes.length; i++) bytes[i] = b.get(off + i);
-    return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
 }
 
 private static void findAndHookPinStore(Object binder, Object[] ctorArgs) {
