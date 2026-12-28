@@ -825,7 +825,7 @@ mod tests {
             scene.push_str(second);
         }
         scene.push_str(wind);
-        scene.resize(21_583, b' ');
+        scene.resize(21_583, ' ');
         scene.into_bytes()
     }
 
@@ -838,8 +838,7 @@ mod tests {
         assert_eq!(result, 0);
         let text = std::str::from_utf8(&scene).unwrap();
         assert_eq!(text.matches(r#""localScale":{"x":0.0,"y":0.0,"z":0.0}"#).count(), 3);
-        assert!(text.contains(r#""localPosition":{"x":0.0,"y":0.0,"z":0.0}"#));
-        assert!(text.contains(r#""localPosition":{"x":0.0,"y":0.0,"z":0.0}"#));
+        assert_eq!(text.matches(r#""localPosition":{"x":0.0,"y":0.0,"z":0.0}"#).count(), 3);
     }
 
     #[test]
