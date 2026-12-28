@@ -1,3 +1,11 @@
+## 1.5.1
+
+- Isolate each SystemUX feature application so a failing Library or Dock hook cannot prevent later Java hide hooks from running.
+- Add a one-time Settings.System snapshot and per-feature success/failure markers for SystemUX.
+- Add explicit SystemUX native-library load and Rust JNI smoke tests; report the native-load failure and stack trace instead of silently abandoning Dock hook installation.
+- Add unconditional VrShell settings, native-library, JNI-call, and watcher-start markers; log JNI_OnLoad from the native library.
+- Guard Library touch interception when the Rust core did not load, avoiding a secondary UnsatisfiedLinkError during touch events.
+
 ## 1.5.0
 
 - Add a persisted Vanilla / Expanded Dock layout selector with Russian and English labels.
