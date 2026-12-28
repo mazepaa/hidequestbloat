@@ -34,7 +34,7 @@ final class VrshellPathway {
         if (loaderSignalsInstalled) return;
         XC_MethodHook signal = new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
-                if (param.getThrowable() == null) nativeNotifyLibraryLoad();
+                nativeNotifyLibraryLoad();
             }
         };
         int hooked = 0;
