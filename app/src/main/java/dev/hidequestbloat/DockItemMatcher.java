@@ -58,8 +58,7 @@ final class DockItemMatcher {
     }
 
     private static boolean isLightning(String value) {
-        return value != null && (value.equals(LIGHTNING)
-                || value.startsWith(LIGHTNING + "."));
+        return value != null && DockLibraryHook.nativeIsLightningPackage(value);
     }
 
     private static boolean containsLightning(Object owner, int depth, Set<Object> visited) {
@@ -126,10 +125,9 @@ final class DockItemMatcher {
     private static boolean shouldInspect(Object value) {
         if (value == null) return false;
         Class<?> type = value.getClass();
-        if (type.isArray() || value instanceof Iterable || value instanceof java.util.Map) return false;
-        String name = type.getName();
-        return name.startsWith("X.") || name.startsWith("com.oculus.")
-                || name.startsWith("com.meta.");
+        boolean container = type.isArray() || value instanceof Iterable
+                || value instanceof java.util.Map;
+        return DockLibraryHook.nativeShouldInspectDockObject(type.getName(), container);
     }
 
     private static Object readObjectField(Object owner, String fieldName) {
