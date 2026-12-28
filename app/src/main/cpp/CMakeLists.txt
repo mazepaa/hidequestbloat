@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(vrshell_pathway LANGUAGES C CXX)
+project(vrshell_pathway LANGUAGES CXX)
 
 set(HQB_RUST_LIBRARY
     "${CMAKE_CURRENT_SOURCE_DIR}/../rust/target/aarch64-linux-android/release/libhqb_core.a")
@@ -12,7 +12,6 @@ set_target_properties(hqb_core PROPERTIES IMPORTED_LOCATION "${HQB_RUST_LIBRARY}
 
 add_library(vrshell_pathway SHARED vrshell_pathway.cpp)
 find_library(log-lib log)
-find_library(android-lib android)
 target_compile_features(vrshell_pathway PRIVATE cxx_std_17)
 target_compile_options(vrshell_pathway PRIVATE -Wall -Wextra -Werror=return-type)
-target_link_libraries(vrshell_pathway PRIVATE hqb_core ${android-lib} ${log-lib} dl)
+target_link_libraries(vrshell_pathway PRIVATE hqb_core ${log-lib} dl)

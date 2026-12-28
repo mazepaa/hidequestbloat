@@ -30,8 +30,6 @@ final class DockLibraryHook {
     private static final String ID_LIBRARY = "navigation_button_library";
     private static final String LIGHTNING_SIDELOAD_PKG = "com.threethan.launcher";
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
-    private static final int STATUS_INSET_DP = 10;
-    private static final int TAG_HIDDEN = 0x7ffa0201;
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
@@ -510,7 +508,6 @@ private static int configuredDockLengthExtra() {
  * Navigator UI. The first laid-out app tile supplies the real slot width (including margins),
  * so the strip grows and shrinks with pinned + recent items without hard-coding dp values.
  */
-private static final int TAG_ADAPTIVE_DOCK_BASE_WIDTH = 0x7ffa0210;
 private static final int TAG_ADAPTIVE_APPS_BASE_WIDTH = 0x7ffa0211;
 private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0212;
 private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
@@ -524,7 +521,6 @@ private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
  * The auto Dock width is {@code content + 2 * (statusRight + gap)}, so the row sits at
  * the same distance from both bar edges.
  */
-private static final int DOCK_CENTER_GAP_PX = 24;
 private static final String STATUS_VIEW_CLASS =
         "com.oculus.panelapp.anytimeui.bar.status.SystemStatusView";
 private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
@@ -1826,17 +1822,6 @@ private static void cancelPendingLibraryHold(View root) {
     pendingLibraryHoldRoot = null;
 }
 
-
-private static View findLibraryRoot(View view) {
-    int id = view == null ? 0 : libraryIdFor(view.getContext());
-    View current = view;
-    for (int depth = 0; id != 0 && current != null && depth < 12; depth++) {
-        if (current.getId() == id) return current;
-        android.view.ViewParent parent = current.getParent();
-        current = parent instanceof View ? (View) parent : null;
-    }
-    return null;
-}
 
 private static void cancelPendingLibraryTap(View root) {
     synchronized (LIBRARY_TAP_LOCK) {

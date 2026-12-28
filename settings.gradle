@@ -16,6 +16,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "QuestAlpha"
+rootProject.name = "HideQuestBloat"
 include ':app'
 include ':xposed-stub'
