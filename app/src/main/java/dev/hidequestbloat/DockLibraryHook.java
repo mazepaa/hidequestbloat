@@ -500,11 +500,20 @@ private static volatile int cachedDockLayoutMode = -1;
 private static volatile int cachedDockLengthExtra;
 private static volatile boolean dockLengthLoaded;
 
+/** Capture the host Application context from Application.attach; no Xposed helper is required. */
+static void setApplicationContext(Context context) {
+    if (context == null) return;
+    Context application = context.getApplicationContext();
+    systemContext = application != null ? application : context;
+    refreshDockSettings();
+}
+
 /** Read settings once per SystemUX process; Apply restarts SystemUX after setting changes. */
 private static void refreshDockSettings() {
     cachedDockLayoutMode = -1;
     dockPinLimitLoaded = false;
     dockLengthLoaded = false;
+    launcherAllowedLoaded = false;
 }
 
 private static int configuredDockLayoutMode() {
