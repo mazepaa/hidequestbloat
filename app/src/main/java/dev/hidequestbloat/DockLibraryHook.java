@@ -114,6 +114,7 @@ final class DockLibraryHook {
         try {
             loadNativeCore();
             XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_CORE_READY");
+            NotificationHook.install(lpparam.classLoader);
             hookLibraryClickListener();
             installNavigatorLibraryVisibilityFilter(lpparam.classLoader);
             installPinLimit(lpparam);
@@ -2007,16 +2008,25 @@ private static void hookPinMax(Class<?> impl) {
                                 + " " + sb + "| " + first);
                     }
                     int limit = configuredDockPinLimit();
-                    int kept = 0;
-                    for (java.util.Iterator<?> it = list.iterator(); it.hasNext(); ) {
-                        Object item = it.next();
-                        if (isHiddenPin(item) || kept >= limit) {
-                            it.remove();
-                        } else {
-                            kept++;
+                    java.util.ArrayList<Object> visible = new java.util.ArrayList<>(
+                            Math.min(list.size(), limit));
+                    for (Object item : list) {
+                        if (visible.size() >= limit || isHiddenPin(item)) continue;
+                        visible.add(item);
+                    }
+                    if (visible.size() != list.size()) {
+                        try {
+                            @SuppressWarnings("unchecked")
+                            java.util.List<Object> mutable = (java.util.List<Object>) list;
+                            mutable.clear();
+                            mutable.addAll(visible);
+                        } catch (Throwable immutableResult) {
+                            // Some firmware builds expose a read-only pin snapshot.
+                            // Return a mutable filtered copy rather than breaking pin/unpin.
+                            param.setResult(visible);
                         }
                     }
-                    dockPinnedCount = list.size();
+                    dockPinnedCount = visible.size();
                     LogGate.log(TAG + ": pin store visible entries=" + dockPinnedCount
                             + " configured limit=" + configuredDockPinLimit());
                 }
