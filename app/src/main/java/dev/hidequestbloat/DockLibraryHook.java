@@ -379,7 +379,19 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                         working.add(dividerInsertAt, divider);
                                     }
                                 }
-                                working.addAll(candidates);
+                                int recentInsertAt = working.size();
+                                boolean afterDivider = false;
+                                for (int i = 0; i < working.size(); i++) {
+                                    String kind = dockItemKind(working.get(i));
+                                    if ("DIVIDER".equals(kind)) {
+                                        afterDivider = true;
+                                    } else if (afterDivider && ("NAVIGATION_ITEM".equals(kind)
+                                            || "LIBRARY".equals(kind))) {
+                                        recentInsertAt = i;
+                                        break;
+                                    }
+                                }
+                                working.addAll(recentInsertAt, candidates);
                                 queueAdded = candidates.size();
                             }
                         } catch (Throwable t) {
@@ -419,6 +431,8 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         }
                         ordered.add(working.get(sourceIndex));
                     }
+                    // Library may be a sibling View rather than an A0V model item.
+                    dockFixedCount = Math.max(1, dockFixedCount);
                     boolean changed = ordered.size() != source.size();
                     if (!changed) {
                         for (int i = 0; i < ordered.size(); i++) {
