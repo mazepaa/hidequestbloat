@@ -41,6 +41,8 @@ final class DockLibraryHook {
     private static volatile int libraryId = 0;
     private static volatile boolean libraryVisibilityMigrated;
     private static volatile String libraryPkg = "";
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Method>
+            PACKAGE_ACCESSORS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Object LIBRARY_TAP_LOCK = new Object();
     private static final Handler LIBRARY_TAP_HANDLER = new Handler(Looper.getMainLooper());
     private static View pendingLibraryTapRoot;
@@ -380,16 +382,28 @@ private static String dynamicAdapterItemPackage(Object item) {
 
     // X.0h3.A03() is the actual package-name accessor for model items returned
     // by DynamicAppsViewModel. Read it for every package, not only Lightning.
-    for (Class<?> cls = item.getClass();
-         cls != null && cls != Object.class;
-         cls = cls.getSuperclass()) {
+    Class<?> itemClass = item.getClass();
+    java.lang.reflect.Method accessor = PACKAGE_ACCESSORS.get(itemClass);
+    if (accessor == null) {
+        for (Class<?> cls = itemClass;
+             cls != null && cls != Object.class;
+             cls = cls.getSuperclass()) {
+            try {
+                accessor = cls.getDeclaredMethod("A03");
+                accessor.setAccessible(true);
+                PACKAGE_ACCESSORS.putIfAbsent(itemClass, accessor);
+                break;
+            } catch (NoSuchMethodException ignored) {
+                // Check the next superclass.
+            } catch (Throwable ignored) {
+                break;
+            }
+        }
+    }
+    if (accessor != null) {
         try {
-            java.lang.reflect.Method method = cls.getDeclaredMethod("A03");
-            method.setAccessible(true);
-            Object packageName = method.invoke(item);
+            Object packageName = accessor.invoke(item);
             if (packageName instanceof String) return (String) packageName;
-        } catch (NoSuchMethodException ignored) {
-            // Check the next superclass.
         } catch (Throwable ignored) {
             // Keep the field fallbacks below.
         }
