@@ -1442,11 +1442,33 @@ private static java.util.List<String> findPinImplementers(ClassLoader cl, String
 }
 
 private static byte[] readAll(java.io.InputStream in, int hint) throws java.io.IOException {
-    java.io.ByteArrayOutputStream bos =
-            new java.io.ByteArrayOutputStream(Math.max(hint, 1 << 16));
-    byte[] buf = new byte[1 << 16];
-    int n;
-    while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+    // ZipEntry reports the uncompressed DEX size. Allocate that exact buffer once and
+    // fill it directly, avoiding ByteArrayOutputStream's backing array plus toByteArray copy.
+    final int maxDexBytes = 128 * 1024 * 1024;
+    if (hint > 0 && hint <= maxDexBytes) {
+        byte[] data = new byte[hint];
+        int offset = 0;
+        while (offset < data.length) {
+            int read = in.read(data, offset, data.length - offset);
+            if (read < 0) break;
+            if (read == 0) {
+                int value = in.read();
+                if (value < 0) break;
+                data[offset++] = (byte) value;
+            } else {
+                offset += read;
+            }
+        }
+        return offset == data.length ? data : java.util.Arrays.copyOf(data, offset);
+    }
+
+    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(
+            Math.max(1 << 16, Math.min(hint, 1 << 20)));
+    byte[] buffer = new byte[1 << 16];
+    int read;
+    while ((read = in.read(buffer)) != -1) {
+        if (read > 0) bos.write(buffer, 0, read);
+    }
     return bos.toByteArray();
 }
 
