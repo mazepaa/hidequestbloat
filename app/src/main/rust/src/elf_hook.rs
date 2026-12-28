@@ -5,7 +5,6 @@
 use core::ffi::{c_char, c_int, c_void};
 use core::ptr;
 use std::ffi::CStr;
-use std::time::{Duration, Instant};
 use std::sync::Mutex;
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
@@ -94,7 +93,6 @@ const PROT_READ: c_int = 1;
 const PROT_WRITE: c_int = 2;
 const MAX_DYNAMIC_ENTRIES: usize = 4096;
 const MAX_RELOCATION_BYTES: usize = 4 * 1024 * 1024;
-const FALLBACK_TIMEOUT_MS: u64 = 60_270;
 
 static ORIGINAL_DECOMPRESS: AtomicUsize = AtomicUsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -144,13 +142,6 @@ const EFD_NONBLOCK: c_int = 0x800;
 static LOAD_EVENT_FD: AtomicI32 = AtomicI32::new(-1);
 // Serialize the rare notifier write against descriptor shutdown to close eventfd safely.
 static LOAD_EVENT_LOCK: Mutex<()> = Mutex::new(());
-
-fn fallback_delay_ms(round: u32) -> c_int {
-    match round {
-        0 => 100, 1 => 200, 2 => 400, 3 => 800, 4 => 1_600,
-        _ => 2_000,
-    }
-}
 
 const LOG_TAG: &[u8] = b"HideQuestBloat/Pathway\0";
 const LOG_STATUS_TAG: &[u8] = b"LSPosed-Bridge\0";
@@ -470,70 +461,47 @@ unsafe extern "C" fn inspect_loaded_library(
 }
 
 unsafe extern "C" fn watcher(_argument: *mut c_void) -> *mut c_void {
-    write_status(b"watcher_started\0");
+    write_status(b"watcher_started\\0");
     let fd = LOAD_EVENT_FD.load(Ordering::Acquire);
-    let mut fallback_round = 0u32;
-    let fallback_started = Instant::now();
-    let fallback_window = Duration::from_millis(FALLBACK_TIMEOUT_MS);
 
-    // First scan is immediate for libraries loaded before LSPosed finished attaching.
+    // One immediate scan covers libshell loaded before LSPosed attached.
     unsafe { dl_iterate_phdr(inspect_loaded_library, ptr::null_mut()) };
 
-    while !PATCHED.load(Ordering::Acquire) && fallback_started.elapsed() < fallback_window {
-        let remaining = fallback_window.saturating_sub(fallback_started.elapsed());
-        let remaining_ms = remaining.as_millis().min(c_int::MAX as u128) as c_int;
-        let timeout = fallback_delay_ms(fallback_round).min(remaining_ms.max(1));
+    // Subsequent scans are driven only by Runtime.loadLibrary0/load0 notifications.
+    // poll(-1) sleeps in the kernel and consumes no CPU while no library is loading.
+    while !PATCHED.load(Ordering::Acquire) {
+        if fd < 0 {
+            log_error(b"loader eventfd is unavailable\\0");
+            write_status(b"event_wait_failed\\0");
+            break;
+        }
         let mut descriptor = PollFd { fd, events: POLLIN, revents: 0 };
-        let result = if fd >= 0 {
-            unsafe { poll(&mut descriptor, 1, timeout) }
-        } else {
-            -1
+        let result = unsafe { poll(&mut descriptor, 1, -1) };
+        if result < 0 {
+            if unsafe { *__errno() } == EINTR {
+                continue;
+            }
+            log_error(b"eventfd poll failed\\0");
+            write_status(b"event_wait_failed\\0");
+            break;
+        }
+        if (descriptor.revents & POLLIN) == 0 {
+            log_error(b"eventfd became unavailable\\0");
+            write_status(b"event_wait_failed\\0");
+            break;
+        }
+        let mut value = 0u64;
+        let bytes = unsafe {
+            read(fd, (&mut value as *mut u64).cast(), core::mem::size_of::<u64>())
         };
-
-        if result > 0 && (descriptor.revents & POLLIN) != 0 {
-            let mut value = 0u64;
-            unsafe { read(fd, (&mut value as *mut u64).cast(), core::mem::size_of::<u64>()) };
-            // Multiple concurrent library loads are coalesced by eventfd.
-        } else {
-            // Timeout/error fallback catches native dlopen paths not seen by Java hooks.
-            fallback_round = fallback_round.saturating_add(1);
-        }
-
-        if !PATCHED.load(Ordering::Acquire) {
+        if bytes == core::mem::size_of::<u64>() as isize {
             unsafe { dl_iterate_phdr(inspect_loaded_library, ptr::null_mut()) };
-        }
-    }
-
-    if !PATCHED.load(Ordering::Acquire) && fd >= 0 {
-        // The compatibility scan is deliberately bounded. After it is exhausted, keep
-        // a single worker blocked on eventfd rather than polling forever or discarding
-        // late Java System.load/System.loadLibrary notifications.
-        log_error(b"bounded loader fallback exhausted; waiting for load events\0");
-        write_status(b"fallback_exhausted_event_wait\0");
-        while !PATCHED.load(Ordering::Acquire) {
-            let mut descriptor = PollFd { fd, events: POLLIN, revents: 0 };
-            let result = unsafe { poll(&mut descriptor, 1, -1) };
-            if result < 0 {
-                // Signals may interrupt poll; retry without waking or spinning.
-                if unsafe { *__errno() } == EINTR {
-                    continue;
-                }
-                log_error(b"eventfd poll failed after loader fallback\0");
-                write_status(b"event_wait_failed\0");
-                break;
-            }
-            if (descriptor.revents & POLLIN) == 0 {
-                log_error(b"eventfd became unavailable after loader fallback\0");
-                write_status(b"event_wait_failed\0");
-                break;
-            }
-            let mut value = 0u64;
-            let bytes = unsafe {
-                read(fd, (&mut value as *mut u64).cast(), core::mem::size_of::<u64>())
-            };
-            if bytes == core::mem::size_of::<u64>() as isize {
-                unsafe { dl_iterate_phdr(inspect_loaded_library, ptr::null_mut()) };
-            }
+        } else if bytes < 0 && unsafe { *__errno() } == EINTR {
+            continue;
+        } else {
+            log_error(b"eventfd read failed\\0");
+            write_status(b"event_wait_failed\\0");
+            break;
         }
     }
 
@@ -592,27 +560,6 @@ pub fn start() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn fallback_schedule_uses_slow_adaptive_backoff() {
-        assert_eq!(fallback_delay_ms(0), 100);
-        assert_eq!(fallback_delay_ms(1), 200);
-        assert_eq!(fallback_delay_ms(2), 400);
-        assert_eq!(fallback_delay_ms(3), 800);
-        assert_eq!(fallback_delay_ms(4), 1_600);
-        assert_eq!(fallback_delay_ms(5), 2_000);
-        assert_eq!(fallback_delay_ms(59), 2_000);
-    }
-
-    #[test]
-    fn fallback_scan_window_remains_bounded() {
-        let initial_backoff: u64 = (0..6)
-            .map(|round| fallback_delay_ms(round) as u64)
-            .sum();
-        assert_eq!(initial_backoff, 5_100);
-        assert_eq!(FALLBACK_TIMEOUT_MS, 60_270);
-        assert!(FALLBACK_TIMEOUT_MS > initial_backoff);
-    }
 
     #[test]
     fn recognizes_only_aarch64_plt_and_global_data_relocations() {
