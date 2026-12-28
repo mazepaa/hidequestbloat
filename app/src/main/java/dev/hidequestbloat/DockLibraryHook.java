@@ -478,13 +478,10 @@ private static int configuredDockPinLimit() {
     long now = android.os.SystemClock.uptimeMillis();
     if (pinLimitReadAt != 0 && now - pinLimitReadAt < 300) return cachedDockPinLimit;
     try {
-        Class<?> thread = Class.forName("android.app.ActivityThread");
-        java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
-        current.setAccessible(true);
-        Object app = current.invoke(null);
-        if (app instanceof android.content.Context) {
-            int value = Prefs.read((android.content.Context) app, Keys.DOCK_PIN_LIMIT,
-                    DEFAULT_DOCK_PIN_LIMIT);
+        android.content.Context app =
+                de.robv.android.xposed.AndroidAppHelper.currentApplication();
+        if (app != null) {
+            int value = Prefs.read(app, Keys.DOCK_PIN_LIMIT, DEFAULT_DOCK_PIN_LIMIT);
             cachedDockPinLimit = nativeClampDockPinLimit(value);
             pinLimitReadAt = now;
             return cachedDockPinLimit;
@@ -503,12 +500,10 @@ private static int configuredDockLengthExtra() {
     long now = android.os.SystemClock.uptimeMillis();
     if (dockLengthReadAt != 0 && now - dockLengthReadAt < 300) return cachedDockLengthExtra;
     try {
-        Class<?> thread = Class.forName("android.app.ActivityThread");
-        java.lang.reflect.Method current = thread.getDeclaredMethod("currentApplication");
-        current.setAccessible(true);
-        Object app = current.invoke(null);
-        if (app instanceof android.content.Context) {
-            int value = Prefs.read((android.content.Context) app, Keys.DOCK_LENGTH, 0);
+        android.content.Context app =
+                de.robv.android.xposed.AndroidAppHelper.currentApplication();
+        if (app != null) {
+            int value = Prefs.read(app, Keys.DOCK_LENGTH, 0);
             cachedDockLengthExtra = nativeClampDockLength(value);
             dockLengthReadAt = now;
             return cachedDockLengthExtra;
