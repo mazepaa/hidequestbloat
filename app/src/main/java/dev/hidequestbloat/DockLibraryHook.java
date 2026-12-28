@@ -834,29 +834,7 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int tar
         bar = (View) bar.getParent();
         if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(bar.getClass().getName())) break;
     }
-    Object baseApps = bar != apps && bar.getClass().getName().endsWith(".BarView")
-            ? bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH) : null;
-    Object baseWidth = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH);
     Object baseHeight = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT);
-    // The app strip may already have been widened by resizeAdaptiveDock().
-    // Never use its current width as the baseline: that would make the first
-    // outer-panel delta zero and let icons cover the clock/Library controls.
-    if (!(baseApps instanceof Integer)) {
-        int originalAppsWidth = apps.getWidth();
-        if (bar != apps && bar.getClass().getName().endsWith(".BarView")) {
-            Object storedAppsWidth = bar.getTag(TAG_ADAPTIVE_APPS_BASE_WIDTH);
-            if (storedAppsWidth instanceof Integer) {
-                originalAppsWidth = (Integer) storedAppsWidth;
-            } else {
-                bar.setTag(TAG_ADAPTIVE_APPS_BASE_WIDTH, originalAppsWidth);
-            }
-        }
-        baseApps = originalAppsWidth;
-    }
-    if (!(baseWidth instanceof Integer)) {
-        decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH, currentWidth);
-        baseWidth = currentWidth;
-    }
     if (!(baseHeight instanceof Integer)) {
         decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
         baseHeight = currentHeight;
