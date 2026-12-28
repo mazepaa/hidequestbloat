@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           cargo fmt --manifest-path app/src/main/rust/Cargo.toml
           cargo fmt --manifest-path app/src/main/rust/Cargo.toml -- --check
-          cargo test --manifest-path app/src/main/rust/Cargo.toml
+          cargo test --locked --manifest-path app/src/main/rust/Cargo.toml
 
       - name: Build Rust core
         shell: bash
@@ -96,16 +96,8 @@ jobs:
           linker="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang"
           test -x "$linker"
           CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$linker" \
-            cargo build --manifest-path app/src/main/rust/Cargo.toml \
+            cargo build --locked --manifest-path app/src/main/rust/Cargo.toml \
             --target aarch64-linux-android --release
-
-      - name: Export Cargo dependency lock for reproducible builds
-        uses: actions/upload-artifact@v4
-        with:
-          name: hqb-cargo-lock-audit
-          path: app/src/main/rust/Cargo.lock
-          if-no-files-found: error
-          retention-days: 1
 
       - name: Build APK
         env:
