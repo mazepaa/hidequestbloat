@@ -33,6 +33,15 @@ import java.util.concurrent.TimeUnit;
  */
 public class SettingsActivity extends Activity {
 
+    static {
+        System.loadLibrary("vrshell_pathway");
+    }
+
+    private static native int nativeParseColour(String raw);
+    private static native int nativeClampDockPinLimit(int value);
+    private static native int nativeClampDockLength(int value);
+    private static native int nativeNormalizeDockLengthSlider(int value);
+
     private static final int SU_TIMEOUT_SEC = 8;
 
     private boolean syncing = false;
@@ -600,16 +609,7 @@ public class SettingsActivity extends Activity {
 
     /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
     private int parseColour(String raw) {
-        if (raw == null) return -1;
-        String text = raw.trim();
-        if (text.startsWith("#")) text = text.substring(1);
-        if (text.startsWith("0x") || text.startsWith("0X")) text = text.substring(2);
-        if (text.length() != 6) return -1;
-        try {
-            return Integer.parseInt(text, 16) & 0xFFFFFF;
-        } catch (NumberFormatException e) {
-            return -1;
-        }
+        return nativeParseColour(raw);
     }
 
     private void addEffectsControls(LinearLayout root) {
@@ -743,7 +743,7 @@ public class SettingsActivity extends Activity {
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, Keys.DOCK_LENGTH, 0);
-            current = Math.max(min, Math.min(max, Math.round(current / 25f) * 25));
+            current = nativeNormalizeDockLengthSlider(current);
             slider.setValue((float) current);
             value.setText(dockLengthLabel(current));
             final int initial = current;
@@ -807,7 +807,7 @@ public class SettingsActivity extends Activity {
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, key, defaultValue);
-            current = Math.max(min, Math.min(max, current));
+            current = nativeClampDockPinLimit(current);
             slider.setValue((float) current);
             value.setText(current + " " + t("прил.", "apps"));
             final int initial = current;
