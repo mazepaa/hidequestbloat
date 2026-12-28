@@ -22,6 +22,8 @@ public final class QuestHooks {
     private static final int TAG_LAYOUT_WATCHER = 0x7ffa0203;
     // Access is already guarded by the class monitor in install().
     private static final Set<String> INSTALLED_PACKAGES = new HashSet<String>();
+    private static final Set<String> REPORTED_FEATURES = new HashSet<String>();
+    private static boolean settingsSnapshotLogged;
 
     private QuestHooks() {}
 
@@ -101,23 +103,54 @@ public final class QuestHooks {
         return null;
     }
 
-    private static void apply(View decor, String packageName) {
-        android.content.Context context = decor.getContext();
-
-        if (Prefs.hideProfile(context)) ProfileHook.apply(decor, packageName);
-        if (Prefs.hideCallBar(context)) CallBarHook.apply(decor, packageName);
-        if (Prefs.libraryRemap(context)) DockLibraryHook.apply(decor, packageName);
-
-        NotificationHook.apply(decor, packageName,
-                Prefs.hideNotifications(context), Prefs.hideNotificationBadge(context));
-        if (Prefs.hidePassthrough(context)) PassthroughHook.apply(decor, packageName);
-        if (Prefs.batteryPercent(context) || Prefs.hideBatteryIcon(context)) {
-            BatteryPercentHook.apply(decor, packageName);
-        }
-
-        if (needsLayoutUpdates(context)) watchLayout(decor);
+    private static void apply(final View decor, final String packageName) {
+        final android.content.Context context = decor.getContext();
+        logSettingsSnapshotOnce(context, packageName);
+        runFeature("profile", () -> { if (Prefs.hideProfile(context)) ProfileHook.apply(decor, packageName); });
+        runFeature("callbar", () -> { if (Prefs.hideCallBar(context)) CallBarHook.apply(decor, packageName); });
+        runFeature("library", () -> { if (Prefs.libraryRemap(context)) DockLibraryHook.apply(decor, packageName); });
+        runFeature("notifications", () -> NotificationHook.apply(decor, packageName,
+                Prefs.hideNotifications(context), Prefs.hideNotificationBadge(context)));
+        runFeature("passthrough", () -> { if (Prefs.hidePassthrough(context)) PassthroughHook.apply(decor, packageName); });
+        runFeature("battery", () -> {
+            if (Prefs.batteryPercent(context) || Prefs.hideBatteryIcon(context)) BatteryPercentHook.apply(decor, packageName);
+        });
+        runFeature("layout-observer", () -> { if (needsLayoutUpdates(context)) watchLayout(decor); });
     }
 
+    private static void logSettingsSnapshotOnce(android.content.Context context, String packageName) {
+        synchronized (QuestHooks.class) { if (settingsSnapshotLogged) return; settingsSnapshotLogged = true; }
+        String snapshot = TAG + ": SYSTEMUX_SETTINGS_SNAPSHOT package=" + packageName
+                + " user=" + android.os.UserHandle.myUserId()
+                + " profile=" + Prefs.read(context, Keys.HIDE_PROFILE, 1)
+                + " callbar=" + Prefs.read(context, Keys.HIDE_CALLBAR, 1)
+                + " library=" + Prefs.read(context, Keys.LIBRARY_REMAP, 1)
+                + " battery_percent=" + Prefs.read(context, Keys.BATTERY_PERCENT, 1)
+                + " hide_battery_icon=" + Prefs.read(context, Keys.HIDE_BATTERY_ICON, 0)
+                + " notifications=" + Prefs.read(context, Keys.HIDE_NOTIFICATIONS, 0)
+                + " notification_badge=" + Prefs.read(context, Keys.HIDE_NOTIFICATION_BADGE, 1)
+                + " passthrough=" + Prefs.read(context, Keys.HIDE_PASSTHROUGH, 0)
+                + " pin_limit=" + Prefs.read(context, Keys.DOCK_PIN_LIMIT, 10)
+                + " dock_mode=" + Prefs.read(context, Keys.DOCK_LAYOUT_MODE, 0)
+                + " dock_length=" + Prefs.read(context, Keys.DOCK_LENGTH, 0);
+        XposedBridge.log(snapshot); LogGate.log(snapshot);
+    }
+
+    private static void runFeature(String name, Runnable feature) {
+        try {
+            feature.run();
+            synchronized (REPORTED_FEATURES) {
+                if (REPORTED_FEATURES.add(name)) {
+                    String marker = TAG + ": SYSTEMUX_FEATURE_FIRST_PASS name=" + name;
+                    XposedBridge.log(marker); LogGate.log(marker);
+                }
+            }
+        } catch (Throwable t) {
+            String marker = TAG + ": SYSTEMUX_FEATURE_FAILED name=" + name
+                    + " error=" + android.util.Log.getStackTraceString(t);
+            XposedBridge.log(marker); LogGate.log(marker);
+        }
+    }
     private static boolean needsLayoutUpdates(android.content.Context context) {
         return Prefs.hideProfile(context)
                 || Prefs.hideCallBar(context)
