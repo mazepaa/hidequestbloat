@@ -112,6 +112,7 @@ public final class QuestHooks {
         logSettingsSnapshotOnce(context, packageName);
         runFeature("profile", () -> { if (Prefs.hideProfile(context)) ProfileHook.apply(decor, packageName); });
         runFeature("callbar", () -> { if (Prefs.hideCallBar(context)) CallBarHook.apply(decor, packageName); });
+        runFeature("dock-layout", () -> DockLibraryHook.applyDockLayout(decor, packageName));
         runFeature("library", () -> { if (Prefs.libraryRemap(context)) DockLibraryHook.apply(decor, packageName); });
         runFeature("notifications", () -> NotificationHook.apply(decor, packageName,
                 Prefs.hideNotifications(context), Prefs.hideNotificationBadge(context)));
@@ -158,6 +159,7 @@ public final class QuestHooks {
         return Prefs.hideProfile(context)
                 || Prefs.hideCallBar(context)
                 || Prefs.libraryRemap(context)
+                || Prefs.dockLayoutMode(context) == 1
                 || Prefs.hideNotifications(context)
                 || Prefs.hideNotificationBadge(context)
                 || Prefs.hidePassthrough(context)
