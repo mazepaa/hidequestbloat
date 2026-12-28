@@ -28,13 +28,24 @@ public final class QuestHooks {
 
     private QuestHooks() {}
 
-    static boolean isTarget(String packageName) {
-        return PKG_SYSTEMUX.equals(packageName) || PKG_VRSHELL.equals(packageName);
+    static String targetPackage(String packageName, String processName) {
+        if (PKG_SYSTEMUX.equals(packageName) || PKG_VRSHELL.equals(packageName)) {
+            return packageName;
+        }
+        if (processName != null) {
+            if (processName.equals(PKG_SYSTEMUX) || processName.startsWith(PKG_SYSTEMUX + ":")) {
+                return PKG_SYSTEMUX;
+            }
+            if (processName.equals(PKG_VRSHELL) || processName.startsWith(PKG_VRSHELL + ":")) {
+                return PKG_VRSHELL;
+            }
+        }
+        return null;
     }
 
     /** Installs the lifecycle observer once for each target process. */
-    public static void install(final XC_LoadPackage.LoadPackageParam lpparam) {
-        final String packageName = lpparam.packageName;
+    public static void install(final XC_LoadPackage.LoadPackageParam lpparam,
+            final String packageName) {
         XposedBridge.log(TAG + ": " + packageName.toUpperCase(java.util.Locale.ROOT)
                 + "_HOOKS_BEGIN process=" + lpparam.processName + " classLoader=" + lpparam.classLoader);
         synchronized (QuestHooks.class) {
