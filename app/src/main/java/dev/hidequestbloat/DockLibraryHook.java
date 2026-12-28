@@ -499,6 +499,12 @@ private static volatile int cachedDockLengthExtra;
 private static volatile boolean dockLengthLoaded;
 
 /** Read settings once per SystemUX process; Apply restarts SystemUX after setting changes. */
+private static void refreshDockSettings() {
+    cachedDockLayoutMode = -1;
+    dockPinLimitLoaded = false;
+    dockLengthLoaded = false;
+}
+
 private static int configuredDockLayoutMode() {
     int cached = cachedDockLayoutMode;
     if (cached >= 0) return cached;
@@ -599,6 +605,7 @@ private static void installAdaptiveDockWidth(ClassLoader cl) {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Activity) {
                     final Activity activity = (Activity) param.thisObject;
+                    refreshDockSettings();
                     RESIZE_ATTEMPTED.remove(activity);
                     prepareResizeSession(activity);
                 }
@@ -1024,7 +1031,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     if (configuredDockLayoutMode() != 1) return;
     int count = 0;
     boolean adapterCountKnown = false;
-    String adapterInfo = "none";
     try {
         Object adapter = null;
         try {
@@ -1039,7 +1045,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             } catch (Throwable ignored) { }
         }
         if (adapter != null) {
-            adapterInfo = adapter.getClass().getName();
             java.lang.reflect.Method itemCount = recyclerItemCountMethod(adapter.getClass());
             if (itemCount != null) {
                 Object result = itemCount.invoke(adapter);
@@ -1047,11 +1052,10 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                     count = (Integer) result;
                     adapterCountKnown = true;
                 }
-                adapterInfo += " items=" + count;
             }
         }
-    } catch (Throwable t) {
-        adapterInfo = "error:" + t;
+    } catch (Throwable ignored) {
+        // Use the model count if this framework variant exposes no readable adapter.
     }
     int adapterCount = count;
     // A successfully read adapter count is authoritative, including zero. Model counts
@@ -1060,9 +1064,13 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     int modelCount = dockPinnedCount + dockRecentCount
             + (dockRecentCount > 0 ? 1 : 0) + 1;
     if (!adapterCountKnown) count = modelCount;
-    LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
-            + " (" + adapterInfo + ") pinned=" + dockPinnedCount + " recent=" + dockRecentCount
-            + " widthSlots=" + count);
+    if (adapterCount != lastLoggedAdapterCount || count != lastLoggedDockCount) {
+        lastLoggedAdapterCount = adapterCount;
+        lastLoggedDockCount = count;
+        LogGate.log(TAG + ": adaptive Dock item counts adapter=" + adapterCount
+                + " pinned=" + dockPinnedCount + " recent=" + dockRecentCount
+                + " widthSlots=" + count);
+    }
     if (count < 1) return;
 
     int slotWidth = 0;
@@ -1281,6 +1289,8 @@ private static volatile boolean pinLimitLogged;
 // Counts are captured from the actual SystemUX pin store and recent-app model.
 private static volatile int dockPinnedCount;
 private static volatile int dockRecentCount;
+private static volatile int lastLoggedAdapterCount = Integer.MIN_VALUE;
+private static volatile int lastLoggedDockCount = Integer.MIN_VALUE;
 private static final java.util.Set<Class<?>> PIN_HOOKED =
         java.util.Collections.synchronizedSet(new java.util.HashSet<Class<?>>());
 
