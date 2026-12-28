@@ -243,14 +243,14 @@ pub extern "C" fn hqb_set_transition_options(
     if snowflakes_disabled != 0 { options |= TRANSITION_SNOWFLAKES; }
     if clouds_disabled != 0 { options |= TRANSITION_CLOUDS; }
     if wind_disabled != 0 { options |= TRANSITION_WIND; }
-    TRANSITION_STATE.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    TRANSITION_STATE.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
         Some((state & 0xffff_ff00) | u32::from(options))
     }).ok();
 }
 
 #[no_mangle]
 pub extern "C" fn hqb_set_transition_color(rgb: u32) {
-    TRANSITION_STATE.fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+    TRANSITION_STATE.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
         Some(((rgb & 0x00ff_ffff) << 8) | (state & 0x0f))
     }).ok();
 }

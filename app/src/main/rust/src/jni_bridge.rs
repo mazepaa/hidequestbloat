@@ -16,7 +16,7 @@ use crate::library::{
     hqb_library_touch_slop, hqb_library_was_recently_held,
 };
 use jni_sys::{
-    jboolean, jbooleanArray, jbyteArray, jclass, jfloat, jint, jintArray, jlong, jobject, jobjectArray,
+    jboolean, jbooleanArray, jbyteArray, jclass, jfloat, jint, jintArray, jlong, jobjectArray,
     jstring, JNIEnv, JNI_ABORT, JNI_FALSE, JNI_TRUE,
 };
 use core::ffi::c_char;

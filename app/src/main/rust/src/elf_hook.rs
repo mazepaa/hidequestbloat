@@ -4,6 +4,7 @@
 //! replacement. The decoded-buffer policy remains in the Rust core.
 use core::ffi::{c_char, c_int, c_void};
 use core::ptr;
+use std::ffi::CStr;
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
 type ZstdDecompress = unsafe extern "C" fn(
