@@ -66,52 +66,68 @@ fn find_unique(data: &[u8], needle: &[u8]) -> Option<usize> {
     }
 }
 
-fn patch_named_group_scale(data: &mut [u8], group_name: &str) -> bool {
-    let marker = format!("\"name\":\"{}\"", group_name);
-    let Some(group) = find_unique(data, marker.as_bytes()) else { return false; };
+#[derive(Clone, Copy)]
+struct CoordinatePatch {
+    start: usize,
+    end: usize,
+    decimal: Option<usize>,
+}
+
+#[derive(Clone, Copy)]
+struct NamedGroupPatch {
+    scale_start: usize,
+    coordinates: [CoordinatePatch; 3],
+}
+
+fn locate_named_group_patch(data: &[u8], marker: &[u8]) -> Option<NamedGroupPatch> {
+    let group = find_unique(data, marker)?;
     let entity_start = group + marker.len();
     let entity_end = find_bytes(data, b"{\"id\":", entity_start).unwrap_or(data.len());
 
     let original_scale = b"\"localScale\":{\"x\":1.0,\"y\":1.0,\"z\":1.0}";
-    let hidden_scale = b"\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
-    let Some(scale) = find_bytes(data, original_scale, group) else { return false; };
-    if scale >= entity_end || find_bytes(data, original_scale, scale + original_scale.len())
-        .is_some_and(|next| next < entity_end) || original_scale.len() != hidden_scale.len() {
-        return false;
+    let scale_start = find_bytes(data, original_scale, group)?;
+    if scale_start >= entity_end
+        || find_bytes(data, original_scale, scale_start + original_scale.len())
+            .is_some_and(|next| next < entity_end)
+    {
+        return None;
     }
 
     let position_marker = b"\"localPosition\":{\"x\":";
-    let Some(position) = find_bytes(data, position_marker, group) else { return false; };
-    if position >= entity_end { return false; }
-    let Some(relative_end) = find_bytes(data, b"}", position) else { return false; };
-    let position_end = relative_end;
-    if position_end >= entity_end { return false; }
+    let position = find_bytes(data, position_marker, group)?;
+    if position >= entity_end { return None; }
+    let position_end = find_bytes(data, b"}", position)?;
+    if position_end >= entity_end { return None; }
 
-    let mut position_json = data[position..=position_end].to_vec();
-    for axis in [b"x".as_slice(), b"y".as_slice(), b"z".as_slice()] {
-        let mut key = Vec::with_capacity(3);
-        key.push(b'"');
-        key.extend_from_slice(axis);
-        key.extend_from_slice(b"\":");
-        let Some(key_at) = find_bytes(&position_json, &key, 0) else { return false; };
-        let value_at = key_at + key.len();
-        let Some(value_end_rel) = position_json[value_at..].iter().position(|b| *b == b',' || *b == b'}') else {
-            return false;
-        };
-        let value_end = value_at + value_end_rel;
-        let number = &position_json[value_at..value_end];
-        if number.is_empty() { return false; }
-        let mut zero = vec![b'0'; number.len()];
-        if number.contains(&b'.') {
-            if number.len() < 2 { return false; }
-            zero[1] = b'.';
-        }
-        position_json[value_at..value_end].copy_from_slice(&zero);
+    let axes: [&[u8]; 3] = [b"\"x\":", b"\"y\":", b"\"z\":"];
+    let mut coordinates = [CoordinatePatch { start: 0, end: 0, decimal: None }; 3];
+    for (index, key) in axes.iter().enumerate() {
+        let key_at = find_bytes(data, key, position)?;
+        if key_at >= position_end { return None; }
+        let value_start = key_at + key.len();
+        let value_end = value_start + data[value_start..position_end]
+            .iter().position(|byte| *byte == b',' || *byte == b'}')?;
+        let number = &data[value_start..value_end];
+        if number.is_empty() { return None; }
+        let decimal = number.iter().position(|byte| *byte == b'.');
+        if decimal.is_some() && number.len() < 2 { return None; }
+        coordinates[index] = CoordinatePatch { start: value_start, end: value_end, decimal };
     }
 
-    data[scale..scale + hidden_scale.len()].copy_from_slice(hidden_scale);
-    data[position..=position_end].copy_from_slice(&position_json);
-    true
+    Some(NamedGroupPatch { scale_start, coordinates })
+}
+
+fn apply_named_group_patch(data: &mut [u8], patch: NamedGroupPatch) {
+    let hidden_scale = b"\"localScale\":{\"x\":0.0,\"y\":0.0,\"z\":0.0}";
+    data[patch.scale_start..patch.scale_start + hidden_scale.len()]
+        .copy_from_slice(hidden_scale);
+    for coordinate in patch.coordinates {
+        let number = &mut data[coordinate.start..coordinate.end];
+        number.fill(b'0');
+        if let Some(decimal) = coordinate.decimal {
+            number[decimal] = b'.';
+        }
+    }
 }
 
 #[no_mangle]
@@ -158,31 +174,44 @@ pub unsafe extern "C" fn hqb_patch_transition_scene(data: *mut u8, len: usize) -
 }
 
 #[no_mangle]
+#[no_mangle]
 pub unsafe extern "C" fn hqb_patch_particle_effects(
     data: *mut u8,
     len: usize,
     snowflakes_disabled: u8,
     wind_disabled: u8,
 ) -> i32 {
-    if data.is_null() || len != 21583 { return -1; }
+    if data.is_null() || len != 21_583 { return -1; }
     if snowflakes_disabled == 0 && wind_disabled == 0 { return -2; }
     let bytes = unsafe { slice::from_raw_parts_mut(data, len) };
-    let mut working = bytes.to_vec();
 
-    if snowflakes_disabled != 0
-        && (!patch_named_group_scale(&mut working, "particles_group1")
-            || !patch_named_group_scale(&mut working, "particles_group2")) {
-        return -3;
+    // Resolve every target before writing, so malformed payloads remain untouched.
+    let mut patches = [None; 3];
+    let mut count = 0;
+    if snowflakes_disabled != 0 {
+        let Some(first) = locate_named_group_patch(bytes, b"\"name\":\"particles_group1\"") else {
+            return -3;
+        };
+        let Some(second) = locate_named_group_patch(bytes, b"\"name\":\"particles_group2\"") else {
+            return -3;
+        };
+        patches[count] = Some(first);
+        patches[count + 1] = Some(second);
+        count += 2;
     }
-    if wind_disabled != 0 && !patch_named_group_scale(&mut working, "wind_group") {
-        return -4;
+    if wind_disabled != 0 {
+        let Some(wind) = locate_named_group_patch(bytes, b"\"name\":\"wind_group\"") else {
+            return -4;
+        };
+        patches[count] = Some(wind);
+        count += 1;
     }
 
-    bytes.copy_from_slice(&working);
+    for patch in patches[..count].iter().flatten() {
+        apply_named_group_patch(bytes, *patch);
+    }
     0
 }
-
-
 
 const TRANSITION_ANIMATION: u8 = 1;
 const TRANSITION_SNOWFLAKES: u8 = 2;
