@@ -64,7 +64,7 @@ final class DockLibraryHook {
     private static native boolean nativeIsLibraryHiddenId(String value);
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth,
-            int pinnedCount, int recentCount);
+            int pinnedCount, int recentCount, int libraryWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames);
     private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds, int layoutMode);
     private static native boolean nativeIsHiddenPackage(String packageName);
@@ -862,8 +862,14 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int des
     }
     final int contentWidth = desiredAppsWidth;
     final int extra = configuredDockLengthExtra();
+    int libraryWidth = 0;
+    int libraryId = libraryIdFor(apps.getContext());
+    View library = libraryId == 0 ? null : bar.findViewById(libraryId);
+    if (library != null && library.getVisibility() == View.VISIBLE) {
+        libraryWidth = Math.max(library.getWidth(), library.getMeasuredWidth());
+    }
     int[] geometry = nativeComputeDockLayout(slotWidth, itemCount, contentWidth, statusRight,
-            extra, dockPinnedCount, dockRecentCount);
+            extra, dockPinnedCount, dockRecentCount, libraryWidth);
     if (geometry == null || geometry.length < 3) return;
     session.pendingWidth = geometry[1];
     session.pendingHeight = (Integer) baseHeight;
@@ -1111,8 +1117,13 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // The width policy is pure Rust. Java only measures Android views and applies
     // the returned dimensions; negative adjustment now shrinks outer padding instead
     // of being swallowed by the old status-inset minimum.
+    int libraryId = libraryIdFor(apps.getContext());
+    View library = libraryId == 0 ? null : bar.findViewById(libraryId);
+    int libraryWidth = library != null && library.getVisibility() == View.VISIBLE
+            ? Math.max(library.getWidth(), library.getMeasuredWidth()) : 0;
     int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
-            statusRight, configuredDockLengthExtra(), dockPinnedCount, dockRecentCount);
+            statusRight, configuredDockLengthExtra(), dockPinnedCount, dockRecentCount,
+            libraryWidth);
     if (geometry == null || geometry.length < 3) return;
     final int contentPx = geometry[0];
     final int targetPanel = geometry[1];
