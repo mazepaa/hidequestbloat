@@ -1,3 +1,7 @@
+## 1.5.19
+- Restore the previously working dock layout and Library placement path; remove the 1.5.18 BarView re-anchoring and deferred panel-resize geometry changes that distorted the dock.
+- Retain the independent avatar measurement and notification badge-container fixes from 1.5.18.
+
 ## 1.5.18
 - Keep the Library button anchored in the BarView hierarchy, including when it is hosted beside DynamicAppsView rather than inside the app list.
 - Wait for the outer AnytimeUI panel resize before changing the inner dock width, preventing the app strip from overlapping the Library or clipping the status area.
