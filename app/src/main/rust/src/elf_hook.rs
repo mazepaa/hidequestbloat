@@ -103,6 +103,12 @@ static IMPORTS_SEEN: AtomicUsize = AtomicUsize::new(0);
 static SLOTS_PATCHED: AtomicUsize = AtomicUsize::new(0);
 static LOGGING: AtomicBool = AtomicBool::new(false);
 static INCOMPLETE_REPORTS: AtomicUsize = AtomicUsize::new(0);
+static PROTECTION_FAILURES: AtomicUsize = AtomicUsize::new(0);
+static DECODE_CALLS: AtomicUsize = AtomicUsize::new(0);
+static CANDIDATE_CALLS: AtomicUsize = AtomicUsize::new(0);
+static PATCHED_RESOURCES: AtomicUsize = AtomicUsize::new(0);
+static LAST_DECODE_LEN: AtomicUsize = AtomicUsize::new(0);
+static LAST_PATCH_FLAGS: AtomicUsize = AtomicUsize::new(0);
 
 unsafe extern "C" {
     fn dl_iterate_phdr(
@@ -165,12 +171,18 @@ fn write_status(stage: &'static [u8]) {
         __android_log_print(
             4,
             LOG_STATUS_TAG.as_ptr().cast(),
-            b"HideQuestBloat/Pathway: NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d decode_hook=%d\0".as_ptr().cast(),
+            b"HideQuestBloat/Pathway: NATIVE_STATUS stage=%s library_seen=%d imports_seen=%d slots_patched=%d decode_hook=%d protection_failures=%d decode_calls=%d candidate_calls=%d patched_resources=%d last_decode_len=%d last_patch_flags=%d\0".as_ptr().cast(),
             stage.as_ptr().cast::<c_char>(),
             i32::from(LIBRARY_SEEN.load(Ordering::Relaxed)),
             IMPORTS_SEEN.load(Ordering::Relaxed) as i32,
             SLOTS_PATCHED.load(Ordering::Relaxed) as i32,
             i32::from(PATCHED.load(Ordering::Relaxed)),
+            PROTECTION_FAILURES.load(Ordering::Relaxed) as i32,
+            DECODE_CALLS.load(Ordering::Relaxed) as i32,
+            CANDIDATE_CALLS.load(Ordering::Relaxed) as i32,
+            PATCHED_RESOURCES.load(Ordering::Relaxed) as i32,
+            LAST_DECODE_LEN.load(Ordering::Relaxed) as i32,
+            LAST_PATCH_FLAGS.load(Ordering::Relaxed) as i32,
         );
     }
 }
@@ -188,7 +200,12 @@ unsafe extern "C" fn zstd_decompress_hook(
     }
     let original: ZstdDecompress = unsafe { core::mem::transmute(original) };
     let decoded = unsafe { original(context, destination, capacity, source, compressed_size) };
+    let calls = DECODE_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
+    LAST_DECODE_LEN.store(decoded, Ordering::Relaxed);
     if destination.is_null() || decoded == 0 || decoded > capacity {
+        if calls == 1 || calls % 128 == 0 {
+            write_status(b"zstd_decode_seen\0");
+        }
         return decoded;
     }
 
@@ -197,10 +214,27 @@ unsafe extern "C" fn zstd_decompress_hook(
     let candidate = matches!(decoded, 48_192 | 48_800 | 34_032 | 24_377 | 21_583)
         || (decoded <= 65_536 && first == b'{');
     if !candidate {
+        if calls == 1 || calls % 128 == 0 {
+            write_status(b"zstd_decode_seen\0");
+        }
         return decoded;
     }
 
-    unsafe { hqb_process_decoded_resource(destination.cast(), decoded); }
+    let candidates = CANDIDATE_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
+    let flags = unsafe { hqb_process_decoded_resource(destination.cast(), decoded) };
+    LAST_PATCH_FLAGS.store(flags as usize, Ordering::Relaxed);
+    if flags != 0 {
+        PATCHED_RESOURCES.fetch_add(1, Ordering::Relaxed);
+    }
+    // Report the first candidate, every successful edit, and a bounded sample of
+    // unrecognised candidates. This distinguishes "hook installed" from "data patched".
+    if candidates == 1 || flags != 0 || candidates % 32 == 0 {
+        write_status(if flags != 0 {
+            b"resource_patched\0"
+        } else {
+            b"candidate_unpatched\0"
+        });
+    }
     decoded
 }
 
@@ -210,17 +244,23 @@ unsafe fn make_slot_writable(slot: *mut usize) -> bool {
     }
     let page_size = unsafe { sysconf(PAGE_SIZE) };
     if page_size <= 0 {
+        PROTECTION_FAILURES.fetch_add(1, Ordering::Relaxed);
         return false;
     }
     let page_size = page_size as usize;
     let page = (slot as usize) & !(page_size - 1);
     if unsafe { mprotect(page as *mut c_void, page_size, PROT_READ | PROT_WRITE) } != 0 {
+        PROTECTION_FAILURES.fetch_add(1, Ordering::Relaxed);
         return false;
     }
     let replacement = zstd_decompress_hook as usize;
     unsafe { slot.write(replacement) };
     // Match the existing RELRO restoration behavior.
-    unsafe { mprotect(page as *mut c_void, page_size, PROT_READ) == 0 }
+    let restored = unsafe { mprotect(page as *mut c_void, page_size, PROT_READ) == 0 };
+    if !restored {
+        PROTECTION_FAILURES.fetch_add(1, Ordering::Relaxed);
+    }
+    restored
 }
 
 #[derive(Default)]
@@ -398,6 +438,8 @@ unsafe extern "C" fn inspect_loaded_library(
     let Some(tables) = (unsafe {
         read_dynamic_tables(info.address, dynamic, dynamic_entries)
     }) else {
+        log_error(b"libshell PT_DYNAMIC tables could not be parsed\0");
+        write_status(b"dynamic_tables_invalid\0");
         return 1;
     };
     let (matched, patched) = unsafe { scan_relocations(info.address, &tables) };
