@@ -24,11 +24,9 @@ final class ProfileHook {
         }
         View photo = find(decor, pkg, "profile_photo");
         if (photo != null) {
-            View parent = photo.getParent() instanceof View ? (View) photo.getParent() : null;
-            if (parent != null && parent != decor
-                    && parent.getClass().getName().toLowerCase().contains("cardview")) {
-                hide(parent, "profile card");
-            }
+            // Hide only the avatar itself. Its CardView can share the status
+            // pill's click/touch target, so hiding the parent also disables clock
+            // and quick-settings interactions on some Horizon builds.
             hide(photo, "profile_photo");
         }
         for (String id : IDS) {
