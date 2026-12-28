@@ -62,7 +62,7 @@ final class DockLibraryHook {
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth);
     private static native boolean[] nativeFilterPackages(String[] packageNames);
-    private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds);
+    private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds, int layoutMode);
     private static native boolean nativeIsHiddenPackage(String packageName);
     private static native boolean nativeContainsHiddenPackage(String text);
     static native boolean nativeIsLightningPackage(String packageName);
@@ -117,7 +117,7 @@ final class DockLibraryHook {
             ViewGroup parent = (ViewGroup) parentObject;
             int before = parent.indexOfChild(library);
             int count = parent.getChildCount();
-            if (before >= 0 && before < count - 1) {
+            if (configuredDockLayoutMode() == 1 && before >= 0 && before < count - 1) {
                 ViewGroup.LayoutParams layoutParams = library.getLayoutParams();
                 parent.removeView(library);
                 parent.addView(library, parent.getChildCount(), layoutParams);
@@ -266,7 +266,8 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
 
                     // One Rust call filters, counts and stably moves Library to the right edge.
                     // The returned indices address the original source list directly.
-                    int[] plan = nativePlanDockItems(packages, kinds);
+                    int layoutMode = configuredDockLayoutMode();
+                    int[] plan = nativePlanDockItems(packages, kinds, layoutMode);
                     if (plan == null || plan.length < 3 || plan[2] < 0
                             || plan[2] > source.size() || plan.length != plan[2] + 3) {
                         LogGate.log(TAG + ": Rust Dock planner returned an invalid result; source kept");
@@ -293,9 +294,10 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             + " pinned=" + dockPinnedCount
                             + " recent=" + dockRecentCount
                             + " removed=" + (source.size() - keptCount)
-                            + " libraryPosition=right-edge"
+                            + " layout=" + (layoutMode == 1 ? "expanded" : "vanilla")
+                            + " libraryPosition=" + (layoutMode == 1 ? "right-edge" : "stock")
                             + " reordered=" + reordered
-                            + " recentLimit=unlimited");
+                            + " recentLimit=" + (layoutMode == 1 ? "5" : "unlimited"));
                 } catch (Throwable t) {
                     XposedBridge.log(TAG + ": Rust Dock filter failed: " + t);
                     LogGate.log(TAG + ": Rust Dock filter failed: " + t);
@@ -459,6 +461,13 @@ private static final String PIN_BINDER =
 /** Default pin limit; the user can tune it from 3 to 10 in the settings screen. */
 private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
 private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
+private static int configuredDockLayoutMode() {
+    Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
+    if (application instanceof android.content.Context) {
+        return Prefs.dockLayoutMode((android.content.Context) application);
+    }
+    return 0;
+}
 private static int configuredDockPinLimit() {
     Object application = de.robv.android.xposed.AndroidAppHelper.currentApplication();
     if (application instanceof android.content.Context) {
@@ -702,7 +711,7 @@ private static void onDockAdapterChanged(Object adapter) {
 }
 
 private static void prepareResizeSession(final Activity activity) {
-    if (activity == null || activity.isFinishing()) return;
+    if (configuredDockLayoutMode() != 1 || activity == null || activity.isFinishing()) return;
     synchronized (RESIZE_SESSIONS) {
         if (RESIZE_SESSIONS.containsKey(activity)) return;
     }
@@ -980,6 +989,7 @@ private static java.lang.reflect.Method recyclerItemCountMethod(Class<?> type) {
 }
 
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
+    if (configuredDockLayoutMode() != 1) return;
     int count = 0;
     boolean adapterCountKnown = false;
     String adapterInfo = "none";
