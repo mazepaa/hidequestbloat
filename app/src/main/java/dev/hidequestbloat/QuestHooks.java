@@ -20,6 +20,7 @@ public final class QuestHooks {
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
     private static final int TAG_LAYOUT_WATCHER = 0x7ffa0203;
+    private static final int TAG_APPLY_PENDING = 0x7ffa0208;
     // Access is already guarded by the class monitor in install().
     private static final Set<String> INSTALLED_PACKAGES = new HashSet<String>();
     private static final Set<String> REPORTED_FEATURES = new HashSet<String>();
@@ -62,18 +63,6 @@ public final class QuestHooks {
                     + " error=" + android.util.Log.getStackTraceString(t));
         }
 
-        // Activity.onResume is retained as a compatibility fallback.
-        try {
-            Set<XC_MethodHook.Unhook> hooks =
-                    XposedBridge.hookAllMethods(Activity.class, "onResume", resumeHook);
-            String marker = TAG + ": " + packageName + " ACTIVITY_RESUME_HOOKS="
-                    + (hooks == null ? 0 : hooks.size());
-            XposedBridge.log(marker); LogGate.log(marker);
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + ": ACTIVITY_RESUME_HOOK_FAILED package=" + packageName
-                    + " error=" + android.util.Log.getStackTraceString(t));
-        }
-
         if (PKG_SYSTEMUX.equals(packageName)) {
             DockLibraryHook.install(lpparam);
             PauseCardHook.install(lpparam.classLoader);
@@ -90,13 +79,8 @@ public final class QuestHooks {
 
             final View decor = activity.getWindow().getDecorView();
             if (decor == null) return;
-            decor.post(() -> {
-                try {
-                    apply(decor, packageName);
-                } catch (Throwable t) {
-                    LogGate.log(TAG + ": apply failed: " + t);
-                }
-            });
+            resetLayoutWatch(decor);
+            scheduleApply(decor, packageName);
         } catch (Throwable t) {
             LogGate.log(TAG + ": resume hook failed: " + t);
         }
@@ -167,23 +151,52 @@ public final class QuestHooks {
                 || Prefs.hideBatteryIcon(context);
     }
 
-    /** Reapplies enabled features when Horizon recreates dock views during layout. */
+    /** Coalesce duplicate lifecycle callbacks onto one main-thread apply. */
+    private static void scheduleApply(final View decor, final String packageName) {
+        if (decor.getTag(TAG_APPLY_PENDING) != null) return;
+        decor.setTag(TAG_APPLY_PENDING, Boolean.TRUE);
+        decor.post(() -> {
+            decor.setTag(TAG_APPLY_PENDING, null);
+            try {
+                apply(decor, packageName);
+            } catch (Throwable t) {
+                LogGate.log(TAG + ": apply failed: " + t);
+            }
+        });
+    }
+
+    /** Remove the previous one-shot observer before arming it for the next resume. */
+    private static void resetLayoutWatch(View decor) {
+        Object previous = decor.getTag(TAG_LAYOUT_WATCHER);
+        if (previous instanceof ViewTreeObserver.OnGlobalLayoutListener) {
+            ViewTreeObserver observer = decor.getViewTreeObserver();
+            if (observer.isAlive()) {
+                observer.removeOnGlobalLayoutListener(
+                        (ViewTreeObserver.OnGlobalLayoutListener) previous);
+            }
+        }
+        decor.setTag(TAG_LAYOUT_WATCHER, null);
+    }
+
+    /** One extra pass after the next layout catches views inflated after onResume. */
     private static void watchLayout(final View decor) {
         if (decor.getTag(TAG_LAYOUT_WATCHER) != null) return;
-        decor.setTag(TAG_LAYOUT_WATCHER, Boolean.TRUE);
+        final ViewTreeObserver.OnGlobalLayoutListener listener =
+                new ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override public void onGlobalLayout() {
+                ViewTreeObserver observer = decor.getViewTreeObserver();
+                if (observer.isAlive()) observer.removeOnGlobalLayoutListener(this);
+                if (decor.getTag(TAG_LAYOUT_WATCHER) == this) {
+                    decor.setTag(TAG_LAYOUT_WATCHER, Boolean.TRUE);
+                }
+                scheduleApply(decor, decor.getContext().getPackageName());
+            }
+        };
         try {
-            decor.getViewTreeObserver().addOnGlobalLayoutListener(
-                    new ViewTreeObserver.OnGlobalLayoutListener() {
-                        @Override
-                        public void onGlobalLayout() {
-                            try {
-                                apply(decor, decor.getContext().getPackageName());
-                            } catch (Throwable t) {
-                                LogGate.log(TAG + ": layout pass failed: " + t);
-                            }
-                        }
-                    });
+            decor.setTag(TAG_LAYOUT_WATCHER, listener);
+            decor.getViewTreeObserver().addOnGlobalLayoutListener(listener);
         } catch (Throwable t) {
+            decor.setTag(TAG_LAYOUT_WATCHER, null);
             LogGate.log(TAG + ": layout listener failed: " + t);
         }
     }
