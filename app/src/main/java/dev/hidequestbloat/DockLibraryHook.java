@@ -383,17 +383,60 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                 fullQueueRead = true;
                                 java.util.List<?> allRecent = (java.util.List<?>) allRecentResult;
                                 queueSize = allRecent.size();
+                                int queueSkippedPinned = 0;
+                                int queueSkippedDuplicate = 0;
+                                int queueSkippedSpecial = 0;
+                                int queueWithoutPackage = 0;
+                                StringBuilder queueTypes = new StringBuilder();
                                 for (Object candidate : allRecent) {
-                                    if (!"APP".equals(dockItemKind(candidate))) continue;
-                                    String packageName = dynamicAdapterItemPackage(candidate);
-                                    if (packageName != null) {
-                                        if (pinnedPackages.contains(packageName)
-                                                || !recentPackages.add(packageName)) continue;
-                                        if (!visibleRecentPackages.contains(packageName)) queueAdded++;
-                                    } else if (!recentIdentities.add(candidate)) {
+                                    // A09() is already the typed recent-app queue. Some Horizon
+                                    // builds return raw app records here rather than A0V's
+                                    // X.0h3 Dock wrappers, so their kind field is legitimately
+                                    // absent. Only reject explicit structural items.
+                                    String candidateKind = dockItemKind(candidate);
+                                    if ("LIBRARY".equals(candidateKind)
+                                            || "DIVIDER".equals(candidateKind)
+                                            || "NAVIGATION_ITEM".equals(candidateKind)) {
+                                        queueSkippedSpecial++;
                                         continue;
                                     }
+                                    String packageName = dynamicAdapterItemPackage(candidate);
+                                    if (packageName != null) {
+                                        if (pinnedPackages.contains(packageName)) {
+                                            queueSkippedPinned++;
+                                            continue;
+                                        }
+                                        if (!recentPackages.add(packageName)) {
+                                            queueSkippedDuplicate++;
+                                            continue;
+                                        }
+                                        if (!visibleRecentPackages.contains(packageName)) queueAdded++;
+                                    } else {
+                                        queueWithoutPackage++;
+                                        if (!recentIdentities.add(candidate)) {
+                                            queueSkippedDuplicate++;
+                                            continue;
+                                        }
+                                    }
                                     recentItems.add(candidate);
+                                    if (queueTypes.length() < 700) {
+                                        if (queueTypes.length() > 0) queueTypes.append(',');
+                                        queueTypes.append(candidate.getClass().getName())
+                                                .append(':').append(candidateKind)
+                                                .append(':').append(packageName);
+                                    }
+                                }
+                                String queueSummary = " size=" + queueSize
+                                        + " added=" + queueAdded
+                                        + " pinnedSkip=" + queueSkippedPinned
+                                        + " duplicateSkip=" + queueSkippedDuplicate
+                                        + " structuralSkip=" + queueSkippedSpecial
+                                        + " noPackage=" + queueWithoutPackage
+                                        + " items=[" + queueTypes + "]";
+                                String previousQueueSummary =
+                                        DOCK_FILTER_LOG_STATES.put("recent-queue-summary", queueSummary);
+                                if (!queueSummary.equals(previousQueueSummary)) {
+                                    LogGate.log(TAG + ": recent queue snapshot" + queueSummary);
                                 }
                             }
                         } catch (Throwable t) {
