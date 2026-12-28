@@ -22,7 +22,7 @@ final class VrshellPathway {
         LogGate.log(TAG + ": " + value);
     }
 
-    static void install(Context context) {
+    static synchronized void install(Context context) {
         final boolean animation = Prefs.vrShellAnimationEnabled(context);
         final boolean snowflakes = Prefs.vrShellSnowflakesDisabled(context);
         final boolean clouds = Prefs.vrShellTopCloudsDisabled(context);
