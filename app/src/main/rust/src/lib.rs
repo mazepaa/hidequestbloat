@@ -347,6 +347,11 @@ pub extern "C" fn hqb_start_direct_watcher() -> u8 {
     u8::from(elf_hook::start())
 }
 
+#[no_mangle]
+pub extern "C" fn hqb_notify_library_load() {
+    elf_hook::notify_library_load();
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct HqbStringView {
