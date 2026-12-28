@@ -1,3 +1,8 @@
+## 1.5.2
+
+- Fix call-panel hiding against the actual `active_call_bar` resource in the target SystemUX build.
+- Keep all module-owned Xposed/JNI bridge classes and names intact in release builds.
+
 ## 1.5.1
 
 - Isolate each SystemUX feature application so a failing Library or Dock hook cannot prevent later Java hide hooks from running.
