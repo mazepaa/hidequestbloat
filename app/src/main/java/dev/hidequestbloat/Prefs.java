@@ -24,6 +24,7 @@ final class Prefs {
     private static volatile boolean transparentDestinationCard = true;
     private static volatile int dockInset = 10;
     private static volatile int dockPinLimit = 10;
+    private static volatile int dockLayoutMode;
     private static volatile int dockLengthExtra;
     private static volatile boolean showLauncherInDock;
     private static volatile boolean cacheValid;
@@ -63,6 +64,11 @@ final class Prefs {
     static int dockPinLimit(Context c) {
         refresh(c);
         return dockPinLimit;
+    }
+
+    static int dockLayoutMode(Context c) {
+        refresh(c);
+        return dockLayoutMode;
     }
 
     static int dockLengthExtra(Context c) {
@@ -170,6 +176,8 @@ final class Prefs {
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));
         dockPinLimit = read(c, Keys.DOCK_PIN_LIMIT, 10);
+        int layoutMode = read(c, Keys.DOCK_LAYOUT_MODE, 0);
+        dockLayoutMode = layoutMode == 1 ? 1 : 0;
         dockLengthExtra = read(c, Keys.DOCK_LENGTH, 0);
         showLauncherInDock = read(c, Keys.SHOW_LAUNCHER_IN_DOCK, 0) == 1;
         cacheValid = observerAvailable;
