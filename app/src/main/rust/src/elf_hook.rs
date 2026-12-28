@@ -5,7 +5,6 @@
 use core::ffi::{c_char, c_int, c_void};
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
-use std::ffi::CStr;
 
 type ZstdDecompress = unsafe extern "C" fn(
     context: *mut ZstdDctx,
@@ -198,9 +197,7 @@ unsafe extern "C" fn zstd_decompress_hook(
         return decoded;
     }
 
-    let flags = unsafe { hqb_process_decoded_resource(destination.cast(), decoded) };
-    // Keep diagnostics counters compatible with the previous native implementation.
-    if flags & 0x07 != 0 { /* mesh patch counter is reported by the status extension later */ }
+    unsafe { hqb_process_decoded_resource(destination.cast(), decoded); }
     decoded
 }
 
@@ -236,14 +233,20 @@ struct DynamicTables {
     pltrel: i64,
 }
 
-unsafe fn read_dynamic_tables(base: usize, dynamic: *const Elf64Dyn) -> Option<DynamicTables> {
-    if dynamic.is_null() {
+unsafe fn read_dynamic_tables(
+    base: usize,
+    dynamic: *const Elf64Dyn,
+    dynamic_entries: usize,
+) -> Option<DynamicTables> {
+    if dynamic.is_null() || dynamic_entries == 0 {
         return None;
     }
     let mut tables = DynamicTables { pltrel: DT_RELA, ..DynamicTables::default() };
-    for index in 0..MAX_DYNAMIC_ENTRIES {
+    let mut terminated = false;
+    for index in 0..dynamic_entries.min(MAX_DYNAMIC_ENTRIES) {
         let entry = unsafe { dynamic.add(index).read() };
         if entry.tag == DT_NULL {
+            terminated = true;
             break;
         }
         let pointer = base.wrapping_add(entry.value as usize);
@@ -260,7 +263,7 @@ unsafe fn read_dynamic_tables(base: usize, dynamic: *const Elf64Dyn) -> Option<D
             _ => {}
         }
     }
-    (!tables.symtab.is_null() && !tables.strtab.is_null()).then_some(tables)
+    (terminated && !tables.symtab.is_null() && !tables.strtab.is_null()).then_some(tables)
 }
 
 unsafe fn patch_one_relocation(
@@ -379,14 +382,19 @@ unsafe extern "C" fn inspect_loaded_library(
     LIBRARY_SEEN.store(true, Ordering::Relaxed);
 
     let mut dynamic = ptr::null();
+    let mut dynamic_entries = 0usize;
     for index in 0..info.phnum as usize {
         let header = unsafe { info.phdr.add(index).read() };
         if header.kind == PT_DYNAMIC {
             dynamic = info.address.wrapping_add(header.vaddr as usize) as *const Elf64Dyn;
+            dynamic_entries = (header.memsz as usize / core::mem::size_of::<Elf64Dyn>())
+                .min(MAX_DYNAMIC_ENTRIES);
             break;
         }
     }
-    let Some(tables) = (unsafe { read_dynamic_tables(info.address, dynamic) }) else {
+    let Some(tables) = (unsafe {
+        read_dynamic_tables(info.address, dynamic, dynamic_entries)
+    }) else {
         return 1;
     };
     let (matched, patched) = unsafe { scan_relocations(info.address, &tables) };
