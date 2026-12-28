@@ -7,6 +7,7 @@ use crate::{
     hqb_group_task_candidates, hqb_is_hidden_package, hqb_plan_dock_items,
     hqb_is_lightning_package, hqb_set_transition_color,
     hqb_set_transition_options, hqb_start_direct_watcher, hqb_set_native_logging,
+    hqb_set_launcher_visible,
     HqbStringView,
 };
 use crate::library::{
@@ -616,6 +617,15 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeScan
     }
     unsafe { (api.DeleteLocalRef.unwrap())(env, string_class) };
     result
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeSetLauncherVisible(
+    _env: *mut JNIEnv,
+    _class: jclass,
+    visible: jboolean,
+) {
+    hqb_set_launcher_visible(if visible != 0 { 1 } else { 0 });
 }
 
 #[no_mangle]
