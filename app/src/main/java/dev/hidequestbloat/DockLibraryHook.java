@@ -32,9 +32,10 @@ final class DockLibraryHook {
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
+            java.util.Collections.synchronizedMap(
+                    new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Map<ViewGroup, Integer> LIBRARY_ORIGINAL_POSITIONS =
             Collections.synchronizedMap(new WeakHashMap<ViewGroup, Integer>());
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
     private static final Set<Class<?>> LIBRARY_TOUCH_HOOKED_CLASSES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Class<?>, Boolean>()));
     private static final Map<Class<?>, Class<?>> LIBRARY_DISPATCH_OWNERS =
