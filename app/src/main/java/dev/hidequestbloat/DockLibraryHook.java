@@ -70,6 +70,7 @@ final class DockLibraryHook {
     private static native boolean nativeIsHiddenPackage(String packageName);
     private static native boolean nativeContainsHiddenPackage(String text);
     static native boolean nativeIsLightningPackage(String packageName);
+    static native boolean nativeIsLightningPackageOrChild(String packageName);
     private static native String nativeDockItemKind(String value);
     static native boolean nativeShouldInspectDockObject(String className, boolean isContainer);
     private static native int nativeClampDockPinLimit(int value);
