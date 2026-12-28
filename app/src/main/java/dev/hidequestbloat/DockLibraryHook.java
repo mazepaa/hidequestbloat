@@ -83,6 +83,12 @@ final class DockLibraryHook {
             System.loadLibrary("vrshell_pathway");
             nativeCoreLoaded = true;
             XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_LOAD_OK library=libvrshell_pathway.so");
+            int[] smoke = nativeComputeDockLayout(64, 1, 64, 64, 0, 1, 0, 80);
+            if (smoke == null || smoke.length != 3 || !nativeIsHiddenPackage("com.oculus.browser")) {
+                throw new IllegalStateException("Rust JNI smoke test returned invalid results");
+            }
+            XposedBridge.log(TAG + ": SYSTEMUX_NATIVE_JNI_SMOKE_OK layout="
+                    + java.util.Arrays.toString(smoke) + " packageFilter=ok");
             LogGate.log(TAG + ": Rust dock core loaded in SystemUX");
         }
     }
