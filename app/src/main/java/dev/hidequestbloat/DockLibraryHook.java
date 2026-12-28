@@ -349,6 +349,9 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     java.util.List<?> source = (java.util.List<?>) result;
                     int layoutMode = configuredDockLayoutMode();
                     int recentLimit = layoutMode == 1 ? configuredDockRecentLimit() : 5;
+                    Object modelDivider = null;
+                    try { modelDivider = XposedHelpers.getObjectField(param.thisObject, "A0F"); }
+                    catch (Throwable ignored) { }
                     java.util.ArrayList<Object> working;
                     int queueSize = 0;
                     int queueAdded = 0;
@@ -365,7 +368,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         // A0V can put Library before the visible recent subset. Split by
                         // item kind first; A09 below supplies the canonical full recent queue.
                         for (Object item : source) {
-                            String kind = dockItemKind(item);
+                            String kind = item == modelDivider ? "DIVIDER" : dockItemKind(item);
                             String packageName = dynamicAdapterItemPackage(item);
                             if ("LIBRARY".equals(kind)) {
                                 libraryItems.add(item);
@@ -487,11 +490,9 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         }
 
                         Object divider = dividerItems.isEmpty() ? null : dividerItems.get(0);
-                        if (!recentItems.isEmpty() && divider == null) {
-                            try {
-                                Object candidate = XposedHelpers.getObjectField(param.thisObject, "A0F");
-                                if ("DIVIDER".equals(dockItemKind(candidate))) divider = candidate;
-                            } catch (Throwable ignored) { }
+                        if (!recentItems.isEmpty() && divider == null
+                                && "DIVIDER".equals(dockItemKind(modelDivider))) {
+                            divider = modelDivider;
                         }
                         if (!recentItems.isEmpty() && divider == null) {
                             String error = TAG + ": recent apps withheld because Horizon divider A0F is unavailable";
@@ -520,7 +521,13 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     for (int i = 0; i < working.size(); i++) {
                         Object item = working.get(i);
                         packages[i] = dynamicAdapterItemPackage(item);
-                        kinds[i] = dockItemKind(item);
+                        String kind = item == modelDivider ? "DIVIDER" : dockItemKind(item);
+                        // A09 may supply raw App records without the Dock enum wrapper.
+                        // Their non-empty package identifies them as app rows.
+                        if (kind == null && packages[i] != null && !packages[i].isEmpty()) {
+                            kind = "APP";
+                        }
+                        kinds[i] = kind;
                     }
                     int[] plan = nativePlanDockItems(packages, kinds, layoutMode, recentLimit);
                     if (plan == null || plan.length < 3 || plan[2] < 0
