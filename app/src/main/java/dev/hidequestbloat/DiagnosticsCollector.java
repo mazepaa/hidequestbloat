@@ -38,7 +38,7 @@ final class DiagnosticsCollector {
             + "files=$(ls -t \"$LOGDIR\"/modules* 2>/dev/null | head -n 1)\n"
             + "if [ -n \"$files\" ]; then grep -Ei 'HideQuestBloat|SYSTEMUX|com\\.oculus\\.systemux' \"$files\" | tail -n 28; else echo 'no LSPosed module log'; fi\n"
             + "echo '=== LOGCAT HQB ==='\n"
-            + "logcat -b all -d -v brief 2>/dev/null | grep -Ei 'HideQuestBloat|HideQuestBloat/Pathway|SYSTEMUX_LOAD_PACKAGE|com\\.oculus\\.systemux' | tail -n 24\n"
+            + "logcat -b all -d -v brief 2>/dev/null | grep -Ei 'HideQuestBloat|HideQuestBloat/Pathway|SYSTEMUX_LOAD_PACKAGE|VRSHELL_|com\\.oculus\\.systemux|com\\.oculus\\.vrshell' | tail -n 36\n"
             + "exit\n";
 
     private DiagnosticsCollector() {}
