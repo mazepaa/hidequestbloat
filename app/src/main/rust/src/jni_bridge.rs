@@ -49,7 +49,7 @@ impl JavaStringArray {
         }
         let api = unsafe { table(self.env) };
         let count = unsafe { (api.GetArrayLength.unwrap())(self.env, array) };
-        if count < 0 || unsafe { (api.ExceptionCheck.unwrap())(self.env) } {
+        if count < 0 || unsafe { (api.ExceptionCheck.unwrap())(self.env) != 0 } {
             return false;
         }
         let count = count as usize;
@@ -58,7 +58,7 @@ impl JavaStringArray {
 
         for index in 0..count {
             let value = unsafe { (api.GetObjectArrayElement.unwrap())(self.env, array, index as jint) };
-            if unsafe { (api.ExceptionCheck.unwrap())(self.env) } {
+            if unsafe { (api.ExceptionCheck.unwrap())(self.env) != 0 } {
                 return false;
             }
             if value.is_null() {
@@ -69,15 +69,15 @@ impl JavaStringArray {
 
             let value = value.cast();
             let chars = unsafe { (api.GetStringUTFChars.unwrap())(self.env, value, ptr::null_mut()) };
-            if chars.is_null() || unsafe { (api.ExceptionCheck.unwrap())(self.env) } {
-                unsafe { (api.DeleteLocalRef.unwrap())(self.env, value.cast::<jobject>()) };
+            if chars.is_null() || unsafe { (api.ExceptionCheck.unwrap())(self.env) != 0 } {
+                unsafe { (api.DeleteLocalRef.unwrap())(self.env, value) };
                 return false;
             }
             let byte_len = unsafe { (api.GetStringUTFLength.unwrap())(self.env, value) };
-            if byte_len < 0 || unsafe { (api.ExceptionCheck.unwrap())(self.env) } {
+            if byte_len < 0 || unsafe { (api.ExceptionCheck.unwrap())(self.env) != 0 } {
                 unsafe {
                     (api.ReleaseStringUTFChars.unwrap())(self.env, value, chars);
-                    (api.DeleteLocalRef.unwrap())(self.env, value.cast::<jobject>());
+                    (api.DeleteLocalRef.unwrap())(self.env, value);
                 }
                 return false;
             }
@@ -109,7 +109,7 @@ impl Drop for JavaStringArray {
                     if !chars.is_null() {
                         (api.ReleaseStringUTFChars.unwrap())(self.env, value, chars);
                     }
-                    (api.DeleteLocalRef.unwrap())(self.env, value.cast::<jobject>());
+                    (api.DeleteLocalRef.unwrap())(self.env, value);
                 }
             }
         }
@@ -126,11 +126,11 @@ unsafe fn with_java_string<T>(
     }
     let api = unsafe { table(env) };
     let chars = unsafe { (api.GetStringUTFChars.unwrap())(env, value, ptr::null_mut()) };
-    if chars.is_null() || unsafe { (api.ExceptionCheck.unwrap())(env) } {
+    if chars.is_null() || unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } {
         return None;
     }
     let len = unsafe { (api.GetStringUTFLength.unwrap())(env, value) };
-    if len < 0 || unsafe { (api.ExceptionCheck.unwrap())(env) } {
+    if len < 0 || unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } {
         unsafe { (api.ReleaseStringUTFChars.unwrap())(env, value, chars) };
         return None;
     }
@@ -151,7 +151,7 @@ unsafe fn make_int_array(env: *mut JNIEnv, values: &[jint]) -> jintArray {
     if !values.is_empty() {
         unsafe { (api.SetIntArrayRegion.unwrap())(env, result, 0, values.len() as jint, values.as_ptr()) };
     }
-    if unsafe { (api.ExceptionCheck.unwrap())(env) } { ptr::null_mut() } else { result }
+    if unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } { ptr::null_mut() } else { result }
 }
 
 #[no_mangle]
@@ -403,7 +403,7 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeFilt
     if !values.is_empty() {
         unsafe { (api.SetBooleanArrayRegion.unwrap())(env, result, 0, values.len() as jint, values.as_ptr()) };
     }
-    if unsafe { (api.ExceptionCheck.unwrap())(env) } { ptr::null_mut() } else { result }
+    if unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } { ptr::null_mut() } else { result }
 }
 
 #[no_mangle]
@@ -495,7 +495,7 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_TaskManagerDialog_nativeGr
     if count > 0 {
         unsafe { (api.GetIntArrayRegion.unwrap())(env, task_ids, 0, count, ids.as_mut_ptr()) };
     }
-    if unsafe { (api.ExceptionCheck.unwrap())(env) } {
+    if unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } {
         return ptr::null_mut();
     }
 
