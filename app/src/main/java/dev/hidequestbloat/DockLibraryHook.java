@@ -333,38 +333,10 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
     if (owner == null) return;
     try {
         Object value = XposedHelpers.getObjectField(owner, fieldName);
-        if (!(value instanceof java.util.List)) return;
-        java.util.List<?> source = (java.util.List<?>) value;
-        String[] packages = new String[source.size()];
-        for (int i = 0; i < source.size(); i++) {
-            packages[i] = dynamicAdapterItemPackage(source.get(i));
-        }
-        boolean[] keep = nativeFilterPackages(packages);
-        if (keep == null || keep.length != source.size()) return;
-        java.util.ArrayList<Object> filtered = new java.util.ArrayList<>(source.size());
-        for (int i = 0; i < source.size(); i++) {
-            if (keep[i]) filtered.add(source.get(i));
-        }
-        int removed = source.size() - filtered.size();
-        if (removed > 0) setObjectFieldCompat(owner, fieldName, filtered);
-        String message = TAG + ": Rust DynamicAppsContentAdapter " + label
-                + " items=" + source.size() + " hiddenRemoved=" + removed;
-        LogGate.log(message);
-        XposedBridge.log(message);
-    } catch (Throwable t) {
-        XposedBridge.log(TAG + ": DynamicAppsContentAdapter " + label
-                + " filter failed: " + t);
-        LogGate.log(TAG + ": DynamicAppsContentAdapter " + label
-                + " filter failed: " + t);
-    }
-}
-
-private static void filterDynamicAppsAdapterItems(Object adapter) {
-    if (adapter == null) return;
-    try {
-        Object value = XposedHelpers.getObjectField(adapter, "A0C");
         if (!(value instanceof java.util.List)) {
-            XposedBridge.log(TAG + ": DynamicAppsContentAdapter A0C is not a List");
+            if ("adapter".equals(label)) {
+                XposedBridge.log(TAG + ": DynamicAppsContentAdapter A0C is not a List");
+            }
             return;
         }
         java.util.List<?> source = (java.util.List<?>) value;
@@ -379,15 +351,23 @@ private static void filterDynamicAppsAdapterItems(Object adapter) {
             if (keep[i]) filtered.add(source.get(i));
         }
         int removed = source.size() - filtered.size();
-        if (removed > 0) setObjectFieldCompat(adapter, "A0C", filtered);
-        String message = TAG + ": Rust DynamicAppsContentAdapter items="
-                + source.size() + " hiddenRemoved=" + removed;
+        if (removed > 0) setObjectFieldCompat(owner, fieldName, filtered);
+        String message = TAG + ": Rust DynamicAppsContentAdapter "
+                + ("adapter".equals(label) ? "" : label + " ")
+                + "items=" + source.size() + " hiddenRemoved=" + removed;
         LogGate.log(message);
         XposedBridge.log(message);
     } catch (Throwable t) {
-        XposedBridge.log(TAG + ": DynamicAppsContentAdapter item filter failed: " + t);
-        LogGate.log(TAG + ": DynamicAppsContentAdapter item filter failed: " + t);
+        String message = TAG + ": DynamicAppsContentAdapter "
+                + ("adapter".equals(label) ? "item filter" : label + " filter")
+                + " failed: " + t;
+        XposedBridge.log(message);
+        LogGate.log(message);
     }
+}
+
+private static void filterDynamicAppsAdapterItems(Object adapter) {
+    filterDynamicAppsListField(adapter, "A0C", "adapter");
 }
 
 private static String dynamicAdapterItemPackage(Object item) {
