@@ -30,11 +30,8 @@ final class ProfileHook {
 
         View photo = find(decor, pkg, "profile_photo");
         if (photo != null) {
-            View parent = photo.getParent() instanceof View ? (View) photo.getParent() : null;
-            if (parent != null && parent != decor
-                    && parent.getClass().getName().toLowerCase().contains("cardview")) {
-                hide(parent, "profile card");
-            }
+            // Hide only the avatar. Collapsing its CardView parent also removes the status
+            // pill's touch handling, so the clock and notification buttons stop opening.
             hide(photo, "profile_photo");
         }
         for (String id : IDS) {
