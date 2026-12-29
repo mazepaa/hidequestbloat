@@ -190,6 +190,15 @@ final class DockLibraryHook {
                         + " index=" + before + " children=" + count);
             }
         }
+
+        // Anchor the sibling Library directly to BarView's END in Expanded mode.
+        // Do this independently of RecyclerView item count so an empty dock cannot
+        // leave Library at its stock position. Vanilla restores the captured anchors.
+        boolean edgeChanged = mode == 1
+                ? applyLibraryEdge(library, null, 0,
+                        Math.round(ProfileHook.clockInsetPx(decor.getContext())))
+                : restoreLibraryLayout(library);
+        if (edgeChanged) parent.requestLayout();
     }
 
     /** Gesture hooks are installed only when hqb_library_remap is enabled. */
