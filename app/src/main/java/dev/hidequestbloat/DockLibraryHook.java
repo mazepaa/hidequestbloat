@@ -195,7 +195,7 @@ final class DockLibraryHook {
         // leave Library at its stock position. Vanilla restores the captured anchors.
         boolean edgeChanged = mode == 1
                 ? applyLibraryEdge(library, null, 0,
-                        Math.round(ProfileHook.clockInsetPx(decor.getContext())))
+                        Math.round(ProfileHook.clockInsetPx(decor.getContext())), 0)
                 : restoreLibraryLayout(library);
         if (edgeChanged) parent.requestLayout();
     }
@@ -1581,7 +1581,8 @@ private static int libraryAppliedMargin(View library) {
  * A RecyclerView item gets a persistent start margin; a BarView sibling uses the
  * ConstraintLayout parent's END anchor. RecyclerView's normal item animations remain enabled.
  */
-private static boolean applyLibraryEdge(View library, ViewGroup apps, int shift, int edgeInset) {
+private static boolean applyLibraryEdge(View library, ViewGroup apps, int shift, int edgeInset,
+                                       int panelWidth) {
     if (library == null) return false;
     ViewGroup.LayoutParams raw = library.getLayoutParams();
     if (raw == null) return false;
@@ -1591,16 +1592,21 @@ private static boolean applyLibraryEdge(View library, ViewGroup apps, int shift,
 
     if (library.getParent() == apps && raw instanceof ViewGroup.MarginLayoutParams) {
         ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) raw;
-        boolean needsStateUpdate = state == null || state.constraintLayout
-                || state.appliedShift != shift;
         int originalStart = state != null && !state.constraintLayout
                 ? state.marginStart : params.getMarginStart();
         int originalEnd = state != null && !state.constraintLayout
                 ? state.marginEnd : params.getMarginEnd();
-        // `shift` is already the absolute start margin from the end of the app row
-        // computed by Rust. Adding the stock (sometimes negative) margin overshoots
-        // and leaves Library short of the right edge.
+        // The Rust estimate uses an ideal slot width; dividers and actual item pitch
+        // differ, so refine the margin from the real laid-out Library position. The
+        // correction is incremental and converges on "panel edge minus edgeInset".
         int targetStart = Math.max(0, shift);
+        if (state != null && !state.constraintLayout && panelWidth > 0
+                && library.getWidth() > 0) {
+            int desiredLeft = Math.max(0, panelWidth - edgeInset - library.getWidth());
+            targetStart = Math.max(0, state.appliedShift + desiredLeft - library.getLeft());
+        }
+        boolean needsStateUpdate = state == null || state.constraintLayout
+                || state.appliedShift != targetStart;
         boolean changed = params.getMarginStart() != targetStart
                 || params.getMarginEnd() != originalEnd;
         if (changed) {
@@ -1610,7 +1616,7 @@ private static boolean applyLibraryEdge(View library, ViewGroup apps, int shift,
         }
         if (needsStateUpdate) {
             library.setTag(TAG_LIBRARY_LAYOUT_STATE, new LibraryLayoutState(false, null, 0f,
-                    originalStart, originalEnd, shift));
+                    originalStart, originalEnd, targetStart));
         }
         return changed;
     }
@@ -1968,7 +1974,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // Layout params own the Library edge. No per-frame observer and no global
     // ItemAnimator changes: RecyclerView keeps its normal animations.
     if (libraryChild != null
-            && applyLibraryEdge(libraryChild, apps, libraryShift, edgeInset)) changed = true;
+            && applyLibraryEdge(libraryChild, apps, libraryShift, edgeInset, targetPanel)) changed = true;
     if (changed) {
         apps.requestLayout();
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
