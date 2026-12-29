@@ -33,6 +33,11 @@ final class Prefs {
     private static volatile boolean vrShellTopCloudsDisabled = true;
     private static volatile boolean vrShellWindDisabled = true;
     private static volatile int vrShellPathwayColor = DEFAULT_PATHWAY_COLOR;
+    private static volatile boolean diagnosticLogs;
+    private static volatile int[] normalizedSettings = {
+            1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 10, 0, 0, 0, 1, 0, 1, 1,
+            DEFAULT_PATHWAY_COLOR, 0
+    };
     private static volatile boolean cacheValid;
     private static volatile boolean observerAttempted;
     private static volatile boolean observerAvailable;
@@ -156,6 +161,25 @@ final class Prefs {
     }
 
 
+    static boolean diagnosticLogs(Context c) {
+        refresh(c);
+        return diagnosticLogs;
+    }
+
+    /** Stored language is a string; Rust owns validation and normalization of ru/en. */
+    static String readLanguage(Context c) {
+        if (c == null) return null;
+        try {
+            String value = Settings.System.getString(c.getContentResolver(), Keys.APP_LANGUAGE);
+            if (value == null) {
+                value = Settings.System.getString(c.getContentResolver(), "questalpha_app_language");
+            }
+            return value;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     static void registerObserver(Context context) {
         if (context == null || observerAttempted) return;
         synchronized (Prefs.class) {
@@ -202,7 +226,8 @@ final class Prefs {
                 readRaw(c, Keys.VRSHELL_SNOWFLAKES_DISABLED),
                 readRaw(c, Keys.VRSHELL_TOP_CLOUDS_DISABLED),
                 readRaw(c, Keys.VRSHELL_WIND_DISABLED),
-                readRaw(c, Keys.VRSHELL_PATHWAY_COLOR)
+                readRaw(c, Keys.VRSHELL_PATHWAY_COLOR),
+                readRaw(c, Keys.DIAGNOSTIC_LOGS)
         };
         final int[] values;
         try {
@@ -213,7 +238,7 @@ final class Prefs {
             cacheValid = observerAvailable;
             return;
         }
-        if (values == null || values.length != 19) {
+        if (values == null || values.length != 20) {
             de.robv.android.xposed.XposedBridge.log(
                     "HideQuestBloat: Rust settings snapshot returned an invalid result");
             cacheValid = observerAvailable;
@@ -239,6 +264,8 @@ final class Prefs {
         vrShellTopCloudsDisabled = values[16] == 1;
         vrShellWindDisabled = values[17] == 1;
         vrShellPathwayColor = values[18];
+        diagnosticLogs = values[19] == 1;
+        normalizedSettings = values.clone();
         cacheValid = true;
     }
 
@@ -247,8 +274,37 @@ final class Prefs {
     }
 
     static int read(Context c, String key, int def) {
+        int index = settingIndex(key);
+        if (index >= 0) {
+            refresh(c);
+            return normalizedSettings[index];
+        }
         int value = readRaw(c, key);
         return value == Integer.MIN_VALUE ? def : value;
+    }
+
+    private static int settingIndex(String key) {
+        if (Keys.HIDE_PROFILE.equals(key)) return 0;
+        if (Keys.HIDE_CALLBAR.equals(key)) return 1;
+        if (Keys.LIBRARY_REMAP.equals(key)) return 2;
+        if (Keys.BATTERY_PERCENT.equals(key)) return 3;
+        if (Keys.HIDE_BATTERY_ICON.equals(key)) return 4;
+        if (Keys.HIDE_NOTIFICATIONS.equals(key)) return 5;
+        if (Keys.HIDE_NOTIFICATION_BADGE.equals(key)) return 6;
+        if (Keys.HIDE_PASSTHROUGH.equals(key)) return 7;
+        if (Keys.TRANSPARENT_DESTINATION_CARD.equals(key)) return 8;
+        if (Keys.DOCK_INSET.equals(key)) return 9;
+        if (Keys.DOCK_PIN_LIMIT.equals(key)) return 10;
+        if (Keys.DOCK_LAYOUT_MODE.equals(key)) return 11;
+        if (Keys.DOCK_LENGTH.equals(key)) return 12;
+        if (Keys.SHOW_LAUNCHER_IN_DOCK.equals(key)) return 13;
+        if (Keys.VRSHELL_ANIMATION_ENABLED.equals(key)) return 14;
+        if (Keys.VRSHELL_SNOWFLAKES_DISABLED.equals(key)) return 15;
+        if (Keys.VRSHELL_TOP_CLOUDS_DISABLED.equals(key)) return 16;
+        if (Keys.VRSHELL_WIND_DISABLED.equals(key)) return 17;
+        if (Keys.VRSHELL_PATHWAY_COLOR.equals(key)) return 18;
+        if (Keys.DIAGNOSTIC_LOGS.equals(key)) return 19;
+        return -1;
     }
 
     private static int readRaw(Context c, String key) {
@@ -281,7 +337,7 @@ final class LogGate {
         android.content.Context app = context.getApplicationContext();
         appContext = app == null ? context : app;
         Prefs.registerObserver(appContext);
-        enabled = Prefs.read(appContext, Keys.DIAGNOSTIC_LOGS) == 1;
+        enabled = Prefs.diagnosticLogs(appContext);
         try {
             logFile = new java.io.File(context.getFilesDir(), "hidequestbloat-pathway.log");
             if (logFile.exists() && logFile.length() > MAX_LOG_BYTES) {
@@ -298,7 +354,7 @@ final class LogGate {
 
     static void onSettingsChanged() {
         android.content.Context context = appContext;
-        enabled = context != null && Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1;
+        enabled = context != null && Prefs.diagnosticLogs(context);
         VrshellPathway.updateLogging(enabled);
     }
 

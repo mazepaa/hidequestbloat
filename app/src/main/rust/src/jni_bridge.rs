@@ -540,12 +540,17 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeNorma
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeNormalizeDockLengthSlider(
-    _env: *mut JNIEnv,
+pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeNormalizeLanguage(
+    env: *mut JNIEnv,
     _class: jclass,
-    value: jint,
+    input: jstring,
 ) -> jint {
-    crate::settings::hqb_normalize_dock_length_slider(value)
+    unsafe {
+        with_java_string(env, input, |data, len| {
+            let bytes = core::slice::from_raw_parts(data, len);
+            crate::settings::normalize_language(bytes)
+        })
+    }.unwrap_or(-1)
 }
 
 #[no_mangle]

@@ -5,5 +5,5 @@ final class NativeSettings {
     private NativeSettings() {}
 
     static native int[] nativeNormalizeSettings(int[] values);
-    static native int nativeNormalizeDockLengthSlider(int value);
+    static native int nativeNormalizeLanguage(String value);
 }

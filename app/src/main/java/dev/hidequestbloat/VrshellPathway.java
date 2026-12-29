@@ -158,7 +158,7 @@ final class VrshellPathway {
                 return;
             }
 
-            nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
+            nativeSetLogging(Prefs.diagnosticLogs(context));
             if (nativeWatcherStarted) {
                 if (animation) nativeSetTargetColor(color);
                 nativeSetOptions(animation, snowflakes, clouds, wind);
@@ -177,7 +177,7 @@ final class VrshellPathway {
                     + " top_clouds_disabled=" + clouds
                     + " wind_disabled=" + wind
                     + " color=" + Integer.toHexString(color)
-                    + " diagnostic_logs=" + Prefs.read(context, Keys.DIAGNOSTIC_LOGS, 0));
+                    + " diagnostic_logs=" + Prefs.diagnosticLogs(context));
             if (animation) nativeSetTargetColor(color);
             nativeSetOptions(animation, snowflakes, clouds, wind);
             status("NATIVE_JNI_CALLS_OK animation=" + animation + " snowflakes=" + snowflakes

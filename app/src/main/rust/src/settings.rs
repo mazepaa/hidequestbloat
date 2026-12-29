@@ -1,6 +1,6 @@
 //! Rust-owned settings policy. Android only reads/writes Settings.System and passes one snapshot.
 
-pub const SETTINGS_COUNT: usize = 19;
+pub const SETTINGS_COUNT: usize = 20;
 const MISSING_SETTING: i32 = i32::MIN;
 const DEFAULT_PATHWAY_COLOR: i32 = 0x0012_1214;
 
@@ -53,7 +53,7 @@ fn normalize_dock_length_slider(value: i32) -> i32 {
 /// 7 hide passthrough, 8 transparent destination card, 9 dock inset,
 /// 10 pinned limit, 11 dock layout mode, 12 dock length, 13 show launcher,
 /// 14 transition animation, 15 disable snowflakes, 16 disable top clouds,
-/// 17 disable wind, 18 transition RGB colour.
+/// 17 disable wind, 18 transition RGB colour, 19 diagnostic logging.
 pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
     let colour = setting(values, 18, DEFAULT_PATHWAY_COLOR);
     [
@@ -76,7 +76,22 @@ pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
         enabled(setting(values, 16, 1)),
         enabled(setting(values, 17, 1)),
         if (0..=0x00ff_ffff).contains(&colour) { colour } else { DEFAULT_PATHWAY_COLOR },
+        enabled(setting(values, 19, 0)),
     ]
+}
+
+/// Return 1 for Russian, 0 for English, and -1 for an unset/unsupported language.
+pub fn normalize_language(input: &[u8]) -> i32 {
+    let mut value = input;
+    while value.first().is_some_and(|byte| byte.is_ascii_whitespace()) {
+        value = &value[1..];
+    }
+    while value.last().is_some_and(|byte| byte.is_ascii_whitespace()) {
+        value = &value[..value.len() - 1];
+    }
+    if value.eq_ignore_ascii_case(b"ru") { 1 }
+    else if value.eq_ignore_ascii_case(b"en") { 0 }
+    else { -1 }
 }
 
 /// Parse the same six-digit RGB forms accepted by SettingsActivity.
@@ -97,11 +112,6 @@ pub fn parse_colour(input: &[u8]) -> i32 {
     i32::from_str_radix(text, 16).map(|rgb| rgb & 0x00ff_ffff).unwrap_or(-1)
 }
 
-#[no_mangle]
-pub extern "C" fn hqb_normalize_dock_length_slider(value: i32) -> i32 {
-    normalize_dock_length_slider(value)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,13 +121,13 @@ mod tests {
         let values = normalize_settings(&[MISSING_SETTING; SETTINGS_COUNT]);
         assert_eq!(values, [
             1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 10, 0, 0, 0, 1, 0, 1, 1,
-            DEFAULT_PATHWAY_COLOR,
+            DEFAULT_PATHWAY_COLOR, 0,
         ]);
     }
 
     #[test]
     fn settings_snapshot_normalizes_flags_and_dock_ranges() {
-        let raw = [0, 2, 0, -1, 1, 1, 0, 0, 0, 99, 1, 2, -199, 2, 0, 2, 0, -1, -1];
+        let raw = [0, 2, 0, -1, 1, 1, 0, 0, 0, 99, 1, 2, -199, 2, 0, 2, 0, -1, -1, 2];
         let values = normalize_settings(&raw);
         assert_eq!(&values[..9], &[0, 0, 0, 0, 1, 1, 0, 0, 0]);
         assert_eq!(values[9], 40);
@@ -127,12 +137,24 @@ mod tests {
         assert_eq!(values[13], 0);
         assert_eq!(&values[14..18], &[0, 0, 0, 0]);
         assert_eq!(values[18], DEFAULT_PATHWAY_COLOR);
+        assert_eq!(values[19], 0);
     }
 
     #[test]
     fn settings_snapshot_preserves_valid_values_and_rgb_colour() {
-        let raw = [1, 1, 1, 1, 0, 0, 1, 1, 1, 24, 8, 1, 125, 1, 1, 0, 1, 1, 0x00f5_0010];
+        let raw = [1, 1, 1, 1, 0, 0, 1, 1, 1, 24, 8, 1, 125, 1, 1, 0, 1, 1, 0x00f5_0010, 1];
         assert_eq!(normalize_settings(&raw), raw);
+    }
+
+    #[test]
+    fn language_parser_accepts_only_ru_and_en_case_insensitively() {
+        assert_eq!(normalize_language(b"ru"), 1);
+        assert_eq!(normalize_language(b"RU"), 1);
+        assert_eq!(normalize_language(b" en "), 0);
+        assert_eq!(normalize_language(b"EN"), 0);
+        assert_eq!(normalize_language(b""), -1);
+        assert_eq!(normalize_language(b"fi"), -1);
+        assert_eq!(normalize_language(b"russian"), -1);
     }
 
     #[test]

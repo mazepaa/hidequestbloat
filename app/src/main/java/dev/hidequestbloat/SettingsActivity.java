@@ -78,10 +78,17 @@ public class SettingsActivity extends Activity {
     }
 
     private boolean ru() {
-        String language = getSharedPreferences("settings", MODE_PRIVATE)
+        int language = NativeSettings.nativeNormalizeLanguage(Prefs.readLanguage(this));
+        if (language >= 0) return language == 1;
+
+        // One-time compatibility path for the pre-Settings.System app preference.
+        String legacy = getSharedPreferences("settings", MODE_PRIVATE)
                 .getString("language", "");
-        if ("ru".equals(language)) return true;
-        if ("en".equals(language)) return false;
+        language = NativeSettings.nativeNormalizeLanguage(legacy);
+        if (language >= 0) {
+            writeLanguageSetting(legacy);
+            return language == 1;
+        }
         return "ru".equals(Locale.getDefault().getLanguage());
     }
 
@@ -151,6 +158,7 @@ public class SettingsActivity extends Activity {
 
     /** Store the selected language in Settings.System so the hooked SystemUX process can read it. */
     private boolean writeLanguageSetting(String language) {
+        if (NativeSettings.nativeNormalizeLanguage(language) < 0) return false;
         try {
             Settings.System.putString(getContentResolver(), Keys.APP_LANGUAGE, language);
         } catch (Throwable ignored) {
@@ -800,7 +808,6 @@ public class SettingsActivity extends Activity {
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, Keys.DOCK_LENGTH, 0);
-            current = NativeSettings.nativeNormalizeDockLengthSlider(current);
             slider.setValue(dockLengthTrackPosition(current));
             value.setText(dockLengthLabel(current));
             final int initial = current;
@@ -1083,6 +1090,7 @@ public class SettingsActivity extends Activity {
         if (Settings.System.canWrite(this)) {
             try {
                 Settings.System.putInt(getContentResolver(), key, value);
+                Prefs.invalidate();
             } catch (Throwable ignored) {
                 // fall through to su
             }
@@ -1105,6 +1113,7 @@ public class SettingsActivity extends Activity {
             if (p != null) p.destroy();
             return false;
         }
+        Prefs.invalidate();
         return Prefs.read(this, key) == value;
     }
 }

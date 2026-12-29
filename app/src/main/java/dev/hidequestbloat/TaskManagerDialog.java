@@ -79,11 +79,9 @@ final class TaskManagerDialog {
                     (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
             PackageManager pm = context.getPackageManager();
             List<TaskEntry> tasks = collectTasks(manager, pm);
-            String selectedLanguage = Settings.System.getString(
-                    context.getContentResolver(), Keys.APP_LANGUAGE);
-            boolean ru = "ru".equals(selectedLanguage)
-                    || (selectedLanguage == null
-                    && "ru".equals(Locale.getDefault().getLanguage()));
+            int language = NativeSettings.nativeNormalizeLanguage(Prefs.readLanguage(context));
+            boolean ru = language == 1
+                    || (language < 0 && "ru".equals(Locale.getDefault().getLanguage()));
 
             final LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
