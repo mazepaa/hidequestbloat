@@ -46,7 +46,7 @@ pub extern "C" fn hqb_clamp_dock_recent_limit(value: i32) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn hqb_clamp_dock_length(value: i32) -> i32 {
-    value.clamp(-200, 200)
+    value.clamp(-100, 200)
 }
 
 /// Match Java Math.round(float) followed by 25 px quantization and the slider bounds.
@@ -61,7 +61,7 @@ pub extern "C" fn hqb_normalize_dock_length_slider(value: i32) -> i32 {
     } else {
         rounded as i32
     };
-    rounded.wrapping_mul(25).clamp(-200, 200)
+    rounded.wrapping_mul(25).clamp(-100, 200)
 }
 
 #[cfg(test)]
@@ -113,8 +113,9 @@ mod tests {
 
     #[test]
     fn dock_length_clamp_preserves_manual_bounds() {
-        assert_eq!(hqb_clamp_dock_length(-500), -200);
-        assert_eq!(hqb_clamp_dock_length(-175), -175);
+        assert_eq!(hqb_clamp_dock_length(-500), -100);
+        assert_eq!(hqb_clamp_dock_length(-175), -100);
+        assert_eq!(hqb_clamp_dock_length(-100), -100);
         assert_eq!(hqb_clamp_dock_length(0), 0);
         assert_eq!(hqb_clamp_dock_length(200), 200);
         assert_eq!(hqb_clamp_dock_length(500), 200);
@@ -127,6 +128,6 @@ mod tests {
         assert_eq!(hqb_normalize_dock_length_slider(12), 0);
         assert_eq!(hqb_normalize_dock_length_slider(13), 25);
         assert_eq!(hqb_normalize_dock_length_slider(199), 200);
-        assert_eq!(hqb_normalize_dock_length_slider(-199), -200);
+        assert_eq!(hqb_normalize_dock_length_slider(-199), -100);
     }
 }
