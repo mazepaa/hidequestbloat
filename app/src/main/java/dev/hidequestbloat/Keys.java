@@ -38,6 +38,8 @@ public final class Keys {
     public static final String DIAGNOSTIC_LOGS = "questalpha_diagnostic_logs";
     /** Language shared with the SystemUX process (ru or en). */
     public static final String APP_LANGUAGE = "questalpha_app_language";
+    /** Restore Horizon OS stock dock layout instead of custom centring and Library alignment. */
+    public static final String STOCK_DOCK_APPEARANCE = "questalpha_stock_dock_appearance";
     /** Left inset of the clock pill, dp; hidden tuning value (default 10). */
     public static final String DOCK_INSET = "questalpha_dock_inset";
 
