@@ -1,6 +1,11 @@
 - Add a Dock setting to restore Horizon OS stock positioning; disable custom icon centring and right-edge Library alignment.
 - Centre the dock app group and align Library to the right edge by default.
 
+## 1.4.41
+
+- Add a Dock setting to restore Horizon OS stock positioning; disable custom icon centring and right-edge Library alignment.
+- Centre the dock app group and align Library to the right edge by default.
+
 ## 1.4.39
 
 - Declare QUERY_ALL_PACKAGES so the app-side root receiver can resolve packages selected by the privileged SystemUX task switcher.
