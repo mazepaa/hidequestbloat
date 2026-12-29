@@ -532,6 +532,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                 int queueSkippedDuplicate = 0;
                                 int queueSkippedSpecial = 0;
                                 int queueWithoutPackage = 0;
+                                int queueWrapperUnavailable = 0;
                                 StringBuilder queueTypes = new StringBuilder();
                                 for (Object candidate : allRecent) {
                                     // A09() is already the typed recent-app queue. Some Horizon
@@ -574,7 +575,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                             dockItem = createRecentDockItem(param.thisObject, candidate, packageName);
                                         }
                                         if (dockItem == null) {
-                                            queueWithoutPackage++;
+                                            queueWrapperUnavailable++;
                                             continue;
                                         }
                                     }
@@ -594,6 +595,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                         + " duplicateSkip=" + queueSkippedDuplicate
                                         + " structuralSkip=" + queueSkippedSpecial
                                         + " noPackage=" + queueWithoutPackage
+                                        + " wrapperUnavailable=" + queueWrapperUnavailable
                                         + " items=[" + queueTypes + "]";
                                 String previousQueueSummary =
                                         DOCK_FILTER_LOG_STATES.put("recent-queue-summary", queueSummary);
