@@ -792,29 +792,31 @@ public class SettingsActivity extends Activity {
         private void addDockLengthSlider(LinearLayout root) {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
-            final int min = -100;
-            final int max = 200;
-            slider.setValueFrom((float) min);
-            slider.setValueTo((float) max);
-            slider.setStepSize(25f);
-            slider.setTickVisible(true);
+            slider.setValueFrom(0f);
+            slider.setValueTo(100f);
+            slider.setTickVisible(false);
             slider.setTrackStopIndicatorSize(0);
             slider.setLabelBehavior(
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, Keys.DOCK_LENGTH, 0);
             current = NativeSettings.nativeNormalizeDockLengthSlider(current);
-            slider.setValue((float) current);
+            slider.setValue(dockLengthTrackPosition(current));
             value.setText(dockLengthLabel(current));
             final int initial = current;
+            final int[] selectedPx = {current};
 
             slider.addOnChangeListener((s, v, fromUser) -> {
-                int px = (int) v;
+                int px = dockLengthValueFromTrack(v);
+                boolean changed = selectedPx[0] != px;
+                selectedPx[0] = px;
                 value.setText(dockLengthLabel(px));
                 value.setTextColor(MaterialColors.getColor(this,
                         com.google.android.material.R.attr.colorOnSurface, 0xFFE6E1E5));
-                if (fromUser) s.performHapticFeedback(
+                if (fromUser && changed) s.performHapticFeedback(
                         android.view.HapticFeedbackConstants.CLOCK_TICK);
+                float snapped = dockLengthTrackPosition(px);
+                if (Math.abs(v - snapped) > 0.001f) s.setValue(snapped);
             });
 
             slider.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
@@ -823,7 +825,8 @@ public class SettingsActivity extends Activity {
                 }
                 @Override public void onStopTrackingTouch(Slider s) {
                     s.animate().scaleY(1f).setDuration(100).start();
-                    final int px = (int) s.getValue();
+                    final int px = selectedPx[0];
+                    if (px == initial) return;
                     new Thread(() -> {
                         final boolean ok = writeSetting(Keys.DOCK_LENGTH, px);
                         runOnUiThread(() -> {
@@ -832,9 +835,11 @@ public class SettingsActivity extends Activity {
                                         + dockLengthLabel(px)
                                         + t(". Перезапусти System UX.", ". Restart System UX."));
                             } else {
+                                selectedPx[0] = initial;
+                                s.setValue(dockLengthTrackPosition(initial));
+                                value.setText(dockLengthLabel(initial));
                                 status.setText(t("Не удалось сохранить. Проверьте root.",
                                         "Could not save. Check root."));
-                                s.setValue((float) initial);
                             }
                         });
                     }).start();
@@ -844,8 +849,9 @@ public class SettingsActivity extends Activity {
             LinearLayout controls = new LinearLayout(this);
             controls.setOrientation(LinearLayout.VERTICAL);
             controls.addView(text(t("Длина дока", "Dock length"), 15, true), lp(18));
-            controls.addView(text(t("Авто центрирует приложения. Отрицательная половина сжимает боковые поля до границы часов (максимум 48 px); положительная добавляет ширину до +200 px. Шаг 25 пунктов.",
-                            "Auto centres apps. The negative half compresses both side gaps to the clock boundary (up to 48 px); the positive half adds up to +200 px. Step: 25 points."),
+            controls.addView(text(t(
+                            "Auto находится по центру. Слева сжимаются боковые поля до границы часов (−48 px); справа добавляется ширина до +200 px. Шаг 25 px.",
+                            "Auto is centered. The left half compresses side gaps to the clock boundary (−48 px); the right half adds width up to +200 px. Step: 25 px."),
                     11, false), lp(2));
             controls.addView(value, lp(2));
             controls.addView(slider, lp(4));
@@ -858,10 +864,26 @@ public class SettingsActivity extends Activity {
         private String dockLengthLabel(int px) {
             if (px == 0) return t("Авто", "Auto");
             if (px < 0) {
-                int compactPx = Math.round(Math.abs(px) * 48f / 200f);
+                int compactPx = Math.round(Math.abs(px) * 48f / 100f);
                 return "−" + compactPx + " px";
             }
             return "+" + px + " px";
+        }
+
+        /** Map the asymmetric [-100, +200] values to a symmetric track with Auto at 50%. */
+        private float dockLengthTrackPosition(int px) {
+            int value = Math.max(-100, Math.min(200, px));
+            if (value <= 0) return (value + 100) * 0.5f;
+            return 50f + value * 0.25f;
+        }
+
+        /** Snap the custom track to 25 px values while keeping zero at its visual midpoint. */
+        private int dockLengthValueFromTrack(float position) {
+            float clamped = Math.max(0f, Math.min(100f, position));
+            if (clamped <= 50f) {
+                return -100 + Math.round(clamped / 12.5f) * 25;
+            }
+            return Math.round((clamped - 50f) / 6.25f) * 25;
         }
 
         private void addCountSlider(LinearLayout root, String title, final String key,
