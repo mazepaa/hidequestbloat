@@ -79,7 +79,7 @@ final class DockLibraryHook {
             int pinnedCount, int recentCount, int libraryWidth, int edgeInset);
     private static native boolean[] nativeFilterPackages(String[] packageNames);
     private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds,
-            int layoutMode, int recentLimit);
+            int layoutMode, int pinnedLimit, int recentLimit);
     private static native boolean nativeIsHiddenPackage(String packageName);
     private static native void nativeSetLauncherVisible(boolean visible);
     private static native boolean nativeContainsHiddenPackage(String text);
@@ -311,6 +311,102 @@ private static void installDynamicAppsDataSourceFilter(ClassLoader cl) {
 
 private static volatile java.lang.reflect.Method recentSnapshotMethod;
 
+private static final java.util.concurrent.ConcurrentHashMap<Class<?>, RecentAppWrapperFactory>
+        RECENT_APP_WRAPPER_FACTORIES = new java.util.concurrent.ConcurrentHashMap<>();
+
+/**
+ * SystemUX 206's recent queue contains raw App records, while RecyclerView requires X.0h2
+ * Dock wrappers. The wrapper's real constructor is (ClickEvent, App, ItemKind, Source, int);
+ * reuse the non-app-specific metadata from an existing APP wrapper and let that constructor
+ * rebuild BarItemData/AppPanelData around the new App. Constructor and field types are resolved
+ * once from the loaded SystemUX classes, not guessed from package names.
+ */
+private static final class RecentAppWrapperFactory {
+    final java.lang.reflect.Field app;
+    final java.lang.reflect.Field clickEvent;
+    final java.lang.reflect.Field kind;
+    final java.lang.reflect.Field source;
+    final java.lang.reflect.Field itemType;
+    final java.lang.reflect.Constructor<?> constructor;
+
+    RecentAppWrapperFactory(Class<?> type) throws ReflectiveOperationException {
+        app = requiredDockField(type, "A02");
+        clickEvent = requiredDockField(type, "A04");
+        kind = requiredDockField(type, "A08");
+        source = requiredDockField(type, "A07");
+        itemType = requiredDockField(type, "A00");
+        if (itemType.getType() != int.class) {
+            throw new NoSuchFieldException(type.getName() + ".A00 is not int");
+        }
+        constructor = type.getDeclaredConstructor(clickEvent.getType(), app.getType(),
+                kind.getType(), source.getType(), int.class);
+        constructor.setAccessible(true);
+    }
+
+    Object create(Object template, Object appRecord) throws ReflectiveOperationException {
+        if (template == null || appRecord == null || !app.getType().isInstance(appRecord)) {
+            return null;
+        }
+        return constructor.newInstance(clickEvent.get(template), appRecord,
+                kind.get(template), source.get(template), itemType.getInt(template));
+    }
+}
+
+private static java.lang.reflect.Field requiredDockField(Class<?> type, String name)
+        throws NoSuchFieldException {
+    for (Class<?> current = type; current != null && current != Object.class;
+            current = current.getSuperclass()) {
+        try {
+            java.lang.reflect.Field field = current.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (NoSuchFieldException ignored) { }
+    }
+    throw new NoSuchFieldException(type.getName() + "." + name);
+}
+
+private static Object findRecentWrapperTemplate(java.util.List<?> pinned,
+        java.util.List<?> recent) {
+    for (java.util.List<?> items : new java.util.List<?>[]{pinned, recent}) {
+        for (Object item : items) {
+            if (item == null || !"APP".equals(dockItemKind(item))) continue;
+            try {
+                RecentAppWrapperFactory factory = recentWrapperFactory(item.getClass());
+                if (factory.app.get(item) != null) return item;
+            } catch (Throwable ignored) { }
+        }
+    }
+    return null;
+}
+
+private static RecentAppWrapperFactory recentWrapperFactory(Class<?> type)
+        throws ReflectiveOperationException {
+    RecentAppWrapperFactory factory = RECENT_APP_WRAPPER_FACTORIES.get(type);
+    if (factory != null) return factory;
+    RecentAppWrapperFactory resolved = new RecentAppWrapperFactory(type);
+    RecentAppWrapperFactory previous = RECENT_APP_WRAPPER_FACTORIES.putIfAbsent(type, resolved);
+    return previous == null ? resolved : previous;
+}
+
+private static Object createRecentDockItem(Object appRecord, Object template) {
+    if (appRecord == null || template == null) return null;
+    try {
+        RecentAppWrapperFactory factory = recentWrapperFactory(template.getClass());
+        Object wrapped = factory.create(template, appRecord);
+        if (wrapped == null || !"APP".equals(dockItemKind(wrapped))) return null;
+        String expectedPackage = DockItemMatcher.packageName(appRecord);
+        String wrappedPackage = dynamicAdapterItemPackage(wrapped);
+        return expectedPackage != null && expectedPackage.equals(wrappedPackage)
+                ? wrapped : null;
+    } catch (Throwable error) {
+        String message = TAG + ": recent App wrapper creation unavailable: " + error;
+        String previous = DOCK_FILTER_LOG_STATES.put("recent-wrapper-error", message);
+        if (!message.equals(previous)) LogGate.log(message);
+        return null;
+    }
+}
+
+
 /** Calls A09() on the view model's data model, resolving the method once (also on a superclass). */
 private static Object invokeRecentSnapshot(Object viewModel) throws Throwable {
     final Object model = XposedHelpers.getObjectField(viewModel, "A02");
@@ -398,6 +494,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                         new java.util.IdentityHashMap<Object, Boolean>());
                         java.util.HashSet<String> visibleRecentPackages = new java.util.HashSet<>();
                         java.util.HashMap<String, Object> visibleRecentWrappers = new java.util.HashMap<>();
+                        Object recentWrapperTemplate = findRecentWrapperTemplate(pinnedItems, sourceRecentItems);
                         for (Object item : sourceRecentItems) {
                             String packageName = dynamicAdapterItemPackage(item);
                             if (packageName != null) {
@@ -454,6 +551,9 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                         // never inject a raw App into the adapter model.
                                         dockItem = packageName == null
                                                 ? null : visibleRecentWrappers.get(packageName);
+                                        if (dockItem == null && packageName != null) {
+                                            dockItem = createRecentDockItem(candidate, recentWrapperTemplate);
+                                        }
                                         if (dockItem == null) {
                                             queueWithoutPackage++;
                                             continue;
@@ -546,7 +646,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         }
                         kinds[i] = kind;
                     }
-                    int[] plan = nativePlanDockItems(packages, kinds, layoutMode, recentLimit);
+                    int[] plan = nativePlanDockItems(packages, kinds, layoutMode, configuredDockPinLimit(), recentLimit);
                     if (plan == null || plan.length < 3 || plan[2] < 0
                             || plan[2] > working.size() || plan.length != plan[2] + 3) {
                         LogGate.log(TAG + ": Rust Dock planner returned an invalid result; source kept");
@@ -642,7 +742,7 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
             // A0V is not the only route into RecyclerView: Horizon can repopulate the
             // data-source list directly. Apply the same Rust planner at that boundary
             // so recent limits and divider removal survive those updates as well.
-            int[] plan = nativePlanDockItems(packages, kinds, 1, configuredDockRecentLimit());
+            int[] plan = nativePlanDockItems(packages, kinds, 1, configuredDockPinLimit(), configuredDockRecentLimit());
             if (plan == null || plan.length < 3 || plan[2] < 0
                     || plan[2] > source.size() || plan.length != plan[2] + 3) return;
             for (int i = 0; i < plan[2]; i++) {
@@ -847,8 +947,8 @@ private static int configuredDockRecentLimit() {
     if (!dockRecentLimitLoaded) {
         Context context = systemContext;
         if (context != null) {
-            cachedDockRecentLimit = Math.max(3, Math.min(5,
-                    Prefs.dockRecentLimit(context)));
+            cachedDockRecentLimit = NativeSettings.nativeClampDockRecentLimit(
+                    Prefs.dockRecentLimit(context));
             dockRecentLimitLoaded = true;
         }
     }
