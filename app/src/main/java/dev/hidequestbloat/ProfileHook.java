@@ -2,12 +2,11 @@ package dev.hidequestbloat;
 
 import android.view.View;
 
-/** Hides the profile controls without removing the shared status row or its hit targets. */
+/** Hides only the avatar artwork; SystemUX status hit targets remain active. */
 final class ProfileHook {
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int VISIBILITY = View.GONE;
     private static final int FALLBACK_INSET_DP = 10;
-    private static final String[] IDS = {"profile_button", "profile_button_hit_target"};
     private ProfileHook() {}
 
     static void apply(View decor, String pkg) {
@@ -32,10 +31,6 @@ final class ProfileHook {
             // touch region. Remove only its painted profile background, not the view.
             clearProfileCardBackground(photo);
             hide(photo, "profile_photo");
-        }
-        for (String id : IDS) {
-            View view = find(decor, pkg, id);
-            if (view != null) hide(view, id);
         }
     }
 
