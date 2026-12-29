@@ -4,7 +4,7 @@ import android.view.View;
 
 /** Hides only the avatar artwork; SystemUX status hit targets remain active. */
 final class ProfileHook {
-    private static final int VISIBILITY = View.GONE;
+    private static final int VISIBILITY = View.INVISIBLE;
     private static final int FALLBACK_INSET_DP = 10;
     private ProfileHook() {}
 
