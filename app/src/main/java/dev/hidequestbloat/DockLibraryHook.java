@@ -1852,8 +1852,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                         libraryShift));
     }
     // Give the strip the whole panel width and centre the app row with paddingLeft.
-    // The Library child is then translated INSIDE the strip bounds (no clipChildren
-    // tricks), to its right-edge position.
+    // Library is anchored by its parent layout params; no child translation is required.
     final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
@@ -2363,10 +2362,9 @@ private static void hookLibraryClickListener() {
         XposedBridge.hookAllMethods(View.class, "performClick", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View v = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (!isLibraryTarget(v)) return;
-                if (!Prefs.libraryRemap(v.getContext())) return;
-                View root = findLibraryRoot(v);
-                if (root == null) root = v;
+                if (!isLibraryView(v)) return;
+                if (!nativeCoreLoaded || !Prefs.libraryRemap(v.getContext())) return;
+                View root = v;
                 final long key = Integer.toUnsignedLong(System.identityHashCode(root));
                 if (nativeLibraryWasRecentlyHeld(key, android.os.SystemClock.uptimeMillis())
                         || recentlyLibraryLongPressed()) {
@@ -2381,10 +2379,9 @@ private static void hookLibraryClickListener() {
         XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 View v = param.thisObject instanceof View ? (View) param.thisObject : null;
-                if (!isLibraryTarget(v)) return;
-                if (!Prefs.libraryRemap(v.getContext())) return;
-                View root = findLibraryRoot(v);
-                if (root == null) root = v;
+                if (!isLibraryView(v)) return;
+                if (!nativeCoreLoaded || !Prefs.libraryRemap(v.getContext())) return;
+                View root = v;
                 final long key = Integer.toUnsignedLong(System.identityHashCode(root));
                 if (nativeLibraryWasRecentlyHeld(key, android.os.SystemClock.uptimeMillis())) {
                     // The hold timer already opened the stock Library.
@@ -2411,6 +2408,12 @@ private static volatile long libraryLongPressAt;
 private static boolean recentlyLibraryLongPressed() {
     long at = libraryLongPressAt;
     return at != 0 && android.os.SystemClock.uptimeMillis() - at < 700;
+}
+
+private static boolean isLibraryView(View view) {
+    if (view == null) return false;
+    int id = libraryIdFor(view.getContext());
+    return id != 0 && view.getId() == id;
 }
 
 private static boolean isLibraryTarget(View v) {
