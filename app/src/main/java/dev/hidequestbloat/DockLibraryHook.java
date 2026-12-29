@@ -2508,12 +2508,6 @@ private static int libraryIdFor(Context c) {
     }
 }
 
-private static boolean isLibraryView(View v) {
-    int id = libraryIdFor(v.getContext());
-    return id != 0 && v.getId() == id;
-}
-
-
 /** Remove only stale Library identifiers at SystemUX's navigator-hidden storage boundary. */
 private static void installNavigatorLibraryVisibilityFilter(ClassLoader cl) {
     try {
