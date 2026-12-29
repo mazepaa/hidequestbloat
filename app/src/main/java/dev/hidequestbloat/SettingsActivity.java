@@ -78,24 +78,14 @@ public class SettingsActivity extends Activity {
     }
 
     private boolean ru() {
-        String stored = Prefs.readLanguage(this);
-        int language = NativeSettings.nativeNormalizeLanguage(stored);
-        if (language >= 0) {
-            // Migrate the old questalpha_* key to the current hqb_* key once.
-            if (Settings.System.getString(getContentResolver(), Keys.APP_LANGUAGE) == null) {
-                writeLanguageSetting(stored);
-            }
-            return language == 1;
-        }
+        int language = NativeSettings.nativeNormalizeLanguage(Prefs.readLanguage(this));
+        if (language >= 0) return language == 1;
 
-        // One-time compatibility path for the pre-Settings.System app preference.
+        // Compatibility with the app-local language preference from older builds.
         String legacy = getSharedPreferences("settings", MODE_PRIVATE)
                 .getString("language", "");
         language = NativeSettings.nativeNormalizeLanguage(legacy);
-        if (language >= 0) {
-            writeLanguageSetting(legacy);
-            return language == 1;
-        }
+        if (language >= 0) return language == 1;
         return "ru".equals(Locale.getDefault().getLanguage());
     }
 
