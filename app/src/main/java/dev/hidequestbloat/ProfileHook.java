@@ -31,7 +31,7 @@ final class ProfileHook {
 
     static float clockInsetPx(android.content.Context context) {
         if (context == null || !"com.oculus.systemux".equals(context.getPackageName())
-                || !Prefs.hideProfile(context) || !DockLibraryHook.nativeCoreAvailable()) return 0f;
+                || !DockLibraryHook.nativeCoreAvailable()) return 0f;
         int dp = NativeSettings.nativeClampDockInset(Prefs.dockInset(context));
         return dp * context.getResources().getDisplayMetrics().density;
     }
