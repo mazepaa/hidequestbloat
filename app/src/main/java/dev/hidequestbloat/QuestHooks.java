@@ -83,6 +83,8 @@ public final class QuestHooks {
     private static final int TAG_DESTINATION_BG = 0x7ffa0209;
     private static final int TAG_DESTINATION_OVERLAY_SAVED = 0x7ffa020a;
     private static final int TAG_DESTINATION_OVERLAY_VISIBILITY = 0x7ffa020b;
+    private static final int TAG_DOCK_APPS_TRANSLATION = 0x7ffa0210;
+    private static final int TAG_DOCK_LIBRARY_TRANSLATION = 0x7ffa0211;
     // A module classloader may be shared across more than one target package. Track each
     // package independently so loading VrShell cannot suppress SystemUX hook installation.
     private static final java.util.Set<String> INSTALLED_PACKAGES =
@@ -663,7 +665,10 @@ public final class QuestHooks {
                     if (!(param.thisObject instanceof ViewGroup)) return;
                     try {
                         ViewGroup apps = (ViewGroup) param.thisObject;
-                        if (Prefs.stockDockAppearance(apps.getContext())) return;
+                        if (Prefs.stockDockAppearance(apps.getContext())) {
+                            restoreDockContentAndLibrary(apps);
+                            return;
+                        }
                         alignDockContentAndLibrary(apps);
                     } catch (Throwable t) {
                         LogGate.log(TAG + ": Dock geometry alignment failed: " + t);
@@ -675,6 +680,43 @@ public final class QuestHooks {
         } catch (Throwable t) {
             LogGate.log(TAG + ": Dock geometry hook failed: " + t);
         }
+    }
+
+    /** Saves the translations before HQB applies custom positioning. */
+    private static void rememberDockTranslation(View view, int tag) {
+        if (view == null) return;
+        if (!(view.getTag(tag) instanceof Float)) {
+            view.setTag(tag, Float.valueOf(view.getTranslationX()));
+        }
+    }
+
+    /** Restores the exact translations captured before custom dock positioning. */
+    private static void restoreDockTranslation(View view, int tag) {
+        if (view == null) return;
+        Object original = view.getTag(tag);
+        if (original instanceof Float) {
+            view.setTranslationX(((Float) original).floatValue());
+        }
+    }
+
+    /** Restores stock coordinates when the stock-appearance switch is enabled. */
+    private static void restoreDockContentAndLibrary(ViewGroup apps) {
+        if (apps == null) return;
+        restoreDockTranslation(apps, TAG_DOCK_APPS_TRANSLATION);
+
+        View barView = apps;
+        while (barView.getParent() instanceof View) {
+            barView = (View) barView.getParent();
+            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(barView.getClass().getName())) {
+                break;
+            }
+        }
+        if (!(barView instanceof ViewGroup)
+                || !"com.oculus.panelapp.anytimeui.bar.BarView".equals(barView.getClass().getName())) {
+            return;
+        }
+        View library = findById((ViewGroup) barView, PKG_SYSTEMUX, ID_LIBRARY);
+        restoreDockTranslation(library, TAG_DOCK_LIBRARY_TRANSLATION);
     }
 
     /** Finds the direct RecyclerView slot containing a descendant view. */
@@ -692,7 +734,11 @@ public final class QuestHooks {
         return null;
     }
 
-    /** Uses actual screen bounds, excluding Library, so Horizon insets cannot bias centring. */
+    /**
+     * Centres app slots only in the usable area between the status/clock control and Library.
+     * Library is positioned independently at the right edge with the same outer inset.
+     * Screen coordinates keep the result independent of panel padding and window insets.
+     */
     private static void alignDockContentAndLibrary(ViewGroup apps) {
         if (apps == null || apps.getWidth() <= 0) return;
         View barView = apps;
@@ -707,12 +753,42 @@ public final class QuestHooks {
                 || barView.getWidth() <= 0) return;
         ViewGroup bar = (ViewGroup) barView;
 
+        rememberDockTranslation(apps, TAG_DOCK_APPS_TRANSLATION);
+
         int[] barLocation = new int[2];
         bar.getLocationOnScreen(barLocation);
-        final float barCenter = barLocation[0] + bar.getWidth() / 2f;
+        float barLeft = barLocation[0];
+        float barRight = barLeft + bar.getWidth();
 
         View library = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
+        if (library != null) rememberDockTranslation(library, TAG_DOCK_LIBRARY_TRANSLATION);
         View librarySlot = directChildContaining(apps, library);
+
+        float leftInset = 0f;
+        View status = findStatusView(bar, PKG_SYSTEMUX);
+        float usableLeft = barLeft;
+        if (status != null && status.getWidth() > 0) {
+            int[] statusLocation = new int[2];
+            status.getLocationOnScreen(statusLocation);
+            usableLeft = statusLocation[0] + status.getWidth();
+            leftInset = statusLocation[0] - barLocation[0];
+        }
+        if (leftInset <= 0f) {
+            int insetDp = Prefs.dockInset(bar.getContext());
+            if (insetDp <= 0) insetDp = STATUS_INSET_DP;
+            leftInset = insetDp * bar.getResources().getDisplayMetrics().density;
+        }
+        leftInset = Math.max(0f, Math.min(leftInset, bar.getWidth() / 2f));
+        if (status == null || status.getWidth() <= 0) {
+            usableLeft = barLeft + leftInset;
+        }
+
+        float desiredLibraryRight = barRight - leftInset;
+        float usableRight = desiredLibraryRight;
+        if (library != null && library.getWidth() > 0) {
+            usableRight = desiredLibraryRight - library.getWidth();
+        }
+
         int contentLeft = Integer.MAX_VALUE;
         int contentRight = Integer.MIN_VALUE;
         int[] childLocation = new int[2];
@@ -725,35 +801,22 @@ public final class QuestHooks {
             contentRight = Math.max(contentRight, childLocation[0] + child.getWidth());
         }
 
-        if (contentRight > contentLeft && contentLeft != Integer.MAX_VALUE) {
+        if (contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
+                && usableRight > usableLeft) {
             float contentCenter = (contentLeft + contentRight) / 2f;
-            float shift = barCenter - contentCenter;
+            float targetCenter = (usableLeft + usableRight) / 2f;
+            float shift = targetCenter - contentCenter;
             if (Math.abs(shift) > 0.5f) {
                 apps.setTranslationX(apps.getTranslationX() + shift);
-                LogGate.log(TAG + ": dock app group centred; shift="
+                LogGate.log(TAG + ": dock app group centred in usable area; shift="
                         + Math.round(shift) + "px width=" + (contentRight - contentLeft));
             }
         }
 
         if (library != null && library.getWidth() > 0) {
-            float leftInset = 0f;
-            View status = findStatusView(bar, PKG_SYSTEMUX);
-            if (status != null && status.getWidth() > 0) {
-                int[] statusLocation = new int[2];
-                status.getLocationOnScreen(statusLocation);
-                leftInset = statusLocation[0] - barLocation[0];
-            }
-            if (leftInset <= 0f) {
-                int insetDp = Prefs.dockInset(bar.getContext());
-                if (insetDp <= 0) insetDp = STATUS_INSET_DP;
-                leftInset = insetDp * bar.getResources().getDisplayMetrics().density;
-            }
-            leftInset = Math.max(0f, Math.min(leftInset, bar.getWidth() / 2f));
-
             int[] libraryLocation = new int[2];
             library.getLocationOnScreen(libraryLocation);
-            float desiredRight = barLocation[0] + bar.getWidth() - leftInset;
-            float shift = desiredRight - (libraryLocation[0] + library.getWidth());
+            float shift = desiredLibraryRight - (libraryLocation[0] + library.getWidth());
             if (Math.abs(shift) > 0.5f) {
                 library.setTranslationX(library.getTranslationX() + shift);
                 LogGate.log(TAG + ": Library right inset matched to clock; inset="
