@@ -163,6 +163,7 @@ public final class QuestHooks {
             installDynamicAppsAdapterFilter(lpparam.classLoader);
             installDynamicAppsDataSourceFilter(lpparam.classLoader);
             installDynamicAppsViewModelFilter(lpparam.classLoader);
+            installDockGeometry(lpparam.classLoader);
             installNavigatorHiddenFilter(lpparam.classLoader);
             installDestinationPanelBackgroundHook(lpparam.classLoader);
         }
@@ -645,6 +646,118 @@ public final class QuestHooks {
             LogGate.log(TAG + ": cannot read configured pin limit: " + t);
         }
         return cachedDockPinLimit;
+    }
+
+    /**
+     * Keep the app-icon group centred in the live AnytimeUI bar while positioning
+     * the stock Library control independently at the right edge. Runs only on the
+     * Dock's normal layout pass; it does not resize the panel or alter click handling.
+     */
+    private static void installDockGeometry(ClassLoader cl) {
+        try {
+            final Class<?> appsView = Class.forName(
+                    "com.oculus.panelapp.anytimeui.bar.apps.DynamicAppsView", false, cl);
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(appsView, "onLayout", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof ViewGroup)) return;
+                    try {
+                        alignDockContentAndLibrary((ViewGroup) param.thisObject);
+                    } catch (Throwable t) {
+                        LogGate.log(TAG + ": Dock geometry alignment failed: " + t);
+                    }
+                }
+            });
+            LogGate.log(TAG + ": Dock geometry hook="
+                    + (hooks == null ? 0 : hooks.size()));
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": Dock geometry hook failed: " + t);
+        }
+    }
+
+    /** Finds the direct RecyclerView slot containing a descendant view. */
+    private static View directChildContaining(ViewGroup parent, View descendant) {
+        if (parent == null || descendant == null) return null;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            View current = descendant;
+            for (int depth = 0; depth < 24 && current != null; depth++) {
+                if (current == child) return child;
+                android.view.ViewParent p = current.getParent();
+                current = p instanceof View ? (View) p : null;
+            }
+        }
+        return null;
+    }
+
+    /** Uses actual screen bounds, excluding Library, so Horizon insets cannot bias centring. */
+    private static void alignDockContentAndLibrary(ViewGroup apps) {
+        if (apps == null || apps.getWidth() <= 0) return;
+        View barView = apps;
+        while (barView.getParent() instanceof View) {
+            barView = (View) barView.getParent();
+            if ("com.oculus.panelapp.anytimeui.bar.BarView".equals(barView.getClass().getName())) {
+                break;
+            }
+        }
+        if (!(barView instanceof ViewGroup)
+                || !"com.oculus.panelapp.anytimeui.bar.BarView".equals(barView.getClass().getName())
+                || barView.getWidth() <= 0) return;
+        ViewGroup bar = (ViewGroup) barView;
+
+        int[] barLocation = new int[2];
+        bar.getLocationOnScreen(barLocation);
+        final float barCenter = barLocation[0] + bar.getWidth() / 2f;
+
+        View library = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
+        View librarySlot = directChildContaining(apps, library);
+        int contentLeft = Integer.MAX_VALUE;
+        int contentRight = Integer.MIN_VALUE;
+        int[] childLocation = new int[2];
+        for (int i = 0; i < apps.getChildCount(); i++) {
+            View child = apps.getChildAt(i);
+            if (child == null || child == librarySlot
+                    || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
+            child.getLocationOnScreen(childLocation);
+            contentLeft = Math.min(contentLeft, childLocation[0]);
+            contentRight = Math.max(contentRight, childLocation[0] + child.getWidth());
+        }
+
+        if (contentRight > contentLeft && contentLeft != Integer.MAX_VALUE) {
+            float contentCenter = (contentLeft + contentRight) / 2f;
+            float shift = barCenter - contentCenter;
+            if (Math.abs(shift) > 0.5f) {
+                apps.setTranslationX(apps.getTranslationX() + shift);
+                LogGate.log(TAG + ": dock app group centred; shift="
+                        + Math.round(shift) + "px width=" + (contentRight - contentLeft));
+            }
+        }
+
+        if (library != null && library.getWidth() > 0) {
+            float leftInset = 0f;
+            View status = findStatusView(bar, PKG_SYSTEMUX);
+            if (status != null && status.getWidth() > 0) {
+                int[] statusLocation = new int[2];
+                status.getLocationOnScreen(statusLocation);
+                leftInset = statusLocation[0] - barLocation[0];
+            }
+            if (leftInset <= 0f) {
+                int insetDp = Prefs.dockInset(bar.getContext());
+                if (insetDp <= 0) insetDp = STATUS_INSET_DP;
+                leftInset = insetDp * bar.getResources().getDisplayMetrics().density;
+            }
+            leftInset = Math.max(0f, Math.min(leftInset, bar.getWidth() / 2f));
+
+            int[] libraryLocation = new int[2];
+            library.getLocationOnScreen(libraryLocation);
+            float desiredRight = barLocation[0] + bar.getWidth() - leftInset;
+            float shift = desiredRight - (libraryLocation[0] + library.getWidth());
+            if (Math.abs(shift) > 0.5f) {
+                library.setTranslationX(library.getTranslationX() + shift);
+                LogGate.log(TAG + ": Library right inset matched to clock; inset="
+                        + Math.round(leftInset) + "px shift=" + Math.round(shift) + "px");
+            }
+        }
     }
 
     /**
