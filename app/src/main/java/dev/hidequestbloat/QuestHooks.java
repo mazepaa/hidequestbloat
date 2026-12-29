@@ -762,9 +762,14 @@ public final class QuestHooks {
                 ? findById((ViewGroup) barView, PKG_SYSTEMUX, ID_LIBRARY)
                 : findById(apps, PKG_SYSTEMUX, ID_LIBRARY);
         View librarySlot = directChildContaining(apps, library);
+        View libraryBarSlot = barView instanceof ViewGroup
+                ? directChildContaining((ViewGroup) barView, library) : null;
         if (librarySlot != null) {
             restoreDockLibraryTarget(librarySlot,
                     TAG_DOCK_LIBRARY_SLOT_TRANSLATION, TAG_DOCK_LIBRARY_SLOT_TRANSLATION_Z);
+        } else if (libraryBarSlot != null) {
+            restoreDockLibraryTarget(libraryBarSlot,
+                    TAG_DOCK_LIBRARY_TRANSLATION, TAG_DOCK_LIBRARY_TRANSLATION_Z);
         } else {
             restoreDockLibraryTarget(library,
                     TAG_DOCK_LIBRARY_TRANSLATION, TAG_DOCK_LIBRARY_TRANSLATION_Z);
@@ -809,11 +814,13 @@ public final class QuestHooks {
 
         View library = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
         View librarySlot = directChildContaining(apps, library);
+        View libraryBarSlot = directChildContaining(bar, library);
         if (library == null || library.getWidth() <= 0) {
             LogGate.log(TAG + ": expanded dock skipped; Library button not found");
             return;
         }
-        View libraryTarget = librarySlot != null ? librarySlot : library;
+        View libraryTarget = librarySlot != null ? librarySlot
+                : (libraryBarSlot != null ? libraryBarSlot : library);
         int libraryTranslationTag = librarySlot != null
                 ? TAG_DOCK_LIBRARY_SLOT_TRANSLATION : TAG_DOCK_LIBRARY_TRANSLATION;
         int libraryZTag = librarySlot != null
@@ -846,15 +853,11 @@ public final class QuestHooks {
         float desiredLibraryRight = barRight - leftInset;
         int[] libraryLocation = new int[2];
         library.getLocationOnScreen(libraryLocation);
-        float libraryOccupiedWidth = library.getWidth();
-        float libraryRightOffset = 0f;
-        if (librarySlot != null && librarySlot.getWidth() > 0) {
-            int[] slotLocation = new int[2];
-            librarySlot.getLocationOnScreen(slotLocation);
-            libraryRightOffset = libraryLocation[0] + library.getWidth()
-                    - (slotLocation[0] + librarySlot.getWidth());
-            libraryOccupiedWidth = librarySlot.getWidth();
-        }
+        int[] libraryTargetLocation = new int[2];
+        libraryTarget.getLocationOnScreen(libraryTargetLocation);
+        float libraryOccupiedWidth = libraryTarget.getWidth();
+        float libraryRightOffset = libraryLocation[0] + library.getWidth()
+                - (libraryTargetLocation[0] + libraryTarget.getWidth());
         // Reserve the entire Library item slot, not just its visible icon, so the
         // app hit targets cannot overlap the Library touch target.
         float usableRight = desiredLibraryRight - libraryRightOffset - libraryOccupiedWidth;
