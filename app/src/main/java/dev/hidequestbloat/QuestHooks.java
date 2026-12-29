@@ -936,9 +936,10 @@ public final class QuestHooks {
                 maxSiblingZ = Math.max(maxSiblingZ, child.getZ());
             }
         }
+        float siblingZ = librarySlot != null ? maxSiblingZ : apps.getZ() + maxSiblingZ;
         float wantedZ = Math.max(
                 originalDockTranslation(libraryTarget, libraryZTag),
-                maxSiblingZ - libraryTarget.getElevation() + 1f);
+                siblingZ - libraryTarget.getElevation() + 1f);
         if (Math.abs(libraryTarget.getTranslationZ() - wantedZ) > 0.5f) {
             libraryTarget.setTranslationZ(wantedZ);
         }
