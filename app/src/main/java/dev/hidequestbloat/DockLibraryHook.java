@@ -1818,7 +1818,22 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
             statusLeft = child.getLeft();
             statusWidth = child.getWidth();
-            statusRight = Math.max(statusRight, child.getRight());
+            // SystemStatusView stretches with the bar, so its own width creates a
+            // feedback loop with the panel target. Measure the rightmost visible child
+            // instead; that width is intrinsic and independent of the bar width.
+            int measuredRight = child.getRight();
+            if (child instanceof ViewGroup) {
+                ViewGroup statusGroup = (ViewGroup) child;
+                int statusContentRight = 0;
+                for (int j = 0; j < statusGroup.getChildCount(); j++) {
+                    View part = statusGroup.getChildAt(j);
+                    if (part != null && part.getVisibility() == View.VISIBLE) {
+                        statusContentRight = Math.max(statusContentRight, part.getRight());
+                    }
+                }
+                if (statusContentRight > 0) measuredRight = statusContentRight;
+            }
+            statusRight = Math.max(statusRight, measuredRight);
             // The Library uses the configured clock inset even before the first apply pass.
             edgeInset = Math.round(ProfileHook.clockInsetPx(child.getContext()));
         }
