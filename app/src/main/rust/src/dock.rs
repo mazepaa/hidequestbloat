@@ -1,6 +1,8 @@
 //! Dock model classification policy. Reflection and Android object access stay in Java;
 //! package and item-kind decisions are centralized here.
 
+use core::ffi::CStr;
+
 pub fn is_lightning_package(value: &[u8]) -> bool {
     const PACKAGE: &[u8] = b"com.threethan.launcher";
     value == PACKAGE
@@ -9,12 +11,12 @@ pub fn is_lightning_package(value: &[u8]) -> bool {
             .is_some_and(|suffix| suffix.first() == Some(&b'.'))
 }
 
-pub fn classify_item_kind(value: &[u8]) -> Option<&'static [u8]> {
+pub fn classify_item_kind(value: &[u8]) -> Option<&'static CStr> {
     match value {
-        b"APP" => Some(b"APP"),
-        b"LIBRARY" => Some(b"LIBRARY"),
-        b"NAVIGATION_ITEM" => Some(b"NAVIGATION_ITEM"),
-        b"DIVIDER" => Some(b"DIVIDER"),
+        b"APP" => Some(c"APP"),
+        b"LIBRARY" => Some(c"LIBRARY"),
+        b"NAVIGATION_ITEM" => Some(c"NAVIGATION_ITEM"),
+        b"DIVIDER" => Some(c"DIVIDER"),
         _ => None,
     }
 }
@@ -42,10 +44,10 @@ mod tests {
 
     #[test]
     fn item_kind_classifier_accepts_only_known_systemux_kinds() {
-        assert_eq!(classify_item_kind(b"APP"), Some(b"APP".as_slice()));
-        assert_eq!(classify_item_kind(b"LIBRARY"), Some(b"LIBRARY".as_slice()));
-        assert_eq!(classify_item_kind(b"NAVIGATION_ITEM"), Some(b"NAVIGATION_ITEM".as_slice()));
-        assert_eq!(classify_item_kind(b"DIVIDER"), Some(b"DIVIDER".as_slice()));
+        assert_eq!(classify_item_kind(b"APP"), Some(c"APP"));
+        assert_eq!(classify_item_kind(b"LIBRARY"), Some(c"LIBRARY"));
+        assert_eq!(classify_item_kind(b"NAVIGATION_ITEM"), Some(c"NAVIGATION_ITEM"));
+        assert_eq!(classify_item_kind(b"DIVIDER"), Some(c"DIVIDER"));
         assert_eq!(classify_item_kind(b"UNKNOWN"), None);
     }
 

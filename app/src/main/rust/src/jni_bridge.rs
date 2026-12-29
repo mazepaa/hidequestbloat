@@ -649,7 +649,9 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeDock
         return ptr::null_mut();
     };
     let api = unsafe { table(env) };
-    unsafe { (api.NewStringUTF.unwrap())(env, kind.as_ptr().cast()) }
+    // CStr keeps the terminating NUL required by NewStringUTF; without it Java
+    // receives the kind plus whatever follows it in static memory.
+    unsafe { (api.NewStringUTF.unwrap())(env, kind.as_ptr()) }
 }
 
 #[no_mangle]

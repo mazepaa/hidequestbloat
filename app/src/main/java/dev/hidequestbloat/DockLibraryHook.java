@@ -457,6 +457,8 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     java.util.List<?> source = (java.util.List<?>) result;
                     int layoutMode = configuredDockLayoutMode();
                     int recentLimit = MAX_RECENT_APPS;
+                    java.util.List<?> pinnedForLog = java.util.Collections.emptyList();
+                    java.util.List<?> recentForLog = java.util.Collections.emptyList();
                     Object modelDivider = null;
                     try { modelDivider = XposedHelpers.getObjectField(param.thisObject, "A0F"); }
                     catch (Throwable ignored) { }
@@ -631,6 +633,8 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         working.addAll(recentItems);
                         working.addAll(navigationItems);
                         working.addAll(libraryItems);
+                        pinnedForLog = pinnedItems;
+                        recentForLog = recentItems;
                     } else {
                         // Vanilla is deliberately untouched: use Horizon's exact A0V result.
                         working = new java.util.ArrayList<>(source);
@@ -695,7 +699,9 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             + " queueAdded=" + queueAdded + " fullQueue=" + fullQueueRead
                             + " removed=" + (working.size() - keptCount)
                             + " layout=" + (layoutMode == 1 ? "expanded" : "vanilla")
-                            + " recentLimit=" + (layoutMode == 1 ? Integer.toString(recentLimit) : "unlimited");
+                            + " recentLimit=" + (layoutMode == 1 ? Integer.toString(recentLimit) : "unlimited")
+                            + " pinnedPkgs=" + packageCsv(pinnedForLog)
+                            + " recentPkgs=" + packageCsv(recentForLog);
                     if (!policy.equals(lastDockPolicyLog)) {
                         lastDockPolicyLog = policy;
                         LogGate.log(policy);
@@ -787,6 +793,18 @@ private static void filterDynamicAppsAdapterItems(Object adapter) {
 
 private static String dynamicAdapterItemPackage(Object item) {
     return DockItemMatcher.packageName(item);
+}
+
+private static String packageCsv(java.util.List<?> items) {
+    if (items == null || items.isEmpty()) return "";
+    StringBuilder out = new StringBuilder();
+    for (Object item : items) {
+        String pkg = dynamicAdapterItemPackage(item);
+        if (pkg == null || pkg.isEmpty()) continue;
+        if (out.length() > 0) out.append(',');
+        if (out.length() < 480) out.append(pkg);
+    }
+    return out.toString();
 }
 
 /**
@@ -1839,10 +1857,14 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
 
     int statusRight = 0;
+    int statusLeft = 0;
+    int statusWidth = 0;
     int edgeInset = 0;
     for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
         View child = ((ViewGroup) bar).getChildAt(i);
         if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+            statusLeft = child.getLeft();
+            statusWidth = child.getWidth();
             statusRight = Math.max(statusRight, child.getRight());
             // The Library uses the configured clock inset even before the first apply pass.
             edgeInset = Math.round(ProfileHook.clockInsetPx(child.getContext()));
@@ -1915,6 +1937,8 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " panel=" + targetPanel + " stripShift=" + stripShift
                 + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth
                 + " edgeInset=" + edgeInset + " items=" + count
+                + " statusL=" + statusLeft + " statusW=" + statusWidth
+                + " statusR=" + statusRight + " barW=" + bar.getWidth()
                 + " padLeft=" + apps.getPaddingLeft()
                 + " davW=" + apps.getWidth());
     }
