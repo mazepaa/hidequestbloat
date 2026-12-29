@@ -38,7 +38,6 @@ public class SettingsActivity extends Activity {
     }
 
     private static native int nativeParseColour(String raw);
-    private static native int nativeNormalizeDockLengthSlider(int value);
 
     private static final int SU_TIMEOUT_SEC = 8;
 
@@ -807,7 +806,7 @@ public class SettingsActivity extends Activity {
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
             int current = Prefs.read(this, Keys.DOCK_LENGTH, 0);
-            current = nativeNormalizeDockLengthSlider(current);
+            current = NativeSettings.nativeNormalizeDockLengthSlider(current);
             slider.setValue((float) current);
             value.setText(dockLengthLabel(current));
             final int initial = current;
