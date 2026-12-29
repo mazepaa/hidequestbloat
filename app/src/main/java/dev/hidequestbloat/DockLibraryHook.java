@@ -860,7 +860,22 @@ static void setApplicationContext(Context context) {
     if (context == null) return;
     Context application = context.getApplicationContext();
     systemContext = application != null ? application : context;
+    markSystemUxActive(systemContext);
     refreshDockSettings();
+}
+
+/** Writes the current boot count so SettingsActivity can verify that hooks really loaded. */
+private static void markSystemUxActive(Context context) {
+    try {
+        android.content.ContentResolver resolver = context.getContentResolver();
+        int boot = android.provider.Settings.Global.getInt(resolver,
+                android.provider.Settings.Global.BOOT_COUNT, -1);
+        if (boot >= 0) {
+            android.provider.Settings.System.putInt(resolver, Keys.MODULE_ACTIVE_BOOT, boot);
+        }
+    } catch (Throwable t) {
+        LogGate.log(TAG + ": module liveness marker failed: " + t);
+    }
 }
 
 /** Read settings once per SystemUX process; Apply restarts SystemUX after setting changes. */
@@ -2116,15 +2131,6 @@ private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
     }
 }
 
-private static boolean isHiddenPin(Object item) {
-    if (item == null) return false;
-    if (item instanceof String) {
-        return nativeIsHiddenPackage((String) item);
-    }
-    String packageName = DockItemMatcher.packageName(item);
-    return packageName != null && nativeIsHiddenPackage(packageName);
-}
-
 /** Reads the APK dex directly and returns classes that implement {@code ifaceName}. */
 private static java.util.List<String> findPinImplementers(ClassLoader cl, String ifaceName) {
     java.util.List<String> apks = new java.util.ArrayList<>();
@@ -2298,7 +2304,7 @@ private static void hookPinMax(Class<?> impl) {
                     java.util.ArrayList<Object> visible = new java.util.ArrayList<>(
                             Math.min(list.size(), limit));
                     for (Object item : list) {
-                        if (visible.size() >= limit || isHiddenPin(item)) continue;
+                        if (visible.size() >= limit) continue;
                         visible.add(item);
                     }
                     if (visible.size() != list.size()) {

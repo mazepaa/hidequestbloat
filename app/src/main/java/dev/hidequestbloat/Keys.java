@@ -44,6 +44,8 @@ public final class Keys {
     public static final String APP_LANGUAGE = "hqb_app_language";
     /** Left inset of the clock pill, dp; hidden tuning value (default 10). */
     public static final String DOCK_INSET = "hqb_dock_inset";
+    /** Boot count in which SystemUX installed the dock hooks (liveness marker, not a setting). */
+    public static final String MODULE_ACTIVE_BOOT = "hqb_module_active_boot";
 
     private Keys() {}
 }

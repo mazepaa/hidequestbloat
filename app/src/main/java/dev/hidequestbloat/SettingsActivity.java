@@ -43,6 +43,7 @@ public class SettingsActivity extends Activity {
 
     private boolean syncing = false;
     private TextView status;
+    private TextView moduleStatus;
     private CompoundButton profileSwitch;
     private CompoundButton callBarSwitch;
     private CompoundButton librarySwitch;
@@ -75,6 +76,35 @@ public class SettingsActivity extends Activity {
         super.onResume();
         syncSwitches();
         updatePermission();
+        updateModuleStatus();
+    }
+
+    private boolean moduleActiveInSystemUx() {
+        try {
+            int boot = Settings.Global.getInt(getContentResolver(),
+                    Settings.Global.BOOT_COUNT, -1);
+            int active = Settings.System.getInt(getContentResolver(),
+                    Keys.MODULE_ACTIVE_BOOT, -1);
+            return boot >= 0 && boot == active;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void updateModuleStatus() {
+        if (moduleStatus == null) return;
+        if (moduleActiveInSystemUx()) {
+            moduleStatus.setText(t("Модуль активен в System UX.",
+                    "Module is active in System UX."));
+            moduleStatus.setTextColor(0xFF9CCC65);
+        } else {
+            moduleStatus.setText(t(
+                    "Модуль не активен в System UX. Включи HideQuestBloat в Vector Manager "
+                            + "и добавь com.oculus.systemux и com.oculus.vrshell в его scope.",
+                    "Module is not active in System UX. Enable HideQuestBloat in Vector Manager "
+                            + "and add com.oculus.systemux and com.oculus.vrshell to its scope."));
+            moduleStatus.setTextColor(0xFFFF7043);
+        }
     }
 
     private boolean ru() {
@@ -428,6 +458,10 @@ public class SettingsActivity extends Activity {
 
         addRestartVrShellControl(root);
 
+        moduleStatus = text("", 13, false);
+        moduleStatus.setPadding(0, dp(8), 0, 0);
+        root.addView(moduleStatus);
+
         status = text("", 13, false);
         status.setPadding(0, dp(8), 0, 0);
         root.addView(status);
@@ -706,9 +740,20 @@ public class SettingsActivity extends Activity {
                         boolean shell = restartVrShell();
                         runOnUiThread(() -> {
                             apply.setEnabled(true);
+                            updateModuleStatus();
                             if (shell && systemUx) {
-                                status.setText(t("Настройки применены.",
-                                        "Settings applied."));
+                                if (moduleActiveInSystemUx()) {
+                                    status.setText(t("Настройки применены.",
+                                            "Settings applied."));
+                                } else {
+                                    status.setText(t(
+                                            "VrShell и System UX перезапущены, но модуль не активен "
+                                                    + "в System UX. Включи HideQuestBloat в Vector Manager "
+                                                    + "и добавь com.oculus.systemux и com.oculus.vrshell в scope.",
+                                            "VrShell and System UX restarted, but the module is not active "
+                                                    + "in System UX. Enable HideQuestBloat in Vector Manager "
+                                                    + "and scope it to com.oculus.systemux and com.oculus.vrshell."));
+                                }
                             } else if (shell || systemUx) {
                                 status.setText(t("Применено частично: не удалось перезапустить "
                                                 + (shell ? "System UX" : "VrShell") + ".",
