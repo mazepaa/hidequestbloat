@@ -844,7 +844,20 @@ public final class QuestHooks {
         }
 
         float desiredLibraryRight = barRight - leftInset;
-        float usableRight = desiredLibraryRight - library.getWidth();
+        int[] libraryLocation = new int[2];
+        library.getLocationOnScreen(libraryLocation);
+        float libraryOccupiedWidth = library.getWidth();
+        float libraryRightOffset = 0f;
+        if (librarySlot != null && librarySlot.getWidth() > 0) {
+            int[] slotLocation = new int[2];
+            librarySlot.getLocationOnScreen(slotLocation);
+            libraryRightOffset = libraryLocation[0] + library.getWidth()
+                    - (slotLocation[0] + librarySlot.getWidth());
+            libraryOccupiedWidth = librarySlot.getWidth();
+        }
+        // Reserve the entire Library item slot, not just its visible icon, so the
+        // app hit targets cannot overlap the Library touch target.
+        float usableRight = desiredLibraryRight - libraryRightOffset - libraryOccupiedWidth;
         if (usableRight <= usableLeft) return;
 
         // Compute app bounds without counting any translation applied by an earlier layout pass.
@@ -894,8 +907,6 @@ public final class QuestHooks {
         rememberDockTranslation(libraryTarget, libraryTranslationTag);
         float originalLibraryTargetX = originalDockTranslation(
                 libraryTarget, libraryTranslationTag);
-        int[] libraryLocation = new int[2];
-        library.getLocationOnScreen(libraryLocation);
         float baseLibraryRight = libraryLocation[0] + library.getWidth()
                 - (libraryTarget.getTranslationX() - originalLibraryTargetX);
         float libraryShift = desiredLibraryRight - baseLibraryRight;
