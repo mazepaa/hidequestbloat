@@ -32,8 +32,8 @@ The module lets you customize the dock, battery display, pinned apps and Library
 
 - **Pinned-app limit** — choose a maximum of 3 to 20 pinned apps. The default is 8. The dock grows automatically to fit the icons without covering the clock.
 - **Recent-app limit** — choose how many recent (dynamic) apps the dock shows, from 3 to 5. The default is 5.
-- **Dock length** — auto centers the icons and grows to fit pinned apps, recent apps and the Library button; the slider adds or removes up to 600 px (or −300 px) manually in 5 px steps.
-- **Built-in app filtering** — removes Browser, Store, Messenger, and Share entries from the dynamic pinned-app list.
+- **Dock length** — auto centers the icons and grows to fit pinned apps, recent apps and the Library button; the slider adds or removes up to 200 px (or −100 px) manually in 25 px steps.
+- **Built-in app filtering** — removes Browser, Store, Messenger, and Share entries only from the recent-app list; pinned apps are never filtered.
 - **Library button remapping** — a short tap opens Lightning Launcher; a long press opens the stock Horizon OS Library.
 
 Lightning Launcher can be installed either as a sideloaded APK or from the Meta Quest Store. Supported package names:
@@ -124,7 +124,7 @@ The app displays a status message after attempting to save a setting or restart 
 | Show launcher in dock | Keeps the Lightning tile after it is opened from the Library | Off |
 | Pinned-app limit | Sets the maximum to 3–20 pinned apps | 8 |
 | Recent-app limit | Sets how many recent (dynamic) apps the dock shows, 3–5 | 5 |
-| Dock length | Extra Dock length in px (−300…+600, 5 px steps, 0 = auto) | Auto (0) |
+| Dock length | Extra Dock length in px (−100…+200, 25 px steps, 0 = auto) | Auto (0) |
 | Transparent pause placeholder | Clears the pause-card surface and overlay | On |
 | Customize transition | Hides the white dome; keeps snowflakes, dots and logo | On |
 | Transition colour | Sets the transition floor colour | `#000000` |
@@ -182,7 +182,7 @@ Diagnostic logging is disabled by default to avoid unnecessary log entries durin
 - The module modifies internal Horizon OS interface components. A system update can change those components and require a compatibility update.
 - The tested configuration is Meta Quest 3S on Horizon OS build `3697600032300610`; other builds and models may behave differently.
 - Library remapping requires a supported Lightning Launcher package for the short-tap action.
-- The built-in app filter is fixed to Browser, Store, Messenger, and Share; its entries cannot currently be edited in the app.
+- The built-in recent-app filter is fixed to Browser, Store, Messenger, and Share; pinned apps are never filtered and the filter entries cannot currently be edited in the app.
 - The pinned-app limit is intentionally restricted to 3–20 and the recent-app limit to 3–5; the dock centers the icons and expands automatically to fit them without covering the clock.
 - The pause placeholder can be switched between transparent and the original Horizon OS appearance in app settings.
 - Transition and sky patches target the FBCLAY layout verified on the tested Quest 3S firmware. A future Horizon OS update may change the asset structure and require a compatibility update.
@@ -236,8 +236,8 @@ HideQuestBloat modifies the Horizon OS system interface through root access and 
 
 - **Лимит закреплённых приложений** — позволяет выбрать максимум от 3 до 20 приложений. По умолчанию установлено 8. Док автоматически расширяется по числу иконок и не перекрывает часы.
 - **Лимит недавних приложений** — сколько недавних (динамических) приложений показывает док: от 3 до 5. По умолчанию 5.
-- **Длина дока** — авто центрирует иконки и подстраивается под закреплённые, недавние и кнопку «Библиотека»; слайдер добавляет или убирает до 600 px (или −300 px) вручную шагом 5 px.
-- **Фильтрация встроенных приложений** — убирает Browser, Store, Messenger и Share из динамического списка закреплённых приложений.
+- **Длина дока** — авто центрирует иконки и подстраивается под закреплённые, недавние и кнопку «Библиотека»; слайдер добавляет или убирает до 200 px (или −100 px) вручную шагом 25 px.
+- **Фильтрация встроенных приложений** — убирает Browser, Store, Messenger и Share только из списка недавних приложений; закреплённые не фильтруются.
 - **Переназначение кнопки «Библиотека»** — короткое нажатие открывает Lightning Launcher, долгое нажатие — штатную библиотеку Horizon OS.
 
 Lightning Launcher можно установить обычным APK-файлом или из Meta Quest Store. Поддерживаются следующие идентификаторы пакетов:
@@ -381,7 +381,7 @@ HideQuestBloat состоит из приложения с настройкам�
 - Модуль изменяет внутренние компоненты интерфейса Horizon OS. После обновления системы их структура может измениться, и модулю потребуется адаптация.
 - Проверенная конфигурация — Meta Quest 3S с Horizon OS build `3697600032300610`; на других моделях и сборках поведение может отличаться.
 - Для короткого нажатия кнопки «Библиотека» с переназначением нужен поддерживаемый пакет Lightning Launcher.
-- Список встроенных приложений для фильтрации фиксированный: Browser, Store, Messenger и Share. Изменить его через приложение пока нельзя.
+- Список встроенных приложений для фильтрации недавних фиксированный: Browser, Store, Messenger и Share. Закреплённые приложения не фильтруются; изменить список через приложение пока нельзя.
 - Заглушку карточки паузы можно переключать между прозрачным и исходным видом в настройках приложения.
 - Лимит закреплённых приложений намеренно ограничен диапазоном 3–20, а недавних — 3–5; док автоматически расширяется по числу иконок и не перекрывает часы.
 - Патчи перехода и неба рассчитаны на структуру FBCLAY, проверенную на указанной сборке Quest 3S. После обновления Horizon OS структура ресурсов может измениться, и потребуется обновление совместимости.
