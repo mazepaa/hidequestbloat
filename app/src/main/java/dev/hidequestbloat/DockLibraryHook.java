@@ -601,6 +601,29 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             if (!error.equals(previous)) LogGate.log(error);
                         }
 
+                        // A09 may contain records whose wrapper cannot be rebuilt because
+                        // their metadata source is not currently available. Reuse any native
+                        // wrappers already supplied by this same A0V result for those packages.
+                        // This preserves the visible dock items while the canonical queue is
+                        // being refreshed, without caching stale snapshots or polling.
+                        if (fullQueueRead && !sourceRecentItems.isEmpty()) {
+                            int nativeFallbackAdded = 0;
+                            for (Object item : sourceRecentItems) {
+                                String packageName = dynamicAdapterItemPackage(item);
+                                if (packageName != null && recentPackages.add(packageName)) {
+                                    recentItems.add(item);
+                                    nativeFallbackAdded++;
+                                }
+                            }
+                            if (nativeFallbackAdded > 0) {
+                                String message = TAG + ": native recent wrappers retained="
+                                        + nativeFallbackAdded;
+                                String previous = DOCK_FILTER_LOG_STATES.put(
+                                        "recent-native-fallback", message);
+                                if (!message.equals(previous)) LogGate.log(message);
+                            }
+                        }
+
                         // A09 is the canonical visible+overflow snapshot. If it is unavailable,
                         // leave Horizon's original A0V result untouched instead of silently
                         // degrading the configured recent count to the visible subset.
