@@ -448,7 +448,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     if (!(result instanceof java.util.List)) return;
                     java.util.List<?> source = (java.util.List<?>) result;
                     int layoutMode = configuredDockLayoutMode();
-                    int recentLimit = layoutMode == 1 ? configuredDockRecentLimit() : 5;
+                    int recentLimit = MAX_RECENT_APPS;
                     Object modelDivider = null;
                     try { modelDivider = XposedHelpers.getObjectField(param.thisObject, "A0F"); }
                     catch (Throwable ignored) { }
@@ -737,7 +737,7 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
             // A0V is not the only route into RecyclerView: Horizon can repopulate the
             // data-source list directly. Apply the same Rust planner at that boundary
             // so recent limits and divider removal survive those updates as well.
-            int[] plan = nativePlanDockItems(packages, kinds, 1, configuredDockPinLimit(), configuredDockRecentLimit());
+            int[] plan = nativePlanDockItems(packages, kinds, 1, configuredDockPinLimit(), MAX_RECENT_APPS);
             if (plan == null || plan.length < 3 || plan[2] < 0
                     || plan[2] > source.size() || plan.length != plan[2] + 3) return;
             for (int i = 0; i < plan[2]; i++) {
@@ -884,10 +884,9 @@ private static final String PIN_BINDER =
                 + ".NavigatorItemPinningService$NavigatorItemPinningManagerBinder";
 /** Default pin limit; the user can tune it from 3 to 10 in the settings screen. */
 private static final int DEFAULT_DOCK_PIN_LIMIT = 10;
+private static final int MAX_RECENT_APPS = 5;
 private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
 private static volatile boolean dockPinLimitLoaded;
-private static volatile int cachedDockRecentLimit = 5;
-private static volatile boolean dockRecentLimitLoaded;
 private static volatile int cachedDockLayoutMode = -1;
 private static volatile int cachedDockLengthExtra;
 private static volatile boolean dockLengthLoaded;
@@ -904,7 +903,6 @@ static void setApplicationContext(Context context) {
 private static void refreshDockSettings() {
     cachedDockLayoutMode = -1;
     dockPinLimitLoaded = false;
-    dockRecentLimitLoaded = false;
     dockLengthLoaded = false;
     launcherAllowedLoaded = false;
     Context context = systemContext;
@@ -936,18 +934,6 @@ private static int configuredDockPinLimit() {
         }
     }
     return cachedDockPinLimit;
-}
-
-private static int configuredDockRecentLimit() {
-    if (!dockRecentLimitLoaded) {
-        Context context = systemContext;
-        if (context != null) {
-            cachedDockRecentLimit = NativeSettings.nativeClampDockRecentLimit(
-                    Prefs.dockRecentLimit(context));
-            dockRecentLimitLoaded = true;
-        }
-    }
-    return cachedDockRecentLimit;
 }
 
 /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
@@ -2309,24 +2295,9 @@ private static void hookPinMax(Class<?> impl) {
                         visible.add(item);
                     }
                     if (visible.size() != list.size()) {
-                        try {
-                            // Remove excluded entries in order. Count occurrences, not object identities:
-                            // Horizon may repeat the same adapter object in its snapshot.
-                            int kept = 0;
-                            java.util.Iterator<?> iterator = list.iterator();
-                            while (iterator.hasNext()) {
-                                Object item = iterator.next();
-                                if (kept >= limit || isHiddenPin(item)) {
-                                    iterator.remove();
-                                } else {
-                                    kept++;
-                                }
-                            }
-                        } catch (Throwable immutableResult) {
-                            // Some firmware builds expose a read-only pin snapshot.
-                            // Return a mutable filtered copy rather than breaking pin/unpin.
-                            param.setResult(visible);
-                        }
+                        // The returned ArrayList may be backed by the pin store. Cap only this
+                        // snapshot; never delete saved pins as a side effect of reading it.
+                        param.setResult(visible);
                     }
                     dockPinnedCount = visible.size();
                     LogGate.log(TAG + ": pin store visible entries=" + dockPinnedCount

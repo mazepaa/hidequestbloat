@@ -541,15 +541,6 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClamp
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClampDockRecentLimit(
-    _env: *mut JNIEnv,
-    _class: jclass,
-    value: jint,
-) -> jint {
-    crate::settings::hqb_clamp_dock_recent_limit(value)
-}
-
-#[no_mangle]
 pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeNormalizeDockLengthSlider(
     _env: *mut JNIEnv,
     _class: jclass,

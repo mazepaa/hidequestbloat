@@ -7,6 +7,5 @@ final class NativeSettings {
     static native int nativeClampDockInset(int value);
     static native int nativeNormalizeDockLayoutMode(int value);
     static native int nativeClampDockPinLimit(int value);
-    static native int nativeClampDockRecentLimit(int value);
     static native int nativeNormalizeDockLengthSlider(int value);
 }

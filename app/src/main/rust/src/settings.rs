@@ -40,11 +40,6 @@ pub extern "C" fn hqb_clamp_dock_pin_limit(value: i32) -> i32 {
 }
 
 #[no_mangle]
-pub extern "C" fn hqb_clamp_dock_recent_limit(value: i32) -> i32 {
-    value.clamp(3, 5)
-}
-
-#[no_mangle]
 pub extern "C" fn hqb_clamp_dock_length(value: i32) -> i32 {
     value.clamp(-100, 200)
 }
@@ -101,14 +96,6 @@ mod tests {
         assert_eq!(hqb_clamp_dock_pin_limit(8), 8);
         assert_eq!(hqb_clamp_dock_pin_limit(10), 10);
         assert_eq!(hqb_clamp_dock_pin_limit(20), 10);
-    }
-
-    #[test]
-    fn recent_limit_uses_the_same_three_to_five_bounds() {
-        assert_eq!(hqb_clamp_dock_recent_limit(0), 3);
-        assert_eq!(hqb_clamp_dock_recent_limit(3), 3);
-        assert_eq!(hqb_clamp_dock_recent_limit(5), 5);
-        assert_eq!(hqb_clamp_dock_recent_limit(10), 5);
     }
 
     #[test]
