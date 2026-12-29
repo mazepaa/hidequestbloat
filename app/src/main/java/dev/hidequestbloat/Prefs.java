@@ -11,28 +11,26 @@ import android.provider.Settings;
  * invalidate the process-local snapshot, avoiding time-based polling.
  */
 final class Prefs {
-    static final int DEFAULT_PATHWAY_COLOR = 0x121214;
-
-
-    private static volatile boolean hideProfile = true;
-    private static volatile boolean hideCallBar = true;
-    private static volatile boolean libraryRemap = true;
-    private static volatile boolean batteryPercent = true;
-    private static volatile boolean hideBatteryIcon = false;
-    private static volatile boolean hideNotifications = false;
-    private static volatile boolean hideNotificationBadge = true;
-    private static volatile boolean hidePassthrough = true;
-    private static volatile boolean transparentDestinationCard = true;
-    private static volatile int dockInset = 10;
-    private static volatile int dockPinLimit = 10;
+    // Android-side cache only; all defaults and normalization are defined by Rust.
+    private static volatile boolean hideProfile;
+    private static volatile boolean hideCallBar;
+    private static volatile boolean libraryRemap;
+    private static volatile boolean batteryPercent;
+    private static volatile boolean hideBatteryIcon;
+    private static volatile boolean hideNotifications;
+    private static volatile boolean hideNotificationBadge;
+    private static volatile boolean hidePassthrough;
+    private static volatile boolean transparentDestinationCard;
+    private static volatile int dockInset;
+    private static volatile int dockPinLimit;
     private static volatile int dockLayoutMode;
     private static volatile int dockLengthExtra;
     private static volatile boolean showLauncherInDock;
-    private static volatile boolean vrShellAnimationEnabled = true;
+    private static volatile boolean vrShellAnimationEnabled;
     private static volatile boolean vrShellSnowflakesDisabled;
-    private static volatile boolean vrShellTopCloudsDisabled = true;
-    private static volatile boolean vrShellWindDisabled = true;
-    private static volatile int vrShellPathwayColor = DEFAULT_PATHWAY_COLOR;
+    private static volatile boolean vrShellTopCloudsDisabled;
+    private static volatile boolean vrShellWindDisabled;
+    private static volatile int vrShellPathwayColor;
     private static volatile boolean diagnosticLogs;
     private static volatile boolean cacheValid;
     private static volatile boolean observerAttempted;
