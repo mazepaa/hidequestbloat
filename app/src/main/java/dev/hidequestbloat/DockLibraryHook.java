@@ -371,7 +371,7 @@ private static java.lang.reflect.Field requiredDockField(Class<?> type, String n
 
 private static Object findRecentWrapperTemplate(java.util.List<?> pinned,
         java.util.List<?> recent) {
-    for (java.util.List<?> items : new java.util.List<?>[]{pinned, recent}) {
+    for (java.util.List<?> items : new java.util.List<?>[]{recent, pinned}) {
         for (Object item : items) {
             if (item == null || !"APP".equals(dockItemKind(item))) continue;
             try {
