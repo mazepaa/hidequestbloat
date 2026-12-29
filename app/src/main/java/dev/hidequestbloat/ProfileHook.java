@@ -5,7 +5,6 @@ import android.view.View;
 /** Hides the profile avatar while leaving status-pill sizing to Horizon. */
 final class ProfileHook {
     private static final int VISIBILITY = View.GONE;
-    private static final int FALLBACK_INSET_DP = 10;
     private static final String[] IDS = {"profile_button", "profile_button_hit_target"};
     private ProfileHook() {}
 
@@ -31,9 +30,9 @@ final class ProfileHook {
     }
 
     static float clockInsetPx(android.content.Context context) {
-        if (context == null || !Prefs.hideProfile(context)) return 0f;
+        if (context == null || !"com.oculus.systemux".equals(context.getPackageName())
+                || !Prefs.hideProfile(context) || !DockLibraryHook.nativeCoreAvailable()) return 0f;
         int dp = NativeSettings.nativeClampDockInset(Prefs.dockInset(context));
-        if (dp <= 0) dp = FALLBACK_INSET_DP;
         return dp * context.getResources().getDisplayMetrics().density;
     }
 
