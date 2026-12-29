@@ -160,7 +160,7 @@ public final class QuestHooks {
         return Prefs.hideProfile(context)
                 || Prefs.hideCallBar(context)
                 || Prefs.libraryRemap(context)
-                || Prefs.dockLayoutMode(context) == 1
+                || DockLibraryHook.configuredDockLayoutMode() == 1
                 || Prefs.hideNotifications(context)
                 || Prefs.hideNotificationBadge(context)
                 || Prefs.hidePassthrough(context)
