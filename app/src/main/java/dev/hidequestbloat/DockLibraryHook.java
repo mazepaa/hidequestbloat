@@ -2232,6 +2232,20 @@ private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
         } catch (Throwable t) {
             LogGate.log(TAG + ": pin dex scan failed: " + t);
         }
+        // Horizon OS 206's NavigatorItemPinningManagerBinder stores the pin
+        // repository through X.0pU; its concrete implementation in this SystemUX
+        // build is X.0nz. Hook it directly as well so a restricted DexFile.entries()
+        // implementation cannot silently leave the configured pin limit inactive.
+        try {
+            Class<?> knownStore = Class.forName("X.0nz", false, cl);
+            hookPinMax(knownStore);
+            LogGate.log(TAG + ": pin store implementation resolved directly: "
+                    + knownStore.getName());
+        } catch (ClassNotFoundException unavailableOnThisBuild) {
+            LogGate.log(TAG + ": direct pin store implementation unavailable; dex discovery retained");
+        } catch (Throwable t) {
+            LogGate.log(TAG + ": direct pin store hook failed: " + t);
+        }
 
         // The store can be a static singleton; scan those before any binder call happens.
         for (Class<?> c = binder; c != null && c != Object.class; c = c.getSuperclass()) {
