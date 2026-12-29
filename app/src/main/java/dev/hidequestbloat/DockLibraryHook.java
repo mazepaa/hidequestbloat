@@ -971,6 +971,7 @@ private static int configuredDockLengthExtra() {
  * so the strip grows and shrinks with pinned + recent items without hard-coding dp values.
  */
 private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
+private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0214;
 /**
  * Stock left edge of the DynamicAppsView inside the AnytimeUI bar (px): stock bar is
  * 1083 px with the apps strip 315 px wide, so the strip starts at 768 px. Auto width
