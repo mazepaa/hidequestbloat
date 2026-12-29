@@ -205,19 +205,4 @@ final class VrshellPathway {
             }
         }
     }
-
-    static String statusForDiagnostics() {
-        if (!lastFailure.isEmpty()) {
-            return "failed: " + lastFailure
-                    + "; nativeLibraryLoaded=" + nativeLibraryLoaded
-                    + "; watcherStarted=" + nativeWatcherStarted
-                    + "; javaLoadSignals=" + loaderSignalsInstalled
-                    + "; settingsObserver=" + settingsObserverInstalled;
-        }
-        return "nativeLibraryLoaded=" + nativeLibraryLoaded
-                + "; watcherStarted=" + nativeWatcherStarted
-                + "; javaLoadSignals=" + loaderSignalsInstalled
-                + "; settingsObserver=" + settingsObserverInstalled
-                + "; hook installation is not proof of decoded-resource patching; see NATIVE_STATUS";
-    }
 }

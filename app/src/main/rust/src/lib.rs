@@ -548,25 +548,11 @@ pub extern "C" fn hqb_set_launcher_visible(visible: u8) {
     SHOW_LAUNCHER_IN_DOCK.store(u32::from(visible != 0), Ordering::Release);
 }
 
-fn text_contains_hidden_package(text: &HqbStringView) -> bool {
-    if text.data.is_null() || text.len == 0 { return false; }
-    // SAFETY: JNI owns this readable byte span for this call.
-    let value = unsafe { slice::from_raw_parts(text.data, text.len) };
-    HIDDEN_PACKAGES.iter().any(|entry| value.windows(entry.len()).any(|part| part == *entry))
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn hqb_is_hidden_package(value: *const u8, len: usize) -> u8 {
     if value.is_null() { return 0; }
     let view = HqbStringView { data: value, len };
     u8::from(package_is_hidden(&view))
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn hqb_contains_hidden_package(value: *const u8, len: usize) -> u8 {
-    if value.is_null() { return 0; }
-    let view = HqbStringView { data: value, len };
-    u8::from(text_contains_hidden_package(&view))
 }
 
 #[no_mangle]
@@ -605,7 +591,7 @@ fn build_dock_plan(
 ) -> (u32, u32, Vec<i32>) {
     const EXPANDED: u8 = 1;
     let expanded_pin_limit = pinned_limit.clamp(3, 10);
-    let expanded_recent_limit = recent_limit.clamp(3, 5);
+    let expanded_recent_limit = recent_limit.min(5);
     let expanded = layout_mode == EXPANDED;
     let count = packages.len();
     let mut keep = vec![0u8; count];
@@ -898,13 +884,6 @@ mod tests {
         for package in hidden { assert!(package_is_hidden(&sv(package))); }
         assert!(!package_is_hidden(&sv(b"com.oculus.browser.extra")));
         assert!(!package_is_hidden(&sv(b"com.example.visible")));
-    }
-
-    #[test]
-    fn hidden_item_text_uses_substring_matching() {
-        assert!(text_contains_hidden_package(&sv(b"DockItem{package=com.oculus.browser}")));
-        assert!(!text_contains_hidden_package(&sv(b"com.example.visible")));
-        assert!(!text_contains_hidden_package(&sv(b"")));
     }
 
     #[test]
@@ -1448,7 +1427,7 @@ mod tests {
         let (_, vanilla_recent, vanilla) = build_dock_plan(&packages, &kinds, 0, 10, 3);
         assert_eq!(vanilla_recent, 4);
         assert_eq!(vanilla, (0..12).collect::<Vec<i32>>());
-        assert_eq!(build_dock_plan(&packages, &kinds, 1, 10, 0).1, 3);
+        assert_eq!(build_dock_plan(&packages, &kinds, 1, 10, 0).1, 0);
         assert_eq!(build_dock_plan(&packages, &kinds, 1, 10, 99).1, 4);
     }
 

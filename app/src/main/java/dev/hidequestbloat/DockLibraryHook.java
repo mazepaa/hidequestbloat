@@ -84,7 +84,6 @@ final class DockLibraryHook {
             int layoutMode, int pinnedLimit, int recentLimit);
     private static native boolean nativeIsHiddenPackage(String packageName);
     private static native void nativeSetLauncherVisible(boolean visible);
-    private static native boolean nativeContainsHiddenPackage(String text);
     static native boolean nativeIsLightningPackage(String packageName);
     static native boolean nativeIsLightningPackageOrChild(String packageName);
     private static native String nativeDockItemKind(String value);
@@ -941,7 +940,8 @@ private static int configuredDockPinLimit() {
             dockPinLimitLoaded = true;
         }
     }
-    return cachedDockPinLimit;
+    // Rust normalizes this too; keep the hook safe if a snapshot is missing or stale.
+    return Math.max(3, Math.min(10, cachedDockPinLimit));
 }
 
 /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */

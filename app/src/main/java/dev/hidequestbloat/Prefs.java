@@ -11,28 +11,30 @@ import android.provider.Settings;
  * invalidate the process-local snapshot, avoiding time-based polling.
  */
 final class Prefs {
-    // Android-side cache only; all defaults and normalization are defined by Rust.
-    private static volatile boolean hideProfile;
-    private static volatile boolean hideCallBar;
-    private static volatile boolean libraryRemap;
-    private static volatile boolean batteryPercent;
-    private static volatile boolean hideBatteryIcon;
-    private static volatile boolean hideNotifications;
-    private static volatile boolean hideNotificationBadge;
-    private static volatile boolean hidePassthrough;
-    private static volatile boolean transparentDestinationCard;
-    private static volatile int dockInset;
-    private static volatile int dockPinLimit;
-    private static volatile int dockLayoutMode;
-    private static volatile int dockLengthExtra;
-    private static volatile boolean showLauncherInDock;
-    private static volatile boolean vrShellAnimationEnabled;
-    private static volatile boolean vrShellSnowflakesDisabled;
-    private static volatile boolean vrShellTopCloudsDisabled;
-    private static volatile boolean vrShellWindDisabled;
-    private static volatile int vrShellPathwayColor;
-    private static volatile boolean diagnosticLogs;
+    // Android-side cache. Initializers mirror the Rust defaults in settings.rs and are
+    // used only until the first successful snapshot; Rust remains the source of truth.
+    private static volatile boolean hideProfile = true;
+    private static volatile boolean hideCallBar = true;
+    private static volatile boolean libraryRemap = true;
+    private static volatile boolean batteryPercent = true;
+    private static volatile boolean hideBatteryIcon = false;
+    private static volatile boolean hideNotifications = false;
+    private static volatile boolean hideNotificationBadge = true;
+    private static volatile boolean hidePassthrough = true;
+    private static volatile boolean transparentDestinationCard = true;
+    private static volatile int dockInset = 10;
+    private static volatile int dockPinLimit = 10;
+    private static volatile int dockLayoutMode = 0;
+    private static volatile int dockLengthExtra = 0;
+    private static volatile boolean showLauncherInDock = false;
+    private static volatile boolean vrShellAnimationEnabled = true;
+    private static volatile boolean vrShellSnowflakesDisabled = false;
+    private static volatile boolean vrShellTopCloudsDisabled = true;
+    private static volatile boolean vrShellWindDisabled = true;
+    private static volatile int vrShellPathwayColor = 0x00121214;
+    private static volatile boolean diagnosticLogs = false;
     private static volatile boolean cacheValid;
+    private static volatile boolean fallbackLogged;
     private static volatile boolean observerAttempted;
     private static volatile boolean observerAvailable;
     private static final ContentObserver SETTINGS_OBSERVER = new ContentObserver(null) {
@@ -227,14 +229,21 @@ final class Prefs {
         try {
             values = NativeSettings.nativeNormalizeSettings(raw);
         } catch (Throwable error) {
-            de.robv.android.xposed.XposedBridge.log(
-                    "HideQuestBloat: Rust settings snapshot failed: " + error);
+            if (!fallbackLogged) {
+                fallbackLogged = true;
+                de.robv.android.xposed.XposedBridge.log(
+                        "HideQuestBloat: Rust settings snapshot failed; using built-in defaults: " + error);
+            }
             cacheValid = observerAvailable;
             return;
         }
         if (values == null || values.length != 20) {
-            de.robv.android.xposed.XposedBridge.log(
-                    "HideQuestBloat: Rust settings snapshot returned an invalid result");
+            if (!fallbackLogged) {
+                fallbackLogged = true;
+                de.robv.android.xposed.XposedBridge.log(
+                        "HideQuestBloat: Rust settings snapshot returned an invalid result; "
+                                + "using built-in defaults");
+            }
             cacheValid = observerAvailable;
             return;
         }
@@ -259,6 +268,7 @@ final class Prefs {
         vrShellWindDisabled = values[17] == 1;
         vrShellPathwayColor = values[18];
         diagnosticLogs = values[19] == 1;
+        fallbackLogged = false;
         cacheValid = true;
     }
 

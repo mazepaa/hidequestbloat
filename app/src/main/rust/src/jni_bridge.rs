@@ -3,7 +3,7 @@
 //! The bridge keeps Java strings pinned only for the duration of a core call and
 //! passes borrowed byte views to the policy layer. No per-element String copies.
 use crate::{
-    hqb_compute_dock_layout, hqb_contains_hidden_package, hqb_filter_packages,
+    hqb_compute_dock_layout, hqb_filter_packages,
     hqb_group_task_candidates, hqb_is_hidden_package, hqb_plan_dock_items,
     hqb_is_lightning_package, hqb_set_transition_color,
     hqb_set_transition_options, hqb_start_direct_watcher, hqb_set_native_logging,
@@ -359,18 +359,6 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeIsHi
         with_java_string(env, input, |data, len| hqb_is_hidden_package(data, len) != 0)
     };
     if hidden.unwrap_or(false) { JNI_TRUE } else { JNI_FALSE }
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeContainsHiddenPackage(
-    env: *mut JNIEnv,
-    _class: jclass,
-    input: jstring,
-) -> jboolean {
-    let contains = unsafe {
-        with_java_string(env, input, |data, len| hqb_contains_hidden_package(data, len) != 0)
-    };
-    if contains.unwrap_or(false) { JNI_TRUE } else { JNI_FALSE }
 }
 
 #[no_mangle]
