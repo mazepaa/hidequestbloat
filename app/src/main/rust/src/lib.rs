@@ -1081,13 +1081,13 @@ mod tests {
         assert_eq!(wider.panel_width, 1328);
         assert_eq!(wider.strip_shift, 144);
         assert_eq!(wider.library_shift, 144);
-        let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -50, 10, 5, 80, 0, 3600);
+        let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -100, 10, 5, 80, 0, 3600);
         // The negative range compresses both 24 px side gaps to zero without crossing the clock.
         assert_eq!(narrower.panel_width, 1080);
         assert_eq!(narrower.strip_shift, 20);
         assert_eq!(narrower.library_shift, 20);
 
-        let half_compact = hqb_compute_dock_layout(64, 15, 0, 100, -100, 10, 5, 80, 0, 3600);
+        let half_compact = hqb_compute_dock_layout(64, 15, 0, 100, -50, 10, 5, 80, 0, 3600);
         assert_eq!(half_compact.panel_width, 1104);
         assert_eq!(half_compact.strip_shift, 32);
         assert_eq!(half_compact.library_shift, 32);
