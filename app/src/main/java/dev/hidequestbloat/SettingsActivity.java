@@ -857,6 +857,9 @@ public class SettingsActivity extends Activity {
 
     private void syncSwitches() {
         syncing = true;
+        if (stockDockSwitch != null) {
+            stockDockSwitch.setChecked(Prefs.read(this, Keys.STOCK_DOCK_APPEARANCE) == 1);
+        }
         if (profileSwitch != null) profileSwitch.setChecked(Prefs.read(this, Keys.HIDE_PROFILE, 1) == 1);
         if (callBarSwitch != null) callBarSwitch.setChecked(Prefs.read(this, Keys.HIDE_CALLBAR, 1) == 1);
         if (batterySwitch != null) batterySwitch.setChecked(Prefs.read(this, Keys.BATTERY_PERCENT, 1) == 1);
