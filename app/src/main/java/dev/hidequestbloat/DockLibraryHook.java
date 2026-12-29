@@ -2257,6 +2257,7 @@ private static void hookPinMax(Class<?> impl) {
     try {
         XC_MethodHook raise = new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
+                if (configuredDockLayoutMode() != 1) return;
                 Object r = param.getResult();
                 int limit = configuredDockPinLimit();
                 if (r instanceof Integer && ((Integer) r) != limit) {
@@ -2280,6 +2281,7 @@ private static void hookPinMax(Class<?> impl) {
         if (pinListMethod != null) {
             XC_MethodHook filter = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (configuredDockLayoutMode() != 1) return;
                     Object r = param.getResult();
                     if (!(r instanceof java.util.List)) return;
                     java.util.List<?> list = (java.util.List<?>) r;
