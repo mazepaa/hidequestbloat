@@ -32,6 +32,7 @@ final class DockLibraryHook {
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
     private static final int TAG_ADAPTIVE_GEOMETRY = 0x7ffa0209;
     private static final int TAG_ADAPTIVE_ORIGINAL_WIDTH = 0x7ffa020a;
+    private static final int TAG_ADAPTIVE_ORIGINAL_PADDING = 0x7ffa020b;
     private static final int TAG_LIBRARY_LAYOUT_STATE = 0x7ffa02a2;
     private static final Map<ViewGroup, String> LIBRARY_POSITION_STATES =
             Collections.synchronizedMap(new WeakHashMap<ViewGroup, String>());
@@ -1635,9 +1636,13 @@ private static boolean restoreLibraryLayout(View library) {
 private static void clearExpandedGeometry(ViewGroup apps) {
     if (apps == null) return;
     boolean changed = false;
-    if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
-        apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
-        changed = true;
+    Object originalPadding = apps.getTag(TAG_ADAPTIVE_ORIGINAL_PADDING);
+    if (originalPadding instanceof int[]) {
+        int[] padding = (int[]) originalPadding;
+        if (apps.getPaddingLeft() != padding[0] || apps.getPaddingRight() != padding[1]) {
+            apps.setPadding(padding[0], apps.getPaddingTop(), padding[1], apps.getPaddingBottom());
+            changed = true;
+        }
     }
     Object originalWidth = apps.getTag(TAG_ADAPTIVE_ORIGINAL_WIDTH);
     ViewGroup.LayoutParams appsParams = apps.getLayoutParams();
@@ -1647,19 +1652,11 @@ private static void clearExpandedGeometry(ViewGroup apps) {
         apps.setLayoutParams(appsParams);
         changed = true;
     }
-    if (Math.abs(apps.getTranslationX()) > 0.5f) {
-        apps.setTranslationX(0);
-        changed = true;
-    }
     int id = libraryIdFor(apps.getContext());
     for (int i = 0; i < apps.getChildCount(); i++) {
         View child = apps.getChildAt(i);
         if (child != null && (id == 0 || child.getId() == id)) {
             changed |= restoreLibraryLayout(child);
-            if (Math.abs(child.getTranslationX()) > 0.5f) {
-                child.setTranslationX(0);
-                changed = true;
-            }
         }
     }
     android.view.ViewParent parentObject = apps.getParent();
@@ -1669,15 +1666,12 @@ private static void clearExpandedGeometry(ViewGroup apps) {
             View child = parent.getChildAt(i);
             if (child != null && child.getId() == id) {
                 changed |= restoreLibraryLayout(child);
-                if (Math.abs(child.getTranslationX()) > 0.5f) {
-                    child.setTranslationX(0);
-                    changed = true;
-                }
             }
         }
     }
     apps.setTag(TAG_ADAPTIVE_GEOMETRY, null);
     apps.setTag(TAG_ADAPTIVE_ORIGINAL_WIDTH, null);
+    apps.setTag(TAG_ADAPTIVE_ORIGINAL_PADDING, null);
     if (changed) apps.requestLayout();
 }
 
@@ -1794,6 +1788,10 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     if (apps.getTag(TAG_ADAPTIVE_ORIGINAL_WIDTH) == null) {
         apps.setTag(TAG_ADAPTIVE_ORIGINAL_WIDTH, appsLp.width);
     }
+    if (apps.getTag(TAG_ADAPTIVE_ORIGINAL_PADDING) == null) {
+        apps.setTag(TAG_ADAPTIVE_ORIGINAL_PADDING,
+                new int[]{apps.getPaddingLeft(), apps.getPaddingRight()});
+    }
 
     View bar = apps;
     while (bar.getParent() instanceof View) {
@@ -1864,19 +1862,10 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         apps.setLayoutParams(appsLp);
         changed = true;
     }
-    if (Math.abs(apps.getTranslationX()) > 0.5f) {
-        apps.setTranslationX(0);
-        changed = true;
-    }
     // Layout params own the Library edge. No per-frame observer and no global
     // ItemAnimator changes: RecyclerView keeps its normal animations.
-    if (libraryChild != null) {
-        if (Math.abs(libraryChild.getTranslationX()) > 0.5f) {
-            libraryChild.setTranslationX(0);
-            changed = true;
-        }
-        if (applyLibraryEdge(libraryChild, apps, libraryShift, edgeInset)) changed = true;
-    }
+    if (libraryChild != null
+            && applyLibraryEdge(libraryChild, apps, libraryShift, edgeInset)) changed = true;
     if (changed) {
         apps.requestLayout();
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
@@ -1884,7 +1873,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth
                 + " edgeInset=" + edgeInset + " items=" + count
                 + " padLeft=" + apps.getPaddingLeft()
-                + " libTx=" + (libraryChild == null ? -1 : libraryChild.getTranslationX())
                 + " davW=" + apps.getWidth());
     }
     requestOuterPanelResize(apps, targetPanel);
@@ -2414,30 +2402,6 @@ private static boolean isLibraryView(View view) {
     if (view == null) return false;
     int id = libraryIdFor(view.getContext());
     return id != 0 && view.getId() == id;
-}
-
-private static boolean isLibraryTarget(View v) {
-    if (v == null) return false;
-    int id = libraryIdFor(v.getContext());
-    if (id == 0) return false;
-    View p = v;
-    for (int i = 0; i < 12 && p != null; i++) {
-        if (p.getId() == id) return true;
-        android.view.ViewParent parent = p.getParent();
-        p = parent instanceof View ? (View) parent : null;
-    }
-    return false;
-}
-
-private static View findLibraryRoot(View view) {
-    int id = view == null ? 0 : libraryIdFor(view.getContext());
-    View current = view;
-    for (int depth = 0; id != 0 && current != null && depth < 12; depth++) {
-        if (current.getId() == id) return current;
-        android.view.ViewParent parent = current.getParent();
-        current = parent instanceof View ? (View) parent : null;
-    }
-    return null;
 }
 
 private static final class LibraryClickListener implements View.OnClickListener {
