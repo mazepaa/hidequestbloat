@@ -854,6 +854,7 @@ private static volatile boolean dockPinLimitLoaded;
 private static volatile int cachedDockLayoutMode = -1;
 private static volatile int cachedDockLengthExtra;
 private static volatile boolean dockLengthLoaded;
+private static volatile int stableStatusRight;
 
 /** Capture the host Application context from Application.attach; no Xposed helper is required. */
 static void setApplicationContext(Context context) {
@@ -1838,6 +1839,10 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             edgeInset = Math.round(ProfileHook.clockInsetPx(child.getContext()));
         }
     }
+    // SystemStatusView can reflow while hooks hide its profile slot. Keep the largest
+    // reserve seen in this process so the dock target cannot chase its own layout.
+    if (statusRight > stableStatusRight) stableStatusRight = statusRight;
+    statusRight = Math.max(statusRight, stableStatusRight);
 
     // The width policy is pure Rust. Java only measures Android views and applies
     // the returned dimensions; negative adjustment now shrinks outer padding instead
