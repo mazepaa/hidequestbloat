@@ -1440,6 +1440,19 @@ private static final String[] HORIZONTAL_CONSTRAINT_FIELDS = {
         "startToStart", "startToEnd", "endToStart", "endToEnd"
 };
 
+private static final class ConstraintLayoutFields {
+    final java.lang.reflect.Field[] anchors;
+    final java.lang.reflect.Field horizontalBias;
+    ConstraintLayoutFields(java.lang.reflect.Field[] anchors,
+            java.lang.reflect.Field horizontalBias) {
+        this.anchors = anchors;
+        this.horizontalBias = horizontalBias;
+    }
+}
+
+private static final java.util.Map<Class<?>, ConstraintLayoutFields> CONSTRAINT_LAYOUT_FIELDS =
+        new java.util.HashMap<Class<?>, ConstraintLayoutFields>();
+
 private static final class LibraryLayoutState {
     final boolean constraintLayout;
     final int[] anchors;
@@ -1470,6 +1483,29 @@ private static java.lang.reflect.Field dockLayoutField(Class<?> type, String nam
         catch (Throwable ignored) { return null; }
     }
     return null;
+}
+
+private static ConstraintLayoutFields constraintLayoutFields(Class<?> type) {
+    synchronized (CONSTRAINT_LAYOUT_FIELDS) {
+        if (CONSTRAINT_LAYOUT_FIELDS.containsKey(type)) return CONSTRAINT_LAYOUT_FIELDS.get(type);
+        java.lang.reflect.Field[] anchors =
+                new java.lang.reflect.Field[HORIZONTAL_CONSTRAINT_FIELDS.length];
+        for (int i = 0; i < HORIZONTAL_CONSTRAINT_FIELDS.length; i++) {
+            anchors[i] = dockLayoutField(type, HORIZONTAL_CONSTRAINT_FIELDS[i]);
+            if (anchors[i] == null || anchors[i].getType() != int.class) {
+                CONSTRAINT_LAYOUT_FIELDS.put(type, null);
+                return null;
+            }
+        }
+        java.lang.reflect.Field bias = dockLayoutField(type, "horizontalBias");
+        if (bias == null || bias.getType() != float.class) {
+            CONSTRAINT_LAYOUT_FIELDS.put(type, null);
+            return null;
+        }
+        ConstraintLayoutFields resolved = new ConstraintLayoutFields(anchors, bias);
+        CONSTRAINT_LAYOUT_FIELDS.put(type, resolved);
+        return resolved;
+    }
 }
 
 private static boolean isConstraintLayoutParams(ViewGroup.LayoutParams params) {
@@ -1521,24 +1557,31 @@ private static boolean applyLibraryEdge(View library, ViewGroup apps, int shift,
 
     if (library.getParent() == apps && raw instanceof ViewGroup.MarginLayoutParams) {
         ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) raw;
-        if (state == null || state.constraintLayout) {
-            state = new LibraryLayoutState(false, null, 0f, params.getMarginStart(),
-                    params.getMarginEnd(), 0);
-        }
-        int targetStart = Math.max(0, state.marginStart + shift);
+        boolean needsStateUpdate = state == null || state.constraintLayout
+                || state.appliedShift != shift;
+        int originalStart = state != null && !state.constraintLayout
+                ? state.marginStart : params.getMarginStart();
+        int originalEnd = state != null && !state.constraintLayout
+                ? state.marginEnd : params.getMarginEnd();
+        int targetStart = Math.max(0, originalStart + shift);
         boolean changed = params.getMarginStart() != targetStart
-                || params.getMarginEnd() != state.marginEnd;
+                || params.getMarginEnd() != originalEnd;
         if (changed) {
             params.setMarginStart(targetStart);
-            params.setMarginEnd(state.marginEnd);
+            params.setMarginEnd(originalEnd);
             library.setLayoutParams(params);
         }
-        library.setTag(TAG_LIBRARY_LAYOUT_STATE, new LibraryLayoutState(false, null, 0f,
-                state.marginStart, state.marginEnd, shift));
+        if (needsStateUpdate) {
+            library.setTag(TAG_LIBRARY_LAYOUT_STATE, new LibraryLayoutState(false, null, 0f,
+                    originalStart, originalEnd, shift));
+        }
         return changed;
     }
 
     if (isConstraintLayoutParams(raw)) {
+        ConstraintLayoutFields fields = constraintLayoutFields(raw.getClass());
+        if (fields == null) return false;
+        boolean needsStateUpdate = state == null || !state.constraintLayout;
         int[] anchors = state != null && state.constraintLayout
                 ? state.anchors : new int[HORIZONTAL_CONSTRAINT_FIELDS.length];
         float bias = state != null && state.constraintLayout ? state.horizontalBias : 0.5f;
@@ -1546,25 +1589,18 @@ private static boolean applyLibraryEdge(View library, ViewGroup apps, int shift,
                 ? state.marginStart : ((ViewGroup.MarginLayoutParams) raw).getMarginStart();
         int originalEnd = state != null && state.constraintLayout
                 ? state.marginEnd : ((ViewGroup.MarginLayoutParams) raw).getMarginEnd();
-        if (state == null || !state.constraintLayout) {
+        if (needsStateUpdate) {
             for (int i = 0; i < HORIZONTAL_CONSTRAINT_FIELDS.length; i++) {
-                java.lang.reflect.Field field = dockLayoutField(raw.getClass(),
-                        HORIZONTAL_CONSTRAINT_FIELDS[i]);
-                if (field == null || field.getType() != int.class) return false;
-                try { anchors[i] = field.getInt(raw); }
+                try { anchors[i] = fields.anchors[i].getInt(raw); }
                 catch (Throwable ignored) { return false; }
             }
-            java.lang.reflect.Field biasField = dockLayoutField(raw.getClass(), "horizontalBias");
-            if (biasField == null || biasField.getType() != float.class) return false;
-            try { bias = biasField.getFloat(raw); }
+            try { bias = fields.horizontalBias.getFloat(raw); }
             catch (Throwable ignored) { return false; }
         }
 
         boolean changed = false;
         for (int i = 0; i < HORIZONTAL_CONSTRAINT_FIELDS.length; i++) {
-            java.lang.reflect.Field field = dockLayoutField(raw.getClass(),
-                    HORIZONTAL_CONSTRAINT_FIELDS[i]);
-            if (field == null) return false;
+            java.lang.reflect.Field field = fields.anchors[i];
             try {
                 int target = i == HORIZONTAL_CONSTRAINT_FIELDS.length - 1 ? 0 : -1;
                 if (field.getInt(raw) != target) {
@@ -1573,11 +1609,9 @@ private static boolean applyLibraryEdge(View library, ViewGroup apps, int shift,
                 }
             } catch (Throwable ignored) { return false; }
         }
-        java.lang.reflect.Field biasField = dockLayoutField(raw.getClass(), "horizontalBias");
-        if (biasField == null) return false;
         try {
-            if (Math.abs(biasField.getFloat(raw) - 1f) > 0.001f) {
-                biasField.setFloat(raw, 1f);
+            if (Math.abs(fields.horizontalBias.getFloat(raw) - 1f) > 0.001f) {
+                fields.horizontalBias.setFloat(raw, 1f);
                 changed = true;
             }
         } catch (Throwable ignored) { return false; }
@@ -1588,8 +1622,10 @@ private static boolean applyLibraryEdge(View library, ViewGroup apps, int shift,
             changed = true;
         }
         if (changed) library.setLayoutParams(raw);
-        library.setTag(TAG_LIBRARY_LAYOUT_STATE, new LibraryLayoutState(true, anchors, bias,
-                originalStart, originalEnd, 0));
+        if (needsStateUpdate) {
+            library.setTag(TAG_LIBRARY_LAYOUT_STATE, new LibraryLayoutState(true, anchors, bias,
+                    originalStart, originalEnd, 0));
+        }
         return changed;
     }
     return false;
@@ -1606,15 +1642,14 @@ private static boolean restoreLibraryLayout(View library) {
         margins.setMarginStart(state.marginStart);
         margins.setMarginEnd(state.marginEnd);
         if (state.constraintLayout) {
-            for (int i = 0; i < HORIZONTAL_CONSTRAINT_FIELDS.length; i++) {
-                java.lang.reflect.Field field = dockLayoutField(raw.getClass(),
-                        HORIZONTAL_CONSTRAINT_FIELDS[i]);
-                if (field == null) continue;
-                try { field.setInt(raw, state.anchors[i]); } catch (Throwable ignored) { }
-            }
-            java.lang.reflect.Field bias = dockLayoutField(raw.getClass(), "horizontalBias");
-            if (bias != null) {
-                try { bias.setFloat(raw, state.horizontalBias); } catch (Throwable ignored) { }
+            ConstraintLayoutFields fields = constraintLayoutFields(raw.getClass());
+            if (fields != null) {
+                for (int i = 0; i < HORIZONTAL_CONSTRAINT_FIELDS.length; i++) {
+                    try { fields.anchors[i].setInt(raw, state.anchors[i]); }
+                    catch (Throwable ignored) { }
+                }
+                try { fields.horizontalBias.setFloat(raw, state.horizontalBias); }
+                catch (Throwable ignored) { }
             }
         }
         library.setLayoutParams(raw);

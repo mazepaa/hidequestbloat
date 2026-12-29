@@ -171,7 +171,7 @@ final class Prefs {
                 observerAvailable = false;
                 de.robv.android.xposed.XposedBridge.log(
                         "HideQuestBloat: Settings.System observer unavailable; "
-                                + "preference snapshot caching disabled: " + error);
+                                + "settings refresh depends on explicit hook updates or process restart: " + error);
             }
         }
     }
