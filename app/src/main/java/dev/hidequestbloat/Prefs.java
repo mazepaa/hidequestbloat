@@ -149,7 +149,7 @@ final class Prefs {
 
     /** Transition colour as 0xRRGGBB; normalized in the Rust settings snapshot. */
     static int vrShellPathwayColor(Context c) {
-        if (c == null) return DEFAULT_PATHWAY_COLOR;
+        if (c == null) return vrShellPathwayColor;
         refresh(c);
         return vrShellPathwayColor;
     }
