@@ -1,3 +1,8 @@
+## 1.4.44
+
+- Implement expanded dock positioning by centring individual app slots in the free area and moving the Library slot independently to the right edge.
+- Keep the Library slot above neighboring app slots and restore original translations, z-order, and clipping settings in stock mode.
+
 ## 1.4.42
 
 - Fix dock centring to use the available space between the clock/status control and Library.
