@@ -1,3 +1,11 @@
+## 1.5.23
+
+- Move recent-count normalization and expanded pinned/recent list policy into Rust.
+- Build missing recent dock wrappers from the SystemUX App model so configured recent slots are not limited to already-bound views.
+- Size the dock from the full adapter count, not only currently attached RecyclerView children.
+- Anchor Library through native layout parameters; preserve RecyclerView item animations and remove the per-frame anchor.
+- Keep CI builds source-identical; remove hidden patch injection.
+
 ## 1.5.19
 - Restore the previously working dock layout and Library placement path; remove the 1.5.18 BarView re-anchoring and deferred panel-resize geometry changes that distorted the dock.
 - Retain the independent avatar measurement and notification badge-container fixes from 1.5.18.
