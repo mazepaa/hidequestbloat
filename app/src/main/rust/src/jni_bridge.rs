@@ -514,6 +514,24 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_SettingsActivity_nativePar
 }
 
 #[no_mangle]
+pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClampDockInset(
+    _env: *mut JNIEnv,
+    _class: jclass,
+    value: jint,
+) -> jint {
+    crate::settings::hqb_clamp_dock_inset(value)
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeNormalizeDockLayoutMode(
+    _env: *mut JNIEnv,
+    _class: jclass,
+    value: jint,
+) -> jint {
+    crate::settings::hqb_normalize_dock_layout_mode(value)
+}
+
+#[no_mangle]
 pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClampDockPinLimit(
     _env: *mut JNIEnv,
     _class: jclass,
