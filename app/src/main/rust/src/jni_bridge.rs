@@ -3,7 +3,7 @@
 //! The bridge keeps Java strings pinned only for the duration of a core call and
 //! passes borrowed byte views to the policy layer. No per-element String copies.
 use crate::{
-    hqb_compute_dock_layout, hqb_filter_packages,
+    hqb_compute_dock_layout,
     hqb_group_task_candidates, hqb_is_hidden_package, hqb_plan_dock_items,
     hqb_is_lightning_package, hqb_set_transition_color,
     hqb_set_transition_options, hqb_start_direct_watcher, hqb_set_native_logging,
@@ -371,35 +371,6 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeIsLi
         with_java_string(env, input, |data, len| hqb_is_lightning_package(data, len) != 0)
     };
     if lightning.unwrap_or(false) { JNI_TRUE } else { JNI_FALSE }
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativeFilterPackages(
-    env: *mut JNIEnv,
-    _class: jclass,
-    package_names: jobjectArray,
-) -> jbooleanArray {
-    let mut strings = JavaStringArray::new(env);
-    if !unsafe { strings.read(package_names) } {
-        return ptr::null_mut();
-    }
-    let packages = strings.views();
-    let mut keep = vec![0u8; packages.len()];
-    let status = unsafe { hqb_filter_packages(packages.as_ptr(), packages.len(), keep.as_mut_ptr()) };
-    if status != 0 || packages.len() > jint::MAX as usize {
-        return ptr::null_mut();
-    }
-
-    let values: Vec<jboolean> = keep.into_iter().map(|value| u8::from(value != 0)).collect();
-    let api = unsafe { table(env) };
-    let result = unsafe { (api.NewBooleanArray.unwrap())(env, values.len() as jint) };
-    if result.is_null() {
-        return ptr::null_mut();
-    }
-    if !values.is_empty() {
-        unsafe { (api.SetBooleanArrayRegion.unwrap())(env, result, 0, values.len() as jint, values.as_ptr()) };
-    }
-    if unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } { ptr::null_mut() } else { result }
 }
 
 #[no_mangle]

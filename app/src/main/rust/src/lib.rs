@@ -563,23 +563,6 @@ pub unsafe extern "C" fn hqb_is_lightning_package(value: *const u8, len: usize) 
     u8::from(LIGHTNING_PACKAGES.iter().any(|entry| value == *entry))
 }
 
-/// Filter package arrays without changing order. Output byte 1 means retained.
-#[no_mangle]
-pub unsafe extern "C" fn hqb_filter_packages(
-    packages: *const HqbStringView,
-    count: usize,
-    keep_out: *mut u8,
-) -> i32 {
-    if count > 0 && (packages.is_null() || keep_out.is_null()) { return -1; }
-    // SAFETY: JNI supplies valid pointer/length pairs for this call.
-    let packages = if count == 0 { &[] } else { unsafe { slice::from_raw_parts(packages, count) } };
-    let keep = if count == 0 { &mut [] } else { unsafe { slice::from_raw_parts_mut(keep_out, count) } };
-    for (index, package) in packages.iter().enumerate() {
-        keep[index] = if package_is_hidden(package) { 0 } else { 1 };
-    }
-    0
-}
-
 /// Build the final Dock permutation in one pass over the source model.
 /// Result indices address the original Java list; the Library item is stably moved last.
 fn build_dock_plan(
@@ -614,10 +597,6 @@ fn build_dock_plan(
             keep[index] = 1;
             continue;
         }
-        if package_is_hidden(&packages[index]) {
-            continue;
-        }
-
         if !expanded {
             // Vanilla retains Horizon's original item set and ordering.
             if !seen_divider {
@@ -636,9 +615,14 @@ fn build_dock_plan(
             continue;
         }
         if !seen_divider {
+            // Pinned apps belong to the user: keep them even when they match the
+            // duplicate/system package filter that applies to recent apps.
             if pinned >= expanded_pin_limit { continue; }
             pinned = pinned.saturating_add(1);
         } else {
+            if package_is_hidden(&packages[index]) {
+                continue;
+            }
             if recent >= expanded_recent_limit {
                 continue;
             }
@@ -894,17 +878,6 @@ mod tests {
     }
 
     #[test]
-    fn package_filter_preserves_visible_apps_and_removes_hidden_packages() {
-        let packages = [sv(b"com.example.visible"), sv(b"com.oculus.browser")];
-        let mut keep = [0u8; 2];
-        let result = unsafe {
-            hqb_filter_packages(packages.as_ptr(), 2, keep.as_mut_ptr())
-        };
-        assert_eq!(result, 0);
-        assert_eq!(keep, [1, 0]);
-    }
-
-    #[test]
     fn combined_dock_plan_filters_and_orders_without_intermediate_lists() {
         let packages = [
             sv(b"com.example.pinned"),
@@ -922,6 +895,25 @@ mod tests {
         assert_eq!(pinned, 1);
         assert_eq!(recent, 1);
         assert_eq!(order, [0, 1, 3, 4, 5]);
+    }
+
+    #[test]
+    fn pinned_system_apps_survive_while_hidden_recent_apps_are_removed() {
+        let packages = [
+            sv(b"com.oculus.browser"),
+            sv(b"com.example.pinned"),
+            sv(b""),
+            sv(b"com.oculus.store"),
+            sv(b"com.example.recent"),
+            sv(b""),
+        ];
+        let kinds = [
+            sv(b"APP"), sv(b"APP"), sv(b"DIVIDER"),
+            sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
+        ];
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 10, 5);
+        assert_eq!((pinned, recent), (2, 1));
+        assert_eq!(order, [0, 1, 2, 4, 5]);
     }
 
     #[test]

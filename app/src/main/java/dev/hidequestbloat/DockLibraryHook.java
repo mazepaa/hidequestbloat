@@ -41,7 +41,6 @@ final class DockLibraryHook {
     private static final java.util.concurrent.ConcurrentHashMap<String, String> DOCK_FILTER_LOG_STATES =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile String lastDockPolicyLog = "";
-    private static volatile String lastFilteredPinnedJson = "";
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(
                     new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
@@ -79,7 +78,6 @@ final class DockLibraryHook {
     private static native int[] nativeComputeDockLayout(int slotWidth, int itemCount,
             int visibleContentWidth, int statusRight, int extraWidth,
             int pinnedCount, int recentCount, int libraryWidth, int edgeInset);
-    private static native boolean[] nativeFilterPackages(String[] packageNames);
     private static native int[] nativePlanDockItems(String[] packageNames, String[] itemKinds,
             int layoutMode, int pinnedLimit, int recentLimit);
     private static native boolean nativeIsHiddenPackage(String packageName);
@@ -123,7 +121,6 @@ final class DockLibraryHook {
             hookLibraryClickListener();
             installNavigatorLibraryVisibilityFilter(lpparam.classLoader);
             installPinLimit(lpparam);
-            installDynamicPinFilter(lpparam.classLoader);
             installDockHistoryFilter(lpparam.classLoader);
             installDynamicAppsAdapterFilter(lpparam.classLoader);
             installDynamicAppsDataSourceFilter(lpparam.classLoader);
@@ -214,31 +211,6 @@ final class DockLibraryHook {
         library.setLongClickable(true);
         LogGate.log(TAG + ": stock Library view armed id=" + id);
     }
-
-private static void installDynamicPinFilter(ClassLoader cl) {
-    try {
-        Class<?> sp = Class.forName("android.app.SharedPreferencesImpl", false, cl);
-        XposedBridge.hookAllMethods(sp, "getString", new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam param) {
-                if (param.args == null || param.args.length < 1) return;
-                if (!"pinned_apps".equals(param.args[0])) return;
-                Object r = param.getResult();
-                if (!(r instanceof String)) return;
-                String filtered = filterPinnedJson((String) r);
-                if (filtered != null && !filtered.equals(r)) {
-                    param.setResult(filtered);
-                    if (!filtered.equals(lastFilteredPinnedJson)) {
-                        lastFilteredPinnedJson = filtered;
-                        LogGate.log(TAG + ": dynamic pins filtered");
-                    }
-                }
-            }
-        });
-        LogGate.log(TAG + ": dynamic pin filter installed");
-    } catch (Throwable t) {
-        LogGate.log(TAG + ": dynamic pin filter failed: " + t);
-    }
-}
 
 
 
@@ -760,11 +732,9 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
                 filtered.add(source.get(index));
             }
         } else {
-            boolean[] keep = nativeFilterPackages(packages);
-            if (keep == null || keep.length != source.size()) return;
-            for (int i = 0; i < source.size(); i++) {
-                if (keep[i]) filtered.add(source.get(i));
-            }
+            // Pinned and stock entries are never hidden here. Expanded mode filters only
+            // recent apps in the Rust planner; Vanilla mode keeps Horizon's exact list.
+            filtered.addAll(source);
         }
         int removed = source.size() - filtered.size();
         if (removed > 0) setObjectFieldCompat(owner, fieldName, filtered);
@@ -869,38 +839,6 @@ private static void setObjectFieldCompat(Object target, String fieldName, Object
         } catch (NoSuchFieldException ignored) { }
     }
     throw new NoSuchFieldException(fieldName);
-}
-
-private static String filterPinnedJson(String json) {
-    try {
-        org.json.JSONArray arr = new org.json.JSONArray(json);
-        String[] packages = new String[arr.length()];
-        for (int i = 0; i < arr.length(); i++) {
-            org.json.JSONObject item = arr.optJSONObject(i);
-            if (item == null) {
-                packages[i] = null;
-            } else {
-                String packageName = item.optString("appPackageName", "");
-                if (packageName.isEmpty()) packageName = item.optString("packageName", "");
-                packages[i] = packageName;
-            }
-        }
-
-        // JSON parsing and object preservation stay in Java; Rust applies the
-        // package visibility policy in one batch, matching the other dock filters.
-        boolean[] keep = nativeFilterPackages(packages);
-        if (keep == null || keep.length != arr.length()) return null;
-
-        org.json.JSONArray out = new org.json.JSONArray();
-        int removed = 0;
-        for (int i = 0; i < arr.length(); i++) {
-            if (keep[i]) out.put(arr.get(i));
-            else removed++;
-        }
-        return removed > 0 ? out.toString() : json;
-    } catch (Throwable t) {
-        return null;
-    }
 }
 
 // ── Dock pin limit ───────────────────────────────────────────────────────────────────
@@ -1939,6 +1877,9 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " edgeInset=" + edgeInset + " items=" + count
                 + " statusL=" + statusLeft + " statusW=" + statusWidth
                 + " statusR=" + statusRight + " barW=" + bar.getWidth()
+                + " libL=" + (libraryChild != null ? libraryChild.getLeft() : -1)
+                + " libR=" + (libraryChild != null ? libraryChild.getRight() : -1)
+                + " libInApps=" + (libraryChild != null && libraryChild.getParent() == apps)
                 + " padLeft=" + apps.getPaddingLeft()
                 + " davW=" + apps.getWidth());
     }
