@@ -404,7 +404,6 @@ unsafe fn patch_tint_if_present(data: *mut u8, len: usize, red: u8, green: u8, b
 /// Pure transition-resource policy for one decoded buffer; state is the packed [RGB | options].
 unsafe fn process_decoded(data: *mut u8, len: usize, state: u32) -> u32 {
     let options = (state & 0x0f) as u8;
-    let options = (state & 0x0f) as u8;
     if options == 0 { return 0; }
 
     let animation = options & TRANSITION_ANIMATION != 0;
