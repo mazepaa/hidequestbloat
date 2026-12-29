@@ -843,7 +843,7 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
                 LAST_VALID_DATA_SOURCE_ITEMS.put(owner, new java.util.ArrayList<Object>(filtered));
             }
         }
-        String message = TAG + ": Rust DynamicAppsContentAdapter 
+        String message = TAG + ": Rust DynamicAppsContentAdapter "
                 + ("adapter".equals(label) ? "" : label + " ")
                 + "items=" + source.size() + " hiddenRemoved=" + removed
                 + " plannedRecent=" + (label.startsWith("data source")
@@ -2287,15 +2287,6 @@ private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
     } catch (Throwable t) {
         LogGate.log(TAG + ": pin limit install failed: " + t);
     }
-}
-
-private static boolean isHiddenPin(Object item) {
-    if (item == null) return false;
-    if (item instanceof String) {
-        return nativeIsHiddenPackage((String) item);
-    }
-    String packageName = DockItemMatcher.packageName(item);
-    return packageName != null && nativeIsHiddenPackage(packageName);
 }
 
 /** Reads the APK dex directly and returns classes that implement {@code ifaceName}. */
