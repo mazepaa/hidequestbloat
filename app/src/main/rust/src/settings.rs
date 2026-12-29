@@ -61,7 +61,7 @@ pub extern "C" fn hqb_normalize_dock_length_slider(value: i32) -> i32 {
     } else {
         rounded as i32
     };
-    rounded.wrapping_mul(25).clamp(-100, 200)
+    hqb_clamp_dock_length(rounded.wrapping_mul(25))
 }
 
 #[cfg(test)]
