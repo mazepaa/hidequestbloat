@@ -357,7 +357,19 @@ private static final class RecentAppWrapperFactory {
         ClassLoader cl = type.getClassLoader();
         Class<?> appModelType = Class.forName("X.0p2", false, cl);
         appModel = requiredDockField(Class.forName("X.0nw", false, cl), "A0K");
-        sourceForPackage = appModelType.getDeclaredMethod("A02", String.class);
+        java.lang.reflect.Method packageLookup = null;
+        for (java.lang.reflect.Method candidate : appModelType.getDeclaredMethods()) {
+            Class<?>[] parameters = candidate.getParameterTypes();
+            if ("A02".equals(candidate.getName()) && parameters.length == 1
+                    && parameters[0] == String.class) {
+                packageLookup = candidate;
+                break;
+            }
+        }
+        if (packageLookup == null) {
+            throw new NoSuchMethodException(appModelType.getName() + ".A02(String)");
+        }
+        sourceForPackage = packageLookup;
         sourceForPackage.setAccessible(true);
         sourceValue = requiredDockField(Class.forName("X.0gf", false, cl), "A04");
         java.lang.reflect.Field clickEventField = requiredDockField(clickEvent.getType(), "A0B");
