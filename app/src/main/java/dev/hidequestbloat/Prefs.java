@@ -180,11 +180,11 @@ final class Prefs {
         // Default on to preserve the transparent pause-card appearance of 1.3.13.
         transparentDestinationCard = read(c, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);
-        dockInset = Math.max(0, Math.min(40, inset));
+        dockInset = inset;
         dockPinLimit = read(c, Keys.DOCK_PIN_LIMIT, 10);
         dockRecentLimit = read(c, Keys.DOCK_RECENT_LIMIT, 5);
         int layoutMode = read(c, Keys.DOCK_LAYOUT_MODE, 0);
-        dockLayoutMode = layoutMode == 1 ? 1 : 0;
+        dockLayoutMode = layoutMode;
         dockLengthExtra = read(c, Keys.DOCK_LENGTH, 0);
         showLauncherInDock = read(c, Keys.SHOW_LAUNCHER_IN_DOCK, 0) == 1;
         cacheValid = observerAvailable;
