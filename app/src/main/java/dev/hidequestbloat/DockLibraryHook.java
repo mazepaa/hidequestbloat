@@ -382,8 +382,7 @@ private static final class RecentAppWrapperFactory {
         Object source = sourceValue.get(sourceRecord);
         if (source == null) return null;
         long activityMs = recentActivityMs.getLong(appRecord);
-        if (activityMs <= 0L) return null;
-        int activitySeconds = (int) (activityMs / 1000L);
+        int activitySeconds = activityMs <= 0L ? 0 : (int) (activityMs / 1000L);
         return constructor.newInstance(clickEventValue, appRecord, appKindValue,
                 source, activitySeconds);
     }
