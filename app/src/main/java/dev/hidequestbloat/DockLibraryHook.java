@@ -592,23 +592,14 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             if (!error.equals(previous)) LogGate.log(error);
                         }
 
-                        // A09 is the canonical visible+overflow snapshot. If it is absent on
-                        // another Horizon build, keep the visible subset that A0V did return.
+                        // A09 is the canonical visible+overflow snapshot. If it is unavailable,
+                        // leave Horizon's original A0V result untouched instead of silently
+                        // degrading the configured recent count to the visible subset.
                         if (!fullQueueRead) {
-                            recentItems.clear();
-                            recentPackages.clear();
-                            recentIdentities.clear();
-                            for (Object item : sourceRecentItems) {
-                                if (!"APP".equals(dockItemKind(item))) continue;
-                                String packageName = dynamicAdapterItemPackage(item);
-                                if (packageName != null) {
-                                    if (pinnedPackages.contains(packageName)
-                                            || !recentPackages.add(packageName)) continue;
-                                } else if (!recentIdentities.add(item)) {
-                                    continue;
-                                }
-                                recentItems.add(item);
-                            }
+                            String error = TAG + ": full recent queue A09 unavailable; source kept";
+                            String previous = DOCK_FILTER_LOG_STATES.put("recent-queue-unavailable", error);
+                            if (!error.equals(previous)) LogGate.log(error);
+                            return;
                         }
 
                         Object divider = dividerItems.isEmpty() ? null : dividerItems.get(0);
