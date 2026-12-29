@@ -1284,6 +1284,9 @@ private static void requestOuterPanelResize(android.view.ViewGroup apps, int tar
     int currentWidth = decor.getWidth();
     int currentHeight = decor.getHeight();
     if (currentWidth <= 0 || currentHeight <= 0) return;
+    if (!(decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH) instanceof Integer)) {
+        decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH, currentWidth);
+    }
     Object baseHeight = decor.getTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT);
     if (!(baseHeight instanceof Integer)) {
         decor.setTag(TAG_ADAPTIVE_WINDOW_BASE_HEIGHT, currentHeight);
@@ -1672,6 +1675,14 @@ private static void clearExpandedGeometry(ViewGroup apps) {
     apps.setTag(TAG_ADAPTIVE_GEOMETRY, null);
     apps.setTag(TAG_ADAPTIVE_ORIGINAL_WIDTH, null);
     apps.setTag(TAG_ADAPTIVE_ORIGINAL_PADDING, null);
+    Activity activity = findActivity(apps.getContext());
+    if (activity != null && activity.getWindow() != null) {
+        Object baseWidth = activity.getWindow().getDecorView()
+                .getTag(TAG_ADAPTIVE_WINDOW_BASE_WIDTH);
+        if (baseWidth instanceof Integer) {
+            requestOuterPanelResize(apps, (Integer) baseWidth);
+        }
+    }
     if (changed) apps.requestLayout();
 }
 
