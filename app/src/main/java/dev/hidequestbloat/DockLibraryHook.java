@@ -534,7 +534,6 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                         new java.util.IdentityHashMap<Object, Boolean>());
                         java.util.HashSet<String> visibleRecentPackages = new java.util.HashSet<>();
                         java.util.HashMap<String, Object> visibleRecentWrappers = new java.util.HashMap<>();
-                        Object recentWrapperTemplate = findRecentWrapperTemplate(pinnedItems, sourceRecentItems);
                         for (Object item : sourceRecentItems) {
                             String packageName = dynamicAdapterItemPackage(item);
                             if (packageName != null) {
@@ -592,7 +591,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                         dockItem = packageName == null
                                                 ? null : visibleRecentWrappers.get(packageName);
                                         if (dockItem == null && packageName != null) {
-                                            dockItem = createRecentDockItem(candidate, recentWrapperTemplate);
+                                            dockItem = createRecentDockItem(param.thisObject, candidate, packageName);
                                         }
                                         if (dockItem == null) {
                                             queueWithoutPackage++;
