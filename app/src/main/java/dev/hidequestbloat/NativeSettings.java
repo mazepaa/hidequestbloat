@@ -5,5 +5,6 @@ final class NativeSettings {
     private NativeSettings() {}
 
     static native int nativeClampDockPinLimit(int value);
+    static native int nativeClampDockRecentLimit(int value);
     static native int nativeClampDockLength(int value);
 }
