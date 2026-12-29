@@ -1968,7 +1968,8 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             // SystemStatusView stretches with the bar, so its own width creates a
             // feedback loop with the panel target. Measure the rightmost visible child
             // instead; that width is intrinsic and independent of the bar width.
-            int measuredRight = child.getRight();
+            int statusTranslation = Math.round(child.getTranslationX());
+            int measuredRight = child.getRight() + statusTranslation;
             if (child instanceof ViewGroup) {
                 ViewGroup statusGroup = (ViewGroup) child;
                 int statusContentRight = 0;
@@ -1978,7 +1979,12 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                         statusContentRight = Math.max(statusContentRight, part.getRight());
                     }
                 }
-                if (statusContentRight > 0) measuredRight = statusContentRight;
+                // Child.getRight() is local to SystemStatusView. Convert it to BarView
+                // coordinates and include the status row's translation before calculating
+                // the dock's symmetric left/right clearance.
+                if (statusContentRight > 0) {
+                    measuredRight = child.getLeft() + statusTranslation + statusContentRight;
+                }
             }
             statusRight = Math.max(statusRight, measuredRight);
             // The Library uses the configured clock inset even before the first apply pass.
