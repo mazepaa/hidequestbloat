@@ -88,6 +88,7 @@ final class VrshellPathway {
         try {
             ContentObserver observer = new ContentObserver(new Handler(Looper.getMainLooper())) {
                 @Override public void onChange(boolean selfChange, Uri uri) {
+                    Prefs.invalidate();
                     Context current = applicationContext;
                     if (current != null) applySettings(current);
                 }
@@ -103,13 +104,22 @@ final class VrshellPathway {
     }
 
     private static synchronized void applySettings(Context context) {
-        final boolean animation = Prefs.vrShellAnimationEnabled(context);
-        final boolean snowflakes = Prefs.vrShellSnowflakesDisabled(context);
-        final boolean clouds = Prefs.vrShellTopCloudsDisabled(context);
-        final boolean wind = Prefs.vrShellWindDisabled(context);
-        final boolean active = animation || snowflakes || clouds || wind;
+        if (context == null) return;
 
-        if (!active) {
+        // A raw read is needed only to decide whether loading the native library is worthwhile.
+        // The authoritative defaults and normalized values are read from Rust after loading.
+        final boolean requestedAnimation =
+                Prefs.read(context, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1;
+        final boolean requestedSnowflakes =
+                Prefs.read(context, Keys.VRSHELL_SNOWFLAKES_DISABLED, 0) == 1;
+        final boolean requestedClouds =
+                Prefs.read(context, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) == 1;
+        final boolean requestedWind =
+                Prefs.read(context, Keys.VRSHELL_WIND_DISABLED, 1) == 1;
+        final boolean requestedActive = requestedAnimation || requestedSnowflakes
+                || requestedClouds || requestedWind;
+
+        if (!requestedActive) {
             if (nativeLibraryLoaded) {
                 try {
                     nativeSetOptions(false, false, false, false);
@@ -123,9 +133,33 @@ final class VrshellPathway {
             return;
         }
 
-        final int color = Prefs.vrShellPathwayColor(context);
-        if (started && nativeLibraryLoaded && nativeWatcherStarted) {
-            try {
+        try {
+            if (!nativeLibraryLoaded) {
+                status("NATIVE_LOAD_BEGIN library=libvrshell_pathway.so abi="
+                        + android.os.Build.SUPPORTED_ABIS[0]
+                        + " process64=" + android.os.Process.is64Bit());
+                System.loadLibrary("vrshell_pathway");
+                nativeLibraryLoaded = true;
+                status("NATIVE_LOAD_OK library=libvrshell_pathway.so");
+            }
+
+            // The Rust settings snapshot is now available. It owns defaults, flag
+            // semantics, colour validation and numeric bounds for every runtime option.
+            final boolean animation = Prefs.vrShellAnimationEnabled(context);
+            final boolean snowflakes = Prefs.vrShellSnowflakesDisabled(context);
+            final boolean clouds = Prefs.vrShellTopCloudsDisabled(context);
+            final boolean wind = Prefs.vrShellWindDisabled(context);
+            final boolean active = animation || snowflakes || clouds || wind;
+            final int color = Prefs.vrShellPathwayColor(context);
+
+            if (!active) {
+                nativeSetOptions(false, false, false, false);
+                status("Rust settings normalized all transition patches disabled");
+                return;
+            }
+
+            nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
+            if (nativeWatcherStarted) {
                 if (animation) nativeSetTargetColor(color);
                 nativeSetOptions(animation, snowflakes, clouds, wind);
                 status("SETTINGS_UPDATED animation=" + animation
@@ -133,29 +167,17 @@ final class VrshellPathway {
                         + " top_clouds_disabled=" + clouds
                         + " wind_disabled=" + wind
                         + " color=" + Integer.toHexString(color));
-            } catch (Throwable error) {
-                lastFailure = error.getClass().getSimpleName() + ": " + error.getMessage();
-                status("SETTINGS_UPDATE_FAILED " + lastFailure);
+                return;
             }
-            return;
-        }
-        if (started) return;
+            if (started) return;
 
-        started = true;
-        status("VRSHELL_SETTINGS_SNAPSHOT animation=" + animation
-                + " snowflakes_disabled=" + snowflakes
-                + " top_clouds_disabled=" + clouds
-                + " wind_disabled=" + wind
-                + " color=" + Integer.toHexString(color)
-                + " diagnostic_logs=" + Prefs.read(context, Keys.DIAGNOSTIC_LOGS, 0));
-        try {
-            status("NATIVE_LOAD_BEGIN library=libvrshell_pathway.so abi="
-                    + android.os.Build.SUPPORTED_ABIS[0]
-                    + " process64=" + android.os.Process.is64Bit());
-            System.loadLibrary("vrshell_pathway");
-            nativeLibraryLoaded = true;
-            status("NATIVE_LOAD_OK library=libvrshell_pathway.so");
-            nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
+            started = true;
+            status("VRSHELL_SETTINGS_SNAPSHOT animation=" + animation
+                    + " snowflakes_disabled=" + snowflakes
+                    + " top_clouds_disabled=" + clouds
+                    + " wind_disabled=" + wind
+                    + " color=" + Integer.toHexString(color)
+                    + " diagnostic_logs=" + Prefs.read(context, Keys.DIAGNOSTIC_LOGS, 0));
             if (animation) nativeSetTargetColor(color);
             nativeSetOptions(animation, snowflakes, clouds, wind);
             status("NATIVE_JNI_CALLS_OK animation=" + animation + " snowflakes=" + snowflakes

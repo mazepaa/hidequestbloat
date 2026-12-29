@@ -110,6 +110,9 @@ public final class QuestHooks {
     private static void apply(final View decor, final String packageName) {
         final android.content.Context context = decor.getContext();
         logSettingsSnapshotOnce(context, packageName);
+        // VrShell owns its transition settings lifecycle in VrshellPathway. Do not
+        // evaluate SystemUX preferences in that process before its native core loads.
+        if (!PKG_SYSTEMUX.equals(packageName)) return;
         runFeature("profile", () -> { if (Prefs.hideProfile(context)) ProfileHook.apply(decor, packageName); });
         runFeature("callbar", () -> { if (Prefs.hideCallBar(context)) CallBarHook.apply(decor, packageName); });
         runFeature("dock-layout", () -> DockLibraryHook.applyDockLayout(decor, packageName));

@@ -47,6 +47,12 @@ final class Prefs {
 
     private Prefs() {}
 
+    static void invalidate() {
+        synchronized (Prefs.class) {
+            cacheValid = false;
+        }
+    }
+
     static boolean hideProfile(Context c) {
         refresh(c);
         return hideProfile;
@@ -233,7 +239,7 @@ final class Prefs {
         vrShellTopCloudsDisabled = values[16] == 1;
         vrShellWindDisabled = values[17] == 1;
         vrShellPathwayColor = values[18];
-        cacheValid = observerAvailable;
+        cacheValid = true;
     }
 
     static int read(Context c, String key) {
