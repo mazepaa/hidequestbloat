@@ -819,7 +819,7 @@ pub struct HqbDockLayout {
 /// status pill.
 ///
 /// Java gives the strip the full panel width and centres the row with paddingLeft, then
-/// translates the Library child inside the strip bounds by `library_shift`.
+/// anchors Library through its parent's layout parameters using `library_shift`.
 #[no_mangle]
 pub extern "C" fn hqb_compute_dock_layout(
     slot_width: i32,
@@ -836,10 +836,15 @@ pub extern "C" fn hqb_compute_dock_layout(
     let slot = slot_width.max(0) as i64;
     let count = item_count.max(0) as i64;
     let visible = visible_content_width.max(0) as i64;
-    // Prefer the real laid-out extent when the strip has children: it is the exact
-    // width the app row + Library occupy, so the right inset equals the clock inset.
-    // Fall back to the adapter slot count only before the strip is laid out.
-    let content = visible.max(slot.saturating_mul(count));
+    // Attached children may cover only the visible viewport. Estimate the full model
+    // extent from the adapter count, accounting for the Library's narrower final slot
+    // (slot pitch includes the trailing gap); before first layout use the stock slot fallback.
+    let modeled = if visible > 0 && count > 0 && library_width > 0 {
+        slot.saturating_mul(count - 1).saturating_add(library_width.max(0) as i64)
+    } else {
+        slot.saturating_mul(count)
+    };
+    let content = visible.max(modeled);
     let library = (library_width.max(0) as i64).min(content);
     let apps = content - library;
     let status = status_right.max(0) as i64;
