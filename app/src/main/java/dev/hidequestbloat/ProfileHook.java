@@ -32,7 +32,7 @@ final class ProfileHook {
 
     static float clockInsetPx(android.content.Context context) {
         if (context == null || !Prefs.hideProfile(context)) return 0f;
-        int dp = Prefs.dockInset(context);
+        int dp = NativeSettings.nativeClampDockInset(Prefs.dockInset(context));
         if (dp <= 0) dp = FALLBACK_INSET_DP;
         return dp * context.getResources().getDisplayMetrics().density;
     }
