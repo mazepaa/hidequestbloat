@@ -414,7 +414,12 @@ private static RecentAppWrapperFactory findRecentWrapperFactory(java.util.List<?
     // After the last visible pin is removed, A0V can have no APP wrapper while A09 still
     // contains recent App records. Reuse only captured wrapper metadata, not old app items.
     for (RecentAppWrapperFactory factory : RECENT_APP_WRAPPER_FACTORIES.values()) {
-        if (factory != null) return factory;
+        if (factory != null) {
+            String message = TAG + ": recent wrapper metadata reused; current A0V has no APP template";
+            String previous = DOCK_FILTER_LOG_STATES.put("recent-wrapper-metadata-fallback", message);
+            if (!message.equals(previous)) LogGate.log(message);
+            return factory;
+        }
     }
     return null;
 }
