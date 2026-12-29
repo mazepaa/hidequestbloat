@@ -42,12 +42,6 @@ final class DockLibraryHook {
             new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile String lastDockPolicyLog = "";
     private static volatile String lastFilteredPinnedJson = "";
-    // Keep the last complete app-bearing model through Horizon's transient empty updates.
-    // Weak keys follow the lifetime of the owning ViewModel/data-source; no polling or timers.
-    private static final Map<Object, List<Object>> LAST_VALID_VIEW_MODEL_ITEMS =
-            Collections.synchronizedMap(new WeakHashMap<Object, List<Object>>());
-    private static final Map<Object, List<Object>> LAST_VALID_DATA_SOURCE_ITEMS =
-            Collections.synchronizedMap(new WeakHashMap<Object, List<Object>>());
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(
                     new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
@@ -469,20 +463,6 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     java.util.List<?> source = (java.util.List<?>) result;
                     int layoutMode = configuredDockLayoutMode();
                     int recentLimit = MAX_RECENT_APPS;
-                    if (layoutMode == 1 && source.isEmpty()) {
-                        List<Object> previous;
-                        synchronized (LAST_VALID_VIEW_MODEL_ITEMS) {
-                            previous = LAST_VALID_VIEW_MODEL_ITEMS.get(param.thisObject);
-                        }
-                        if (previous != null && !previous.isEmpty()) {
-                            param.setResult(new ArrayList<>(previous));
-                            String message = TAG + ": transient empty A0V result; last valid dock model restored"
-                                    + " items=" + previous.size();
-                            String old = DOCK_FILTER_LOG_STATES.put("view-model-empty-restore", message);
-                            if (!message.equals(old)) LogGate.log(message);
-                        }
-                        return;
-                    }
                     java.util.List<?> pinnedForLog = java.util.Collections.emptyList();
                     java.util.List<?> recentForLog = java.util.Collections.emptyList();
                     Object modelDivider = null;
@@ -720,12 +700,6 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         }
                     }
                     if (changed) param.setResult(ordered);
-                    if (containsVisibleDockApp(ordered)) {
-                        synchronized (LAST_VALID_VIEW_MODEL_ITEMS) {
-                            LAST_VALID_VIEW_MODEL_ITEMS.put(param.thisObject,
-                                    new ArrayList<Object>(ordered));
-                        }
-                    }
 
                     String policy = TAG + ": Rust Dock policy source=" + source.size()
                             + " model=" + working.size() + " pinned=" + dockPinnedCount
@@ -757,17 +731,6 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
     }
 }
 
-/** True when a list contains at least one app that is not hidden by HQB policy. */
-private static boolean containsVisibleDockApp(List<?> items) {
-    if (items == null) return false;
-    for (Object item : items) {
-        String packageName = dynamicAdapterItemPackage(item);
-        if (packageName != null && !packageName.isEmpty()
-                && !nativeIsHiddenPackage(packageName)) return true;
-    }
-    return false;
-}
-
 /** True when the plan keeps no app although at least one non-hidden app was offered. */
 private static boolean planDropsAllApps(String[] packages, String[] kinds, int[] plan) {
     boolean[] keep = nativeFilterPackages(packages);
@@ -795,20 +758,6 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
             return;
         }
         java.util.List<?> source = (java.util.List<?>) value;
-        if (source.isEmpty()) {
-            List<Object> previous;
-            synchronized (LAST_VALID_DATA_SOURCE_ITEMS) {
-                previous = LAST_VALID_DATA_SOURCE_ITEMS.get(owner);
-            }
-            if (previous != null && !previous.isEmpty()) {
-                setObjectFieldCompat(owner, fieldName, new java.util.ArrayList<Object>(previous));
-                String message = TAG + ": transient empty " + label
-                        + " list; last valid dock items restored=" + previous.size();
-                String old = DOCK_FILTER_LOG_STATES.put(label + "-empty-restore", message);
-                if (!message.equals(old)) LogGate.log(message);
-                return;
-            }
-        }
         String[] packages = new String[source.size()];
         String[] kinds = new String[source.size()];
         boolean hasDivider = false;
@@ -844,11 +793,6 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
         }
         int removed = source.size() - filtered.size();
         if (removed > 0) setObjectFieldCompat(owner, fieldName, filtered);
-        if (containsVisibleDockApp(filtered)) {
-            synchronized (LAST_VALID_DATA_SOURCE_ITEMS) {
-                LAST_VALID_DATA_SOURCE_ITEMS.put(owner, new java.util.ArrayList<Object>(filtered));
-            }
-        }
         String message = TAG + ": Rust DynamicAppsContentAdapter "
                 + ("adapter".equals(label) ? "" : label + " ")
                 + "items=" + source.size() + " hiddenRemoved=" + removed
