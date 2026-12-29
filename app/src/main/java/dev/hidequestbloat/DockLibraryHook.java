@@ -1830,9 +1830,13 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // Exclude its persistent start margin from the measured app-content extent.
     final int visibleContentPx = Math.max(0, rawVisibleContentPx
             - libraryAppliedMargin(libraryChild));
-    int libraryWidth = libraryChild != null && libraryChild.getParent() == apps
-            && libraryChild.getVisibility() == View.VISIBLE
-            ? Math.max(0, contentRight - libraryChild.getLeft()) : 0;
+    int libraryWidth = 0;
+    if (libraryChild != null && libraryChild.getVisibility() == View.VISIBLE
+            && libraryChild.getWidth() > 0) {
+        libraryWidth = libraryChild.getParent() == apps
+                ? Math.max(0, contentRight - libraryChild.getLeft())
+                : libraryChild.getWidth();
+    }
     if (libraryWidth <= 0) libraryWidth = slotWidth;
     final int extraWidth = configuredDockLengthExtra();
     final long geometryKey = dockGeometryKey(slotWidth, count, visibleContentPx, statusRight,
