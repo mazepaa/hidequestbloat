@@ -363,7 +363,7 @@ const PATCH_EXIT_TINT: u32 = 128;
 
 // One atomic snapshot keeps option bits and RGB colour coherent for each decode.
 // Layout: [24-bit RGB in bits 8..31 | four option bits in bits 0..3].
-static TRANSITION_STATE: AtomicU32 = AtomicU32::new(0x12121400);
+static TRANSITION_STATE: AtomicU32 = AtomicU32::new(0);
 
 #[no_mangle]
 pub extern "C" fn hqb_set_transition_options(

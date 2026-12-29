@@ -2,7 +2,7 @@
 
 pub const SETTINGS_COUNT: usize = 20;
 const MISSING_SETTING: i32 = i32::MIN;
-const DEFAULT_PATHWAY_COLOR: i32 = 0x0012_1214;
+const DEFAULT_PATHWAY_COLOR: i32 = 0;
 
 #[inline]
 fn setting(values: &[i32], index: usize, default: i32) -> i32 {

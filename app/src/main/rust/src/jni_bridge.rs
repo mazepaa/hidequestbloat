@@ -157,26 +157,6 @@ unsafe fn make_int_array(env: *mut JNIEnv, values: &[jint]) -> jintArray {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_VrshellPathway_nativeSetLogging(
-    _env: *mut JNIEnv,
-    _class: jclass,
-    enabled: jboolean,
-) {
-    hqb_set_native_logging(u8::from(enabled != 0));
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_VrshellPathway_nativeSetTargetColor(
-    _env: *mut JNIEnv,
-    _class: jclass,
-    rgb: jint,
-) {
-    if (0..=0x00ff_ffff).contains(&rgb) {
-        hqb_set_transition_color(rgb as u32);
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "system" fn Java_dev_hidequestbloat_VrshellPathway_nativeSetOptions(
     _env: *mut JNIEnv,
     _class: jclass,

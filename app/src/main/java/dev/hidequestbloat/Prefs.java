@@ -31,7 +31,7 @@ final class Prefs {
     private static volatile boolean vrShellSnowflakesDisabled = false;
     private static volatile boolean vrShellTopCloudsDisabled = true;
     private static volatile boolean vrShellWindDisabled = true;
-    private static volatile int vrShellPathwayColor = 0x00121214;
+    private static volatile int vrShellPathwayColor = 0;
     private static volatile boolean diagnosticLogs = false;
     private static volatile boolean cacheValid;
     private static volatile boolean fallbackLogged;
