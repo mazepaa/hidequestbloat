@@ -601,9 +601,11 @@ fn build_dock_plan(
     packages: &[HqbStringView],
     kinds: &[HqbStringView],
     layout_mode: u8,
+    pinned_limit: u32,
     recent_limit: u32,
 ) -> (u32, u32, Vec<i32>) {
     const EXPANDED: u8 = 1;
+    let expanded_pin_limit = pinned_limit.clamp(3, 10);
     let expanded_recent_limit = recent_limit.clamp(3, 5);
     let expanded = layout_mode == EXPANDED;
     let count = packages.len();
@@ -649,6 +651,7 @@ fn build_dock_plan(
             continue;
         }
         if !seen_divider {
+            if pinned >= expanded_pin_limit { continue; }
             pinned = pinned.saturating_add(1);
         } else {
             if recent >= expanded_recent_limit {
@@ -699,6 +702,7 @@ pub unsafe extern "C" fn hqb_plan_dock_items(
     kinds: *const HqbStringView,
     count: usize,
     layout_mode: u8,
+    pinned_limit: u32,
     recent_limit: u32,
     plan_out: *mut i32,
 ) -> i32 {
@@ -715,7 +719,7 @@ pub unsafe extern "C" fn hqb_plan_dock_items(
         // SAFETY: caller provides count readable kind views.
         unsafe { slice::from_raw_parts(kinds, count) }
     };
-    let (pinned, recent, order) = build_dock_plan(packages, kinds, layout_mode, recent_limit);
+    let (pinned, recent, order) = build_dock_plan(packages, kinds, layout_mode, pinned_limit, recent_limit);
     // SAFETY: caller provides count+3 writable i32 slots.
     let output = unsafe { slice::from_raw_parts_mut(plan_out, count + 3) };
     output.fill(-1);
@@ -835,7 +839,7 @@ pub extern "C" fn hqb_compute_dock_layout(
     // Prefer the real laid-out extent when the strip has children: it is the exact
     // width the app row + Library occupy, so the right inset equals the clock inset.
     // Fall back to the adapter slot count only before the strip is laid out.
-    let content = if visible > 0 { visible } else { slot.saturating_mul(count) };
+    let content = visible.max(slot.saturating_mul(count));
     let library = (library_width.max(0) as i64).min(content);
     let apps = content - library;
     let status = status_right.max(0) as i64;
@@ -931,7 +935,7 @@ mod tests {
             sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"),
             sv(b"APP"), sv(b"NAVIGATION_ITEM"), sv(b"LIBRARY"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 10, 5);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 1);
         assert_eq!(order, [0, 1, 3, 4, 5]);
@@ -954,10 +958,10 @@ mod tests {
             sv(b"APP"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
             sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"LIBRARY"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
-        assert_eq!(pinned, 11);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 10, 5);
+        assert_eq!(pinned, 10);
         assert_eq!(recent, 5);
-        assert_eq!(order, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18]);
+        assert_eq!(order, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 18]);
     }
 
     #[test]
@@ -977,7 +981,7 @@ mod tests {
             sv(b"APP"), sv(b"LIBRARY"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"),
             sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 0, 5);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 0, 10, 5);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 6);
         assert_eq!(order, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
@@ -1001,7 +1005,7 @@ mod tests {
             sv(b"UNKNOWN_RECENT_RECORD"),
             sv(b"LIBRARY"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 10, 5);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 2);
         assert_eq!(order, [0, 1, 2, 3, 4]);
@@ -1024,7 +1028,7 @@ mod tests {
             sv(b"APP"), sv(b"LIBRARY"), sv(b"DIVIDER"), sv(b"APP"), sv(b"APP"),
             sv(b"APP"), sv(b"APP"), sv(b"APP"), sv(b"APP"),
         ];
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 10, 5);
         assert_eq!(pinned, 1);
         assert_eq!(recent, 5);
         assert_eq!(order, [0, 2, 3, 4, 5, 6, 7, 1]);
@@ -1410,10 +1414,10 @@ mod tests {
             b"APP", b"DIVIDER", b"APP", b"APP", b"APP", b"APP", b"APP", b"APP", b"APP",
             b"LIBRARY",
         ]);
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 3);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 10, 3);
         assert_eq!((pinned, recent), (1, 3));
         assert_eq!(order, vec![0, 1, 5, 6, 7, 9]);
-        let (_, recent_five, _) = build_dock_plan(&packages, &kinds, 1, 5);
+        let (_, recent_five, _) = build_dock_plan(&packages, &kinds, 1, 10, 5);
         assert_eq!(recent_five, 4);
     }
 
@@ -1421,7 +1425,7 @@ mod tests {
     fn expanded_dock_plan_drops_untyped_empty_records_and_empty_divider() {
         let packages = views(&[b"pinned", b"", b"", b""]);
         let kinds = views(&[b"APP", b"DIVIDER", b"UNKNOWN", b"LIBRARY"]);
-        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 5);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 10, 5);
         assert_eq!((pinned, recent), (1, 0));
         assert_eq!(order, vec![0, 3]);
     }
@@ -1435,13 +1439,13 @@ mod tests {
             b"APP", b"APP", b"APP", b"APP", b"APP", b"APP", b"DIVIDER", b"APP", b"APP", b"APP",
             b"APP", b"LIBRARY",
         ]);
-        let (pinned, recent, _) = build_dock_plan(&packages, &kinds, 1, 3);
+        let (pinned, recent, _) = build_dock_plan(&packages, &kinds, 1, 10, 3);
         assert_eq!((pinned, recent), (6, 3));
-        let (_, vanilla_recent, vanilla) = build_dock_plan(&packages, &kinds, 0, 3);
+        let (_, vanilla_recent, vanilla) = build_dock_plan(&packages, &kinds, 0, 10, 3);
         assert_eq!(vanilla_recent, 4);
         assert_eq!(vanilla, (0..12).collect::<Vec<i32>>());
-        assert_eq!(build_dock_plan(&packages, &kinds, 1, 0).1, 3);
-        assert_eq!(build_dock_plan(&packages, &kinds, 1, 99).1, 4);
+        assert_eq!(build_dock_plan(&packages, &kinds, 1, 10, 0).1, 3);
+        assert_eq!(build_dock_plan(&packages, &kinds, 1, 10, 99).1, 4);
     }
 
     fn exit_scene_fixture() -> Vec<u8> {
@@ -1550,6 +1554,12 @@ mod tests {
             let app_start = (l.panel_width - apps) / 2;
             assert_eq!(app_start + apps + l.library_shift + 60, l.panel_width - 13);
         }
+    }
+
+    #[test]
+    fn partial_recycler_viewport_uses_full_adapter_item_count_for_width() {
+        let layout = hqb_compute_dock_layout(60, 15, 180, 401, 0, 10, 3, 60, 13, 3600);
+        assert_eq!(layout.content_width, 900);
     }
 
     #[test]
