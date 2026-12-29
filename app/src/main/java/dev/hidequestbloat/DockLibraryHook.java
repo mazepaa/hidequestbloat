@@ -1969,32 +1969,37 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             // feedback loop with the panel target. Measure the rightmost visible child
             // instead; that width is intrinsic and independent of the bar width.
             int statusTranslation = Math.round(child.getTranslationX());
-            int measuredRight = child.getRight() + statusTranslation;
+            int measuredRight = 0;
             if (child instanceof ViewGroup) {
                 ViewGroup statusGroup = (ViewGroup) child;
                 int statusContentRight = 0;
                 for (int j = 0; j < statusGroup.getChildCount(); j++) {
                     View part = statusGroup.getChildAt(j);
                     if (part != null && part.getVisibility() == View.VISIBLE) {
-                        statusContentRight = Math.max(statusContentRight, part.getRight());
+                        int partRight = part.getRight() + Math.round(part.getTranslationX());
+                        statusContentRight = Math.max(statusContentRight, partRight);
                     }
                 }
-                // Child.getRight() is local to SystemStatusView. Convert it to BarView
-                // coordinates and include the status row's translation before calculating
-                // the dock's symmetric left/right clearance.
+                // Child.getRight() is local to SystemStatusView. Convert the actual
+                // visible control bounds to BarView coordinates. Never use the stretched
+                // status container edge as a fallback: on first layout it can equal the
+                // entire panel width and permanently inflate the Dock geometry.
                 if (statusContentRight > 0) {
                     measuredRight = child.getLeft() + statusTranslation + statusContentRight;
                 }
+            } else {
+                measuredRight = child.getRight() + statusTranslation;
             }
             statusRight = Math.max(statusRight, measuredRight);
             // The Library uses the configured clock inset even before the first apply pass.
             edgeInset = Math.round(ProfileHook.clockInsetPx(child.getContext()));
         }
     }
-    // SystemStatusView can reflow while hooks hide its profile slot. Keep the largest
-    // reserve seen in this process so the dock target cannot chase its own layout.
-    if (statusRight > stableStatusRight) stableStatusRight = statusRight;
-    statusRight = Math.max(statusRight, stableStatusRight);
+    // Keep the last valid measurement only while the status row has no laid-out
+    // visible controls. A larger historical width is not authoritative: the row can
+    // legitimately shrink after its profile slot is hidden or after the panel resizes.
+    if (statusRight > 0) stableStatusRight = statusRight;
+    else statusRight = stableStatusRight;
 
     // The width policy is pure Rust. Java only measures Android views and applies
     // the returned dimensions; negative adjustment now shrinks outer padding instead
