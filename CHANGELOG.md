@@ -1,5 +1,8 @@
-- Add a Dock setting to restore Horizon OS stock positioning; disable custom icon centring and right-edge Library alignment.
-- Centre the dock app group and align Library to the right edge by default.
+## 1.4.42
+
+- Fix dock centring to use the available space between the clock/status control and Library.
+- Restore original app and Library translations when stock dock appearance is enabled.
+- Sync the stock dock appearance switch with its saved setting.
 
 ## 1.4.41
 
