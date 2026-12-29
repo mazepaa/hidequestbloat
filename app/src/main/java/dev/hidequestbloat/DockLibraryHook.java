@@ -31,7 +31,8 @@ final class DockLibraryHook {
     private static final String LIGHTNING_SIDELOAD_PKG = "com.threethan.launcher";
     private static final String LIGHTNING_METASTORE_PKG = "com.threethan.launcher.metastore";
     private static final int TAG_ADAPTIVE_GEOMETRY = 0x7ffa0209;
-    private static final int TAG_LIBRARY_ANCHOR = 0x7ffa02a1;
+    private static final int TAG_ADAPTIVE_ORIGINAL_WIDTH = 0x7ffa020a;
+    private static final int TAG_LIBRARY_LAYOUT_STATE = 0x7ffa02a2;
     private static final Map<ViewGroup, String> LIBRARY_POSITION_STATES =
             Collections.synchronizedMap(new WeakHashMap<ViewGroup, String>());
     private static final Map<View, Boolean> LIBRARY_ARMED_VIEWS =
@@ -1427,106 +1428,6 @@ private static java.lang.reflect.Method recyclerItemCountMethod(Class<?> type) {
     return null;
 }
 
-/**
- * Keeps the Library tile at its Dock-edge position for as long as the Dock is on screen.
- *
- * <p>The shift is a plain {@code translationX}, and RecyclerView machinery overwrites it without
- * any layout pass: {@code DefaultItemAnimator} resets {@code translationX} to 0 when a move/change
- * animation ends (the Library moves whenever the number of icons changes), and a re-bound or
- * crossfaded holder arrives as a fresh view with translation 0. {@code DynamicAppsView.onLayout}
- * is not called afterwards, so the Library stayed glued to the last app until the next unrelated
- * layout. This anchor re-applies the translation in an {@code OnPreDrawListener}: it runs after
- * animators have ticked and before the frame is drawn, so the Library is never drawn at the
- * wrong place, whatever reset it. It never returns false, so frames are never cancelled.
- */
-private static final class LibraryAnchor
-        implements ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
-    static final int UNSET = Integer.MIN_VALUE;
-    private final WeakReference<ViewGroup> appsRef;
-    private volatile int shift = UNSET;
-    private volatile int libraryId;
-    private boolean observing;
-    private long lastLogUptime;
-    private int restores;
-
-    private LibraryAnchor(ViewGroup apps) {
-        appsRef = new WeakReference<ViewGroup>(apps);
-    }
-
-    static LibraryAnchor of(ViewGroup apps) {
-        Object existing = apps.getTag(TAG_LIBRARY_ANCHOR);
-        if (existing instanceof LibraryAnchor) return (LibraryAnchor) existing;
-        LibraryAnchor anchor = new LibraryAnchor(apps);
-        apps.setTag(TAG_LIBRARY_ANCHOR, anchor);
-        apps.addOnAttachStateChangeListener(anchor);
-        if (apps.isAttachedToWindow()) anchor.startObserving(apps);
-        return anchor;
-    }
-
-    void set(int libraryId, int shift) {
-        this.libraryId = libraryId;
-        this.shift = shift;
-    }
-
-    /** Stops enforcing and puts the Library back where the stock layout placed it. */
-    void release(ViewGroup apps) {
-        if (shift == UNSET) return;
-        shift = UNSET;
-        applyToLibraries(apps, 0);
-    }
-
-    private void startObserving(View view) {
-        if (observing) return;
-        ViewTreeObserver observer = view.getViewTreeObserver();
-        if (observer.isAlive()) {
-            observer.addOnPreDrawListener(this);
-            observing = true;
-        }
-    }
-
-    private void stopObserving(View view) {
-        ViewTreeObserver observer = view.getViewTreeObserver();
-        if (observer.isAlive()) observer.removeOnPreDrawListener(this);
-        observing = false;
-    }
-
-    @Override public void onViewAttachedToWindow(View view) { startObserving(view); }
-    @Override public void onViewDetachedFromWindow(View view) { stopObserving(view); }
-
-    /** Sets translationX on every child carrying the Library id (a crossfade has two). */
-    private int applyToLibraries(ViewGroup apps, int target) {
-        final int id = libraryId;
-        if (id == 0) return 0;
-        int corrected = 0;
-        for (int i = 0, n = apps.getChildCount(); i < n; i++) {
-            View child = apps.getChildAt(i);
-            if (child != null && child.getId() == id
-                    && Math.abs(child.getTranslationX() - target) > 0.5f) {
-                child.setTranslationX(target);
-                corrected++;
-            }
-        }
-        return corrected;
-    }
-
-    @Override public boolean onPreDraw() {
-        final int target = shift;
-        if (target == UNSET) return true;
-        ViewGroup apps = appsRef.get();
-        if (apps == null) return true;
-        if (applyToLibraries(apps, target) > 0) {
-            restores++;
-            long now = android.os.SystemClock.uptimeMillis();
-            if (now - lastLogUptime > 500) {
-                lastLogUptime = now;
-                LogGate.log(TAG + ": Library translation restored to " + target
-                        + " (restores=" + restores + ")");
-            }
-        }
-        return true; // never cancel a frame
-    }
-}
-
 private static final class DockGeometryCache {
     final long key;
     final int contentWidth;
@@ -1541,6 +1442,243 @@ private static final class DockGeometryCache {
         this.stripShift = stripShift;
         this.libraryShift = libraryShift;
     }
+}
+
+private static final String[] HORIZONTAL_CONSTRAINT_FIELDS = {
+        "leftToLeft", "leftToRight", "rightToLeft", "rightToRight",
+        "startToStart", "startToEnd", "endToStart", "endToEnd"
+};
+
+private static final class LibraryLayoutState {
+    final boolean constraintLayout;
+    final int[] anchors;
+    final float horizontalBias;
+    final int marginStart;
+    final int marginEnd;
+    final int appliedShift;
+
+    LibraryLayoutState(boolean constraintLayout, int[] anchors, float horizontalBias,
+            int marginStart, int marginEnd, int appliedShift) {
+        this.constraintLayout = constraintLayout;
+        this.anchors = anchors;
+        this.horizontalBias = horizontalBias;
+        this.marginStart = marginStart;
+        this.marginEnd = marginEnd;
+        this.appliedShift = appliedShift;
+    }
+}
+
+private static java.lang.reflect.Field dockLayoutField(Class<?> type, String name) {
+    for (Class<?> current = type; current != null && current != Object.class;
+            current = current.getSuperclass()) {
+        try {
+            java.lang.reflect.Field field = current.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (NoSuchFieldException ignored) { }
+        catch (Throwable ignored) { return null; }
+    }
+    return null;
+}
+
+private static boolean isConstraintLayoutParams(ViewGroup.LayoutParams params) {
+    if (params == null) return false;
+    for (Class<?> current = params.getClass(); current != null && current != Object.class;
+            current = current.getSuperclass()) {
+        if ("androidx.constraintlayout.widget.ConstraintLayout$LayoutParams"
+                .equals(current.getName())) return true;
+    }
+    return false;
+}
+
+private static View findLibraryChild(ViewGroup apps, int id) {
+    if (apps == null || id == 0) return null;
+    for (int i = 0; i < apps.getChildCount(); i++) {
+        View child = apps.getChildAt(i);
+        if (child != null && child.getId() == id) return child;
+    }
+    android.view.ViewParent parentObject = apps.getParent();
+    if (parentObject instanceof ViewGroup) {
+        ViewGroup parent = (ViewGroup) parentObject;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child != null && child.getId() == id) return child;
+        }
+    }
+    return null;
+}
+
+private static int libraryAppliedMargin(View library) {
+    Object value = library == null ? null : library.getTag(TAG_LIBRARY_LAYOUT_STATE);
+    return value instanceof LibraryLayoutState
+            && !((LibraryLayoutState) value).constraintLayout
+            ? ((LibraryLayoutState) value).appliedShift : 0;
+}
+
+/**
+ * Anchor Library through its parent's layout contract, not a per-frame transform.
+ * A RecyclerView item gets a persistent start margin; a BarView sibling uses the
+ * ConstraintLayout parent's END anchor. RecyclerView's normal item animations remain enabled.
+ */
+private static boolean applyLibraryEdge(View library, ViewGroup apps, int shift, int edgeInset) {
+    if (library == null) return false;
+    ViewGroup.LayoutParams raw = library.getLayoutParams();
+    if (raw == null) return false;
+    Object existing = library.getTag(TAG_LIBRARY_LAYOUT_STATE);
+    LibraryLayoutState state = existing instanceof LibraryLayoutState
+            ? (LibraryLayoutState) existing : null;
+
+    if (library.getParent() == apps && raw instanceof ViewGroup.MarginLayoutParams) {
+        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) raw;
+        if (state == null || state.constraintLayout) {
+            state = new LibraryLayoutState(false, null, 0f, params.getMarginStart(),
+                    params.getMarginEnd(), 0);
+        }
+        int targetStart = Math.max(0, state.marginStart + shift);
+        boolean changed = params.getMarginStart() != targetStart
+                || params.getMarginEnd() != state.marginEnd;
+        if (changed) {
+            params.setMarginStart(targetStart);
+            params.setMarginEnd(state.marginEnd);
+            library.setLayoutParams(params);
+        }
+        library.setTag(TAG_LIBRARY_LAYOUT_STATE, new LibraryLayoutState(false, null, 0f,
+                state.marginStart, state.marginEnd, shift));
+        return changed;
+    }
+
+    if (isConstraintLayoutParams(raw)) {
+        int[] anchors = state != null && state.constraintLayout
+                ? state.anchors : new int[HORIZONTAL_CONSTRAINT_FIELDS.length];
+        float bias = state != null && state.constraintLayout ? state.horizontalBias : 0.5f;
+        int originalStart = state != null && state.constraintLayout
+                ? state.marginStart : ((ViewGroup.MarginLayoutParams) raw).getMarginStart();
+        int originalEnd = state != null && state.constraintLayout
+                ? state.marginEnd : ((ViewGroup.MarginLayoutParams) raw).getMarginEnd();
+        if (state == null || !state.constraintLayout) {
+            for (int i = 0; i < HORIZONTAL_CONSTRAINT_FIELDS.length; i++) {
+                java.lang.reflect.Field field = dockLayoutField(raw.getClass(),
+                        HORIZONTAL_CONSTRAINT_FIELDS[i]);
+                if (field == null || field.getType() != int.class) return false;
+                try { anchors[i] = field.getInt(raw); }
+                catch (Throwable ignored) { return false; }
+            }
+            java.lang.reflect.Field biasField = dockLayoutField(raw.getClass(), "horizontalBias");
+            if (biasField == null || biasField.getType() != float.class) return false;
+            try { bias = biasField.getFloat(raw); }
+            catch (Throwable ignored) { return false; }
+        }
+
+        boolean changed = false;
+        for (int i = 0; i < HORIZONTAL_CONSTRAINT_FIELDS.length; i++) {
+            java.lang.reflect.Field field = dockLayoutField(raw.getClass(),
+                    HORIZONTAL_CONSTRAINT_FIELDS[i]);
+            if (field == null) return false;
+            try {
+                int target = i == HORIZONTAL_CONSTRAINT_FIELDS.length - 1 ? 0 : -1;
+                if (field.getInt(raw) != target) {
+                    field.setInt(raw, target);
+                    changed = true;
+                }
+            } catch (Throwable ignored) { return false; }
+        }
+        java.lang.reflect.Field biasField = dockLayoutField(raw.getClass(), "horizontalBias");
+        if (biasField == null) return false;
+        try {
+            if (Math.abs(biasField.getFloat(raw) - 1f) > 0.001f) {
+                biasField.setFloat(raw, 1f);
+                changed = true;
+            }
+        } catch (Throwable ignored) { return false; }
+
+        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) raw;
+        if (margins.getMarginEnd() != edgeInset) {
+            margins.setMarginEnd(edgeInset);
+            changed = true;
+        }
+        if (changed) library.setLayoutParams(raw);
+        library.setTag(TAG_LIBRARY_LAYOUT_STATE, new LibraryLayoutState(true, anchors, bias,
+                originalStart, originalEnd, 0));
+        return changed;
+    }
+    return false;
+}
+
+private static boolean restoreLibraryLayout(View library) {
+    if (library == null) return false;
+    Object value = library.getTag(TAG_LIBRARY_LAYOUT_STATE);
+    if (!(value instanceof LibraryLayoutState)) return false;
+    LibraryLayoutState state = (LibraryLayoutState) value;
+    ViewGroup.LayoutParams raw = library.getLayoutParams();
+    if (raw instanceof ViewGroup.MarginLayoutParams) {
+        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) raw;
+        margins.setMarginStart(state.marginStart);
+        margins.setMarginEnd(state.marginEnd);
+        if (state.constraintLayout) {
+            for (int i = 0; i < HORIZONTAL_CONSTRAINT_FIELDS.length; i++) {
+                java.lang.reflect.Field field = dockLayoutField(raw.getClass(),
+                        HORIZONTAL_CONSTRAINT_FIELDS[i]);
+                if (field == null) continue;
+                try { field.setInt(raw, state.anchors[i]); } catch (Throwable ignored) { }
+            }
+            java.lang.reflect.Field bias = dockLayoutField(raw.getClass(), "horizontalBias");
+            if (bias != null) {
+                try { bias.setFloat(raw, state.horizontalBias); } catch (Throwable ignored) { }
+            }
+        }
+        library.setLayoutParams(raw);
+    }
+    library.setTag(TAG_LIBRARY_LAYOUT_STATE, null);
+    return true;
+}
+
+private static void clearExpandedGeometry(ViewGroup apps) {
+    if (apps == null) return;
+    boolean changed = false;
+    if (apps.getPaddingLeft() != 0 || apps.getPaddingRight() != 0) {
+        apps.setPadding(0, apps.getPaddingTop(), 0, apps.getPaddingBottom());
+        changed = true;
+    }
+    Object originalWidth = apps.getTag(TAG_ADAPTIVE_ORIGINAL_WIDTH);
+    ViewGroup.LayoutParams appsParams = apps.getLayoutParams();
+    if (originalWidth instanceof Integer && appsParams != null
+            && appsParams.width != (Integer) originalWidth) {
+        appsParams.width = (Integer) originalWidth;
+        apps.setLayoutParams(appsParams);
+        changed = true;
+    }
+    if (Math.abs(apps.getTranslationX()) > 0.5f) {
+        apps.setTranslationX(0);
+        changed = true;
+    }
+    int id = libraryIdFor(apps.getContext());
+    for (int i = 0; i < apps.getChildCount(); i++) {
+        View child = apps.getChildAt(i);
+        if (child != null && (id == 0 || child.getId() == id)) {
+            changed |= restoreLibraryLayout(child);
+            if (Math.abs(child.getTranslationX()) > 0.5f) {
+                child.setTranslationX(0);
+                changed = true;
+            }
+        }
+    }
+    android.view.ViewParent parentObject = apps.getParent();
+    if (parentObject instanceof ViewGroup) {
+        ViewGroup parent = (ViewGroup) parentObject;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child != null && child.getId() == id) {
+                changed |= restoreLibraryLayout(child);
+                if (Math.abs(child.getTranslationX()) > 0.5f) {
+                    child.setTranslationX(0);
+                    changed = true;
+                }
+            }
+        }
+    }
+    apps.setTag(TAG_ADAPTIVE_GEOMETRY, null);
+    apps.setTag(TAG_ADAPTIVE_ORIGINAL_WIDTH, null);
+    if (changed) apps.requestLayout();
 }
 
 private static long dockGeometryKey(int slotWidth, int itemCount, int visibleContentWidth,
@@ -1561,9 +1699,7 @@ private static long dockGeometryKey(int slotWidth, int itemCount, int visibleCon
 
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     if (configuredDockLayoutMode() != 1) {
-        // Switched away from Expanded while running: stop forcing the Library shift.
-        Object anchor = apps.getTag(TAG_LIBRARY_ANCHOR);
-        if (anchor instanceof LibraryAnchor) ((LibraryAnchor) anchor).release(apps);
+        clearExpandedGeometry(apps);
         return;
     }
     int count = 0;
@@ -1610,12 +1746,15 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
     if (count < 1) return;
 
+    int libraryId = libraryIdFor(apps.getContext());
+    View libraryChild = findLibraryChild(apps, libraryId);
     int slotWidth = 0;
     View firstVisible = null;
     View secondVisible = null;
     for (int i = 0; i < apps.getChildCount(); i++) {
         View child = apps.getChildAt(i);
-        if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
+        if (child == null || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0
+                || child.getId() == libraryId) continue;
         if (firstVisible == null) firstVisible = child;
         else if (secondVisible == null) secondVisible = child;
     }
@@ -1634,6 +1773,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         int pitch = Math.abs(secondVisible.getLeft() - firstVisible.getLeft());
         if (pitch > slotWidth) slotWidth = pitch;
     }
+    if (slotWidth <= 0 && libraryChild != null) slotWidth = libraryChild.getWidth();
     if (slotWidth <= 0) return;
 
     // The RecyclerView may attach only the currently visible tiles. Use the adapter/model
@@ -1647,10 +1787,13 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         contentLeft = Math.min(contentLeft, child.getLeft());
         contentRight = Math.max(contentRight, child.getRight());
     }
-    final int visibleContentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
+    final int rawVisibleContentPx = contentRight > contentLeft && contentLeft != Integer.MAX_VALUE
             ? contentRight - contentLeft : 0;
     final ViewGroup.LayoutParams appsLp = apps.getLayoutParams();
     if (appsLp == null) return;
+    if (apps.getTag(TAG_ADAPTIVE_ORIGINAL_WIDTH) == null) {
+        apps.setTag(TAG_ADAPTIVE_ORIGINAL_WIDTH, appsLp.width);
+    }
 
     View bar = apps;
     while (bar.getParent() instanceof View) {
@@ -1672,17 +1815,12 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // The width policy is pure Rust. Java only measures Android views and applies
     // the returned dimensions; negative adjustment now shrinks outer padding instead
     // of being swallowed by the old status-inset minimum.
-    int libraryId = libraryIdFor(apps.getContext());
-    View libraryChild = null;
-    if (libraryId != 0) {
-        for (int i = 0; i < apps.getChildCount(); i++) {
-            View child = apps.getChildAt(i);
-            if (child != null && child.getId() == libraryId) { libraryChild = child; break; }
-        }
-    }
-    // The Library is the last slot of the strip. Measure its slot so Rust can centre the
-    // app row separately and pin the Library to the right edge with the clock's inset.
-    int libraryWidth = libraryChild != null && libraryChild.getVisibility() == View.VISIBLE
+    // The Library can be a RecyclerView item or a direct BarView sibling.
+    // Exclude its persistent start margin from the measured app-content extent.
+    final int visibleContentPx = Math.max(0, rawVisibleContentPx
+            - libraryAppliedMargin(libraryChild));
+    int libraryWidth = libraryChild != null && libraryChild.getParent() == apps
+            && libraryChild.getVisibility() == View.VISIBLE
             ? Math.max(0, contentRight - libraryChild.getLeft()) : 0;
     if (libraryWidth <= 0) libraryWidth = slotWidth;
     final int extraWidth = configuredDockLengthExtra();
@@ -1731,14 +1869,14 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         apps.setTranslationX(0);
         changed = true;
     }
-    // The anchor re-applies this shift on every frame, so animator/rebind resets cannot
-    // leave the Library glued to the last app. The direct application below makes the
-    // first frame after a layout correct without waiting for the pre-draw pass.
-    LibraryAnchor.of(apps).set(libraryId, libraryShift);
-    if (libraryChild != null
-            && Math.abs(libraryChild.getTranslationX() - libraryShift) > 0.5f) {
-        libraryChild.setTranslationX(libraryShift);
-        changed = true;
+    // Layout params own the Library edge. No per-frame observer and no global
+    // ItemAnimator changes: RecyclerView keeps its normal animations.
+    if (libraryChild != null) {
+        if (Math.abs(libraryChild.getTranslationX()) > 0.5f) {
+            libraryChild.setTranslationX(0);
+            changed = true;
+        }
+        if (applyLibraryEdge(libraryChild, apps, libraryShift, edgeInset)) changed = true;
     }
     if (changed) {
         apps.requestLayout();
