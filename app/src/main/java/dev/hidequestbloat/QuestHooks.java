@@ -662,7 +662,9 @@ public final class QuestHooks {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     if (!(param.thisObject instanceof ViewGroup)) return;
                     try {
-                        alignDockContentAndLibrary((ViewGroup) param.thisObject);
+                        ViewGroup apps = (ViewGroup) param.thisObject;
+                        if (Prefs.stockDockAppearance(apps.getContext())) return;
+                        alignDockContentAndLibrary(apps);
                     } catch (Throwable t) {
                         LogGate.log(TAG + ": Dock geometry alignment failed: " + t);
                     }
