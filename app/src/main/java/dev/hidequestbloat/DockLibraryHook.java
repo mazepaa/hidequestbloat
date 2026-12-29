@@ -611,6 +611,24 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             return;
                         }
 
+                        // A09 may be readable while some raw records cannot be wrapped
+                        // (for example, when per-app source metadata is temporarily unavailable).
+                        // Keep the native A0V recent wrappers from this same model result rather
+                        // than replacing a populated dock with only structural items. Rust still
+                        // enforces the five-item recent limit.
+                        if (recentItems.isEmpty() && !sourceRecentItems.isEmpty()) {
+                            recentItems.addAll(sourceRecentItems);
+                            for (Object item : sourceRecentItems) {
+                                String packageName = dynamicAdapterItemPackage(item);
+                                if (packageName != null) recentPackages.add(packageName);
+                            }
+                            String message = TAG + ": recent queue wrapper fallback kept native A0V items="
+                                    + sourceRecentItems.size() + " wrapperUnavailable="
+                                    + queueWrapperUnavailable;
+                            String previous = DOCK_FILTER_LOG_STATES.put("recent-wrapper-fallback", message);
+                            if (!message.equals(previous)) LogGate.log(message);
+                        }
+
                         Object divider = dividerItems.isEmpty() ? null : dividerItems.get(0);
                         if (!recentItems.isEmpty() && divider == null && modelDivider != null) {
                             divider = modelDivider;
