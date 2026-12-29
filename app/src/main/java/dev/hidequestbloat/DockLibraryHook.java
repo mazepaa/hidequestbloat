@@ -328,7 +328,7 @@ private static final java.util.concurrent.ConcurrentHashMap<Class<?>, RecentAppW
 /**
  * SystemUX 206 stores overflow recents as raw App records. Build the Dock wrapper using
  * the same model metadata path as SystemUX's own X.0ny.A01(BarItemData): ClickEvent.A0B,
- * ItemKind.APP, the per-package source from the app model, and the stock item type.
+ * ItemKind.APP, the per-package source from the app model, and App.recentActivityMs in seconds.
  * This does not depend on a currently visible APP wrapper being available as a template.
  */
 private static final class RecentAppWrapperFactory {
@@ -339,7 +339,7 @@ private static final class RecentAppWrapperFactory {
     final java.lang.reflect.Field sourceValue;
     final Object clickEventValue;
     final Object appKindValue;
-    final java.lang.reflect.Method itemTypeValue;
+    final java.lang.reflect.Field recentActivityMs;
 
     RecentAppWrapperFactory(Class<?> type) throws ReflectiveOperationException {
         app = requiredDockField(type, "A02");
@@ -364,9 +364,11 @@ private static final class RecentAppWrapperFactory {
         clickEventValue = clickEventField.get(null);
         java.lang.reflect.Field appKindField = requiredDockField(kind.getType(), "A02");
         appKindValue = appKindField.get(null);
-        Class<?> itemTypeClass = Class.forName("X.001", false, cl);
-        itemTypeValue = itemTypeClass.getDeclaredMethod("A03");
-        itemTypeValue.setAccessible(true);
+        recentActivityMs = requiredDockField(app.getType(), "recentActivityMs");
+        if (recentActivityMs.getType() != long.class) {
+            throw new NoSuchFieldException(app.getType().getName()
+                    + ".recentActivityMs is not long");
+        }
     }
 
     Object create(Object viewModel, Object appRecord, String packageName)
@@ -379,10 +381,11 @@ private static final class RecentAppWrapperFactory {
         if (sourceRecord == null) return null;
         Object source = sourceValue.get(sourceRecord);
         if (source == null) return null;
-        Object itemType = itemTypeValue.invoke(null);
-        if (!(itemType instanceof Integer)) return null;
+        long activityMs = recentActivityMs.getLong(appRecord);
+        if (activityMs <= 0L) return null;
+        int activitySeconds = (int) (activityMs / 1000L);
         return constructor.newInstance(clickEventValue, appRecord, appKindValue,
-                source, ((Integer) itemType).intValue());
+                source, activitySeconds);
     }
 }
 
