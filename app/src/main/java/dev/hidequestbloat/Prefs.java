@@ -21,6 +21,7 @@ final class Prefs {
     private static volatile boolean hidePassthrough = false;
     private static volatile boolean transparentDestinationCard = true;
     private static volatile int dockInset = 10;
+    private static volatile boolean stockDockAppearance = false;
     private static volatile long readAt = 0;
 
     private Prefs() {}
@@ -43,6 +44,11 @@ final class Prefs {
     static int dockInset(Context c) {
         refresh(c);
         return dockInset;
+    }
+
+    static boolean stockDockAppearance(Context c) {
+        refresh(c);
+        return stockDockAppearance;
     }
 
     static boolean batteryPercent(Context c) {
@@ -125,6 +131,7 @@ final class Prefs {
         transparentDestinationCard = read(c, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1;
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));
+        stockDockAppearance = read(c, Keys.STOCK_DOCK_APPEARANCE) == 1;
     }
 
     static int read(Context c, String key) {
