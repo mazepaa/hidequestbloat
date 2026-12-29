@@ -2,7 +2,7 @@ package dev.hidequestbloat;
 
 import android.view.View;
 
-/** Hides the profile avatar while preserving the original status-pill width and inset. */
+/** Hides the profile controls without removing the shared status row or its hit targets. */
 final class ProfileHook {
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int VISIBILITY = View.GONE;
@@ -25,13 +25,12 @@ final class ProfileHook {
             float inset = dp * decor.getResources().getDisplayMetrics().density;
             if (Math.abs(status.getTranslationX() - inset) > .5f) status.setTranslationX(inset);
         }
-        // Hide the profile-side hit-target wrapper that can overlap the status controls.
-        hideProfileContainer(decor, pkg);
 
         View photo = find(decor, pkg, "profile_photo");
         if (photo != null) {
-            // Hide only the avatar. Collapsing its CardView parent also removes the status
-            // pill's touch handling, so the clock and notification buttons stop opening.
+            // Keep the CardView in the hierarchy: it may share the clock/notification
+            // touch region. Remove only its painted profile background, not the view.
+            clearProfileCardBackground(photo);
             hide(photo, "profile_photo");
         }
         for (String id : IDS) {
@@ -40,40 +39,23 @@ final class ProfileHook {
         }
     }
 
-    private static void hideProfileContainer(View decor, String pkg) {
-        View profile = find(decor, pkg, "profile_button");
-        if (profile == null) profile = find(decor, pkg, "profile_photo");
-        if (profile == null) return;
-
-        View status = findStatus(decor, pkg);
-        View current = profile;
-        for (int depth = 0; depth < 10; depth++) {
-            android.view.ViewParent parentObject = current.getParent();
-            if (!(parentObject instanceof android.view.ViewGroup)) return;
-            android.view.ViewGroup parent = (android.view.ViewGroup) parentObject;
-
-            // Never hide an ancestor that contains the clock/notification status row.
-            if (status != null && isDescendant(status, current)) return;
-
-            // Hide only the profile-side branch at the first shared status-row ancestor.
-            if (status != null && isDescendant(status, parent)) {
-                hide(current, "profile hit-target container");
-                return;
+    private static void clearProfileCardBackground(View photo) {
+        android.view.ViewParent parentObject = photo.getParent();
+        if (!(parentObject instanceof View) || parentObject == photo.getRootView()) return;
+        View parent = (View) parentObject;
+        String className = parent.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+        if (!className.contains("cardview")) return;
+        try {
+            java.lang.reflect.Method setter =
+                    parent.getClass().getMethod("setCardBackgroundColor", int.class);
+            setter.invoke(parent, android.graphics.Color.TRANSPARENT);
+        } catch (Throwable unavailable) {
+            try {
+                parent.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            } catch (Throwable error) {
+                LogGate.log("ProfileHook: profile card background clear failed: " + error);
             }
-            if (parent == decor) return;
-            current = parent;
         }
-    }
-
-    private static boolean isDescendant(View child, View ancestor) {
-        if (child == null || ancestor == null) return false;
-        View current = child;
-        while (current != null) {
-            if (current == ancestor) return true;
-            android.view.ViewParent parent = current.getParent();
-            current = parent instanceof View ? (View) parent : null;
-        }
-        return false;
     }
 
     private static View findStatus(View decor, String pkg) {
