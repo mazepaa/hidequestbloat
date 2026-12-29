@@ -669,7 +669,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         ordered.add(working.get(sourceIndex));
                     }
                     // Library may be a sibling View rather than an A0V model item.
-                    dockFixedCount += libraryItems.isEmpty() ? 1 : 0;
+                    dockFixedCount = Math.max(1, dockFixedCount);
                     boolean changed = ordered.size() != source.size();
                     if (!changed) {
                         for (int i = 0; i < ordered.size(); i++) {
