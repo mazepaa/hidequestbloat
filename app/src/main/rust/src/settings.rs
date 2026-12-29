@@ -31,7 +31,7 @@ pub extern "C" fn hqb_clamp_dock_inset(value: i32) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn hqb_normalize_dock_layout_mode(value: i32) -> i32 {
-    i32::from(value == 1)
+    if value == 1 { 1 } else { 0 }
 }
 
 #[no_mangle]
