@@ -1735,6 +1735,14 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     int modelCount = dockPinnedCount + dockRecentCount
             + dockDividerCount + dockFixedCount;
     if (!adapterCountKnown) count = modelCount;
+    int libraryId = libraryIdFor(apps.getContext());
+    View libraryChild = findLibraryChild(apps, libraryId);
+    // When Library is a BarView sibling, it is not part of RecyclerView's adapter count.
+    // Add only that known fixed slot when the model plan confirms it is missing.
+    if (adapterCountKnown && libraryChild != null && libraryChild.getParent() != apps
+            && modelCount > adapterCount) {
+        count = adapterCount + 1;
+    }
     if (adapterCount != lastLoggedAdapterCount || count != lastLoggedDockCount) {
         lastLoggedAdapterCount = adapterCount;
         lastLoggedDockCount = count;
@@ -1744,8 +1752,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
     if (count < 1) return;
 
-    int libraryId = libraryIdFor(apps.getContext());
-    View libraryChild = findLibraryChild(apps, libraryId);
     int slotWidth = 0;
     View firstVisible = null;
     View secondVisible = null;
