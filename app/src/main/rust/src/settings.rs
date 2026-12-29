@@ -25,6 +25,16 @@ pub fn parse_colour(input: &[u8]) -> i32 {
 }
 
 #[no_mangle]
+pub extern "C" fn hqb_clamp_dock_inset(value: i32) -> i32 {
+    value.clamp(0, 40)
+}
+
+#[no_mangle]
+pub extern "C" fn hqb_normalize_dock_layout_mode(value: i32) -> i32 {
+    i32::from(value == 1)
+}
+
+#[no_mangle]
 pub extern "C" fn hqb_clamp_dock_pin_limit(value: i32) -> i32 {
     value.clamp(3, 10)
 }
@@ -72,6 +82,16 @@ mod tests {
         for input in [b"".as_slice(), b"FFF", b"1234567", b"#12GG00", b"##12345", b"0x123"] {
             assert_eq!(parse_colour(input), -1, "input: {input:?}");
         }
+    }
+
+    #[test]
+    fn inset_and_layout_mode_are_normalized_in_rust() {
+        assert_eq!(hqb_clamp_dock_inset(-1), 0);
+        assert_eq!(hqb_clamp_dock_inset(10), 10);
+        assert_eq!(hqb_clamp_dock_inset(99), 40);
+        assert_eq!(hqb_normalize_dock_layout_mode(0), 0);
+        assert_eq!(hqb_normalize_dock_layout_mode(1), 1);
+        assert_eq!(hqb_normalize_dock_layout_mode(2), 0);
     }
 
     #[test]
