@@ -249,7 +249,7 @@ unsafe fn make_slot_writable(slot: *mut usize) -> bool {
         PROTECTION_FAILURES.fetch_add(1, Ordering::Relaxed);
         return false;
     }
-    let replacement = zstd_decompress_hook as usize;
+    let replacement = zstd_decompress_hook as *const () as usize;
     unsafe { slot.write(replacement) };
     // Match the existing RELRO restoration behavior.
     let restored = unsafe { mprotect(page as *mut c_void, page_size, PROT_READ) == 0 };
