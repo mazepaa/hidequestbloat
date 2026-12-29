@@ -616,11 +616,10 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                             divider = modelDivider;
                         }
                         if (!recentItems.isEmpty() && divider == null) {
-                            String error = TAG + ": recent apps withheld because Horizon divider A0F is unavailable";
+                            String error = TAG + ": Horizon divider A0F unavailable; original dock list kept";
                             String previous = DOCK_FILTER_LOG_STATES.put("recent-divider-error", error);
                             if (!error.equals(previous)) LogGate.log(error);
-                            recentItems.clear();
-                            queueAdded = 0;
+                            return;
                         }
                         // Rust applies the limit after hidden packages are filtered.
 
