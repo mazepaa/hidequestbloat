@@ -796,7 +796,7 @@ public class SettingsActivity extends Activity {
         private void addDockLengthSlider(LinearLayout root) {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
-            final int min = -200;
+            final int min = -100;
             final int max = 200;
             slider.setValueFrom((float) min);
             slider.setValueTo((float) max);
