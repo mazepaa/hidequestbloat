@@ -50,6 +50,9 @@ final class VrshellPathway {
         final boolean snowflakesDisabled = Prefs.vrShellSnowflakesDisabled(context);
         final boolean topCloudsDisabled = Prefs.vrShellTopCloudsDisabled(context);
         final boolean windDisabled = Prefs.vrShellWindDisabled(context);
+        XposedBridge.log(TAG + ": install called animation=" + animationEnabled
+                + " snowflakes=" + snowflakesDisabled + " clouds=" + topCloudsDisabled
+                + " wind=" + windDisabled + " started=" + started);
         if (!animationEnabled && !snowflakesDisabled && !topCloudsDisabled && !windDisabled) {
             status("skipped: stock animation and all effects enabled");
             return;
