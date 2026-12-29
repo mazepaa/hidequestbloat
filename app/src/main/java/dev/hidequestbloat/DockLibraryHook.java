@@ -567,8 +567,8 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                     if (candidateKind == null) {
                                         // Some Horizon versions return raw App records from
                                         // A09, while A0V/RecyclerView requires Dock-item wrappers.
-                                        // Reuse the matching wrapper already emitted by A0V;
-                                        // never inject a raw App into the adapter model.
+                                        // Reuse a matching visible wrapper when present; otherwise construct one
+                                        // from the same app metadata SystemUX uses for Dock items.
                                         dockItem = packageName == null
                                                 ? null : visibleRecentWrappers.get(packageName);
                                         if (dockItem == null && packageName != null) {
