@@ -4,7 +4,6 @@ import android.view.View;
 
 /** Hides only the avatar artwork; SystemUX status hit targets remain active. */
 final class ProfileHook {
-    private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
     private static final int VISIBILITY = View.GONE;
     private static final int FALLBACK_INSET_DP = 10;
     private ProfileHook() {}
@@ -13,12 +12,6 @@ final class ProfileHook {
         if (decor == null) return;
         View status = findStatus(decor, pkg);
         if (status != null) {
-            Object saved = status.getTag(TAG_STATUS_WIDTH);
-            if (saved instanceof Integer) setWidth(status, (Integer) saved);
-            else if (status.getWidth() > 0) {
-                status.setTag(TAG_STATUS_WIDTH, status.getWidth());
-                setWidth(status, status.getWidth());
-            }
             int dp = Prefs.dockInset(decor.getContext());
             if (dp <= 0) dp = FALLBACK_INSET_DP;
             float inset = dp * decor.getResources().getDisplayMetrics().density;
@@ -80,13 +73,6 @@ final class ProfileHook {
             if (view.getVisibility() != VISIBILITY) view.setVisibility(VISIBILITY);
         } catch (Throwable t) { LogGate.log("ProfileHook: hide " + name + " failed: " + t); }
     }
-    private static void setWidth(View view, int width) {
-        try {
-            android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
-            if (lp != null && lp.width != width) { lp.width = width; view.setLayoutParams(lp); }
-        } catch (Throwable t) { LogGate.log("ProfileHook: width pin failed: " + t); }
-    }
-
     /** Clock inset shared with the dock geometry, dp to px inside SystemUX. */
     static float clockInsetPx(android.content.Context context) {
         if (context == null || !"com.oculus.systemux".equals(context.getPackageName())
