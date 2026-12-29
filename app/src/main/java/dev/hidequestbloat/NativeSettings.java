@@ -1,11 +1,9 @@
 package dev.hidequestbloat;
 
-/** Shared Rust-backed numeric settings policy used by the UI and SystemUX hooks. */
+/** Rust-owned settings policy shared by the Android adapter and hooked Quest processes. */
 final class NativeSettings {
     private NativeSettings() {}
 
-    static native int nativeClampDockInset(int value);
-    static native int nativeNormalizeDockLayoutMode(int value);
-    static native int nativeClampDockPinLimit(int value);
+    static native int[] nativeNormalizeSettings(int[] values);
     static native int nativeNormalizeDockLengthSlider(int value);
 }

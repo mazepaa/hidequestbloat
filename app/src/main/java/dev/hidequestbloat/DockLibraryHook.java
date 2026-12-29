@@ -927,7 +927,7 @@ static int configuredDockLayoutMode() {
     if (cached >= 0) return cached;
     Context context = systemContext;
     if (context != null) {
-        cached = NativeSettings.nativeNormalizeDockLayoutMode(Prefs.dockLayoutMode(context));
+        cached = Prefs.dockLayoutMode(context);
         cachedDockLayoutMode = cached;
         return cached;
     }
@@ -937,8 +937,7 @@ private static int configuredDockPinLimit() {
     if (!dockPinLimitLoaded) {
         Context context = systemContext;
         if (context != null) {
-            cachedDockPinLimit = NativeSettings.nativeClampDockPinLimit(
-                    Prefs.dockPinLimit(context));
+            cachedDockPinLimit = Prefs.dockPinLimit(context);
             dockPinLimitLoaded = true;
         }
     }
@@ -950,8 +949,7 @@ private static int configuredDockLengthExtra() {
     if (!dockLengthLoaded) {
         Context context = systemContext;
         if (context != null) {
-            cachedDockLengthExtra = NativeSettings.nativeNormalizeDockLengthSlider(
-                    Prefs.dockLengthExtra(context));
+            cachedDockLengthExtra = Prefs.dockLengthExtra(context);
             dockLengthLoaded = true;
         }
     }

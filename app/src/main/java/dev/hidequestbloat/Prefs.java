@@ -11,22 +11,28 @@ import android.provider.Settings;
  * invalidate the process-local snapshot, avoiding time-based polling.
  */
 final class Prefs {
+    static final int DEFAULT_PATHWAY_COLOR = 0x121214;
 
 
-    private static volatile boolean hideProfile = false;
-    private static volatile boolean hideCallBar = false;
+    private static volatile boolean hideProfile = true;
+    private static volatile boolean hideCallBar = true;
     private static volatile boolean libraryRemap = true;
-    private static volatile boolean batteryPercent = false;
+    private static volatile boolean batteryPercent = true;
     private static volatile boolean hideBatteryIcon = false;
     private static volatile boolean hideNotifications = false;
-    private static volatile boolean hideNotificationBadge = false;
-    private static volatile boolean hidePassthrough = false;
+    private static volatile boolean hideNotificationBadge = true;
+    private static volatile boolean hidePassthrough = true;
     private static volatile boolean transparentDestinationCard = true;
     private static volatile int dockInset = 10;
     private static volatile int dockPinLimit = 10;
     private static volatile int dockLayoutMode;
     private static volatile int dockLengthExtra;
     private static volatile boolean showLauncherInDock;
+    private static volatile boolean vrShellAnimationEnabled = true;
+    private static volatile boolean vrShellSnowflakesDisabled;
+    private static volatile boolean vrShellTopCloudsDisabled = true;
+    private static volatile boolean vrShellWindDisabled = true;
+    private static volatile int vrShellPathwayColor = DEFAULT_PATHWAY_COLOR;
     private static volatile boolean cacheValid;
     private static volatile boolean observerAttempted;
     private static volatile boolean observerAvailable;
@@ -107,19 +113,27 @@ final class Prefs {
     }
 
     static boolean vrShellAnimationEnabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1;
+        if (c == null) return false;
+        refresh(c);
+        return vrShellAnimationEnabled;
     }
 
     static boolean vrShellSnowflakesDisabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_SNOWFLAKES_DISABLED, 0) == 1;
+        if (c == null) return false;
+        refresh(c);
+        return vrShellSnowflakesDisabled;
     }
 
     static boolean vrShellTopCloudsDisabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) == 1;
+        if (c == null) return false;
+        refresh(c);
+        return vrShellTopCloudsDisabled;
     }
 
     static boolean vrShellWindDisabled(Context c) {
-        return c != null && read(c, Keys.VRSHELL_WIND_DISABLED, 1) == 1;
+        if (c == null) return false;
+        refresh(c);
+        return vrShellWindDisabled;
     }
 
     /** Whether Lightning Launcher stays visible in the dock (off by default). */
@@ -128,14 +142,13 @@ final class Prefs {
         return showLauncherInDock;
     }
 
-    /** Transition colour as 0xRRGGBB; defaults to graphite. */
+    /** Transition colour as 0xRRGGBB; normalized in the Rust settings snapshot. */
     static int vrShellPathwayColor(Context c) {
         if (c == null) return DEFAULT_PATHWAY_COLOR;
-        final int value = read(c, Keys.VRSHELL_PATHWAY_COLOR, DEFAULT_PATHWAY_COLOR);
-        return value >= 0 && value <= 0xFFFFFF ? value : DEFAULT_PATHWAY_COLOR;
+        refresh(c);
+        return vrShellPathwayColor;
     }
 
-    static final int DEFAULT_PATHWAY_COLOR = 0x121214;
 
     static void registerObserver(Context context) {
         if (context == null || observerAttempted) return;
@@ -161,25 +174,65 @@ final class Prefs {
         if (c == null) return;
         registerObserver(c);
         if (observerAvailable && cacheValid) return;
-        // User-selected defaults: hide the selected dock items.
-        hideProfile = read(c, Keys.HIDE_PROFILE, 1) == 1;
-        hideCallBar = read(c, Keys.HIDE_CALLBAR, 1) == 1;
-        // Default is on: the remap is the point of this build.
-        libraryRemap = read(c, Keys.LIBRARY_REMAP, 1) == 1;
-        batteryPercent = read(c, Keys.BATTERY_PERCENT, 1) == 1;
-        hideBatteryIcon = read(c, Keys.HIDE_BATTERY_ICON) == 1;
-        hideNotifications = read(c, Keys.HIDE_NOTIFICATIONS) == 1;
-        hideNotificationBadge = read(c, Keys.HIDE_NOTIFICATION_BADGE, 1) == 1;
-        hidePassthrough = read(c, Keys.HIDE_PASSTHROUGH, 1) == 1;
-        // Default on to preserve the transparent pause-card appearance of 1.3.13.
-        transparentDestinationCard = read(c, Keys.TRANSPARENT_DESTINATION_CARD, 1) == 1;
-        int inset = read(c, Keys.DOCK_INSET, 10);
-        dockInset = inset;
-        dockPinLimit = read(c, Keys.DOCK_PIN_LIMIT, 10);
-        int layoutMode = read(c, Keys.DOCK_LAYOUT_MODE, 0);
-        dockLayoutMode = layoutMode;
-        dockLengthExtra = read(c, Keys.DOCK_LENGTH, 0);
-        showLauncherInDock = read(c, Keys.SHOW_LAUNCHER_IN_DOCK, 0) == 1;
+
+        // Android owns Settings.System access. Rust owns defaults, flag semantics,
+        // colour validation and numeric bounds in one snapshot call.
+        int[] raw = {
+                readRaw(c, Keys.HIDE_PROFILE),
+                readRaw(c, Keys.HIDE_CALLBAR),
+                readRaw(c, Keys.LIBRARY_REMAP),
+                readRaw(c, Keys.BATTERY_PERCENT),
+                readRaw(c, Keys.HIDE_BATTERY_ICON),
+                readRaw(c, Keys.HIDE_NOTIFICATIONS),
+                readRaw(c, Keys.HIDE_NOTIFICATION_BADGE),
+                readRaw(c, Keys.HIDE_PASSTHROUGH),
+                readRaw(c, Keys.TRANSPARENT_DESTINATION_CARD),
+                readRaw(c, Keys.DOCK_INSET),
+                readRaw(c, Keys.DOCK_PIN_LIMIT),
+                readRaw(c, Keys.DOCK_LAYOUT_MODE),
+                readRaw(c, Keys.DOCK_LENGTH),
+                readRaw(c, Keys.SHOW_LAUNCHER_IN_DOCK),
+                readRaw(c, Keys.VRSHELL_ANIMATION_ENABLED),
+                readRaw(c, Keys.VRSHELL_SNOWFLAKES_DISABLED),
+                readRaw(c, Keys.VRSHELL_TOP_CLOUDS_DISABLED),
+                readRaw(c, Keys.VRSHELL_WIND_DISABLED),
+                readRaw(c, Keys.VRSHELL_PATHWAY_COLOR)
+        };
+        final int[] values;
+        try {
+            values = NativeSettings.nativeNormalizeSettings(raw);
+        } catch (Throwable error) {
+            de.robv.android.xposed.XposedBridge.log(
+                    "HideQuestBloat: Rust settings snapshot failed: " + error);
+            cacheValid = observerAvailable;
+            return;
+        }
+        if (values == null || values.length != 19) {
+            de.robv.android.xposed.XposedBridge.log(
+                    "HideQuestBloat: Rust settings snapshot returned an invalid result");
+            cacheValid = observerAvailable;
+            return;
+        }
+
+        hideProfile = values[0] == 1;
+        hideCallBar = values[1] == 1;
+        libraryRemap = values[2] == 1;
+        batteryPercent = values[3] == 1;
+        hideBatteryIcon = values[4] == 1;
+        hideNotifications = values[5] == 1;
+        hideNotificationBadge = values[6] == 1;
+        hidePassthrough = values[7] == 1;
+        transparentDestinationCard = values[8] == 1;
+        dockInset = values[9];
+        dockPinLimit = values[10];
+        dockLayoutMode = values[11];
+        dockLengthExtra = values[12];
+        showLauncherInDock = values[13] == 1;
+        vrShellAnimationEnabled = values[14] == 1;
+        vrShellSnowflakesDisabled = values[15] == 1;
+        vrShellTopCloudsDisabled = values[16] == 1;
+        vrShellWindDisabled = values[17] == 1;
+        vrShellPathwayColor = values[18];
         cacheValid = observerAvailable;
     }
 
@@ -188,15 +241,21 @@ final class Prefs {
     }
 
     static int read(Context c, String key, int def) {
+        int value = readRaw(c, key);
+        return value == Integer.MIN_VALUE ? def : value;
+    }
+
+    private static int readRaw(Context c, String key) {
+        if (c == null || key == null) return Integer.MIN_VALUE;
         try {
             String value = Settings.System.getString(c.getContentResolver(), key);
-            if (value == null && key != null && key.startsWith("hqb_")) {
+            if (value == null && key.startsWith("hqb_")) {
                 value = Settings.System.getString(c.getContentResolver(),
                         "questalpha_" + key.substring(4));
             }
-            return value == null ? def : Integer.parseInt(value);
-        } catch (Throwable t) {
-            return def;
+            return value == null ? Integer.MIN_VALUE : Integer.parseInt(value);
+        } catch (Throwable ignored) {
+            return Integer.MIN_VALUE;
         }
     }
 }

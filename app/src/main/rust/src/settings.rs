@@ -1,4 +1,83 @@
-//! Pure settings parsing and normalization shared by the Android UI and SystemUX hooks.
+//! Rust-owned settings policy. Android only reads/writes Settings.System and passes one snapshot.
+
+pub const SETTINGS_COUNT: usize = 19;
+const MISSING_SETTING: i32 = i32::MIN;
+const DEFAULT_PATHWAY_COLOR: i32 = 0x0012_1214;
+
+#[inline]
+fn setting(values: &[i32], index: usize, default: i32) -> i32 {
+    values.get(index).copied()
+        .filter(|value| *value != MISSING_SETTING)
+        .unwrap_or(default)
+}
+
+#[inline]
+fn enabled(value: i32) -> i32 {
+    if value == 1 { 1 } else { 0 }
+}
+
+#[inline]
+fn clamp_dock_inset(value: i32) -> i32 { value.clamp(0, 40) }
+
+#[inline]
+fn normalize_dock_layout_mode(value: i32) -> i32 {
+    if value == 1 { 1 } else { 0 }
+}
+
+#[inline]
+fn clamp_dock_pin_limit(value: i32) -> i32 { value.clamp(3, 10) }
+
+#[inline]
+fn clamp_dock_length(value: i32) -> i32 { value.clamp(-100, 200) }
+
+/// Match Java Math.round(float) followed by 25 px quantization and slider bounds.
+#[inline]
+fn normalize_dock_length_slider(value: i32) -> i32 {
+    let scaled = value as f32 / 25.0;
+    let rounded = (scaled + 0.5).floor();
+    let rounded = if rounded >= i32::MAX as f32 {
+        i32::MAX
+    } else if rounded <= i32::MIN as f32 {
+        i32::MIN
+    } else {
+        rounded as i32
+    };
+    clamp_dock_length(rounded.wrapping_mul(25))
+}
+
+/// Normalize the complete process-local Settings.System snapshot in one JNI crossing.
+///
+/// Input/output order:
+/// 0 hide profile, 1 hide call bar, 2 Library remap, 3 battery percent,
+/// 4 hide battery icon, 5 hide notifications, 6 hide notification badge,
+/// 7 hide passthrough, 8 transparent destination card, 9 dock inset,
+/// 10 pinned limit, 11 dock layout mode, 12 dock length, 13 show launcher,
+/// 14 transition animation, 15 disable snowflakes, 16 disable top clouds,
+/// 17 disable wind, 18 transition RGB colour.
+pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
+    let colour = setting(values, 18, DEFAULT_PATHWAY_COLOR);
+    [
+        enabled(setting(values, 0, 1)),
+        enabled(setting(values, 1, 1)),
+        enabled(setting(values, 2, 1)),
+        enabled(setting(values, 3, 1)),
+        enabled(setting(values, 4, 0)),
+        enabled(setting(values, 5, 0)),
+        enabled(setting(values, 6, 1)),
+        enabled(setting(values, 7, 1)),
+        enabled(setting(values, 8, 1)),
+        clamp_dock_inset(setting(values, 9, 10)),
+        clamp_dock_pin_limit(setting(values, 10, 10)),
+        normalize_dock_layout_mode(setting(values, 11, 0)),
+        normalize_dock_length_slider(setting(values, 12, 0)),
+        enabled(setting(values, 13, 0)),
+        enabled(setting(values, 14, 1)),
+        enabled(setting(values, 15, 0)),
+        enabled(setting(values, 16, 1)),
+        enabled(setting(values, 17, 1)),
+        if (0..=0x00ff_ffff).contains(&colour) { colour } else { DEFAULT_PATHWAY_COLOR },
+    ]
+}
 
 /// Parse the same six-digit RGB forms accepted by SettingsActivity.
 pub fn parse_colour(input: &[u8]) -> i32 {
@@ -9,59 +88,52 @@ pub fn parse_colour(input: &[u8]) -> i32 {
     while value.last().is_some_and(|byte| *byte <= 0x20) {
         value = &value[..value.len() - 1];
     }
-    if value.first() == Some(&b'#') {
-        value = &value[1..];
-    }
+    if value.first() == Some(&b'#') { value = &value[1..]; }
     if value.len() >= 2 && value[0] == b'0' && matches!(value[1], b'x' | b'X') {
         value = &value[2..];
     }
-    if value.len() != 6 {
-        return -1;
-    }
-    let Ok(text) = core::str::from_utf8(value) else {
-        return -1;
-    };
+    if value.len() != 6 { return -1; }
+    let Ok(text) = core::str::from_utf8(value) else { return -1; };
     i32::from_str_radix(text, 16).map(|rgb| rgb & 0x00ff_ffff).unwrap_or(-1)
 }
 
 #[no_mangle]
-pub extern "C" fn hqb_clamp_dock_inset(value: i32) -> i32 {
-    value.clamp(0, 40)
-}
-
-#[no_mangle]
-pub extern "C" fn hqb_normalize_dock_layout_mode(value: i32) -> i32 {
-    if value == 1 { 1 } else { 0 }
-}
-
-#[no_mangle]
-pub extern "C" fn hqb_clamp_dock_pin_limit(value: i32) -> i32 {
-    value.clamp(3, 10)
-}
-
-#[no_mangle]
-pub extern "C" fn hqb_clamp_dock_length(value: i32) -> i32 {
-    value.clamp(-100, 200)
-}
-
-/// Match Java Math.round(float) followed by 25 px quantization and the slider bounds.
-#[no_mangle]
 pub extern "C" fn hqb_normalize_dock_length_slider(value: i32) -> i32 {
-    let scaled = value as f32 / 25.0;
-    let rounded = (scaled + 0.5).floor();
-    let rounded = if rounded >= i32::MAX as f32 {
-        i32::MAX
-    } else if rounded <= i32::MIN as f32 {
-        i32::MIN
-    } else {
-        rounded as i32
-    };
-    hqb_clamp_dock_length(rounded.wrapping_mul(25))
+    normalize_dock_length_slider(value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_snapshot_uses_the_existing_defaults() {
+        let values = normalize_settings(&[MISSING_SETTING; SETTINGS_COUNT]);
+        assert_eq!(values, [
+            1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 10, 0, 0, 0, 1, 0, 1, 1,
+            DEFAULT_PATHWAY_COLOR,
+        ]);
+    }
+
+    #[test]
+    fn settings_snapshot_normalizes_flags_and_dock_ranges() {
+        let raw = [0, 2, 0, -1, 1, 1, 0, 0, 0, 99, 1, 2, -199, 2, 0, 2, 0, -1, -1];
+        let values = normalize_settings(&raw);
+        assert_eq!(&values[..9], &[0, 0, 0, 0, 1, 1, 0, 0, 0]);
+        assert_eq!(values[9], 40);
+        assert_eq!(values[10], 3);
+        assert_eq!(values[11], 0);
+        assert_eq!(values[12], -100);
+        assert_eq!(values[13], 0);
+        assert_eq!(&values[14..18], &[0, 0, 0, 0]);
+        assert_eq!(values[18], DEFAULT_PATHWAY_COLOR);
+    }
+
+    #[test]
+    fn settings_snapshot_preserves_valid_values_and_rgb_colour() {
+        let raw = [1, 1, 1, 1, 0, 0, 1, 1, 1, 24, 8, 1, 125, 1, 1, 0, 1, 1, 0x00f5_0010];
+        assert_eq!(normalize_settings(&raw), raw);
+    }
 
     #[test]
     fn colour_parser_accepts_existing_forms_and_preserves_rgb() {
@@ -80,41 +152,12 @@ mod tests {
     }
 
     #[test]
-    fn inset_and_layout_mode_are_normalized_in_rust() {
-        assert_eq!(hqb_clamp_dock_inset(-1), 0);
-        assert_eq!(hqb_clamp_dock_inset(10), 10);
-        assert_eq!(hqb_clamp_dock_inset(99), 40);
-        assert_eq!(hqb_normalize_dock_layout_mode(0), 0);
-        assert_eq!(hqb_normalize_dock_layout_mode(1), 1);
-        assert_eq!(hqb_normalize_dock_layout_mode(2), 0);
-    }
-
-    #[test]
-    fn pin_limit_uses_the_same_three_to_ten_bounds() {
-        assert_eq!(hqb_clamp_dock_pin_limit(0), 3);
-        assert_eq!(hqb_clamp_dock_pin_limit(3), 3);
-        assert_eq!(hqb_clamp_dock_pin_limit(8), 8);
-        assert_eq!(hqb_clamp_dock_pin_limit(10), 10);
-        assert_eq!(hqb_clamp_dock_pin_limit(20), 10);
-    }
-
-    #[test]
-    fn dock_length_clamp_preserves_manual_bounds() {
-        assert_eq!(hqb_clamp_dock_length(-500), -100);
-        assert_eq!(hqb_clamp_dock_length(-175), -100);
-        assert_eq!(hqb_clamp_dock_length(-100), -100);
-        assert_eq!(hqb_clamp_dock_length(0), 0);
-        assert_eq!(hqb_clamp_dock_length(200), 200);
-        assert_eq!(hqb_clamp_dock_length(500), 200);
-    }
-
-    #[test]
     fn slider_quantization_matches_java_rounding_for_negative_midpoints() {
-        assert_eq!(hqb_normalize_dock_length_slider(-13), -25);
-        assert_eq!(hqb_normalize_dock_length_slider(-12), 0);
-        assert_eq!(hqb_normalize_dock_length_slider(12), 0);
-        assert_eq!(hqb_normalize_dock_length_slider(13), 25);
-        assert_eq!(hqb_normalize_dock_length_slider(199), 200);
-        assert_eq!(hqb_normalize_dock_length_slider(-199), -100);
+        assert_eq!(normalize_dock_length_slider(-13), -25);
+        assert_eq!(normalize_dock_length_slider(-12), 0);
+        assert_eq!(normalize_dock_length_slider(12), 0);
+        assert_eq!(normalize_dock_length_slider(13), 25);
+        assert_eq!(normalize_dock_length_slider(199), 200);
+        assert_eq!(normalize_dock_length_slider(-199), -100);
     }
 }

@@ -514,30 +514,29 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_SettingsActivity_nativePar
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClampDockInset(
-    _env: *mut JNIEnv,
+pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeNormalizeSettings(
+    env: *mut JNIEnv,
     _class: jclass,
-    value: jint,
-) -> jint {
-    crate::settings::hqb_clamp_dock_inset(value)
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeNormalizeDockLayoutMode(
-    _env: *mut JNIEnv,
-    _class: jclass,
-    value: jint,
-) -> jint {
-    crate::settings::hqb_normalize_dock_layout_mode(value)
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClampDockPinLimit(
-    _env: *mut JNIEnv,
-    _class: jclass,
-    value: jint,
-) -> jint {
-    crate::settings::hqb_clamp_dock_pin_limit(value)
+    input: jintArray,
+) -> jintArray {
+    if env.is_null() || input.is_null() {
+        return ptr::null_mut();
+    }
+    let api = unsafe { table(env) };
+    let count = unsafe { (api.GetArrayLength.unwrap())(env, input) };
+    if count != crate::settings::SETTINGS_COUNT as jint
+        || unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } {
+        return ptr::null_mut();
+    }
+    let mut raw = [0i32; crate::settings::SETTINGS_COUNT];
+    unsafe {
+        (api.GetIntArrayRegion.unwrap())(env, input, 0, count, raw.as_mut_ptr());
+    }
+    if unsafe { (api.ExceptionCheck.unwrap())(env) != 0 } {
+        return ptr::null_mut();
+    }
+    let normalized = crate::settings::normalize_settings(&raw);
+    unsafe { make_int_array(env, &normalized) }
 }
 
 #[no_mangle]
