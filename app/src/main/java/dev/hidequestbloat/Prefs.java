@@ -343,6 +343,13 @@ final class Prefs {
             if (value == null && key.startsWith("hqb_")) {
                 value = Settings.System.getString(c.getContentResolver(),
                         "questalpha_" + key.substring(4));
+                // QuestAlpha stored 0 as its old default transition colour. The
+                // current default is graphite 0x121214; treating legacy 0 as
+                // unset avoids turning the app transition black after a refresh.
+                if (value != null && Keys.VRSHELL_PATHWAY_COLOR.equals(key)
+                        && "0".equals(value.trim())) {
+                    value = null;
+                }
             }
             return value == null ? Integer.MIN_VALUE : Integer.parseInt(value);
         } catch (Throwable ignored) {
