@@ -91,6 +91,8 @@ final class DockLibraryHook {
     static native boolean nativeShouldInspectDockObject(String className, boolean isContainer);
     private static native String[] nativeScanPinDex(byte[] dex, String targetDescriptor);
 
+    static boolean nativeCoreAvailable() { return nativeCoreLoaded; }
+
     private static void loadNativeCore() {
         if (nativeCoreLoaded) return;
         synchronized (DockLibraryHook.class) {
