@@ -25,6 +25,9 @@ final class ProfileHook {
             float inset = dp * decor.getResources().getDisplayMetrics().density;
             if (Math.abs(status.getTranslationX() - inset) > .5f) status.setTranslationX(inset);
         }
+        // Hide the profile-side hit-target wrapper that can overlap the status controls.
+        hideProfileContainer(decor, pkg);
+
         View photo = find(decor, pkg, "profile_photo");
         if (photo != null) {
             View parent = photo.getParent() instanceof View ? (View) photo.getParent() : null;
@@ -38,6 +41,42 @@ final class ProfileHook {
             View view = find(decor, pkg, id);
             if (view != null) hide(view, id);
         }
+    }
+
+    private static void hideProfileContainer(View decor, String pkg) {
+        View profile = find(decor, pkg, "profile_button");
+        if (profile == null) profile = find(decor, pkg, "profile_photo");
+        if (profile == null) return;
+
+        View status = findStatus(decor, pkg);
+        View current = profile;
+        for (int depth = 0; depth < 10; depth++) {
+            android.view.ViewParent parentObject = current.getParent();
+            if (!(parentObject instanceof android.view.ViewGroup)) return;
+            android.view.ViewGroup parent = (android.view.ViewGroup) parentObject;
+
+            // Never hide an ancestor that contains the clock/notification status row.
+            if (status != null && isDescendant(status, current)) return;
+
+            // Hide only the profile-side branch at the first shared status-row ancestor.
+            if (status != null && isDescendant(status, parent)) {
+                hide(current, "profile hit-target container");
+                return;
+            }
+            if (parent == decor) return;
+            current = parent;
+        }
+    }
+
+    private static boolean isDescendant(View child, View ancestor) {
+        if (child == null || ancestor == null) return false;
+        View current = child;
+        while (current != null) {
+            if (current == ancestor) return true;
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return false;
     }
 
     private static View findStatus(View decor, String pkg) {

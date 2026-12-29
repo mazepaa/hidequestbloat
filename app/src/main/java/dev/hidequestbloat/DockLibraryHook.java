@@ -88,7 +88,6 @@ final class DockLibraryHook {
     static native boolean nativeIsLightningPackageOrChild(String packageName);
     private static native String nativeDockItemKind(String value);
     static native boolean nativeShouldInspectDockObject(String className, boolean isContainer);
-    private static native String[] nativeScanPinDex(byte[] dex, String targetDescriptor);
 
     static boolean nativeCoreAvailable() { return nativeCoreLoaded; }
 
@@ -2312,11 +2311,128 @@ private static byte[] readAll(java.io.InputStream in, int hint) throws java.io.I
 }
 
 private static void scanPinDex(byte[] dex, String targetDescriptor, java.util.List<String> out) {
-    if (dex == null || targetDescriptor == null || out == null) return;
-    String[] matches = nativeScanPinDex(dex, targetDescriptor);
-    if (matches != null) {
-        java.util.Collections.addAll(out, matches);
+    if (dex == null || dex.length < 0x70 || targetDescriptor == null || out == null) return;
+    try {
+        if (dex[0] != 'd' || dex[1] != 'e' || dex[2] != 'x' || dex[3] != '\n'
+                || dex[7] != 0) return;
+        java.nio.ByteBuffer data = java.nio.ByteBuffer.wrap(dex)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int fileSize = data.getInt(0x20);
+        if (fileSize < 0x70 || fileSize > dex.length) return;
+
+        int stringCount = data.getInt(0x38);
+        int stringOffset = data.getInt(0x3c);
+        int typeCount = data.getInt(0x40);
+        int typeOffset = data.getInt(0x44);
+        int classCount = data.getInt(0x60);
+        int classOffset = data.getInt(0x64);
+        if (!validDexTable(fileSize, stringOffset, stringCount, 4)
+                || !validDexTable(fileSize, typeOffset, typeCount, 4)
+                || !validDexTable(fileSize, classOffset, classCount, 32)) return;
+
+        byte[] wanted = targetDescriptor.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int wantedString = -1;
+        for (int i = 0; i < stringCount; i++) {
+            int valueOffset = data.getInt(stringOffset + i * 4);
+            if (pinStringEquals(data, valueOffset, wanted)) {
+                wantedString = i;
+                break;
+            }
+        }
+        if (wantedString < 0) return;
+
+        int wantedType = -1;
+        for (int i = 0; i < typeCount; i++) {
+            if (data.getInt(typeOffset + i * 4) == wantedString) {
+                wantedType = i;
+                break;
+            }
+        }
+        if (wantedType < 0 || wantedType > 0xffff) return;
+
+        for (int i = 0; i < classCount; i++) {
+            int definition = classOffset + i * 32;
+            int classType = data.getInt(definition);
+            int interfacesOffset = data.getInt(definition + 12);
+            if (interfacesOffset <= 0 || interfacesOffset > fileSize - 4) continue;
+            int interfaceCount = data.getInt(interfacesOffset);
+            if (interfaceCount < 0
+                    || !validDexTable(fileSize, interfacesOffset + 4, interfaceCount, 2)) continue;
+
+            boolean implementsTarget = false;
+            for (int j = 0; j < interfaceCount; j++) {
+                if ((data.getShort(interfacesOffset + 4 + j * 2) & 0xffff) == wantedType) {
+                    implementsTarget = true;
+                    break;
+                }
+            }
+            if (!implementsTarget || classType < 0 || classType >= typeCount) continue;
+
+            int descriptorString = data.getInt(typeOffset + classType * 4);
+            if (descriptorString < 0 || descriptorString >= stringCount) continue;
+            int descriptorOffset = data.getInt(stringOffset + descriptorString * 4);
+            String descriptor = pinReadString(data, descriptorOffset);
+            if (descriptor != null && descriptor.length() > 2
+                    && descriptor.charAt(0) == 'L' && descriptor.endsWith(";")) {
+                out.add(descriptor.substring(1, descriptor.length() - 1).replace('/', '.'));
+            }
+        }
+    } catch (Throwable t) {
+        LogGate.log(TAG + ": invalid DEX during pin-store scan: " + t);
     }
+}
+
+private static boolean validDexTable(int dataLength, int offset, int count, int entrySize) {
+    if (offset < 0 || count < 0 || entrySize <= 0) return false;
+    long end = (long) offset + (long) count * entrySize;
+    return offset <= dataLength && end <= dataLength;
+}
+
+/** DEX string_data_item lengths are ULEB128 UTF-16 lengths; descriptors are ASCII. */
+private static int pinStringLength(java.nio.ByteBuffer data, int offset) {
+    if (offset < 0 || offset >= data.limit()) return -1;
+    long value = 0;
+    int shift = 0;
+    for (int i = 0; i < 5; i++) {
+        int cursor = offset + i;
+        if (cursor >= data.limit()) return -1;
+        int part = data.get(cursor) & 0xff;
+        value |= (long) (part & 0x7f) << shift;
+        if ((part & 0x80) == 0) {
+            return value <= Integer.MAX_VALUE ? (int) value : -1;
+        }
+        shift += 7;
+    }
+    return -1;
+}
+
+private static int pinStringDataOffset(java.nio.ByteBuffer data, int offset) {
+    if (offset < 0 || offset >= data.limit()) return -1;
+    for (int i = 0; i < 5; i++) {
+        int cursor = offset + i;
+        if (cursor >= data.limit()) return -1;
+        if ((data.get(cursor) & 0x80) == 0) return cursor + 1;
+    }
+    return -1;
+}
+
+private static boolean pinStringEquals(java.nio.ByteBuffer data, int offset, byte[] wanted) {
+    int length = pinStringLength(data, offset);
+    int start = pinStringDataOffset(data, offset);
+    if (length != wanted.length || start < 0
+            || wanted.length >= data.limit() - start) return false;
+    for (byte value : wanted) if (data.get(start++) != value) return false;
+    return data.get(start) == 0;
+}
+
+private static String pinReadString(java.nio.ByteBuffer data, int offset) {
+    int length = pinStringLength(data, offset);
+    int start = pinStringDataOffset(data, offset);
+    if (length < 0 || start < 0 || length >= data.limit() - start
+            || data.get(start + length) != 0) return null;
+    byte[] value = new byte[length];
+    for (int i = 0; i < length; i++) value[i] = data.get(start + i);
+    return new String(value, java.nio.charset.StandardCharsets.UTF_8);
 }
 
 private static void findAndHookPinStore(Object binder, Object[] ctorArgs) {
@@ -2355,14 +2471,14 @@ private static void hookPinMax(Class<?> impl) {
         XC_MethodHook raise = new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 if (configuredDockLayoutMode() != 1) return;
-                Object r = param.getResult();
+                Object result = param.getResult();
                 int limit = configuredDockPinLimit();
-                if (r instanceof Integer && ((Integer) r) != limit) {
-                    // The stock service may report 20; enforce the configured ceiling.
+                // Preserve stock limits that are already higher; only lift a smaller limit.
+                if (result instanceof Integer && ((Integer) result) < limit) {
                     param.setResult(limit);
                     if (!pinLimitLogged) {
                         pinLimitLogged = true;
-                        LogGate.log(TAG + ": dock pin limit " + r + " -> " + limit);
+                        LogGate.log(TAG + ": dock pin limit " + result + " -> " + limit);
                     }
                 }
             }
@@ -2379,38 +2495,38 @@ private static void hookPinMax(Class<?> impl) {
             XC_MethodHook filter = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     if (configuredDockLayoutMode() != 1) return;
-                    Object r = param.getResult();
-                    if (!(r instanceof java.util.List)) return;
-                    java.util.List<?> list = (java.util.List<?>) r;
+                    Object result = param.getResult();
+                    if (!(result instanceof java.util.List)) return;
+                    java.util.List<?> list = (java.util.List<?>) result;
                     if (!pinListLogged && !list.isEmpty()) {
                         pinListLogged = true;
                         Object first = list.get(0);
-                        if (first == null) return;
-                        StringBuilder sb = new StringBuilder();
-                        for (Class<?> c = first.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                                try {
-                                    f.setAccessible(true);
-                                    Object v = f.get(first);
-                                    if (v instanceof String) sb.append(f.getName()).append('=').append(v).append(' ');
-                                } catch (Throwable ignored) { }
+                        if (first != null) {
+                            StringBuilder sb = new StringBuilder();
+                            for (Class<?> c = first.getClass(); c != null && c != Object.class;
+                                    c = c.getSuperclass()) {
+                                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                                    try {
+                                        f.setAccessible(true);
+                                        Object value = f.get(first);
+                                        if (value instanceof String) {
+                                            sb.append(f.getName()).append('=').append(value).append(' ');
+                                        }
+                                    } catch (Throwable ignored) { }
+                                }
                             }
+                            LogGate.log(TAG + ": pin item " + first.getClass().getName()
+                                    + " " + sb + "| " + first);
                         }
-                        LogGate.log(TAG + ": pin item " + first.getClass().getName()
-                                + " " + sb + "| " + first);
                     }
-                    int limit = configuredDockPinLimit();
-                    java.util.ArrayList<Object> visible = new java.util.ArrayList<>(
-                            Math.min(list.size(), limit));
+
+                    // Filter hidden packages in a detached snapshot. Never truncate or mutate
+                    // the backing pin store: the stock add/remove flow owns that state.
+                    java.util.ArrayList<Object> visible = new java.util.ArrayList<>(list.size());
                     for (Object item : list) {
-                        if (visible.size() >= limit || isHiddenPin(item)) continue;
-                        visible.add(item);
+                        if (!isHiddenPin(item)) visible.add(item);
                     }
-                    if (visible.size() != list.size()) {
-                        // The returned ArrayList may be backed by the pin store. Cap only this
-                        // snapshot; never delete saved pins as a side effect of reading it.
-                        param.setResult(visible);
-                    }
+                    if (visible.size() != list.size()) param.setResult(visible);
                     dockPinnedCount = visible.size();
                     LogGate.log(TAG + ": pin store visible entries=" + dockPinnedCount
                             + " configured limit=" + configuredDockPinLimit());
