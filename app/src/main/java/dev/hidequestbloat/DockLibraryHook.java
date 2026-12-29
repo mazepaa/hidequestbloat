@@ -921,12 +921,12 @@ private static void refreshDockSettings() {
     }
 }
 
-private static int configuredDockLayoutMode() {
+static int configuredDockLayoutMode() {
     int cached = cachedDockLayoutMode;
     if (cached >= 0) return cached;
     Context context = systemContext;
     if (context != null) {
-        cached = Prefs.dockLayoutMode(context);
+        cached = NativeSettings.nativeNormalizeDockLayoutMode(Prefs.dockLayoutMode(context));
         cachedDockLayoutMode = cached;
         return cached;
     }
