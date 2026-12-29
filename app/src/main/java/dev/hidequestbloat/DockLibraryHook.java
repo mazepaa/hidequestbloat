@@ -42,6 +42,12 @@ final class DockLibraryHook {
             new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile String lastDockPolicyLog = "";
     private static volatile String lastFilteredPinnedJson = "";
+    // Keep the last complete app-bearing model through Horizon's transient empty updates.
+    // Weak keys follow the lifetime of the owning ViewModel/data-source; no polling or timers.
+    private static final Map<Object, List<Object>> LAST_VALID_VIEW_MODEL_ITEMS =
+            Collections.synchronizedMap(new WeakHashMap<Object, List<Object>>());
+    private static final Map<Object, List<Object>> LAST_VALID_DATA_SOURCE_ITEMS =
+            Collections.synchronizedMap(new WeakHashMap<Object, List<Object>>());
     private static final java.util.Map<Object, java.lang.ref.WeakReference<ViewGroup>> DOCK_ADAPTER_VIEWS =
             java.util.Collections.synchronizedMap(
                     new java.util.WeakHashMap<Object, java.lang.ref.WeakReference<ViewGroup>>());
@@ -456,6 +462,20 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     java.util.List<?> source = (java.util.List<?>) result;
                     int layoutMode = configuredDockLayoutMode();
                     int recentLimit = MAX_RECENT_APPS;
+                    if (layoutMode == 1 && source.isEmpty()) {
+                        List<Object> previous;
+                        synchronized (LAST_VALID_VIEW_MODEL_ITEMS) {
+                            previous = LAST_VALID_VIEW_MODEL_ITEMS.get(param.thisObject);
+                        }
+                        if (previous != null && !previous.isEmpty()) {
+                            param.setResult(new ArrayList<>(previous));
+                            String message = TAG + ": transient empty A0V result; last valid dock model restored"
+                                    + " items=" + previous.size();
+                            String old = DOCK_FILTER_LOG_STATES.put("view-model-empty-restore", message);
+                            if (!message.equals(old)) LogGate.log(message);
+                        }
+                        return;
+                    }
                     java.util.List<?> pinnedForLog = java.util.Collections.emptyList();
                     java.util.List<?> recentForLog = java.util.Collections.emptyList();
                     Object modelDivider = null;
@@ -694,6 +714,12 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         }
                     }
                     if (changed) param.setResult(ordered);
+                    if (containsVisibleDockApp(ordered)) {
+                        synchronized (LAST_VALID_VIEW_MODEL_ITEMS) {
+                            LAST_VALID_VIEW_MODEL_ITEMS.put(param.thisObject,
+                                    new ArrayList<Object>(ordered));
+                        }
+                    }
 
                     String policy = TAG + ": Rust Dock policy source=" + source.size()
                             + " model=" + working.size() + " pinned=" + dockPinnedCount
@@ -725,6 +751,17 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
     }
 }
 
+/** True when a list contains at least one app that is not hidden by HQB policy. */
+private static boolean containsVisibleDockApp(List<?> items) {
+    if (items == null) return false;
+    for (Object item : items) {
+        String packageName = dynamicAdapterItemPackage(item);
+        if (packageName != null && !packageName.isEmpty()
+                && !nativeIsHiddenPackage(packageName)) return true;
+    }
+    return false;
+}
+
 /** True when the plan keeps no app although at least one non-hidden app was offered. */
 private static boolean planDropsAllApps(String[] packages, String[] kinds, int[] plan) {
     boolean[] keep = nativeFilterPackages(packages);
@@ -752,6 +789,20 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
             return;
         }
         java.util.List<?> source = (java.util.List<?>) value;
+        if (source.isEmpty()) {
+            List<Object> previous;
+            synchronized (LAST_VALID_DATA_SOURCE_ITEMS) {
+                previous = LAST_VALID_DATA_SOURCE_ITEMS.get(owner);
+            }
+            if (previous != null && !previous.isEmpty()) {
+                setObjectFieldCompat(owner, fieldName, new java.util.ArrayList<Object>(previous));
+                String message = TAG + ": transient empty " + label
+                        + " list; last valid dock items restored=" + previous.size();
+                String old = DOCK_FILTER_LOG_STATES.put(label + "-empty-restore", message);
+                if (!message.equals(old)) LogGate.log(message);
+                return;
+            }
+        }
         String[] packages = new String[source.size()];
         String[] kinds = new String[source.size()];
         boolean hasDivider = false;
@@ -787,7 +838,12 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
         }
         int removed = source.size() - filtered.size();
         if (removed > 0) setObjectFieldCompat(owner, fieldName, filtered);
-        String message = TAG + ": Rust DynamicAppsContentAdapter "
+        if (containsVisibleDockApp(filtered)) {
+            synchronized (LAST_VALID_DATA_SOURCE_ITEMS) {
+                LAST_VALID_DATA_SOURCE_ITEMS.put(owner, new java.util.ArrayList<Object>(filtered));
+            }
+        }
+        String message = TAG + ": Rust DynamicAppsContentAdapter 
                 + ("adapter".equals(label) ? "" : label + " ")
                 + "items=" + source.size() + " hiddenRemoved=" + removed
                 + " plannedRecent=" + (label.startsWith("data source")
@@ -2113,8 +2169,6 @@ private static boolean launcherAllowedInDock() {
 
 private static volatile Class<?> pinStoreIface;
 private static volatile String pinMaxMethod;
-private static volatile String pinListMethod;
-private static volatile boolean pinListLogged;
 private static volatile boolean pinStoreHooked;
 private static volatile boolean pinLimitLogged;
 // Counts are captured from the actual SystemUX pin store and recent-app model.
@@ -2144,7 +2198,6 @@ private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
             int ints = 0;
             boolean hasList = false;
             String intName = null;
-            String listName = null;
             for (java.lang.reflect.Method m : t.getDeclaredMethods()) {
                 if (m.getParameterTypes().length != 0) continue;
                 if (m.getReturnType() == int.class) {
@@ -2153,13 +2206,11 @@ private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
                 }
                 if (m.getReturnType() == java.util.ArrayList.class) {
                     hasList = true;
-                    listName = m.getName();
                 }
             }
             if (ints == 1 && hasList) {
                 iface = t;
                 maxMethod = intName;
-                pinListMethod = listName;
                 break;
             }
         }
@@ -2510,48 +2561,10 @@ private static void hookPinMax(Class<?> impl) {
         }
         if (hooked == 0) throw new NoSuchMethodException(pinMaxMethod);
 
-        if (pinListMethod != null) {
-            XC_MethodHook filter = new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam param) {
-                    Object result = param.getResult();
-                    if (!(result instanceof java.util.List)) return;
-                    java.util.List<?> list = (java.util.List<?>) result;
-                    if (!pinListLogged && !list.isEmpty()) {
-                        pinListLogged = true;
-                        Object first = list.get(0);
-                        if (first != null) {
-                            StringBuilder sb = new StringBuilder();
-                            for (Class<?> c = first.getClass(); c != null && c != Object.class;
-                                    c = c.getSuperclass()) {
-                                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                                    try {
-                                        f.setAccessible(true);
-                                        Object value = f.get(first);
-                                        if (value instanceof String) {
-                                            sb.append(f.getName()).append('=').append(value).append(' ');
-                                        }
-                                    } catch (Throwable ignored) { }
-                                }
-                            }
-                            LogGate.log(TAG + ": pin item " + first.getClass().getName()
-                                    + " " + sb + "| " + first);
-                        }
-                    }
-
-                    // Edit the store's own list: callers add and remove pins on this object,
-                    // so a detached copy would silently drop a new pin.
-                    for (java.util.Iterator<?> it = list.iterator(); it.hasNext(); ) {
-                        if (isHiddenPin(it.next())) it.remove();
-                    }
-                    dockPinnedCount = list.size();
-                    LogGate.log(TAG + ": pin store visible entries=" + dockPinnedCount
-                            + " configured limit=" + configuredDockPinLimit());
-                }
-            };
-            for (Class<?> c = impl; c != null && c != Object.class; c = c.getSuperclass()) {
-                XposedBridge.hookAllMethods(c, pinListMethod, filter);
-            }
-        }
+        // Do not mutate or replace the pin store's returned list. SystemUX may use it
+        // as a live backing list or as the working copy for add/remove transactions.
+        // Hidden packages are filtered only at the dock model boundary above.
+        LogGate.log(TAG + ": pin store list left untouched; dock-only filtering remains active");
 
         pinStoreHooked = true;
         LogGate.log(TAG + ": pin max hooked on " + impl.getName());
