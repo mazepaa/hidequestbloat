@@ -332,40 +332,63 @@ private static final java.util.concurrent.ConcurrentHashMap<Class<?>, RecentAppW
         RECENT_APP_WRAPPER_FACTORIES = new java.util.concurrent.ConcurrentHashMap<>();
 
 /**
- * SystemUX 206's recent queue contains raw App records, while RecyclerView requires X.0h2
- * Dock wrappers. The wrapper's real constructor is (ClickEvent, App, ItemKind, Source, int);
- * reuse the non-app-specific metadata from an existing APP wrapper and let that constructor
- * rebuild BarItemData/AppPanelData around the new App. Constructor and field types are resolved
- * once from the loaded SystemUX classes, not guessed from package names.
+ * SystemUX 206 stores overflow recents as raw App records. Build the Dock wrapper using
+ * the same model metadata path as SystemUX's own X.0ny.A01(BarItemData): ClickEvent.A0B,
+ * ItemKind.APP, the per-package source from the app model, and the stock item type.
+ * This does not depend on a currently visible APP wrapper being available as a template.
  */
 private static final class RecentAppWrapperFactory {
     final java.lang.reflect.Field app;
-    final java.lang.reflect.Field clickEvent;
-    final java.lang.reflect.Field kind;
-    final java.lang.reflect.Field source;
-    final java.lang.reflect.Field itemType;
     final java.lang.reflect.Constructor<?> constructor;
+    final java.lang.reflect.Field appModel;
+    final java.lang.reflect.Method sourceForPackage;
+    final java.lang.reflect.Field sourceValue;
+    final Object clickEventValue;
+    final Object appKindValue;
+    final java.lang.reflect.Method itemTypeValue;
 
     RecentAppWrapperFactory(Class<?> type) throws ReflectiveOperationException {
         app = requiredDockField(type, "A02");
-        clickEvent = requiredDockField(type, "A04");
-        kind = requiredDockField(type, "A08");
-        source = requiredDockField(type, "A07");
-        itemType = requiredDockField(type, "A00");
+        java.lang.reflect.Field clickEvent = requiredDockField(type, "A04");
+        java.lang.reflect.Field kind = requiredDockField(type, "A08");
+        java.lang.reflect.Field source = requiredDockField(type, "A07");
+        java.lang.reflect.Field itemType = requiredDockField(type, "A00");
         if (itemType.getType() != int.class) {
             throw new NoSuchFieldException(type.getName() + ".A00 is not int");
         }
         constructor = type.getDeclaredConstructor(clickEvent.getType(), app.getType(),
                 kind.getType(), source.getType(), int.class);
         constructor.setAccessible(true);
+
+        ClassLoader cl = type.getClassLoader();
+        Class<?> appModelType = Class.forName("X.0p2", false, cl);
+        appModel = requiredDockField(Class.forName("X.0nw", false, cl), "A0K");
+        sourceForPackage = appModelType.getDeclaredMethod("A02", String.class);
+        sourceForPackage.setAccessible(true);
+        sourceValue = requiredDockField(Class.forName("X.0gf", false, cl), "A04");
+        java.lang.reflect.Field clickEventField = requiredDockField(clickEvent.getType(), "A0B");
+        clickEventValue = clickEventField.get(null);
+        java.lang.reflect.Field appKindField = requiredDockField(kind.getType(), "A02");
+        appKindValue = appKindField.get(null);
+        Class<?> itemTypeClass = Class.forName("X.001", false, cl);
+        itemTypeValue = itemTypeClass.getDeclaredMethod("A03");
+        itemTypeValue.setAccessible(true);
     }
 
-    Object create(Object template, Object appRecord) throws ReflectiveOperationException {
-        if (template == null || appRecord == null || !app.getType().isInstance(appRecord)) {
-            return null;
-        }
-        return constructor.newInstance(clickEvent.get(template), appRecord,
-                kind.get(template), source.get(template), itemType.getInt(template));
+    Object create(Object viewModel, Object appRecord, String packageName)
+            throws ReflectiveOperationException {
+        if (viewModel == null || appRecord == null || packageName == null
+                || !app.getType().isInstance(appRecord)) return null;
+        Object resolver = appModel.get(viewModel);
+        if (resolver == null) return null;
+        Object sourceRecord = sourceForPackage.invoke(resolver, packageName);
+        if (sourceRecord == null) return null;
+        Object source = sourceValue.get(sourceRecord);
+        if (source == null) return null;
+        Object itemType = itemTypeValue.invoke(null);
+        if (!(itemType instanceof Integer)) return null;
+        return constructor.newInstance(clickEventValue, appRecord, appKindValue,
+                source, ((Integer) itemType).intValue());
     }
 }
 
@@ -382,20 +405,6 @@ private static java.lang.reflect.Field requiredDockField(Class<?> type, String n
     throw new NoSuchFieldException(type.getName() + "." + name);
 }
 
-private static Object findRecentWrapperTemplate(java.util.List<?> pinned,
-        java.util.List<?> recent) {
-    for (java.util.List<?> items : new java.util.List<?>[]{recent, pinned}) {
-        for (Object item : items) {
-            if (item == null || !"APP".equals(dockItemKind(item))) continue;
-            try {
-                RecentAppWrapperFactory factory = recentWrapperFactory(item.getClass());
-                if (factory.app.get(item) != null) return item;
-            } catch (Throwable ignored) { }
-        }
-    }
-    return null;
-}
-
 private static RecentAppWrapperFactory recentWrapperFactory(Class<?> type)
         throws ReflectiveOperationException {
     RecentAppWrapperFactory factory = RECENT_APP_WRAPPER_FACTORIES.get(type);
@@ -405,16 +414,15 @@ private static RecentAppWrapperFactory recentWrapperFactory(Class<?> type)
     return previous == null ? resolved : previous;
 }
 
-private static Object createRecentDockItem(Object appRecord, Object template) {
-    if (appRecord == null || template == null) return null;
+private static Object createRecentDockItem(Object viewModel, Object appRecord, String packageName) {
+    if (viewModel == null || appRecord == null || packageName == null) return null;
     try {
-        RecentAppWrapperFactory factory = recentWrapperFactory(template.getClass());
-        Object wrapped = factory.create(template, appRecord);
+        Class<?> wrapperType = Class.forName("X.0h2", false, viewModel.getClass().getClassLoader());
+        RecentAppWrapperFactory factory = recentWrapperFactory(wrapperType);
+        Object wrapped = factory.create(viewModel, appRecord, packageName);
         if (wrapped == null || !"APP".equals(dockItemKind(wrapped))) return null;
-        String expectedPackage = DockItemMatcher.packageName(appRecord);
         String wrappedPackage = dynamicAdapterItemPackage(wrapped);
-        return expectedPackage != null && expectedPackage.equals(wrappedPackage)
-                ? wrapped : null;
+        return packageName.equals(wrappedPackage) ? wrapped : null;
     } catch (Throwable error) {
         String message = TAG + ": recent App wrapper creation unavailable: " + error;
         String previous = DOCK_FILTER_LOG_STATES.put("recent-wrapper-error", message);
@@ -422,7 +430,6 @@ private static Object createRecentDockItem(Object appRecord, Object template) {
         return null;
     }
 }
-
 
 /** Calls A09() on the view model's data model, resolving the method once (also on a superclass). */
 private static Object invokeRecentSnapshot(Object viewModel) throws Throwable {
