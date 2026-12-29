@@ -1404,6 +1404,19 @@ mod tests {
     }
 
     #[test]
+    fn recent_limit_keeps_five_recent_apps_when_five_are_available() {
+        let packages = views(&[
+            b"pinned", b"", b"r1", b"r2", b"r3", b"r4", b"r5", b"",
+        ]);
+        let kinds = views(&[
+            b"APP", b"DIVIDER", b"APP", b"APP", b"APP", b"APP", b"APP", b"LIBRARY",
+        ]);
+        let (pinned, recent, order) = build_dock_plan(&packages, &kinds, 1, 10, 5);
+        assert_eq!((pinned, recent), (1, 5));
+        assert_eq!(order, vec![0, 1, 2, 3, 4, 5, 6, 7]);
+    }
+
+    #[test]
     fn expanded_dock_plan_drops_untyped_empty_records_and_empty_divider() {
         let packages = views(&[b"pinned", b"", b"", b""]);
         let kinds = views(&[b"APP", b"DIVIDER", b"UNKNOWN", b"LIBRARY"]);

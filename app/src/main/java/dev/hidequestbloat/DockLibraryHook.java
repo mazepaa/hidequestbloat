@@ -659,6 +659,10 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         return;
                     }
 
+                    if (planDropsAllApps(packages, kinds, plan)) {
+                        LogGate.log(TAG + ": Rust Dock planner removed every app; source kept");
+                        return;
+                    }
                     int keptCount = plan[2];
                     dockPinnedCount = plan[0];
                     dockRecentCount = plan[1];
@@ -722,6 +726,22 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
     }
 }
 
+/** True when the plan keeps no app although at least one non-hidden app was offered. */
+private static boolean planDropsAllApps(String[] packages, String[] kinds, int[] plan) {
+    boolean[] keep = nativeFilterPackages(packages);
+    if (keep == null || keep.length != packages.length) return false;
+    boolean offered = false;
+    for (int i = 0; i < packages.length; i++) {
+        if (keep[i] && "APP".equals(kinds[i])) { offered = true; break; }
+    }
+    if (!offered) return false;
+    for (int i = 0; i < plan[2]; i++) {
+        int index = plan[i + 3];
+        if (index >= 0 && index < kinds.length && "APP".equals(kinds[index])) return false;
+    }
+    return true;
+}
+
 private static void filterDynamicAppsListField(Object owner, String fieldName, String label) {
     if (owner == null) return;
     try {
@@ -753,6 +773,7 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
             int[] plan = nativePlanDockItems(packages, kinds, 1, configuredDockPinLimit(), MAX_RECENT_APPS);
             if (plan == null || plan.length < 3 || plan[2] < 0
                     || plan[2] > source.size() || plan.length != plan[2] + 3) return;
+            if (planDropsAllApps(packages, kinds, plan)) return;
             for (int i = 0; i < plan[2]; i++) {
                 int index = plan[i + 3];
                 if (index < 0 || index >= source.size()) return;
@@ -2470,7 +2491,6 @@ private static void hookPinMax(Class<?> impl) {
     try {
         XC_MethodHook raise = new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
-                if (configuredDockLayoutMode() != 1) return;
                 Object result = param.getResult();
                 int limit = configuredDockPinLimit();
                 // Preserve stock limits that are already higher; only lift a smaller limit.
@@ -2494,7 +2514,6 @@ private static void hookPinMax(Class<?> impl) {
         if (pinListMethod != null) {
             XC_MethodHook filter = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
-                    if (configuredDockLayoutMode() != 1) return;
                     Object result = param.getResult();
                     if (!(result instanceof java.util.List)) return;
                     java.util.List<?> list = (java.util.List<?>) result;
@@ -2520,14 +2539,12 @@ private static void hookPinMax(Class<?> impl) {
                         }
                     }
 
-                    // Filter hidden packages in a detached snapshot. Never truncate or mutate
-                    // the backing pin store: the stock add/remove flow owns that state.
-                    java.util.ArrayList<Object> visible = new java.util.ArrayList<>(list.size());
-                    for (Object item : list) {
-                        if (!isHiddenPin(item)) visible.add(item);
+                    // Edit the store's own list: callers add and remove pins on this object,
+                    // so a detached copy would silently drop a new pin.
+                    for (java.util.Iterator<?> it = list.iterator(); it.hasNext(); ) {
+                        if (isHiddenPin(it.next())) it.remove();
                     }
-                    if (visible.size() != list.size()) param.setResult(visible);
-                    dockPinnedCount = visible.size();
+                    dockPinnedCount = list.size();
                     LogGate.log(TAG + ": pin store visible entries=" + dockPinnedCount
                             + " configured limit=" + configuredDockPinLimit());
                 }
