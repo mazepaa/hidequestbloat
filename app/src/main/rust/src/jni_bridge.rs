@@ -421,6 +421,7 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativePlan
     package_names: jobjectArray,
     item_kind_names: jobjectArray,
     layout_mode: jint,
+    pinned_limit: jint,
     recent_limit: jint,
 ) -> jintArray {
     let mut package_strings = JavaStringArray::new(env);
@@ -439,7 +440,7 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_DockLibraryHook_nativePlan
     let status = unsafe {
         hqb_plan_dock_items(
             packages.as_ptr(), kinds.as_ptr(), packages.len(), u8::from(layout_mode == 1),
-            recent_limit.max(0) as u32, plan.as_mut_ptr(),
+            pinned_limit.max(0) as u32, recent_limit.max(0) as u32, plan.as_mut_ptr(),
         )
     };
     if status != 0 || plan[2] < 0 || plan[2] as usize > packages.len() {
@@ -519,6 +520,15 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClamp
     value: jint,
 ) -> jint {
     crate::settings::hqb_clamp_dock_pin_limit(value)
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeClampDockRecentLimit(
+    _env: *mut JNIEnv,
+    _class: jclass,
+    value: jint,
+) -> jint {
+    crate::settings::hqb_clamp_dock_recent_limit(value)
 }
 
 #[no_mangle]
