@@ -955,7 +955,7 @@ private static int configuredDockLengthExtra() {
     if (!dockLengthLoaded) {
         Context context = systemContext;
         if (context != null) {
-            cachedDockLengthExtra = NativeSettings.nativeClampDockLength(
+            cachedDockLengthExtra = NativeSettings.nativeNormalizeDockLengthSlider(
                     Prefs.dockLengthExtra(context));
             dockLengthLoaded = true;
         }
