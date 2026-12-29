@@ -855,7 +855,7 @@ pub extern "C" fn hqb_compute_dock_layout(
     const GAP: i64 = 24;
     const NEGATIVE_COMPRESSION_MAX: i64 = 2 * GAP;
     let extra = if slider_extra < 0 {
-        slider_extra.saturating_mul(NEGATIVE_COMPRESSION_MAX) / 200
+        slider_extra.saturating_mul(NEGATIVE_COMPRESSION_MAX) / 100
     } else {
         slider_extra
     };
@@ -1081,7 +1081,7 @@ mod tests {
         assert_eq!(wider.panel_width, 1328);
         assert_eq!(wider.strip_shift, 144);
         assert_eq!(wider.library_shift, 144);
-        let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -200, 10, 5, 80, 0, 3600);
+        let narrower = hqb_compute_dock_layout(64, 15, 0, 100, -50, 10, 5, 80, 0, 3600);
         // The negative range compresses both 24 px side gaps to zero without crossing the clock.
         assert_eq!(narrower.panel_width, 1080);
         assert_eq!(narrower.strip_shift, 20);
@@ -1098,7 +1098,7 @@ mod tests {
         let inset_app_start = (inset.panel_width - inset.content_width) - inset.strip_shift;
         assert_eq!(inset_app_start, 144);
         assert_eq!(inset.panel_width - (inset_app_start + 880 + inset.library_shift + 80), 20);
-        let compact_inset = hqb_compute_dock_layout(64, 15, 0, 100, -200, 10, 5, 80, 20, 3600);
+        let compact_inset = hqb_compute_dock_layout(64, 15, 0, 100, -100, 10, 5, 80, 20, 3600);
         assert_eq!(compact_inset.panel_width, 1120);
         assert_eq!(compact_inset.strip_shift, 40);
         assert_eq!(compact_inset.library_shift, 20);
