@@ -94,9 +94,8 @@ public class SettingsActivity extends Activity {
     private void updateModuleStatus() {
         if (moduleStatus == null) return;
         if (moduleActiveInSystemUx()) {
-            moduleStatus.setText(t("Модуль активен в System UX.",
-                    "Module is active in System UX."));
-            moduleStatus.setTextColor(0xFF9CCC65);
+            moduleStatus.setText(t("Модуль применён.", "Module applied."));
+            moduleStatus.setTextColor(0xFF64FF64);
         } else {
             moduleStatus.setText(t(
                     "Модуль не активен в System UX. Включи HideQuestBloat в Vector Manager "
@@ -745,6 +744,7 @@ public class SettingsActivity extends Activity {
                                 if (moduleActiveInSystemUx()) {
                                     status.setText(t("Настройки применены.",
                                             "Settings applied."));
+                                    status.setTextColor(0xFF64FF64);
                                 } else {
                                     status.setText(t(
                                             "VrShell и System UX перезапущены, но модуль не активен "
