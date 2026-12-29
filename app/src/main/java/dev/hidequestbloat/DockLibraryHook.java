@@ -125,6 +125,8 @@ final class DockLibraryHook {
             installPinLimit(lpparam);
             installDynamicPinFilter(lpparam.classLoader);
             installDockHistoryFilter(lpparam.classLoader);
+            installDynamicAppsAdapterFilter(lpparam.classLoader);
+            installDynamicAppsDataSourceFilter(lpparam.classLoader);
             installDynamicAppsViewModelFilter(lpparam.classLoader);
             installAdaptiveDockWidth(lpparam.classLoader);
             LogGate.log("DockLibraryHook installed");
