@@ -88,6 +88,8 @@ public final class QuestHooks {
     private static final int TAG_DOCK_LIBRARY_SLOT_TRANSLATION_Z = 0x7ffa0214;
     private static final int TAG_DOCK_APPS_CLIP_CHILDREN = 0x7ffa0215;
     private static final int TAG_DOCK_APPS_CLIP_PADDING = 0x7ffa0216;
+    private static final int TAG_DOCK_LIBRARY_TRANSLATION = 0x7ffa0217;
+    private static final int TAG_DOCK_LIBRARY_TRANSLATION_Z = 0x7ffa0218;
     // A module classloader may be shared across more than one target package. Track each
     // package independently so loading VrShell cannot suppress SystemUX hook installation.
     private static final java.util.Set<String> INSTALLED_PACKAGES =
@@ -732,13 +734,13 @@ public final class QuestHooks {
         group.setTag(TAG_DOCK_APPS_CLIP_PADDING, null);
     }
 
-    private static void restoreDockLibrarySlot(View slot) {
-        if (slot == null) return;
-        restoreDockTranslation(slot, TAG_DOCK_LIBRARY_SLOT_TRANSLATION);
-        Object originalZ = slot.getTag(TAG_DOCK_LIBRARY_SLOT_TRANSLATION_Z);
+    private static void restoreDockLibraryTarget(View target, int translationTag, int zTag) {
+        if (target == null) return;
+        restoreDockTranslation(target, translationTag);
+        Object originalZ = target.getTag(zTag);
         if (originalZ instanceof Float) {
-            slot.setTranslationZ(((Float) originalZ).floatValue());
-            slot.setTag(TAG_DOCK_LIBRARY_SLOT_TRANSLATION_Z, null);
+            target.setTranslationZ(((Float) originalZ).floatValue());
+            target.setTag(zTag, null);
         }
     }
 
@@ -756,15 +758,17 @@ public final class QuestHooks {
                 break;
             }
         }
-        if (!(barView instanceof ViewGroup)
-                || !"com.oculus.panelapp.anytimeui.bar.BarView".equals(barView.getClass().getName())) {
-            restoreDockClipState(apps);
-            return;
-        }
-
-        View library = findById((ViewGroup) barView, PKG_SYSTEMUX, ID_LIBRARY);
+        View library = barView instanceof ViewGroup
+                ? findById((ViewGroup) barView, PKG_SYSTEMUX, ID_LIBRARY)
+                : findById(apps, PKG_SYSTEMUX, ID_LIBRARY);
         View librarySlot = directChildContaining(apps, library);
-        restoreDockLibrarySlot(librarySlot);
+        if (librarySlot != null) {
+            restoreDockLibraryTarget(librarySlot,
+                    TAG_DOCK_LIBRARY_SLOT_TRANSLATION, TAG_DOCK_LIBRARY_SLOT_TRANSLATION_Z);
+        } else {
+            restoreDockLibraryTarget(library,
+                    TAG_DOCK_LIBRARY_TRANSLATION, TAG_DOCK_LIBRARY_TRANSLATION_Z);
+        }
         restoreDockClipState(apps);
     }
 
@@ -805,10 +809,15 @@ public final class QuestHooks {
 
         View library = findById(bar, PKG_SYSTEMUX, ID_LIBRARY);
         View librarySlot = directChildContaining(apps, library);
-        if (library == null || librarySlot == null || library.getWidth() <= 0) {
-            LogGate.log(TAG + ": expanded dock skipped; Library slot not found");
+        if (library == null || library.getWidth() <= 0) {
+            LogGate.log(TAG + ": expanded dock skipped; Library button not found");
             return;
         }
+        View libraryTarget = librarySlot != null ? librarySlot : library;
+        int libraryTranslationTag = librarySlot != null
+                ? TAG_DOCK_LIBRARY_SLOT_TRANSLATION : TAG_DOCK_LIBRARY_TRANSLATION;
+        int libraryZTag = librarySlot != null
+                ? TAG_DOCK_LIBRARY_SLOT_TRANSLATION_Z : TAG_DOCK_LIBRARY_TRANSLATION_Z;
 
         int[] barLocation = new int[2];
         bar.getLocationOnScreen(barLocation);
@@ -882,27 +891,29 @@ public final class QuestHooks {
 
         // Move the whole Library item slot, not only its inner button; its parent no longer
         // gets translated with the app group, so the button cannot be clipped by that viewport.
-        rememberDockTranslation(librarySlot, TAG_DOCK_LIBRARY_SLOT_TRANSLATION);
-        float originalSlotX = originalDockTranslation(
-                librarySlot, TAG_DOCK_LIBRARY_SLOT_TRANSLATION);
+        rememberDockTranslation(libraryTarget, libraryTranslationTag);
+        float originalLibraryTargetX = originalDockTranslation(
+                libraryTarget, libraryTranslationTag);
         int[] libraryLocation = new int[2];
         library.getLocationOnScreen(libraryLocation);
         float baseLibraryRight = libraryLocation[0] + library.getWidth()
-                - (librarySlot.getTranslationX() - originalSlotX);
+                - (libraryTarget.getTranslationX() - originalLibraryTargetX);
         float libraryShift = desiredLibraryRight - baseLibraryRight;
-        float targetSlotX = originalSlotX + libraryShift;
-        if (Math.abs(librarySlot.getTranslationX() - targetSlotX) > 0.5f) {
-            librarySlot.setTranslationX(targetSlotX);
+        float targetLibraryX = originalLibraryTargetX + libraryShift;
+        if (Math.abs(libraryTarget.getTranslationX() - targetLibraryX) > 0.5f) {
+            libraryTarget.setTranslationX(targetLibraryX);
         }
 
-        // Keep Library above neighboring app slots and allow its slot to extend past the
-        // RecyclerView viewport when the stock app-list width is narrower than the dock.
-        rememberDockClipState(apps);
-        apps.setClipChildren(false);
-        apps.setClipToPadding(false);
-        if (librarySlot.getTag(TAG_DOCK_LIBRARY_SLOT_TRANSLATION_Z) == null) {
-            librarySlot.setTag(TAG_DOCK_LIBRARY_SLOT_TRANSLATION_Z,
-                    Float.valueOf(librarySlot.getTranslationZ()));
+        // Keep Library above neighboring app slots. If it is a RecyclerView item, allow
+        // that item to extend beyond the stock app-list viewport into the reserved dock area.
+        if (librarySlot != null) {
+            rememberDockClipState(apps);
+            apps.setClipChildren(false);
+            apps.setClipToPadding(false);
+        }
+        if (libraryTarget.getTag(libraryZTag) == null) {
+            libraryTarget.setTag(libraryZTag,
+                    Float.valueOf(libraryTarget.getTranslationZ()));
         }
         float maxSiblingZ = 0f;
         for (int i = 0; i < apps.getChildCount(); i++) {
@@ -912,10 +923,10 @@ public final class QuestHooks {
             }
         }
         float wantedZ = Math.max(
-                originalDockTranslation(librarySlot, TAG_DOCK_LIBRARY_SLOT_TRANSLATION_Z),
-                maxSiblingZ - librarySlot.getElevation() + 1f);
-        if (Math.abs(librarySlot.getTranslationZ() - wantedZ) > 0.5f) {
-            librarySlot.setTranslationZ(wantedZ);
+                originalDockTranslation(libraryTarget, libraryZTag),
+                maxSiblingZ - libraryTarget.getElevation() + 1f);
+        if (Math.abs(libraryTarget.getTranslationZ() - wantedZ) > 0.5f) {
+            libraryTarget.setTranslationZ(wantedZ);
         }
     }
 
