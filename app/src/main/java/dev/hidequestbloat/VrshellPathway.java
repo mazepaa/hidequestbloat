@@ -36,7 +36,9 @@ final class VrshellPathway {
 
     private static void loadNative() {
         LogGate.log("loading native library libvrshell_pathway.so");
+        XposedBridge.log(TAG + ": before loadLibrary");
         System.loadLibrary("vrshell_pathway");
+        XposedBridge.log(TAG + ": after loadLibrary");
         LogGate.log("native library loaded");
     }
 
@@ -62,6 +64,7 @@ final class VrshellPathway {
             return;
         }
         started = true;
+        XposedBridge.log(TAG + ": entering try");
         LogGate.log("install entered; animation=" + animationEnabled
                 + " snowflakes_disabled=" + snowflakesDisabled
                 + " top_clouds_disabled=" + topCloudsDisabled
@@ -110,6 +113,8 @@ final class VrshellPathway {
             }
             startStatusReporter();
         } catch (Throwable t) {
+            XposedBridge.log(TAG + ": install exception " + t.getClass().getName()
+                    + ": " + t.getMessage());
             fail(t.getClass().getSimpleName() + ": " + t.getMessage());
         }
     }
