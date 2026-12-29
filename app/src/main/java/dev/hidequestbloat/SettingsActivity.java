@@ -41,6 +41,7 @@ public class SettingsActivity extends Activity {
     private CompoundButton callBarSwitch;
     private CompoundButton librarySwitch;
     private CompoundButton launcherDockSwitch;
+    private CompoundButton stockDockSwitch;
     private CompoundButton batterySwitch;
     private CompoundButton batteryIconSwitch;
     private CompoundButton notificationsSwitch;
@@ -338,6 +339,12 @@ public class SettingsActivity extends Activity {
         root.addView(header);
 
         final LinearLayout dockCard = addGroup(root, t("Док", "Dock"));
+        stockDockSwitch = addSwitchRow(dockCard,
+                t("Возвращает стоковый вид дока", "Restore the stock dock appearance"),
+                t("Отключает центрирование и перенос «Библиотеки» вправо.",
+                        "Disables custom app centring and right-edge Library positioning."),
+                Keys.STOCK_DOCK_APPEARANCE);
+
         profileSwitch = addSwitchRow(dockCard,
                 t("Скрыть кнопку профиля", "Hide profile button"),
                 t("Аватар в док-баре System UX.", "Avatar in the System UX dock bar."),
@@ -870,6 +877,9 @@ public class SettingsActivity extends Activity {
         }
         if (launcherDockSwitch != null) {
             launcherDockSwitch.setChecked(Prefs.read(this, Keys.SHOW_LAUNCHER_IN_DOCK) == 1);
+        }
+        if (stockDockSwitch != null) {
+            stockDockSwitch.setChecked(Prefs.read(this, Keys.STOCK_DOCK_APPEARANCE) == 1);
         }
         if (logsSwitch != null) {
             logsSwitch.setChecked(Prefs.read(this, Keys.DIAGNOSTIC_LOGS) == 1);
