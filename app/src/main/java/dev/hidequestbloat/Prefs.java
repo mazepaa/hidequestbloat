@@ -182,7 +182,7 @@ final class Prefs {
         int inset = read(c, Keys.DOCK_INSET, 10);
         dockInset = Math.max(0, Math.min(40, inset));
         dockPinLimit = read(c, Keys.DOCK_PIN_LIMIT, 10);
-        dockRecentLimit = Math.max(3, Math.min(5, read(c, Keys.DOCK_RECENT_LIMIT, 5)));
+        dockRecentLimit = read(c, Keys.DOCK_RECENT_LIMIT, 5);
         int layoutMode = read(c, Keys.DOCK_LAYOUT_MODE, 0);
         dockLayoutMode = layoutMode == 1 ? 1 : 0;
         dockLengthExtra = read(c, Keys.DOCK_LENGTH, 0);
