@@ -34,10 +34,6 @@ final class Prefs {
     private static volatile boolean vrShellWindDisabled = true;
     private static volatile int vrShellPathwayColor = DEFAULT_PATHWAY_COLOR;
     private static volatile boolean diagnosticLogs;
-    private static volatile int[] normalizedSettings = {
-            1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 10, 0, 0, 0, 1, 0, 1, 1,
-            DEFAULT_PATHWAY_COLOR, 0
-    };
     private static volatile boolean cacheValid;
     private static volatile boolean observerAttempted;
     private static volatile boolean observerAvailable;
@@ -265,7 +261,6 @@ final class Prefs {
         vrShellWindDisabled = values[17] == 1;
         vrShellPathwayColor = values[18];
         diagnosticLogs = values[19] == 1;
-        normalizedSettings = values.clone();
         cacheValid = true;
     }
 
@@ -277,10 +272,36 @@ final class Prefs {
         int index = settingIndex(key);
         if (index >= 0) {
             refresh(c);
-            return normalizedSettings[index];
+            return normalizedSetting(index);
         }
         int value = readRaw(c, key);
         return value == Integer.MIN_VALUE ? def : value;
+    }
+
+    private static int normalizedSetting(int index) {
+        switch (index) {
+            case 0: return hideProfile ? 1 : 0;
+            case 1: return hideCallBar ? 1 : 0;
+            case 2: return libraryRemap ? 1 : 0;
+            case 3: return batteryPercent ? 1 : 0;
+            case 4: return hideBatteryIcon ? 1 : 0;
+            case 5: return hideNotifications ? 1 : 0;
+            case 6: return hideNotificationBadge ? 1 : 0;
+            case 7: return hidePassthrough ? 1 : 0;
+            case 8: return transparentDestinationCard ? 1 : 0;
+            case 9: return dockInset;
+            case 10: return dockPinLimit;
+            case 11: return dockLayoutMode;
+            case 12: return dockLengthExtra;
+            case 13: return showLauncherInDock ? 1 : 0;
+            case 14: return vrShellAnimationEnabled ? 1 : 0;
+            case 15: return vrShellSnowflakesDisabled ? 1 : 0;
+            case 16: return vrShellTopCloudsDisabled ? 1 : 0;
+            case 17: return vrShellWindDisabled ? 1 : 0;
+            case 18: return vrShellPathwayColor;
+            case 19: return diagnosticLogs ? 1 : 0;
+            default: return 0;
+        }
     }
 
     private static int settingIndex(String key) {
