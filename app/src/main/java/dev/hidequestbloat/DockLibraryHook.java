@@ -646,8 +646,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                                 if (packageName != null) recentPackages.add(packageName);
                             }
                             String message = TAG + ": recent queue wrapper fallback kept native A0V items="
-                                    + sourceRecentItems.size() + " wrapperUnavailable="
-                                    + queueWrapperUnavailable;
+                                    + sourceRecentItems.size();
                             String previous = DOCK_FILTER_LOG_STATES.put("recent-wrapper-fallback", message);
                             if (!message.equals(previous)) LogGate.log(message);
                         }
