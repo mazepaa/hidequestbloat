@@ -1007,8 +1007,13 @@ private static int configuredDockLengthExtra() {
  * Navigator UI. The first laid-out app tile supplies the real slot width (including margins),
  * so the strip grows and shrinks with pinned + recent items without hard-coding dp values.
  */
-private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
-private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0214;
+    private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
+    private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0214;
+    private static final int TAG_DOCK_RESIZE_RETRY = 0x7ffa02b1;
+    private static final long DOCK_RESIZE_RETRY_MS = 48L;
+    private static final int DOCK_RESIZE_MAX_RETRIES = 40;
+    /** Last sane RecyclerView tile pitch; animations briefly report tiny widths. */
+    private static volatile int lastStableDockSlotWidth;
 /**
  * Stock left edge of the DynamicAppsView inside the AnytimeUI bar (px): stock bar is
  * 1083 px with the apps strip 315 px wide, so the strip starts at 768 px. Auto width
@@ -1779,6 +1784,7 @@ private static long dockGeometryKey(int slotWidth, int itemCount, int visibleCon
 
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     if (configuredDockLayoutMode() != 1) {
+        clearDockResizeRetry(apps);
         clearExpandedGeometry(apps);
         return;
     }
@@ -1860,15 +1866,24 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         if (pitch > slotWidth) slotWidth = pitch;
     }
     // During pin/unpin animations a recycled tile can briefly report an enormous
-    // width. Anchor the pitch to the Library tile so the panel cannot be resized
-    // to thousands of pixels and push every icon off-screen.
+    // width, or collapse to a few pixels. Either outlier must not drive the panel:
+    // keep using the last sane tile pitch so the bar cannot jump to thousands of
+    // pixels (icons off-screen) or collapse to ~948 px (icons/Library clipped).
     int libraryAnchorWidth = libraryChild != null && libraryChild.getVisibility() == View.VISIBLE
             ? libraryChild.getWidth() : 0;
-    if (libraryAnchorWidth > 0 && slotWidth > libraryAnchorWidth * 2) {
+    int stableSlotWidth = lastStableDockSlotWidth;
+    if (stableSlotWidth > 0
+            && (slotWidth < stableSlotWidth * 3 / 4
+                    || slotWidth > stableSlotWidth * 3 / 2)) {
+        slotWidth = stableSlotWidth;
+    } else if (libraryAnchorWidth > 0
+            && (slotWidth < libraryAnchorWidth * 3 / 4
+                    || slotWidth > libraryAnchorWidth * 2)) {
         slotWidth = libraryAnchorWidth;
     }
     if (slotWidth <= 0 && libraryChild != null) slotWidth = libraryChild.getWidth();
     if (slotWidth <= 0) return;
+    if (slotWidth >= 32 && slotWidth <= 160) lastStableDockSlotWidth = slotWidth;
 
     // The RecyclerView may attach only the currently visible tiles. Use the adapter/model
     // count as the minimum full-content width so additional recent apps expand the panel
@@ -1903,9 +1918,11 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     int statusLeft = 0;
     int statusWidth = 0;
     int edgeInset = 0;
+    View statusView = null;
     for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
         View child = ((ViewGroup) bar).getChildAt(i);
         if (child != null && STATUS_VIEW_CLASS.equals(child.getClass().getName())) {
+            statusView = child;
             statusLeft = child.getLeft();
             statusWidth = child.getWidth();
             // SystemStatusView stretches with the bar, so its own width creates a
@@ -1926,6 +1943,16 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             statusRight = Math.max(statusRight, measuredRight);
             // The Library uses the configured clock inset even before the first apply pass.
             edgeInset = Math.round(ProfileHook.clockInsetPx(child.getContext()));
+        }
+    }
+    // DynamicAppsView spans the whole bar and is added after the status pill. When
+    // the strip is scrollable it can take clock/notification touches before the
+    // status children see them. Raise the status pill above the dock for both
+    // drawing and touch dispatch; do not otherwise reorder the host's hierarchy.
+    if (statusView != null) {
+        float aboveDock = apps.getZ() + 1f;
+        if (statusView.getTranslationZ() < aboveDock) {
+            statusView.setTranslationZ(aboveDock);
         }
     }
     // SystemStatusView can reflow while hooks hide its profile slot. Keep the largest
@@ -1980,6 +2007,18 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 new DockGeometryCache(geometryKey, contentPx, targetPanel, stripShift,
                         libraryShift));
     }
+    // Never lay out the strip against a width the outer AnytimeUI panel has not
+    // reached yet. Otherwise icons and Library can be positioned beyond the still
+    // narrow bar and appear cut off. Keep the previous geometry for this frame and
+    // retry shortly until the Binder resize lands.
+    final int actualPanelWidth = bar.getWidth();
+    if (bar != apps && actualPanelWidth > 0
+            && Math.abs(actualPanelWidth - targetPanel) > 2) {
+        requestOuterPanelResize(apps, targetPanel);
+        scheduleDockResizeRetry(apps, targetPanel, 0);
+        return;
+    }
+    clearDockResizeRetry(apps);
     // Give the strip the whole panel width and centre the app row with paddingLeft.
     // Library is anchored by its parent layout params; no child translation is required.
     final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
@@ -2009,6 +2048,48 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " davW=" + apps.getWidth());
     }
     requestOuterPanelResize(apps, targetPanel);
+}
+
+/** Keeps retrying the panel resize until the outer window reaches the planned width. */
+private static void scheduleDockResizeRetry(final ViewGroup apps, final int targetPanel,
+        final int attempt) {
+    if (apps == null) return;
+    Object old = apps.getTag(TAG_DOCK_RESIZE_RETRY);
+    if (old instanceof Runnable) apps.removeCallbacks((Runnable) old);
+    if (attempt >= DOCK_RESIZE_MAX_RETRIES) {
+        apps.setTag(TAG_DOCK_RESIZE_RETRY, null);
+        LogGate.log(TAG + ": outer AnytimeUI panel resize still pending; keeping last Dock geometry");
+        return;
+    }
+    final Runnable retry = new Runnable() {
+        @Override public void run() {
+            if (apps.getTag(TAG_DOCK_RESIZE_RETRY) != this) return;
+            apps.setTag(TAG_DOCK_RESIZE_RETRY, null);
+            if (!apps.isAttachedToWindow() || configuredDockLayoutMode() != 1) return;
+            View bar = apps;
+            while (bar.getParent() instanceof View) {
+                bar = (View) bar.getParent();
+                if ("com.oculus.panelapp.anytimeui.bar.BarView"
+                        .equals(bar.getClass().getName())) break;
+            }
+            if (bar != apps && bar.getWidth() > 0
+                    && Math.abs(bar.getWidth() - targetPanel) > 2) {
+                requestOuterPanelResize(apps, targetPanel);
+                scheduleDockResizeRetry(apps, targetPanel, attempt + 1);
+                return;
+            }
+            resizeAdaptiveDock(apps);
+        }
+    };
+    apps.setTag(TAG_DOCK_RESIZE_RETRY, retry);
+    apps.postDelayed(retry, DOCK_RESIZE_RETRY_MS);
+}
+
+private static void clearDockResizeRetry(ViewGroup apps) {
+    if (apps == null) return;
+    Object old = apps.getTag(TAG_DOCK_RESIZE_RETRY);
+    if (old instanceof Runnable) apps.removeCallbacks((Runnable) old);
+    apps.setTag(TAG_DOCK_RESIZE_RETRY, null);
 }
 
 /**

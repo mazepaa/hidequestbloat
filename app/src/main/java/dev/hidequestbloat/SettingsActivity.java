@@ -806,6 +806,10 @@ public class SettingsActivity extends Activity {
         addCountSlider(root,
                 t("Недавние приложения", "Recent apps"),
                 Keys.DOCK_RECENT_LIMIT, 3, 3, 5);
+        root.addView(text(t(
+                "Максимум недавних приложений в доке. Если недавних меньше — покажутся все.",
+                "Maximum recent apps in the dock. If fewer exist, all are shown."),
+                11, false), lp(2));
         addDockLengthSlider(root);
     }
 
@@ -869,10 +873,10 @@ public class SettingsActivity extends Activity {
             LinearLayout controls = new LinearLayout(this);
             controls.setOrientation(LinearLayout.VERTICAL);
             controls.addView(text(t("Длина дока", "Dock length"), 15, true), lp(18));
-            controls.addView(text(t(
-                            "Auto находится по центру. Слева сжимаются боковые поля до границы часов (−48 px); справа добавляется ширина до +200 px. Шаг 25 px.",
-                            "Auto is centered. The left half compresses side gaps to the clock boundary (−48 px); the right half adds width up to +200 px. Step: 25 px."),
-                    11, false), lp(2));
+        controls.addView(text(t(
+                "0 — авто. Левее — короче (до −48 px), правее — длиннее (до +200 px). Шаг 25 px.",
+                "0 = auto. Left = shorter (down to −48 px), right = longer (up to +200 px). Step 25 px."),
+                11, false), lp(2));
             controls.addView(value, lp(2));
             controls.addView(slider, lp(4));
             dockLengthControl = controls;
