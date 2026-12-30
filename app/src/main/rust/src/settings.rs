@@ -25,7 +25,7 @@ fn normalize_dock_layout_mode(value: i32) -> i32 {
 }
 
 #[inline]
-fn clamp_dock_pin_limit(value: i32) -> i32 { value.clamp(3, 10) }
+fn clamp_dock_pin_limit(value: i32) -> i32 { value.clamp(5, 8) }
 
 #[inline]
 fn clamp_dock_length(value: i32) -> i32 { value.clamp(-100, 200) }
@@ -67,7 +67,7 @@ pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
         enabled(setting(values, 7, 1)),
         enabled(setting(values, 8, 1)),
         clamp_dock_inset(setting(values, 9, 10)),
-        clamp_dock_pin_limit(setting(values, 10, 10)),
+    clamp_dock_pin_limit(setting(values, 10, 8)),
         normalize_dock_layout_mode(setting(values, 11, 1)),
         normalize_dock_length_slider(setting(values, 12, 0)),
         enabled(setting(values, 13, 0)),
@@ -120,7 +120,7 @@ mod tests {
     fn settings_snapshot_uses_the_existing_defaults() {
         let values = normalize_settings(&[MISSING_SETTING; SETTINGS_COUNT]);
         assert_eq!(values, [
-            1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 10, 1, 0, 0, 1, 0, 1, 1,
+            1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 8, 1, 0, 0, 1, 0, 1, 1,
             DEFAULT_PATHWAY_COLOR, 0,
         ]);
     }
@@ -131,7 +131,7 @@ mod tests {
         let values = normalize_settings(&raw);
         assert_eq!(&values[..9], &[0, 0, 0, 0, 1, 1, 0, 0, 0]);
         assert_eq!(values[9], 40);
-        assert_eq!(values[10], 3);
+        assert_eq!(values[10], 5);
         assert_eq!(values[11], 0);
         assert_eq!(values[12], -100);
         assert_eq!(values[13], 0);

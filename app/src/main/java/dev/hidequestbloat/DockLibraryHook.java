@@ -934,7 +934,7 @@ private static final String PIN_BINDER =
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
 private static final int MAX_RECENT_APPS = 5;
 private static final int MIN_RECENT_APPS = 3;
-private static final int DEFAULT_RECENT_APPS = 3;
+    private static final int DEFAULT_RECENT_APPS = 5;
 private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
 private static volatile boolean dockPinLimitLoaded;
 private static volatile int cachedDockLayoutMode = -1;
@@ -1031,9 +1031,6 @@ private static int configuredDockLengthExtra() {
  */
     private static final int TAG_ADAPTIVE_WINDOW_BASE_HEIGHT = 0x7ffa0213;
     private static final int TAG_ADAPTIVE_WINDOW_BASE_WIDTH = 0x7ffa0214;
-    private static final int TAG_DOCK_RESIZE_RETRY = 0x7ffa02b1;
-    private static final long DOCK_RESIZE_RETRY_MS = 48L;
-    private static final int DOCK_RESIZE_MAX_RETRIES = 40;
     /** Last sane RecyclerView tile pitch; animations briefly report tiny widths. */
     private static volatile int lastStableDockSlotWidth;
 /**
@@ -1055,7 +1052,6 @@ private static final int RESIZE_IPC_TRANSACTION = 101;
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Activity, ResizeSession>());
     private static final ThreadLocal<java.util.List<Object>> RECENT_VISIBLE_SNAPSHOT =
             new ThreadLocal<>();
-    private static volatile boolean recentOverflowHookInvoked;
 private static final java.util.Set<Activity> RESIZE_ATTEMPTED =
         java.util.Collections.synchronizedSet(
                 java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Activity, Boolean>()));
@@ -1809,7 +1805,6 @@ private static long dockGeometryKey(int slotWidth, int itemCount, int visibleCon
 
 private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     if (configuredDockLayoutMode() != 1) {
-        clearDockResizeRetry(apps);
         clearExpandedGeometry(apps);
         return;
     }
@@ -1975,7 +1970,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // status children see them. Raise the status pill above the dock for both
     // drawing and touch dispatch; do not otherwise reorder the host's hierarchy.
     if (statusView != null) {
-        ProfileHook.ensureStatusLayoutGuard(statusView);
         float aboveDock = apps.getZ() + 1f;
         if (statusView.getTranslationZ() < aboveDock) {
             statusView.setTranslationZ(aboveDock);
@@ -2035,16 +2029,13 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
     // Never lay out the strip against a width the outer AnytimeUI panel has not
     // reached yet. Otherwise icons and Library can be positioned beyond the still
-    // narrow bar and appear cut off. Keep the previous geometry for this frame and
-    // retry shortly until the Binder resize lands.
+    // narrow bar and appear cut off. The next layout pass retries after the resize.
     final int actualPanelWidth = bar.getWidth();
     if (bar != apps && actualPanelWidth > 0
             && Math.abs(actualPanelWidth - targetPanel) > 2) {
         requestOuterPanelResize(apps, targetPanel);
-        scheduleDockResizeRetry(apps, targetPanel, 0);
         return;
     }
-    clearDockResizeRetry(apps);
     // Give the strip the whole panel width and centre the app row with paddingLeft.
     // Library is anchored by its parent layout params; no child translation is required.
     final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
@@ -2064,7 +2055,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             && applyLibraryEdge(libraryChild, apps, libraryShift, edgeInset, targetPanel)) changed = true;
     if (changed) {
         apps.requestLayout();
-        ProfileHook.relayoutStatusSoon(statusView);
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
                 + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth
@@ -2075,48 +2065,6 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " davW=" + apps.getWidth());
     }
     requestOuterPanelResize(apps, targetPanel);
-}
-
-/** Keeps retrying the panel resize until the outer window reaches the planned width. */
-private static void scheduleDockResizeRetry(final ViewGroup apps, final int targetPanel,
-        final int attempt) {
-    if (apps == null) return;
-    Object old = apps.getTag(TAG_DOCK_RESIZE_RETRY);
-    if (old instanceof Runnable) apps.removeCallbacks((Runnable) old);
-    if (attempt >= DOCK_RESIZE_MAX_RETRIES) {
-        apps.setTag(TAG_DOCK_RESIZE_RETRY, null);
-        LogGate.log(TAG + ": outer AnytimeUI panel resize still pending; keeping last Dock geometry");
-        return;
-    }
-    final Runnable retry = new Runnable() {
-        @Override public void run() {
-            if (apps.getTag(TAG_DOCK_RESIZE_RETRY) != this) return;
-            apps.setTag(TAG_DOCK_RESIZE_RETRY, null);
-            if (!apps.isAttachedToWindow() || configuredDockLayoutMode() != 1) return;
-            View bar = apps;
-            while (bar.getParent() instanceof View) {
-                bar = (View) bar.getParent();
-                if ("com.oculus.panelapp.anytimeui.bar.BarView"
-                        .equals(bar.getClass().getName())) break;
-            }
-            if (bar != apps && bar.getWidth() > 0
-                    && Math.abs(bar.getWidth() - targetPanel) > 2) {
-                requestOuterPanelResize(apps, targetPanel);
-                scheduleDockResizeRetry(apps, targetPanel, attempt + 1);
-                return;
-            }
-            resizeAdaptiveDock(apps);
-        }
-    };
-    apps.setTag(TAG_DOCK_RESIZE_RETRY, retry);
-    apps.postDelayed(retry, DOCK_RESIZE_RETRY_MS);
-}
-
-private static void clearDockResizeRetry(ViewGroup apps) {
-    if (apps == null) return;
-    Object old = apps.getTag(TAG_DOCK_RESIZE_RETRY);
-    if (old instanceof Runnable) apps.removeCallbacks((Runnable) old);
-    apps.setTag(TAG_DOCK_RESIZE_RETRY, null);
 }
 
 /**
@@ -2131,8 +2079,7 @@ private static void installRecentOverflowRetention(Class<?> viewModel) {
     try {
         java.lang.reflect.Field modelField = viewModel.getDeclaredField("A02");
         final Class<?> recentModel = modelField.getType();
-        java.util.Set<XC_MethodHook.Unhook> hooks =
-                XposedBridge.hookAllMethods(recentModel, "A01", new XC_MethodHook() {
+        XposedBridge.hookAllMethods(recentModel, "A01", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (param.args == null || param.args.length != 1
                         || !recentModel.isInstance(param.args[0])) return;
@@ -2146,10 +2093,6 @@ private static void installRecentOverflowRetention(Class<?> viewModel) {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 if (param.args == null || param.args.length != 1
                         || !recentModel.isInstance(param.args[0])) return;
-                if (!recentOverflowHookInvoked) {
-                    recentOverflowHookInvoked = true;
-                    XposedBridge.log(TAG + ": recent overflow retention hook active");
-                }
                 Object before = RECENT_VISIBLE_SNAPSHOT.get();
                 RECENT_VISIBLE_SNAPSHOT.remove();
                 if (!(before instanceof java.util.List)) return;
@@ -2170,8 +2113,6 @@ private static void installRecentOverflowRetention(Class<?> viewModel) {
                 }
             }
         });
-        XposedBridge.log(TAG + ": recent overflow retention hooks A01="
-                + (hooks == null ? 0 : hooks.size()));
     } catch (Throwable t) {
         String message = TAG + ": recent overflow retention unavailable: " + t;
         LogGate.log(message);

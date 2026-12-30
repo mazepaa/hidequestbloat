@@ -11,6 +11,7 @@ import android.provider.Settings;
  * invalidate the process-local snapshot, avoiding time-based polling.
  */
 final class Prefs {
+    static final String DEFAULT_LANGUAGE = "ru";
     // Android-side cache. Initializers mirror the Rust defaults in settings.rs and are
     // used only until the first successful snapshot; Rust remains the source of truth.
     private static volatile boolean hideProfile = true;
@@ -23,7 +24,7 @@ final class Prefs {
     private static volatile boolean hidePassthrough = true;
     private static volatile boolean transparentDestinationCard = true;
     private static volatile int dockInset = 10;
-    private static volatile int dockPinLimit = 10;
+    private static volatile int dockPinLimit = 8;
     private static volatile int dockLayoutMode = 1;
     private static volatile int dockLengthExtra = 0;
     private static volatile boolean showLauncherInDock = false;

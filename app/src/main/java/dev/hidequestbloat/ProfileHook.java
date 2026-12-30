@@ -2,7 +2,6 @@ package dev.hidequestbloat;
 
 import android.view.View;
 import android.view.ViewGroup;
-import de.robv.android.xposed.XposedBridge;
 
 /** Hides the profile avatar while preserving the original status-pill width and inset. */
 final class ProfileHook {
@@ -44,7 +43,6 @@ final class ProfileHook {
         }
         if (status != null) {
             ensureStatusLayoutGuard(status);
-            relayoutStatusSoon(status);
         }
     }
 
@@ -66,6 +64,9 @@ final class ProfileHook {
         if (statusSpacingSquished((ViewGroup) status)) scheduleStatusRepair(status);
     }
 
+    /** The right-hand reservation (notifications + trailing status area) in this bar. */
+    private static final int STATUS_QUICK_RIGHT_INSET = 206;
+
     private static void scheduleStatusRepair(final View status) {
         if (status.getTag(TAG_STATUS_REPAIR_PENDING) != null) return;
         status.setTag(TAG_STATUS_REPAIR_PENDING, Boolean.TRUE);
@@ -73,61 +74,22 @@ final class ProfileHook {
             @Override public void run() {
                 try {
                     ViewGroup group = (ViewGroup) status;
-                    if (statusSpacingSquished(group)) {
-                        int width = group.getWidth();
-                        int height = group.getHeight();
-                        ViewGroup.LayoutParams lp = group.getLayoutParams();
-                        int lpBefore = lp == null ? -1 : lp.width;
-                        int naturalWidth = width;
-                        if (height > 0) {
-                            group.forceLayout();
-                            group.measure(View.MeasureSpec.makeMeasureSpec(0,
-                                    View.MeasureSpec.UNSPECIFIED),
-                                    View.MeasureSpec.makeMeasureSpec(height,
-                                    View.MeasureSpec.EXACTLY));
-                            naturalWidth = group.getMeasuredWidth();
-                        }
-                        int targetWidth = naturalWidth > width && naturalWidth <= width * 2
-                                ? naturalWidth : width;
-                        String pkg = group.getContext().getPackageName();
-                        View quickButton = find(group, pkg, "quick_settings_button");
-                        View quickHit = find(group, pkg, "quick_settings_button_hit_target");
-                        int quickButtonLp = quickButton == null || quickButton.getLayoutParams() == null
-                                ? -1 : quickButton.getLayoutParams().width;
-                        int quickHitLp = quickHit == null || quickHit.getLayoutParams() == null
-                                ? -1 : quickHit.getLayoutParams().width;
-                        int desiredQuickWidth = Math.max(0, width - 206);
-                        if (desiredQuickWidth > 0) {
-                            setWidth(quickButton, desiredQuickWidth);
-                            setWidth(quickHit, desiredQuickWidth);
-                        }
-                        XposedBridge.log("HideQuestBloat: ProfileHook: repairing squished status at width="
-                                + width + " natural=" + naturalWidth + " lpBefore=" + lpBefore
-                                + " qLpBefore=" + quickButtonLp + "/" + quickHitLp
-                                + " qTarget=" + desiredQuickWidth);
-                        if (targetWidth > 0 && height > 0) {
-                            if (lp != null && lp.width != targetWidth) {
-                                lp.width = targetWidth;
-                                group.setLayoutParams(lp);
-                            }
-                            group.forceLayout();
-                            group.measure(View.MeasureSpec.makeMeasureSpec(targetWidth,
-                                    View.MeasureSpec.EXACTLY),
-                                    View.MeasureSpec.makeMeasureSpec(height,
-                                    View.MeasureSpec.EXACTLY));
-                            group.layout(group.getLeft(), group.getTop(),
-                                    group.getLeft() + targetWidth, group.getTop() + height);
-                            View time = find(group, pkg, "system_time");
-                            View wifi = find(group, pkg, "wifi_icon");
-                            View battery = find(group, pkg, "battery_icon_container");
-                            XposedBridge.log("HideQuestBloat: ProfileHook: repaired gaps="
-                                    + (time != null && wifi != null
-                                    ? (wifi.getLeft() - time.getRight()) : -1) + "/"
-                                    + (wifi != null && battery != null
-                                    ? (battery.getLeft() - wifi.getRight()) : -1)
-                                    + " qW=" + (quickButton == null ? -1 : quickButton.getWidth()));
-                        }
+                    if (!statusSpacingSquished(group)) return;
+                    int width = group.getWidth();
+                    int height = group.getHeight();
+                    if (width <= 0 || height <= 0) return;
+                    String pkg = group.getContext().getPackageName();
+                    int quickWidth = Math.max(0, width - STATUS_QUICK_RIGHT_INSET);
+                    if (quickWidth > 0) {
+                        setWidth(find(group, pkg, "quick_settings_button"), quickWidth);
+                        setWidth(find(group, pkg, "quick_settings_button_hit_target"), quickWidth);
                     }
+                    group.forceLayout();
+                    group.measure(View.MeasureSpec.makeMeasureSpec(width,
+                            View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                    group.layout(group.getLeft(), group.getTop(),
+                            group.getLeft() + width, group.getTop() + height);
                 } catch (Throwable error) {
                     LogGate.log("ProfileHook: status repair failed: " + error);
                 } finally {
@@ -148,30 +110,6 @@ final class ProfileHook {
                     || battery.getLeft() < wifi.getRight() + 4;
         } catch (Throwable t) {
             return false;
-        }
-    }
-
-    /**
-     * Hiding the profile changes the status ConstraintLayout's content width. The host
-     * sometimes lays the children out with the compact (zero-gap) measurement and then
-     * pins the view to its final width without measuring the children again. Request
-     * another pass now and a couple of short follow-ups so the clock, Wi-Fi and battery
-     * settle with their normal gaps instead of staying squished until a later redraw.
-     */
-    static void relayoutStatusSoon(final View status) {
-        if (status == null) return;
-        try {
-            status.requestLayout();
-            status.post(new Runnable() {
-                @Override public void run() {
-                    status.requestLayout();
-                    status.postDelayed(new Runnable() {
-                        @Override public void run() { status.requestLayout(); }
-                    }, 64L);
-                }
-            });
-        } catch (Throwable t) {
-            LogGate.log("ProfileHook: status relayout failed: " + t);
         }
     }
 

@@ -23,7 +23,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
 
-import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -116,7 +115,7 @@ public class SettingsActivity extends Activity {
                 .getString("language", "");
         language = NativeSettings.nativeNormalizeLanguage(legacy);
         if (language >= 0) return language == 1;
-        return "ru".equals(Locale.getDefault().getLanguage());
+        return "ru".equals(Prefs.DEFAULT_LANGUAGE);
     }
 
     private void updateLanguageButton() {
@@ -805,7 +804,7 @@ public class SettingsActivity extends Activity {
                 Keys.DOCK_PIN_LIMIT, 8, 5, 8);
         addCountSlider(root,
                 t("Недавние приложения", "Recent apps"),
-                Keys.DOCK_RECENT_LIMIT, 3, 3, 5);
+                Keys.DOCK_RECENT_LIMIT, 5, 3, 5);
         root.addView(text(t(
                 "Максимум недавних приложений в доке. Если недавних меньше — покажутся все.",
                 "Maximum recent apps in the dock. If fewer exist, all are shown."),

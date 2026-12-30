@@ -27,7 +27,6 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * In-SystemUX task switcher opened by double-tapping the Library dock button.
@@ -81,7 +80,7 @@ final class TaskManagerDialog {
             List<TaskEntry> tasks = collectTasks(manager, pm);
             int language = NativeSettings.nativeNormalizeLanguage(Prefs.readLanguage(context));
             boolean ru = language == 1
-                    || (language < 0 && "ru".equals(Locale.getDefault().getLanguage()));
+                    || (language < 0 && "ru".equals(Prefs.DEFAULT_LANGUAGE));
 
             final LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);

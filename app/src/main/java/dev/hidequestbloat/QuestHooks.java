@@ -137,7 +137,7 @@ public final class QuestHooks {
                 + " notifications=" + Prefs.read(context, Keys.HIDE_NOTIFICATIONS, 0)
                 + " notification_badge=" + Prefs.read(context, Keys.HIDE_NOTIFICATION_BADGE, 1)
                 + " passthrough=" + Prefs.read(context, Keys.HIDE_PASSTHROUGH, 0)
-                + " pin_limit=" + Prefs.read(context, Keys.DOCK_PIN_LIMIT, 10)
+                + " pin_limit=" + Prefs.read(context, Keys.DOCK_PIN_LIMIT, 8)
                 + " dock_mode=" + Prefs.read(context, Keys.DOCK_LAYOUT_MODE, 0)
                 + " dock_length=" + Prefs.read(context, Keys.DOCK_LENGTH, 0);
         XposedBridge.log(snapshot); LogGate.log(snapshot);
