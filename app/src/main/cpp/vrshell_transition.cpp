@@ -349,14 +349,14 @@ bool patch_particle_effects(std::vector<uint8_t>& raw,
     return snowflakes_disabled || wind_disabled;
 }
 
-// Test pilot: change SphericalWipeGlow's hard-coded RGB from lavender to magenta.
+// Test pilot: change SphericalWipeGlow's hard-coded RGB from lavender to bright pink.
 bool patch_spherical_wipe_glow(std::vector<uint8_t>& raw) {
     // On disk the little-endian SMOL magic 0x534D4F4C spells "LOMS".
     static constexpr uint8_t smol_magic[4] = {0x4C, 0x4F, 0x4D, 0x53};
     static constexpr uint8_t expected_red[4] = {0x52, 0xB8, 0x5E, 0x3F};
     static constexpr uint8_t expected_green[4] = {0x1F, 0x85, 0x2B, 0x3F};
-    static constexpr uint8_t magenta_red[4] = {0xCD, 0xCC, 0xCC, 0x3E};
-    static constexpr uint8_t magenta_green[4] = {0x00, 0x00, 0x00, 0x00};
+    static constexpr uint8_t pink_red[4] = {0x00, 0x00, 0x80, 0x3F};
+    static constexpr uint8_t pink_green[4] = {0x9A, 0x99, 0x99, 0x3E};
 
     if (raw.size() != kSphericalWipeGlowRawSize ||
         std::memcmp(raw.data() + 4, "SHAD", 4) != 0 ||
@@ -370,9 +370,9 @@ bool patch_spherical_wipe_glow(std::vector<uint8_t>& raw) {
     }
 
     std::memcpy(raw.data() + kSphericalWipeGlowRedOffset,
-                magenta_red, sizeof(magenta_red));
+                pink_red, sizeof(pink_red));
     std::memcpy(raw.data() + kSphericalWipeGlowGreenOffset,
-                magenta_green, sizeof(magenta_green));
+                pink_green, sizeof(pink_green));
     return true;
 }
 
