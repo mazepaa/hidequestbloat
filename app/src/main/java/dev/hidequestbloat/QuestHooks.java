@@ -90,6 +90,7 @@ public final class QuestHooks {
     private static final int TAG_DOCK_APPS_CLIP_PADDING = 0x7ffa0216;
     private static final int TAG_DOCK_LIBRARY_TRANSLATION = 0x7ffa0217;
     private static final int TAG_DOCK_LIBRARY_TRANSLATION_Z = 0x7ffa0218;
+    private static final int TAG_DOCK_APP_ATTACH_LISTENER = 0x7ffa0219;
     // A module classloader may be shared across more than one target package. Track each
     // package independently so loading VrShell cannot suppress SystemUX hook installation.
     private static final java.util.Set<String> INSTALLED_PACKAGES =
@@ -688,10 +689,26 @@ public final class QuestHooks {
     }
 
     /** Saves the original translation once, before the expanded layout moves a child. */
-    private static void rememberDockTranslation(View view, int tag) {
+    private static void rememberDockTranslation(final View view, final int tag) {
         if (view == null) return;
         if (!(view.getTag(tag) instanceof Float)) {
             view.setTag(tag, Float.valueOf(view.getTranslationX()));
+        }
+        // RecyclerView reuses item Views for different apps. Restore the stock translation
+        // when an item leaves the window so a recycled View never carries an old slot offset.
+        if (!Boolean.TRUE.equals(view.getTag(TAG_DOCK_APP_ATTACH_LISTENER))) {
+            view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) { }
+
+                @Override public void onViewDetachedFromWindow(View v) {
+                    Object original = v.getTag(tag);
+                    if (original instanceof Float) {
+                        v.setTranslationX(((Float) original).floatValue());
+                        v.setTag(tag, null);
+                    }
+                }
+            });
+            view.setTag(TAG_DOCK_APP_ATTACH_LISTENER, Boolean.TRUE);
         }
     }
 
@@ -866,7 +883,10 @@ public final class QuestHooks {
         // Compute app bounds without counting any translation applied by an earlier layout pass.
         int contentLeft = Integer.MAX_VALUE;
         int contentRight = Integer.MIN_VALUE;
+        int totalItemWidth = 0;
         int[] childLocation = new int[2];
+        java.util.ArrayList<View> appSlots = new java.util.ArrayList<>();
+        java.util.ArrayList<Integer> appBaseLefts = new java.util.ArrayList<>();
         for (int i = 0; i < apps.getChildCount(); i++) {
             View child = apps.getChildAt(i);
             if (child == null || child == librarySlot
@@ -875,6 +895,9 @@ public final class QuestHooks {
             float originalX = originalDockTranslation(child, TAG_DOCK_APP_CHILD_TRANSLATION);
             child.getLocationOnScreen(childLocation);
             int baseLeft = Math.round(childLocation[0] - (child.getTranslationX() - originalX));
+            appSlots.add(child);
+            appBaseLefts.add(Integer.valueOf(baseLeft));
+            totalItemWidth += child.getWidth();
             contentLeft = Math.min(contentLeft, baseLeft);
             contentRight = Math.max(contentRight, baseLeft + child.getWidth());
         }
@@ -882,26 +905,41 @@ public final class QuestHooks {
         if (contentRight > contentLeft && contentLeft != Integer.MAX_VALUE) {
             float contentCenter = (contentLeft + contentRight) / 2f;
             float targetCenter = (usableLeft + usableRight) / 2f;
-            float shift = targetCenter - contentCenter;
-            float minShift = usableLeft - contentLeft;
-            float maxShift = usableRight - contentRight;
-            if (minShift <= maxShift) {
-                shift = Math.max(minShift, Math.min(maxShift, shift));
+            float contentWidth = contentRight - contentLeft;
+            float usableWidth = usableRight - usableLeft;
+            // Preserve icon/slot sizes. When the row is slightly wider than its free area,
+            // compress only the gaps between slots instead of pushing the first pinned item
+            // outside the dock. If even the slot widths alone do not fit, report that exact
+            // geometry rather than applying an unstable partial translation.
+            float gapScale = 1f;
+            if (contentWidth > usableWidth && contentWidth > totalItemWidth
+                    && totalItemWidth <= usableWidth) {
+                gapScale = Math.max(0f, (usableWidth - totalItemWidth)
+                        / (contentWidth - totalItemWidth));
             }
             boolean appsChanged = false;
-            for (int i = 0; i < apps.getChildCount(); i++) {
-                View child = apps.getChildAt(i);
-                if (child == null || child == librarySlot
-                        || child.getVisibility() != View.VISIBLE || child.getWidth() <= 0) continue;
-                float targetX = originalDockTranslation(child, TAG_DOCK_APP_CHILD_TRANSLATION) + shift;
+            for (int i = 0; i < appSlots.size(); i++) {
+                View child = appSlots.get(i);
+                int baseLeft = appBaseLefts.get(i).intValue();
+                float originalX = originalDockTranslation(child, TAG_DOCK_APP_CHILD_TRANSLATION);
+                float baseCenter = baseLeft + child.getWidth() / 2f;
+                float targetSlotCenter = targetCenter + (baseCenter - contentCenter) * gapScale;
+                float targetX = originalX + targetSlotCenter - baseCenter;
                 if (Math.abs(child.getTranslationX() - targetX) > 0.5f) {
                     child.setTranslationX(targetX);
                     appsChanged = true;
                 }
             }
             if (appsChanged) {
-                LogGate.log(TAG + ": expanded dock app slots centred; shift="
-                        + Math.round(shift) + "px width=" + (contentRight - contentLeft));
+                LogGate.log(TAG + ": expanded dock slots positioned; shift="
+                        + Math.round(targetCenter - contentCenter) + "px content="
+                        + Math.round(contentWidth) + "px usable=" + Math.round(usableWidth)
+                        + "px slotWidth=" + totalItemWidth + "px gapScale=" + gapScale);
+            }
+            if (totalItemWidth > usableWidth) {
+                LogGate.log(TAG + ": expanded dock overflow: slotWidth=" + totalItemWidth
+                        + "px usable=" + Math.round(usableWidth)
+                        + "px; dock cannot fit all attached slots without resizing");
             }
         }
 
