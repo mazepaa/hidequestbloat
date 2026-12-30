@@ -78,20 +78,31 @@ final class ProfileHook {
                         int height = group.getHeight();
                         ViewGroup.LayoutParams lp = group.getLayoutParams();
                         int lpBefore = lp == null ? -1 : lp.width;
+                        int naturalWidth = width;
+                        if (height > 0) {
+                            group.forceLayout();
+                            group.measure(View.MeasureSpec.makeMeasureSpec(0,
+                                    View.MeasureSpec.UNSPECIFIED),
+                                    View.MeasureSpec.makeMeasureSpec(height,
+                                    View.MeasureSpec.EXACTLY));
+                            naturalWidth = group.getMeasuredWidth();
+                        }
+                        int targetWidth = naturalWidth > width && naturalWidth <= width * 2
+                                ? naturalWidth : width;
                         XposedBridge.log("HideQuestBloat: ProfileHook: repairing squished status at width="
-                                + width + " lpBefore=" + lpBefore);
-                        if (width > 0 && height > 0) {
-                            if (lp != null && lp.width != width) {
-                                lp.width = width;
+                                + width + " natural=" + naturalWidth + " lpBefore=" + lpBefore);
+                        if (targetWidth > 0 && height > 0) {
+                            if (lp != null && lp.width != targetWidth) {
+                                lp.width = targetWidth;
                                 group.setLayoutParams(lp);
                             }
                             group.forceLayout();
-                            group.measure(View.MeasureSpec.makeMeasureSpec(width,
+                            group.measure(View.MeasureSpec.makeMeasureSpec(targetWidth,
                                     View.MeasureSpec.EXACTLY),
                                     View.MeasureSpec.makeMeasureSpec(height,
                                     View.MeasureSpec.EXACTLY));
                             group.layout(group.getLeft(), group.getTop(),
-                                    group.getRight(), group.getBottom());
+                                    group.getLeft() + targetWidth, group.getTop() + height);
                         }
                     }
                 } catch (Throwable error) {
