@@ -107,7 +107,7 @@ final class VrshellPathway {
             }
             loaded = true;
             status("VrShell replacement accepted (" + patched.length
-                    + " bytes); only requested transition resources were changed; GOT hook installation is pending");
+                    + " bytes); only requested transition resources were changed; waiting for native GOT hook confirmation");
             if (!nativeStartWatcher()) {
                 throw new IllegalStateException("native asset watcher could not be started");
             }
@@ -133,7 +133,10 @@ final class VrshellPathway {
                         LogGate.log("native pathway confirmed: all expected GOT hooks installed");
                         confirmed = true;
                     }
-                    if (nativeStatus != null && nativeStatus.contains("state=4")) return;
+                    if (nativeStatus != null && nativeStatus.contains("state=4")) {
+                        LogGate.log("native pathway failed: native status reported state=4");
+                        return;
+                    }
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
                     return;
@@ -142,6 +145,10 @@ final class VrshellPathway {
                             + ": " + t.getMessage());
                     return;
                 }
+            }
+            if (!confirmed) {
+                LogGate.log("native pathway not confirmed after " + delays.length
+                        + " status polls; GOT hooks may be missing");
             }
         }, "HideQuestBloat-VrShellStatus");
         reporter.setDaemon(true);
