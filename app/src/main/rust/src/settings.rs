@@ -68,7 +68,7 @@ pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
         enabled(setting(values, 8, 1)),
         clamp_dock_inset(setting(values, 9, 10)),
         clamp_dock_pin_limit(setting(values, 10, 10)),
-        normalize_dock_layout_mode(setting(values, 11, 0)),
+        normalize_dock_layout_mode(setting(values, 11, 1)),
         normalize_dock_length_slider(setting(values, 12, 0)),
         enabled(setting(values, 13, 0)),
         enabled(setting(values, 14, 1)),
@@ -132,7 +132,7 @@ mod tests {
         assert_eq!(&values[..9], &[0, 0, 0, 0, 1, 1, 0, 0, 0]);
         assert_eq!(values[9], 40);
         assert_eq!(values[10], 3);
-        assert_eq!(values[11], 0);
+        assert_eq!(values[11], 1);
         assert_eq!(values[12], -100);
         assert_eq!(values[13], 0);
         assert_eq!(&values[14..18], &[0, 0, 0, 0]);

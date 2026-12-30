@@ -45,6 +45,7 @@ public class SettingsActivity extends Activity {
     private TextView status;
     private TextView moduleStatus;
     private CompoundButton profileSwitch;
+    private CompoundButton stockDockSwitch;
     private CompoundButton callBarSwitch;
     private CompoundButton librarySwitch;
     private CompoundButton launcherDockSwitch;
@@ -785,48 +786,15 @@ public class SettingsActivity extends Activity {
 
     /** Selects the stock or expanded Dock arrangement and persists it in Settings.System. */
     private void addDockModeControl(LinearLayout root) {
-        root.addView(text(t("Режим док-бара", "Dock bar layout"), 15, true), lp(18));
-        root.addView(note(t(
-                "Ванильный — штатное расположение. Расширенный — часы, закреплённые приложения по центру, 5 недавних и «Библиотека» справа.",
-                "Vanilla keeps the stock arrangement. Expanded centres pinned apps between the clock and up to five recent apps, with Library at the far right.")),
-                lp(2));
-        final MaterialButton modeButton = actionButton("", v -> {
-            final MaterialButton button = (MaterialButton) v;
-            final int current = Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 0) == 1 ? 1 : 0;
-            final String[] modes = {
-                    t("Ванильный", "Vanilla"),
-                    t("Расширенный", "Expanded")
-            };
-            new MaterialAlertDialogBuilder(this)
-                    .setTitle(t("Режим док-бара", "Dock bar layout"))
-                    .setSingleChoiceItems(modes, current, (dialog, which) -> {
-                        dialog.dismiss();
-                        button.setEnabled(false);
-                        new Thread(() -> {
-                            final boolean ok = writeSetting(Keys.DOCK_LAYOUT_MODE, which);
-                            runOnUiThread(() -> {
-                                button.setEnabled(true);
-                                if (ok) {
-                                    button.setText(modes[which]);
-                                    if (dockLengthControl != null) {
-                                        dockLengthControl.setVisibility(which == 1
-                                                ? View.VISIBLE : View.GONE);
-                                    }
-                                    status.setText(t("Режим сохранён. Перезапусти System UX.",
-                                            "Layout saved. Restart System UX."));
-                                } else {
-                                    status.setText(t("Не удалось сохранить режим. Проверь root.",
-                                            "Could not save layout. Check root."));
-                                }
-                            });
-                        }, "hqb-dock-mode").start();
-                    })
-                    .setNegativeButton(t("Отмена", "Cancel"), null)
-                    .show();
-        });
-        modeButton.setText(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 0) == 1
-                ? t("Расширенный", "Expanded") : t("Ванильный", "Vanilla"));
-        addWideButton(root, modeButton, 4);
+        stockDockSwitch = addSwitchRow(root,
+                t("Стоковый док", "Stock dock"),
+                t("Возвращает стоковый док без изменений. Если выключить — расширенный док: часы слева, приложения по центру, «Библиотека» закреплена справа.",
+                        "Returns the stock dock unchanged. When off, the expanded dock is used: clock on the left, apps centered, and Library pinned on the right."),
+                Keys.DOCK_LAYOUT_MODE, true, checked -> {
+                    if (dockLengthControl != null) {
+                        dockLengthControl.setVisibility(checked ? View.GONE : View.VISIBLE);
+                    }
+                });
     }
 
     /** Pinned-app limit; recent apps are included automatically as they become active. */
@@ -905,7 +873,7 @@ public class SettingsActivity extends Activity {
             controls.addView(value, lp(2));
             controls.addView(slider, lp(4));
             dockLengthControl = controls;
-            controls.setVisibility(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 0) == 1
+            controls.setVisibility(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 1) == 1
                     ? View.VISIBLE : View.GONE);
             root.addView(controls, lp(4));
         }
@@ -1000,6 +968,13 @@ public class SettingsActivity extends Activity {
 
     private CompoundButton addSwitchRow(LinearLayout root, String title, String subtitle,
                                         final String key) {
+        return addSwitchRow(root, title, subtitle, key, false, null);
+    }
+
+    /** Switch row for boolean settings; inverted writes 0 for checked and 1 for unchecked. */
+    private CompoundButton addSwitchRow(LinearLayout root, String title, String subtitle,
+                                        final String key, final boolean inverted,
+                                        final java.util.function.Consumer<Boolean> afterChange) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1024,7 +999,7 @@ public class SettingsActivity extends Activity {
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
                 if (syncing) return;
-                final int value = checked ? 1 : 0;
+                final int value = (inverted ? !checked : checked) ? 1 : 0;
                 button.setEnabled(false);
                 new Thread(() -> {
                     final boolean ok = writeSetting(key, value);
@@ -1047,6 +1022,7 @@ public class SettingsActivity extends Activity {
                                         "Saved. Press Apply settings.")
                                     : t("Сохранено. Нажми «Применить настройки».",
                                         "Saved. Press Apply settings."));
+                            if (afterChange != null) afterChange.accept(checked);
                         }
                         updatePermission();
                     });
@@ -1104,6 +1080,13 @@ public class SettingsActivity extends Activity {
         }
         if (transitionSwitch != null) {
             transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1);
+        }
+        if (stockDockSwitch != null) {
+            stockDockSwitch.setChecked(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 1) == 0);
+        }
+        if (dockLengthControl != null) {
+            dockLengthControl.setVisibility(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 1) == 1
+                    ? View.VISIBLE : View.GONE);
         }
         syncing = false;
     }

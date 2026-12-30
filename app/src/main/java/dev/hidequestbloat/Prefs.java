@@ -24,7 +24,7 @@ final class Prefs {
     private static volatile boolean transparentDestinationCard = true;
     private static volatile int dockInset = 10;
     private static volatile int dockPinLimit = 10;
-    private static volatile int dockLayoutMode = 0;
+    private static volatile int dockLayoutMode = 1;
     private static volatile int dockLengthExtra = 0;
     private static volatile boolean showLauncherInDock = false;
     private static volatile boolean vrShellAnimationEnabled = true;
