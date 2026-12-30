@@ -1,10 +1,14 @@
 package dev.hidequestbloat;
 
 import android.view.View;
+import android.view.ViewGroup;
+import de.robv.android.xposed.XposedBridge;
 
 /** Hides the profile avatar while preserving the original status-pill width and inset. */
 final class ProfileHook {
     private static final int TAG_STATUS_WIDTH = 0x7ffa0204;
+    private static final int TAG_STATUS_LAYOUT_GUARD = 0x7ffa02b2;
+    private static final int TAG_STATUS_REPAIR_PENDING = 0x7ffa02b3;
     private static final int VISIBILITY = View.GONE;
     private static final int FALLBACK_INSET_DP = 10;
     private static final String[] IDS = {"profile_button", "profile_button_hit_target"};
@@ -38,7 +42,70 @@ final class ProfileHook {
             View view = find(decor, pkg, id);
             if (view != null) hide(view, id);
         }
-        if (status != null) relayoutStatusSoon(status);
+        if (status != null) {
+            ensureStatusLayoutGuard(status);
+            relayoutStatusSoon(status);
+        }
+    }
+
+    /** Watches every status layout and repairs a compact wrap_content measurement. */
+    private static void ensureStatusLayoutGuard(final View status) {
+        if (!(status instanceof ViewGroup)) return;
+        if (status.getTag(TAG_STATUS_LAYOUT_GUARD) instanceof View.OnLayoutChangeListener) return;
+        View.OnLayoutChangeListener listener = new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v, int l, int t, int r, int b,
+                    int oldL, int oldT, int oldR, int oldB) {
+                if (v.getTag(TAG_STATUS_REPAIR_PENDING) != null) return;
+                if (!statusSpacingSquished((ViewGroup) v)) return;
+                v.setTag(TAG_STATUS_REPAIR_PENDING, Boolean.TRUE);
+                v.post(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            ViewGroup group = (ViewGroup) v;
+                            if (statusSpacingSquished(group)) {
+                                int width = group.getWidth();
+                                int height = group.getHeight();
+                                XposedBridge.log("HideQuestBloat: ProfileHook: repairing squished status at width="
+                                        + width);
+                                if (width > 0 && height > 0) {
+                                    group.forceLayout();
+                                    group.measure(View.MeasureSpec.makeMeasureSpec(width,
+                                            View.MeasureSpec.EXACTLY),
+                                            View.MeasureSpec.makeMeasureSpec(height,
+                                            View.MeasureSpec.EXACTLY));
+                                    group.layout(group.getLeft(), group.getTop(),
+                                            group.getRight(), group.getBottom());
+                                }
+                            }
+                        } catch (Throwable error) {
+                            LogGate.log("ProfileHook: status repair failed: " + error);
+                        } finally {
+                            v.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    v.setTag(TAG_STATUS_REPAIR_PENDING, null);
+                                }
+                            }, 96L);
+                        }
+                    }
+                });
+            }
+        };
+        status.addOnLayoutChangeListener(listener);
+        status.setTag(TAG_STATUS_LAYOUT_GUARD, listener);
+    }
+
+    private static boolean statusSpacingSquished(ViewGroup status) {
+        try {
+            String pkg = status.getContext().getPackageName();
+            View time = find(status, pkg, "system_time");
+            View wifi = find(status, pkg, "wifi_icon");
+            View battery = find(status, pkg, "battery_icon_container");
+            if (time == null || wifi == null || battery == null) return false;
+            return wifi.getLeft() < time.getRight() + 4
+                    || battery.getLeft() < wifi.getRight() + 4;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /**
