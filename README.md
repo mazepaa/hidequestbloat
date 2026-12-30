@@ -34,6 +34,10 @@ Rooted Meta Quest 3 / 3S with Zygisk and an active LSPosed framework. Enable Hid
 
 Horizon OS is proprietary and its internal interface may change. Compatibility with every headset model or future system update is not guaranteed.
 
+### Acknowledgements
+
+Thanks to [Lumince](https://github.com/Lumince) for the root app [Singularity](https://github.com/Lumince/singularity) and [Quest UX Patcher](https://github.com/Lumince/Quest-UX-Patcher).
+
 <a id="screenshots"></a>
 
 ### Screenshots
@@ -73,5 +77,9 @@ Meta Quest 3 / 3S с root, Zygisk и активным LSPosed. Включите 
 3. Откройте HideQuestBloat, настройте нужные пункты и нажмите **«Применить настройки»**.
 
 Horizon OS — проприетарная система, её внутренний интерфейс может меняться. Совместимость со всеми моделями шлемов и будущими обновлениями не гарантируется.
+
+### Благодарности
+
+Спасибо [Lumince](https://github.com/Lumince) за рут-приложение [Singularity](https://github.com/Lumince/singularity) и [Quest UX Patcher](https://github.com/Lumince/Quest-UX-Patcher).
 
 [Скриншоты](#screenshots) · [Telegram](https://t.me/mazepaa) · [Releases](https://github.com/mazepaa/hidequestbloat/releases)
