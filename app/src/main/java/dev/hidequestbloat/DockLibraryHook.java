@@ -90,6 +90,47 @@ final class DockLibraryHook {
     static native boolean nativeShouldInspectDockObject(String className, boolean isContainer);
     private static native String[] nativeScanPinDex(byte[] dex, String targetDescriptor);
 
+    // ---- DEBUG-ONLY trace wrappers (android.os.Trace); do not merge into main/release ----
+    private static int[] tracedPlan(String[] p, String[] k, int mode, int pin, int recent) {
+        android.os.Trace.beginSection("hqb.planDockItems");
+        try { return nativePlanDockItems(p, k, mode, pin, recent); }
+        finally { android.os.Trace.endSection(); }
+    }
+    private static boolean[] tracedFilter(String[] p) {
+        android.os.Trace.beginSection("hqb.filterPackages");
+        try { return nativeFilterPackages(p); }
+        finally { android.os.Trace.endSection(); }
+    }
+    private static int[] tracedLayout(int slotWidth, int itemCount, int visibleContentWidth,
+            int statusRight, int extraWidth, int pinnedCount, int recentCount,
+            int libraryWidth, int edgeInset) {
+        android.os.Trace.beginSection("hqb.computeDockLayout");
+        try {
+            return nativeComputeDockLayout(slotWidth, itemCount, visibleContentWidth, statusRight,
+                    extraWidth, pinnedCount, recentCount, libraryWidth, edgeInset);
+        } finally { android.os.Trace.endSection(); }
+    }
+    private static String tracedKind(String v) {
+        android.os.Trace.beginSection("hqb.dockItemKind");
+        try { return nativeDockItemKind(v); }
+        finally { android.os.Trace.endSection(); }
+    }
+    private static boolean tracedLightning(String v) {
+        android.os.Trace.beginSection("hqb.isLightning");
+        try { return nativeIsLightningPackage(v); }
+        finally { android.os.Trace.endSection(); }
+    }
+    private static boolean tracedHidden(String v) {
+        android.os.Trace.beginSection("hqb.isHiddenPackage");
+        try { return nativeIsHiddenPackage(v); }
+        finally { android.os.Trace.endSection(); }
+    }
+    private static boolean tracedLibHidden(String v) {
+        android.os.Trace.beginSection("hqb.isLibraryHiddenId");
+        try { return nativeIsLibraryHiddenId(v); }
+        finally { android.os.Trace.endSection(); }
+    }
+
     static boolean nativeCoreAvailable() { return nativeCoreLoaded; }
 
     private static void loadNativeCore() {
@@ -674,7 +715,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                         }
                         kinds[i] = kind;
                     }
-                    int[] plan = nativePlanDockItems(packages, kinds, layoutMode, configuredDockPinLimit(), recentLimit);
+                    int[] plan = tracedPlan(packages, kinds, layoutMode, configuredDockPinLimit(), recentLimit);
                     if (plan == null || plan.length < 3 || plan[2] < 0
                             || plan[2] > working.size() || plan.length != plan[2] + 3) {
                         LogGate.log(TAG + ": Rust Dock planner returned an invalid result; source kept");
@@ -773,7 +814,7 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
             // A0V is not the only route into RecyclerView: Horizon can repopulate the
             // data-source list directly. Apply the same Rust planner at that boundary
             // so recent limits and divider removal survive those updates as well.
-            int[] plan = nativePlanDockItems(packages, kinds, 1, configuredDockPinLimit(), configuredDockRecentLimit());
+            int[] plan = tracedPlan(packages, kinds, 1, configuredDockPinLimit(), configuredDockRecentLimit());
             if (plan == null || plan.length < 3 || plan[2] < 0
                     || plan[2] > source.size() || plan.length != plan[2] + 3) return;
             for (int i = 0; i < plan[2]; i++) {
@@ -782,7 +823,7 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
                 filtered.add(source.get(index));
             }
         } else {
-            boolean[] keep = nativeFilterPackages(packages);
+            boolean[] keep = tracedFilter(packages);
             if (keep == null || keep.length != source.size()) return;
             for (int i = 0; i < source.size(); i++) {
                 if (keep[i]) filtered.add(source.get(i));
@@ -870,7 +911,7 @@ private static String dockItemKind(Object item) {
             Object value = field.get(item);
             if (value == null) continue;
             String text = value instanceof Enum ? ((Enum<?>) value).name() : value.toString();
-            String kind = nativeDockItemKind(text);
+            String kind = tracedKind(text);
             if (kind != null) return kind;
         } catch (Throwable ignored) { }
     }
@@ -910,7 +951,7 @@ private static String filterPinnedJson(String json) {
 
         // JSON parsing and object preservation stay in Java; Rust applies the
         // package visibility policy in one batch, matching the other dock filters.
-        boolean[] keep = nativeFilterPackages(packages);
+        boolean[] keep = tracedFilter(packages);
         if (keep == null || keep.length != arr.length()) return null;
 
         org.json.JSONArray out = new org.json.JSONArray();
@@ -2018,7 +2059,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         stripShift = cached.stripShift;
         libraryShift = cached.libraryShift;
     } else {
-        int[] geometry = nativeComputeDockLayout(slotWidth, count, visibleContentPx,
+        int[] geometry = tracedLayout(slotWidth, count, visibleContentPx,
                 statusRight, extraWidth, dockPinnedCount, dockRecentCount, libraryWidth,
                 edgeInset);
         if (geometry == null || geometry.length < 4) return;
@@ -2223,7 +2264,7 @@ private static String filterDockHistoryJson(String json) {
 
 private static boolean isLightningPackage(String pkg) {
     if (pkg == null) return false;
-    return nativeIsLightningPackage(pkg);
+    return tracedLightning(pkg);
 }
 
 /** Reads the setting from the process-local, observer-invalidated preference snapshot. */
@@ -2371,10 +2412,10 @@ private static void installPinLimit(XC_LoadPackage.LoadPackageParam lpparam) {
 private static boolean isHiddenPin(Object item) {
     if (item == null) return false;
     if (item instanceof String) {
-        return nativeIsHiddenPackage((String) item);
+        return tracedHidden((String) item);
     }
     String packageName = DockItemMatcher.packageName(item);
-    return packageName != null && nativeIsHiddenPackage(packageName);
+    return packageName != null && tracedHidden(packageName);
 }
 
 /** Reads the APK dex directly and returns classes that implement {@code ifaceName}. */
@@ -2757,7 +2798,7 @@ private static void installNavigatorLibraryVisibilityFilter(ClassLoader cl) {
                 java.util.ArrayList<Object> visible = new java.util.ArrayList<>(source.size());
                 int removed = 0;
                 for (Object value : source) {
-                    if (value instanceof String && nativeIsLibraryHiddenId((String) value)) removed++;
+                    if (value instanceof String && tracedLibHidden((String) value)) removed++;
                     else visible.add(value);
                 }
                 if (removed > 0) {
