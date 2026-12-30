@@ -2039,8 +2039,9 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         requestOuterPanelResize(apps, targetPanel);
         return;
     }
-    // Give the strip the whole panel width and centre the app row with paddingLeft.
-    // Library is anchored by its parent layout params; no child translation is required.
+    // Rust's reserved start is the left clearance floor. The actual padding centers
+    // the app row between the visible status group and Library. Library stays anchored
+    // by its layout params; no child translation is required.
     final int baseAppStart = Math.max(0, (targetPanel - contentPx) - stripShift);
     final int libraryLeft = Math.max(0, targetPanel - edgeInset - libraryWidth);
     final int appsWidth = Math.max(0, contentPx - libraryWidth);
