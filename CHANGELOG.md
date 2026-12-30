@@ -1,3 +1,9 @@
+## 1.4.45
+
+- Stabilize expanded dock positioning when RecyclerView reuses app slots by restoring each detached slot's original translation.
+- Centre app slots in the actual free area and compress inter-slot gaps when needed, preserving icon sizes and keeping the Library reservation separate.
+- Log the measured slot width and usable width when the dock cannot physically fit all attached slots.
+
 ## 1.4.44
 
 - Implement expanded dock positioning by centring individual app slots in the free area and moving the Library slot independently to the right edge.
