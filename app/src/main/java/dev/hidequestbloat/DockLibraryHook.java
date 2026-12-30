@@ -2042,6 +2042,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
             && applyLibraryEdge(libraryChild, apps, libraryShift, edgeInset, targetPanel)) changed = true;
     if (changed) {
         apps.requestLayout();
+        ProfileHook.relayoutStatusSoon(statusView);
         LogGate.log(TAG + ": adaptive Dock symmetric strip content=" + contentPx
                 + " panel=" + targetPanel + " stripShift=" + stripShift
                 + " libraryShift=" + libraryShift + " libraryWidth=" + libraryWidth

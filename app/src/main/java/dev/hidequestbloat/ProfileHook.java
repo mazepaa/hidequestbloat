@@ -38,6 +38,31 @@ final class ProfileHook {
             View view = find(decor, pkg, id);
             if (view != null) hide(view, id);
         }
+        if (status != null) relayoutStatusSoon(status);
+    }
+
+    /**
+     * Hiding the profile changes the status ConstraintLayout's content width. The host
+     * sometimes lays the children out with the compact (zero-gap) measurement and then
+     * pins the view to its final width without measuring the children again. Request
+     * another pass now and a couple of short follow-ups so the clock, Wi-Fi and battery
+     * settle with their normal gaps instead of staying squished until a later redraw.
+     */
+    static void relayoutStatusSoon(final View status) {
+        if (status == null) return;
+        try {
+            status.requestLayout();
+            status.post(new Runnable() {
+                @Override public void run() {
+                    status.requestLayout();
+                    status.postDelayed(new Runnable() {
+                        @Override public void run() { status.requestLayout(); }
+                    }, 64L);
+                }
+            });
+        } catch (Throwable t) {
+            LogGate.log("ProfileHook: status relayout failed: " + t);
+        }
     }
 
     private static View findStatus(View decor, String pkg) {
