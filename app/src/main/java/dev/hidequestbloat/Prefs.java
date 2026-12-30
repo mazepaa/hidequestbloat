@@ -11,7 +11,6 @@ import android.provider.Settings;
  * invalidate the process-local snapshot, avoiding time-based polling.
  */
 final class Prefs {
-    static final String DEFAULT_LANGUAGE = "ru";
     // Android-side cache. Initializers mirror the Rust defaults in settings.rs and are
     // used only until the first successful snapshot; Rust remains the source of truth.
     private static volatile boolean hideProfile = true;

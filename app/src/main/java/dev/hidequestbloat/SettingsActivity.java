@@ -1,5 +1,7 @@
 package dev.hidequestbloat;
 
+import java.util.Locale;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.content.ClipData;
@@ -115,7 +117,7 @@ public class SettingsActivity extends Activity {
                 .getString("language", "");
         language = NativeSettings.nativeNormalizeLanguage(legacy);
         if (language >= 0) return language == 1;
-        return "ru".equals(Prefs.DEFAULT_LANGUAGE);
+        return "ru".equals(Locale.getDefault().getLanguage());
     }
 
     private void updateLanguageButton() {

@@ -1,5 +1,7 @@
 package dev.hidequestbloat;
 
+import java.util.Locale;
+
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.BroadcastReceiver;
@@ -80,7 +82,7 @@ final class TaskManagerDialog {
             List<TaskEntry> tasks = collectTasks(manager, pm);
             int language = NativeSettings.nativeNormalizeLanguage(Prefs.readLanguage(context));
             boolean ru = language == 1
-                    || (language < 0 && "ru".equals(Prefs.DEFAULT_LANGUAGE));
+                    || (language < 0 && "ru".equals(Locale.getDefault().getLanguage()));
 
             final LinearLayout root = new LinearLayout(context);
             root.setOrientation(LinearLayout.VERTICAL);
