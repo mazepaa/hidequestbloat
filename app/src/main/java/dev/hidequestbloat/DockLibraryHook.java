@@ -716,6 +716,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                 + (hooks == null ? 0 : hooks.size());
         LogGate.log(message);
         XposedBridge.log(message);
+        installRecentOverflowRetention(viewModel);
     } catch (Throwable t) {
         String message = TAG + ": DynamicAppsViewModel filter unavailable: " + t;
         LogGate.log(message);
@@ -1029,8 +1030,10 @@ private static final String STATUS_VIEW_CLASS =
 private static final String RESIZE_SERVICE_CLASS = "com.oculus.vrshell.privateipc.ResizeIPCService";
 /** Verified against VrShell's IResizeIPCService binder: AHo(token, width, height) is code 101. */
 private static final int RESIZE_IPC_TRANSACTION = 101;
-private static final java.util.Map<Activity, ResizeSession> RESIZE_SESSIONS =
-        java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Activity, ResizeSession>());
+    private static final java.util.Map<Activity, ResizeSession> RESIZE_SESSIONS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Activity, ResizeSession>());
+    private static final ThreadLocal<java.util.List<Object>> RECENT_VISIBLE_SNAPSHOT =
+            new ThreadLocal<>();
 private static final java.util.Set<Activity> RESIZE_ATTEMPTED =
         java.util.Collections.synchronizedSet(
                 java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Activity, Boolean>()));
@@ -2090,6 +2093,62 @@ private static void clearDockResizeRetry(ViewGroup apps) {
     Object old = apps.getTag(TAG_DOCK_RESIZE_RETRY);
     if (old instanceof Runnable) apps.removeCallbacks((Runnable) old);
     apps.setTag(TAG_DOCK_RESIZE_RETRY, null);
+}
+
+/**
+ * Horizon trims its visible recent list to three entries. On overflow it calls
+ * RecentAppsModel.A01(), which only moves an evicted app into the overflow deque when
+ * that app already has AppPanelData. Some apps (seen with ZArchiver) have no such data,
+ * so the entry is silently lost and the dock shows only two recents. Snapshot the
+ * visible list around A01 and keep every evicted APP in A0A. Explicit "remove from
+ * recents" goes through A03 and still removes the entry from both queues.
+ */
+private static void installRecentOverflowRetention(Class<?> viewModel) {
+    try {
+        java.lang.reflect.Field modelField = viewModel.getDeclaredField("A02");
+        final Class<?> recentModel = modelField.getType();
+        java.util.Set<XC_MethodHook.Unhook> hooks =
+                XposedBridge.hookAllMethods(recentModel, "A01", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if (param.args == null || param.args.length != 1
+                        || !recentModel.isInstance(param.args[0])) return;
+                try {
+                    java.util.List visible = (java.util.List)
+                            XposedHelpers.getObjectField(param.args[0], "A0B");
+                    RECENT_VISIBLE_SNAPSHOT.set(new java.util.ArrayList<Object>(visible));
+                } catch (Throwable ignored) { }
+            }
+
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                if (param.args == null || param.args.length != 1
+                        || !recentModel.isInstance(param.args[0])) return;
+                Object before = RECENT_VISIBLE_SNAPSHOT.get();
+                RECENT_VISIBLE_SNAPSHOT.remove();
+                if (!(before instanceof java.util.List)) return;
+                try {
+                    java.util.List visible = (java.util.List)
+                            XposedHelpers.getObjectField(param.args[0], "A0B");
+                    java.util.Collection overflow = (java.util.Collection)
+                            XposedHelpers.getObjectField(param.args[0], "A0A");
+                    for (Object item : (java.util.List) before) {
+                        if (item == null || visible.contains(item) || overflow.contains(item)) continue;
+                        if (!"APP".equals(dockItemKind(item))) continue;
+                        overflow.add(item);
+                        LogGate.log(TAG + ": recent overflow kept "
+                                + dynamicAdapterItemPackage(item));
+                    }
+                } catch (Throwable t) {
+                    LogGate.log(TAG + ": recent overflow retention failed: " + t);
+                }
+            }
+        });
+        LogGate.log(TAG + ": recent overflow retention hooks A01="
+                + (hooks == null ? 0 : hooks.size()));
+    } catch (Throwable t) {
+        String message = TAG + ": recent overflow retention unavailable: " + t;
+        LogGate.log(message);
+        XposedBridge.log(message);
+    }
 }
 
 /**
