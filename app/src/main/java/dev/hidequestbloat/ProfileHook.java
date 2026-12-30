@@ -80,11 +80,7 @@ final class ProfileHook {
                         } catch (Throwable error) {
                             LogGate.log("ProfileHook: status repair failed: " + error);
                         } finally {
-                            v.postDelayed(new Runnable() {
-                                @Override public void run() {
-                                    v.setTag(TAG_STATUS_REPAIR_PENDING, null);
-                                }
-                            }, 96L);
+                            v.setTag(TAG_STATUS_REPAIR_PENDING, null);
                         }
                     }
                 });
