@@ -349,15 +349,15 @@ bool patch_particle_effects(std::vector<uint8_t>& raw,
     return snowflakes_disabled || wind_disabled;
 }
 
-// Test pilot: replace the pulse shader's RGBA with gray when transition customisation is on.
+// Test pilot: replace the pulse shader's RGBA with bright red for on-device visibility.
 bool patch_pulse_color(std::vector<uint8_t>& raw) {
     static constexpr uint8_t expected[16] = {
         0xDB, 0xF9, 0x5E, 0x3F, 0xE5, 0xD0, 0x62, 0x3F,
         0x17, 0xD9, 0x6E, 0x3F, 0x00, 0x00, 0x80, 0x3F
     };
-    static constexpr uint8_t gray[16] = {
-        0xCD, 0xCC, 0x4C, 0x3E, 0xCD, 0xCC, 0x4C, 0x3E,
-        0xCD, 0xCC, 0x4C, 0x3E, 0x00, 0x00, 0x80, 0x3F
+    static constexpr uint8_t red[16] = {
+        0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3F
     };
 
     if (raw.size() != kPulseColorRawSize ||
@@ -367,7 +367,7 @@ bool patch_pulse_color(std::vector<uint8_t>& raw) {
         return false;
     }
 
-    std::memcpy(raw.data() + kPulseColorOffset, gray, sizeof(gray));
+    std::memcpy(raw.data() + kPulseColorOffset, red, sizeof(red));
     return true;
 }
 
