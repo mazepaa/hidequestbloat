@@ -1938,6 +1938,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     int statusLeft = 0;
     int statusWidth = 0;
     int edgeInset = 0;
+    int statusVisualRight = 0;
     View statusView = null;
     for (int i = 0; i < ((ViewGroup) bar).getChildCount(); i++) {
         View child = ((ViewGroup) bar).getChildAt(i);
@@ -1961,6 +1962,8 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 if (statusContentRight > 0) measuredRight = statusContentRight;
             }
             statusRight = Math.max(statusRight, measuredRight);
+            statusVisualRight = Math.max(statusVisualRight,
+                    Math.round(child.getX() + measuredRight));
             // The Library uses the configured clock inset even before the first apply pass.
             edgeInset = Math.round(ProfileHook.clockInsetPx(child.getContext()));
         }
@@ -2038,7 +2041,11 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     }
     // Give the strip the whole panel width and centre the app row with paddingLeft.
     // Library is anchored by its parent layout params; no child translation is required.
-    final int appStart = Math.max(0, (targetPanel - contentPx) - stripShift);
+    final int baseAppStart = Math.max(0, (targetPanel - contentPx) - stripShift);
+    final int libraryLeft = Math.max(0, targetPanel - edgeInset - libraryWidth);
+    final int appsWidth = Math.max(0, contentPx - libraryWidth);
+    final int appStart = centeredDockAppStart(baseAppStart, statusVisualRight,
+            libraryLeft, appsWidth);
     boolean changed = false;
     if (apps.getPaddingLeft() != appStart || apps.getPaddingRight() != 0) {
         apps.setPadding(appStart, apps.getPaddingTop(), 0, apps.getPaddingBottom());
@@ -2065,6 +2072,16 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 + " davW=" + apps.getWidth());
     }
     requestOuterPanelResize(apps, targetPanel);
+}
+
+/** Centers the app row between the visible status group and the Library button. */
+private static int centeredDockAppStart(int baseStart, int statusVisualRight,
+        int libraryLeft, int appsWidth) {
+    if (statusVisualRight <= 0 || appsWidth <= 0) return baseStart;
+    int available = libraryLeft - statusVisualRight;
+    if (available <= appsWidth) return baseStart;
+    int centered = statusVisualRight + (available - appsWidth) / 2;
+    return Math.max(baseStart, centered);
 }
 
 /**
