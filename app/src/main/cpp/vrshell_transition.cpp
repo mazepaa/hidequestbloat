@@ -107,6 +107,7 @@ constexpr uint32_t kSphericalWipeGlowBlock = 116;
 constexpr size_t kSphericalWipeGlowRawSize = 2256;
 constexpr size_t kSphericalWipeGlowRedOffset = 0x2E0;
 constexpr size_t kSphericalWipeGlowGreenOffset = 0x2E8;
+constexpr size_t kSphericalWipeGlowBlueOffset = 0x2A0;
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -349,14 +350,16 @@ bool patch_particle_effects(std::vector<uint8_t>& raw,
     return snowflakes_disabled || wind_disabled;
 }
 
-// Test pilot: change SphericalWipeGlow's hard-coded RGB from lavender to bright pink.
+// Test pilot: change SphericalWipeGlow's hard-coded RGB from lavender to pure red.
 bool patch_spherical_wipe_glow(std::vector<uint8_t>& raw) {
     // On disk the little-endian SMOL magic 0x534D4F4C spells "LOMS".
     static constexpr uint8_t smol_magic[4] = {0x4C, 0x4F, 0x4D, 0x53};
     static constexpr uint8_t expected_red[4] = {0x52, 0xB8, 0x5E, 0x3F};
     static constexpr uint8_t expected_green[4] = {0x1F, 0x85, 0x2B, 0x3F};
-    static constexpr uint8_t pink_red[4] = {0x00, 0x00, 0x80, 0x3F};
-    static constexpr uint8_t pink_green[4] = {0x9A, 0x99, 0x99, 0x3E};
+    static constexpr uint8_t expected_blue[4] = {0x33, 0x33, 0x73, 0x3F};
+    static constexpr uint8_t red[4] = {0x00, 0x00, 0x80, 0x3F};
+    static constexpr uint8_t no_green[4] = {0x00, 0x00, 0x00, 0x00};
+    static constexpr uint8_t no_blue[4] = {0x00, 0x00, 0x00, 0x00};
 
     if (raw.size() != kSphericalWipeGlowRawSize ||
         std::memcmp(raw.data() + 4, "SHAD", 4) != 0 ||
@@ -365,14 +368,17 @@ bool patch_spherical_wipe_glow(std::vector<uint8_t>& raw) {
         std::memcmp(raw.data() + kSphericalWipeGlowRedOffset,
                     expected_red, sizeof(expected_red)) != 0 ||
         std::memcmp(raw.data() + kSphericalWipeGlowGreenOffset,
-                    expected_green, sizeof(expected_green)) != 0) {
+                    expected_green, sizeof(expected_green)) != 0 ||
+        std::memcmp(raw.data() + kSphericalWipeGlowBlueOffset,
+                    expected_blue, sizeof(expected_blue)) != 0) {
         return false;
     }
 
-    std::memcpy(raw.data() + kSphericalWipeGlowRedOffset,
-                pink_red, sizeof(pink_red));
+    std::memcpy(raw.data() + kSphericalWipeGlowRedOffset, red, sizeof(red));
     std::memcpy(raw.data() + kSphericalWipeGlowGreenOffset,
-                pink_green, sizeof(pink_green));
+                no_green, sizeof(no_green));
+    std::memcpy(raw.data() + kSphericalWipeGlowBlueOffset,
+                no_blue, sizeof(no_blue));
     return true;
 }
 
