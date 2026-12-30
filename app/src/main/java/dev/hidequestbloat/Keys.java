@@ -18,6 +18,8 @@ public final class Keys {
     public static final String HIDE_PASSTHROUGH = "hqb_hide_passthrough";
     /** Maximum number of pinned dock apps (3–10, default 10). */
     public static final String DOCK_PIN_LIMIT = "hqb_dock_pin_limit";
+    /** Maximum recent apps shown in the expanded dock (3–5, default 3). */
+    public static final String DOCK_RECENT_LIMIT = "hqb_dock_recent_limit";
     /** Dock layout: 0 = vanilla stock order, 1 = expanded with five recent apps and Library last. */
     public static final String DOCK_LAYOUT_MODE = "hqb_dock_layout_mode";
     /** Manual Dock length adjustment in pixels (−200…+200, 0 = Auto; 25 px steps). */

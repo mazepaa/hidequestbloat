@@ -456,7 +456,7 @@ private static void installDynamicAppsViewModelFilter(ClassLoader cl) {
                     if (!(result instanceof java.util.List)) return;
                     java.util.List<?> source = (java.util.List<?>) result;
                     int layoutMode = configuredDockLayoutMode();
-                    int recentLimit = MAX_RECENT_APPS;
+                    int recentLimit = configuredDockRecentLimit();
                     java.util.List<?> pinnedForLog = java.util.Collections.emptyList();
                     java.util.List<?> recentForLog = java.util.Collections.emptyList();
                     Object modelDivider = null;
@@ -751,7 +751,7 @@ private static void filterDynamicAppsListField(Object owner, String fieldName, S
             // A0V is not the only route into RecyclerView: Horizon can repopulate the
             // data-source list directly. Apply the same Rust planner at that boundary
             // so recent limits and divider removal survive those updates as well.
-            int[] plan = nativePlanDockItems(packages, kinds, 1, configuredDockPinLimit(), MAX_RECENT_APPS);
+            int[] plan = nativePlanDockItems(packages, kinds, 1, configuredDockPinLimit(), configuredDockRecentLimit());
             if (plan == null || plan.length < 3 || plan[2] < 0
                     || plan[2] > source.size() || plan.length != plan[2] + 3) return;
             for (int i = 0; i < plan[2]; i++) {
@@ -911,6 +911,8 @@ private static final String PIN_BINDER =
     /** Default pin limit; the user can tune it from 5 to 8 in the settings screen. */
     private static final int DEFAULT_DOCK_PIN_LIMIT = 8;
 private static final int MAX_RECENT_APPS = 5;
+private static final int MIN_RECENT_APPS = 3;
+private static final int DEFAULT_RECENT_APPS = 3;
 private static volatile int cachedDockPinLimit = DEFAULT_DOCK_PIN_LIMIT;
 private static volatile boolean dockPinLimitLoaded;
 private static volatile int cachedDockLayoutMode = -1;
@@ -976,6 +978,14 @@ private static int configuredDockPinLimit() {
     }
     // Rust normalizes this too; keep the hook safe if a snapshot is missing or stale.
         return Math.max(5, Math.min(8, cachedDockPinLimit));
+}
+
+/** Recent-app cap for the expanded dock, configured by the 3–5 slider. */
+private static int configuredDockRecentLimit() {
+    Context context = systemContext;
+    int limit = context == null ? DEFAULT_RECENT_APPS
+            : Prefs.read(context, Keys.DOCK_RECENT_LIMIT, DEFAULT_RECENT_APPS);
+    return Math.max(MIN_RECENT_APPS, Math.min(MAX_RECENT_APPS, limit));
 }
 
 /** Manual extra Dock length in pixels from the settings slider (0 = automatic only). */
@@ -1849,6 +1859,14 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
         int pitch = Math.abs(secondVisible.getLeft() - firstVisible.getLeft());
         if (pitch > slotWidth) slotWidth = pitch;
     }
+    // During pin/unpin animations a recycled tile can briefly report an enormous
+    // width. Anchor the pitch to the Library tile so the panel cannot be resized
+    // to thousands of pixels and push every icon off-screen.
+    int libraryAnchorWidth = libraryChild != null && libraryChild.getVisibility() == View.VISIBLE
+            ? libraryChild.getWidth() : 0;
+    if (libraryAnchorWidth > 0 && slotWidth > libraryAnchorWidth * 2) {
+        slotWidth = libraryAnchorWidth;
+    }
     if (slotWidth <= 0 && libraryChild != null) slotWidth = libraryChild.getWidth();
     if (slotWidth <= 0) return;
 
@@ -1920,7 +1938,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // of being swallowed by the old status-inset minimum.
     // The Library can be a RecyclerView item or a direct BarView sibling.
     // Exclude its persistent start margin from the measured app-content extent.
-    final int visibleContentPx = Math.max(0, rawVisibleContentPx
+    int visibleContentPx = Math.max(0, rawVisibleContentPx
             - libraryAppliedMargin(libraryChild));
     int libraryWidth = 0;
     if (libraryChild != null && libraryChild.getVisibility() == View.VISIBLE
@@ -1930,6 +1948,10 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
                 : libraryChild.getWidth();
     }
     if (libraryWidth <= 0) libraryWidth = slotWidth;
+    int modeledContentPx = slotWidth * Math.max(0, count - 1) + libraryWidth;
+    if (modeledContentPx > 0) {
+        visibleContentPx = Math.min(visibleContentPx, modeledContentPx);
+    }
     final int extraWidth = configuredDockLengthExtra();
     final long geometryKey = dockGeometryKey(slotWidth, count, visibleContentPx, statusRight,
             extraWidth, dockPinnedCount, dockRecentCount, libraryWidth, edgeInset);

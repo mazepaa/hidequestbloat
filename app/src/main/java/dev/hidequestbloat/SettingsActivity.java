@@ -803,6 +803,9 @@ public class SettingsActivity extends Activity {
         addCountSlider(root,
                 t("Закреплённые приложения", "Pinned apps"),
                 Keys.DOCK_PIN_LIMIT, 8, 5, 8);
+        addCountSlider(root,
+                t("Недавние приложения", "Recent apps"),
+                Keys.DOCK_RECENT_LIMIT, 3, 3, 5);
         addDockLengthSlider(root);
     }
 
