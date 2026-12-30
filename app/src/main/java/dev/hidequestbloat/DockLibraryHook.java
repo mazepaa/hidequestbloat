@@ -127,9 +127,10 @@ final class DockLibraryHook {
             installDockHistoryFilter(lpparam.classLoader);
             installDynamicAppsAdapterFilter(lpparam.classLoader);
             installDynamicAppsDataSourceFilter(lpparam.classLoader);
-            installDynamicAppsViewModelFilter(lpparam.classLoader);
-            installAdaptiveDockWidth(lpparam.classLoader);
-            LogGate.log("DockLibraryHook installed");
+        installDynamicAppsViewModelFilter(lpparam.classLoader);
+        installAdaptiveDockWidth(lpparam.classLoader);
+        installStatusBarGuard(lpparam.classLoader);
+        LogGate.log("DockLibraryHook installed");
             XposedBridge.log(TAG + ": SYSTEMUX_DOCK_LIBRARY_HOOKS_COMPLETE nativeCoreLoaded=" + nativeCoreLoaded);
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": SYSTEMUX_DOCK_LIBRARY_INSTALL_FAILED nativeCoreLoaded=" + nativeCoreLoaded
@@ -237,6 +238,26 @@ private static void installDynamicPinFilter(ClassLoader cl) {
         LogGate.log(TAG + ": dynamic pin filter installed");
     } catch (Throwable t) {
         LogGate.log(TAG + ": dynamic pin filter failed: " + t);
+    }
+}
+
+/** Arms the status spacing guard on every SystemStatusView, including newly inflated ones. */
+private static void installStatusBarGuard(ClassLoader cl) {
+    try {
+        final Class<?> statusClass = Class.forName(
+                "com.oculus.panelapp.anytimeui.bar.status.SystemStatusView", false, cl);
+        XposedBridge.hookAllConstructors(statusClass, new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                if (param.thisObject instanceof View) {
+                    ProfileHook.ensureStatusLayoutGuard((View) param.thisObject);
+                }
+            }
+        });
+        LogGate.log(TAG + ": status bar layout guard armed");
+    } catch (Throwable t) {
+        String message = TAG + ": status bar layout guard failed: " + t;
+        LogGate.log(message);
+        XposedBridge.log(message);
     }
 }
 
