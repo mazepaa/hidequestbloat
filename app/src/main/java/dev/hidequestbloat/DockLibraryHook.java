@@ -1034,6 +1034,7 @@ private static final int RESIZE_IPC_TRANSACTION = 101;
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Activity, ResizeSession>());
     private static final ThreadLocal<java.util.List<Object>> RECENT_VISIBLE_SNAPSHOT =
             new ThreadLocal<>();
+    private static volatile boolean recentOverflowHookInvoked;
 private static final java.util.Set<Activity> RESIZE_ATTEMPTED =
         java.util.Collections.synchronizedSet(
                 java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Activity, Boolean>()));
@@ -2122,6 +2123,10 @@ private static void installRecentOverflowRetention(Class<?> viewModel) {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 if (param.args == null || param.args.length != 1
                         || !recentModel.isInstance(param.args[0])) return;
+                if (!recentOverflowHookInvoked) {
+                    recentOverflowHookInvoked = true;
+                    XposedBridge.log(TAG + ": recent overflow retention hook active");
+                }
                 Object before = RECENT_VISIBLE_SNAPSHOT.get();
                 RECENT_VISIBLE_SNAPSHOT.remove();
                 if (!(before instanceof java.util.List)) return;
@@ -2142,7 +2147,7 @@ private static void installRecentOverflowRetention(Class<?> viewModel) {
                 }
             }
         });
-        LogGate.log(TAG + ": recent overflow retention hooks A01="
+        XposedBridge.log(TAG + ": recent overflow retention hooks A01="
                 + (hooks == null ? 0 : hooks.size()));
     } catch (Throwable t) {
         String message = TAG + ": recent overflow retention unavailable: " + t;
