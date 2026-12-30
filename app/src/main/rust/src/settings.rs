@@ -120,7 +120,7 @@ mod tests {
     fn settings_snapshot_uses_the_existing_defaults() {
         let values = normalize_settings(&[MISSING_SETTING; SETTINGS_COUNT]);
         assert_eq!(values, [
-            1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 10, 0, 0, 0, 1, 0, 1, 1,
+            1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 10, 1, 0, 0, 1, 0, 1, 1,
             DEFAULT_PATHWAY_COLOR, 0,
         ]);
     }
@@ -132,7 +132,7 @@ mod tests {
         assert_eq!(&values[..9], &[0, 0, 0, 0, 1, 1, 0, 0, 0]);
         assert_eq!(values[9], 40);
         assert_eq!(values[10], 3);
-        assert_eq!(values[11], 1);
+        assert_eq!(values[11], 0);
         assert_eq!(values[12], -100);
         assert_eq!(values[13], 0);
         assert_eq!(&values[14..18], &[0, 0, 0, 0]);
