@@ -76,9 +76,15 @@ final class ProfileHook {
                     if (statusSpacingSquished(group)) {
                         int width = group.getWidth();
                         int height = group.getHeight();
+                        ViewGroup.LayoutParams lp = group.getLayoutParams();
+                        int lpBefore = lp == null ? -1 : lp.width;
                         XposedBridge.log("HideQuestBloat: ProfileHook: repairing squished status at width="
-                                + width);
+                                + width + " lpBefore=" + lpBefore);
                         if (width > 0 && height > 0) {
+                            if (lp != null && lp.width != width) {
+                                lp.width = width;
+                                group.setLayoutParams(lp);
+                            }
                             group.forceLayout();
                             group.measure(View.MeasureSpec.makeMeasureSpec(width,
                                     View.MeasureSpec.EXACTLY),
