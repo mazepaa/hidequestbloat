@@ -1954,6 +1954,7 @@ private static void resizeAdaptiveDock(android.view.ViewGroup apps) {
     // status children see them. Raise the status pill above the dock for both
     // drawing and touch dispatch; do not otherwise reorder the host's hierarchy.
     if (statusView != null) {
+        ProfileHook.ensureStatusLayoutGuard(statusView);
         float aboveDock = apps.getZ() + 1f;
         if (statusView.getTranslationZ() < aboveDock) {
             statusView.setTranslationZ(aboveDock);

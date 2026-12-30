@@ -49,45 +49,52 @@ final class ProfileHook {
     }
 
     /** Watches every status layout and repairs a compact wrap_content measurement. */
-    private static void ensureStatusLayoutGuard(final View status) {
+    static void ensureStatusLayoutGuard(final View status) {
         if (!(status instanceof ViewGroup)) return;
         if (status.getTag(TAG_STATUS_LAYOUT_GUARD) instanceof View.OnLayoutChangeListener) return;
         View.OnLayoutChangeListener listener = new View.OnLayoutChangeListener() {
             @Override public void onLayoutChange(View v, int l, int t, int r, int b,
                     int oldL, int oldT, int oldR, int oldB) {
-                if (v.getTag(TAG_STATUS_REPAIR_PENDING) != null) return;
-                if (!statusSpacingSquished((ViewGroup) v)) return;
-                v.setTag(TAG_STATUS_REPAIR_PENDING, Boolean.TRUE);
-                v.post(new Runnable() {
-                    @Override public void run() {
-                        try {
-                            ViewGroup group = (ViewGroup) v;
-                            if (statusSpacingSquished(group)) {
-                                int width = group.getWidth();
-                                int height = group.getHeight();
-                                XposedBridge.log("HideQuestBloat: ProfileHook: repairing squished status at width="
-                                        + width);
-                                if (width > 0 && height > 0) {
-                                    group.forceLayout();
-                                    group.measure(View.MeasureSpec.makeMeasureSpec(width,
-                                            View.MeasureSpec.EXACTLY),
-                                            View.MeasureSpec.makeMeasureSpec(height,
-                                            View.MeasureSpec.EXACTLY));
-                                    group.layout(group.getLeft(), group.getTop(),
-                                            group.getRight(), group.getBottom());
-                                }
-                            }
-                        } catch (Throwable error) {
-                            LogGate.log("ProfileHook: status repair failed: " + error);
-                        } finally {
-                            v.setTag(TAG_STATUS_REPAIR_PENDING, null);
-                        }
-                    }
-                });
+                if (v instanceof ViewGroup
+                        && statusSpacingSquished((ViewGroup) v)) {
+                    scheduleStatusRepair(v);
+                }
             }
         };
         status.addOnLayoutChangeListener(listener);
         status.setTag(TAG_STATUS_LAYOUT_GUARD, listener);
+        if (statusSpacingSquished((ViewGroup) status)) scheduleStatusRepair(status);
+    }
+
+    private static void scheduleStatusRepair(final View status) {
+        if (status.getTag(TAG_STATUS_REPAIR_PENDING) != null) return;
+        status.setTag(TAG_STATUS_REPAIR_PENDING, Boolean.TRUE);
+        status.post(new Runnable() {
+            @Override public void run() {
+                try {
+                    ViewGroup group = (ViewGroup) status;
+                    if (statusSpacingSquished(group)) {
+                        int width = group.getWidth();
+                        int height = group.getHeight();
+                        XposedBridge.log("HideQuestBloat: ProfileHook: repairing squished status at width="
+                                + width);
+                        if (width > 0 && height > 0) {
+                            group.forceLayout();
+                            group.measure(View.MeasureSpec.makeMeasureSpec(width,
+                                    View.MeasureSpec.EXACTLY),
+                                    View.MeasureSpec.makeMeasureSpec(height,
+                                    View.MeasureSpec.EXACTLY));
+                            group.layout(group.getLeft(), group.getTop(),
+                                    group.getRight(), group.getBottom());
+                        }
+                    }
+                } catch (Throwable error) {
+                    LogGate.log("ProfileHook: status repair failed: " + error);
+                } finally {
+                    status.setTag(TAG_STATUS_REPAIR_PENDING, null);
+                }
+            }
+        });
     }
 
     private static boolean statusSpacingSquished(ViewGroup status) {
