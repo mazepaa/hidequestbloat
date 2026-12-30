@@ -1,3 +1,8 @@
+## 1.4.46
+
+- Restore the proven 1.4.40 dock geometry: centre the app group and align the stock Library button independently at the right edge.
+- Make the stock dock switch restore the exact original app-group and Library translations; expanded positioning no longer modifies recycled app item views.
+
 ## 1.4.45
 
 - Stabilize expanded dock positioning when RecyclerView reuses app slots by restoring each detached slot's original translation.
