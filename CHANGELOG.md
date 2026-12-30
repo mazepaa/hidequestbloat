@@ -1,358 +1,342 @@
-## 1.4.10
+## 1.5.23
+
+- Move recent-count normalization and expanded pinned/recent list policy into Rust.
+- Build missing recent dock wrappers from the SystemUX App model so configured recent slots are not limited to already-bound views.
+- Size the dock from the full adapter count, not only currently attached RecyclerView children.
+- Anchor Library through native layout parameters; preserve RecyclerView item animations and remove the per-frame anchor.
+- Keep CI builds source-identical; remove hidden patch injection.
+
+## 1.5.19
+- Restore the previously working dock layout and Library placement path; remove the 1.5.18 BarView re-anchoring and deferred panel-resize geometry changes that distorted the dock.
+- Retain the independent avatar measurement and notification badge-container fixes from 1.5.18.
+
+## 1.5.18
+- Keep the Library button anchored in the BarView hierarchy, including when it is hosted beside DynamicAppsView rather than inside the app list.
+- Wait for the outer AnytimeUI panel resize before changing the inner dock width, preventing the app strip from overlapping the Library or clipping the status area.
+- Let Horizon measure SystemStatusView naturally; remove the stale first-layout width pin that could crop the profile avatar.
+- Hide the unread-badge container together with its text so the empty blue dot is removed as well.
+
+## 1.5.17
+- Correct NUL-terminated native watcher status markers after removing the adaptive fallback.
+- Keep the event-driven watcher diagnostics compatible with the existing NATIVE_STATUS reader.
+
+## 1.5.16
+- Remove the 60-second adaptive loader scan and its repeated wakeups.
+- Keep one initial loaded-library scan, then sleep on eventfd until Runtime reports a completed native-library load; no periodic scan or timer remains.
+- Preserve the native watcher as a blocking, zero-CPU event wait while no library is loading.
+
+## 1.5.15
+- VrShell now registers a Settings.System ContentObserver before checking transition options.
+- Transition colour and effect switches are applied immediately when settings change; enabling them after VrShell starts installs the native decoded-buffer hook, and disabling all options turns off patch dispatch.
+- No timer, polling loop, or required VrShell restart was added for transition setting changes.
+
+## 1.5.14
+- Preserve the status-pill touch target when hiding the profile avatar so clock and quick-settings actions remain clickable.
+- Treat task removal as best-effort; a successful force-stop is reported as a successful close even if Horizon has already removed the task.
+- Apply the Expanded recent-app planner at the live data-source update boundary as well as the ViewModel result.
+- Identify the divider through the ViewModel's canonical A0F item and do not count package-less structural records as recent apps.
+- Reuse A0V Dock wrappers for raw A09 app records rather than inserting incompatible raw App objects into RecyclerView's model.
+- Add Rust regression coverage for removing an empty recent divider.
+
+## 1.5.13
+- Recent apps: the 3-5 limit is applied by the Rust planner after hidden packages are removed, so hidden apps do not consume visible slots. Pinned apps are never counted or trimmed; Vanilla keeps the stock list. The A09 lookup is cached and searches superclasses.
+- Notifications: the button and unread badge are enforced on attach and visibility changes, including late Horizon re-creation, without polling or timers. Resource ids are resolved once per package.
+- Clock: the status pill inset is re-applied on attach; the Library inset uses the configured inset instead of the pill's current translation.
+- Transition: the exit scene receives both the dome patch and selected RGB. Wind, snowflakes and clouds remain independent.
+- Pinning: excluded entries are removed individually; the pin list is never cleared and re-filled.
+- Startup: the VrShell hook is installed once, before Application.onCreate.
+- Regression coverage: dock recent limits, exit-scene tint and valid cloud-resource dispatch are tested in the Rust core.
+
+## 1.5.12
+- Restore the configurable recent-app limit (3–5) as a real persisted setting; apply it to A09's full queue before the Rust Dock planner.
+- Keep pinning functional with package-exact filtering and mutable fallback snapshots; align the default pinned-app limit at 10.
+- Make the Lightning Launcher visibility option affect pinned, recent, and adapter data consistently through the Rust package policy.
+- Keep the unread notification badge hidden when Horizon recreates, reattaches, or changes the visibility of its views.
+- Disable upper clouds in the verified 27,208-byte scene block by hiding all 18 cloud mesh transforms. This is separate from the three-dot dome; wind and snowflake groups remain independently controlled.
+- Preserve the direct decoded-resource path for both entry and exit transition scenes, with independent effect switches and explicit Rust regression tests.
+
+## 1.5.11
+- Expanded Dock reads Horizon's full recent snapshot (A09, visible and overflow queues), accepts raw app records, removes pinned/duplicate packages and applies a real 3–5 recent-app limit setting before the Rust planner. Vanilla keeps the exact stock A0V order.
+- Pin-store filtering now uses the app's actual package name and safely handles immutable snapshots without breaking pin/unpin callers.
+- The unread badge is hidden on initial layout and when Horizon reattaches or changes the badge view.
+- Upper-cloud disabling targets the verified dedicated 27,208-byte scene with all 18 cloud mesh transforms; it no longer confuses that scene with the separate three-dot transition dome. Snowflakes and wind remain independent particle-group options.
+- Library placement is independent of click remapping: Expanded keeps Library last and preserves the clock-matched right inset/anchor with hqb_library_remap=0; tap, double-tap and long-press hooks are installed only when remapping is enabled.
+- Negative Dock length proportionally compresses both side gaps from Auto to the zero-clearance clock boundary (up to 48 px total); positive values still add up to 200 px.
+- Deduplicate repeated Dock policy and adapter-filter diagnostics without changing the diagnostic logging toggle.
+
+## 1.5.10
+- Expanded Dock: the Library tile no longer gets stuck against the last app after a Dock update. Its right-edge shift is a `translationX`, and RecyclerView's `DefaultItemAnimator` resets `translationX` to 0 when a move/change animation ends (the Library moves whenever the number of icons changes), while a re-bound or crossfaded holder arrives as a new view with translation 0; no layout pass follows, so nothing restored the shift. A per-Dock anchor now re-applies the shift to every Library-id child in an `OnPreDrawListener` (after animators tick, before the frame is drawn; frames are never cancelled), it follows the view across detach/attach, and it is released when the layout mode leaves Expanded. The geometry, centring, tap/double-tap/long-press handling and Vanilla mode are unchanged.
+- Rust: layout tests for the Library anchor (right edge == panel - clock inset for every realistic Dock size, stable re-measurement, adding/removing icons, pre-layout fallback).
+
+## 1.5.9
+- Expanded Dock: centre the app row and pin Library to the right edge with the same inset as the clock (measured from the status pill translation). The strip takes the whole panel width, the app row is centred with `paddingLeft` and Library is translated inside the strip bounds; the geometry uses the measured strip extent, so it re-centres automatically when the number of icons changes. Vanilla mode is untouched.
+- Restore Library long press opening the stock Library: `setLongClickable` plus a `performLongClick` hook launches it directly and marks the press so the following click is suppressed; `performClick` interception keeps single/double tap reliable when SystemUX replaces the listener; the remap switch is respected in every path.
+- Raise the Library hold drift tolerance to 120 dp and stop `ACTION_CANCEL` from cancelling a pending hold (real ray movement is still handled by `ACTION_MOVE`).
+
+## 1.5.8
+- Replace the split Application.attach/onCreate startup hooks with the framework Instrumentation.callApplicationOnCreate dispatch point. It runs after Application.attach has established the real Context and does not depend on app overrides calling super.onCreate().
+- Resolve target processes by package identity or exact package process name, including named subprocesses; log every delivered package callback before target filtering so LSPosed scope delivery is diagnosable.
+- Keep Dock and transition initialization isolated per target process. No periodic Java lifecycle polling is introduced.
+
+## 1.5.7
+- Remove all runtime references to the unavailable Xposed AndroidAppHelper; capture the real SystemUX Application context from Application.attach and use it for dock settings.
+- Cache the Lightning-in-dock preference with the other process settings; refresh the snapshot through the existing SystemUX lifecycle path.
+- Fixes the Rust Dock filter failure caused by the compile-only AndroidAppHelper stub returning null and not existing in the host process.
+
+## 1.5.6
+
+- Close the native loader eventfd after the watcher exits and when thread creation fails. Serialize the rare JNI notifier write against shutdown so the descriptor is not leaked and cannot be reused while a notifier still writes to it.
+
+## 1.5.5
+
+- Remove the redundant Activity.onResume fallback hook. Android 14 dispatches resumed activities through Activity.performResume → Instrumentation.callActivityOnResume, so the Instrumentation hook already covers overrides that skip super.onResume(). This removes a second global lifecycle hook without reducing coverage.
+
+## 1.5.4
+
+- Cache the Library touch-slop threshold once per press instead of recalculating it and crossing JNI on every controller-ray move.
+- Remove the unused Dock view-tag constant; preserve existing tap, double-tap, and long-press behavior.
+
+## 1.5.3
+
+- Reduce SystemUX UI-hook work: coalesce lifecycle applies and use a one-shot layout observer instead of re-running every feature on every global layout.
+- Cache adaptive Dock geometry while its measured inputs are unchanged; remove the duplicate Rust JNI geometry calculation and redundant panel hierarchy scan.
+- Cache dock settings for the SystemUX resume lifetime, refresh them on resume, avoid repeated failed ResizeIPC discovery on every layout, and log Dock counts only when they change.
+- Reduce VrShell loader fallback wakeups with a slower adaptive backoff while preserving the bounded 60-second scan and event-driven wait.
+- Limit native decode status logging to the first decode/candidate and first successful patch; retain in-memory counters and error reporting.
 
-- Added an in-app help panel in English and Russian, accessible from the settings header.
-- Updated the settings header layout and language selector labels.
-- Set the default dock options, pinned-app limit (8), transparent pause placeholder and transition settings. The transition uses black; upper clouds and side wind are disabled, while snowflakes remain enabled.
-- Changed the Library view reference to a weak reference to avoid retaining a detached dock hierarchy.
-- Clarified the pause-placeholder setting description.
+## 1.5.2
 
-- Добавлена встроенная справка на русском и английском языках, доступная из верхней панели настроек.
-- Обновлены расположение элементов верхней панели и подписи переключателя языка.
-- Установлены значения настроек по умолчанию: выбранные пункты док-панели, лимит закреплённых приложений 8, прозрачная заглушка паузы и параметры перехода. Цвет перехода — чёрный; верхние облака и боковые потоки отключены, снежинки остаются включёнными.
-- Для ссылки на представление «Библиотеки» используется WeakReference, чтобы не удерживать удалённую из интерфейса иерархию док-панели.
-- Уточнено описание настройки прозрачной заглушки паузы.
+- Fix call-panel hiding against the actual `active_call_bar` resource in the target SystemUX build.
+- Keep all module-owned Xposed/JNI bridge classes and names intact in release builds.
+- Rename the call-dot setting to **Activity dot** (RU: **Точка активности**) and clarify that it hides the indicator during calls, screen recording, and other active states; keep the existing Settings.System key unchanged.
 
-## 1.4.9-test
+## 1.5.1
 
-- Fixed upper-cloud disabling by hiding the 18 actual cloud-effect mesh transforms in the dedicated transition scene block; no shared sky meshes or home environment assets are changed.
-- Moved the standalone Restart VrShell button below all four settings groups.
-- Исправлено отключение верхних облачных эффектов: скрываются 18 соответствующих мешей в отдельном блоке сцены перехода; общие меши неба и домашняя среда не затрагиваются.
-- Кнопка перезагрузки VrShell вынесена вниз, за пределы всех четырёх групп.
+- Isolate each SystemUX feature application so a failing Library or Dock hook cannot prevent later Java hide hooks from running.
+- Add a one-time Settings.System snapshot and per-feature success/failure markers for SystemUX.
+- Add explicit SystemUX native-library load and Rust JNI smoke tests; report the native-load failure and stack trace instead of silently abandoning Dock hook installation.
+- Add unconditional VrShell settings, native-library, JNI-call, and watcher-start markers; log JNI_OnLoad from the native library.
+- Guard Library touch interception when the Rust core did not load, avoiding a secondary UnsatisfiedLinkError during touch events.
 
-## 1.4.8-test
+## 1.5.0
 
-- Rebuild transition controls from the clean 1.4.7 baseline: custom animation colour affects only the transition floor; snowflakes, upper clouds and side wind have independent switches.
-- Keep shared sky meshes, home environment textures and the exit dome untouched. All settings groups start collapsed; all new transition/effect switches default to stock.
-- Пересобраны настройки перехода на чистой базе 1.4.7: пользовательский цвет меняет только пол перехода; снежинки, верхние облачные эффекты и боковые потоки ветра отключаются независимо.
-- Общие меши неба, текстуры домашней среды и купол выхода не затрагиваются. Все группы свёрнуты при запуске; новые переключатели по умолчанию сохраняют стоковое поведение.
+- Add a persisted Vanilla / Expanded Dock layout selector with Russian and English labels.
+- Preserve Horizon's original Library position and Dock item order in Vanilla mode.
+- In Expanded mode, centre pinned apps in the Dock, keep up to five recent apps and the divider to their right, and place Library at the far right; retain the clock at the left.
+- Show the adjustable Dock-length slider only in Expanded mode; preserve pinned-app centring as the panel width changes.
+- Restore the original Library view position and stock sizing when switching back to Vanilla.
+- Add unconditional VrShell LSPosed load/attach markers and include them in copied diagnostics so missing injection is distinguishable from a native hook failure.
+- Mark intentional VrShell/SystemUX restarts initiated by Apply in logcat.
+- Expand transition diagnostics with watcher state, ELF table/relocation status, Zstandard decode counters, candidate resource length, and patch flags.
 
-## 1.4.7
+## 1.4.74
 
-- Hide the white sky-paint dome in the three-dot Pathway transition while preserving the snowflakes, loading dots and logo.
-- Add one transition enable switch and make colour changes save safely without running VrShell hooks in the settings process.
-- Reduce startup allocation churn, remove unconditional LSPosed callback logging and correct the documented defaults and restart steps.
-- Скрыт белый купол sky-paint в переходе Pathway с тремя точками; снежинки, точки загрузки и логотип сохранены.
-- Добавлен единый переключатель перехода; выбор цвета сохраняется без запуска VrShell-хуков в процессе настроек.
-- Уменьшены лишние выделения памяти при чтении ресурса, убрано безусловное логирование LSPosed, исправлены значения по умолчанию и инструкции по перезапуску.
+- Keep VrShell transition processing on the direct post-Zstandard decode path; remove the unused FBCLAY replacement, asset interception, and recompression implementation.
+- Remove the bundled Zstandard build dependency; the hook calls the original VrShell decoder and edits only validated decoded buffers.
+- Reduce decode-hook overhead by filtering unrelated resource sizes before entering Rust.
+- Optimize Rust mesh recolouring to a single validated pass; apply entry, exit, and particle-scene edits in place after validating all target offsets, without temporary payload copies.
+- Keep essential native hook status markers in logcat even when verbose diagnostics are disabled.
 
-## 1.4.6
+## 1.4.73
 
-- Replace VrShell pathway fisheye textures in FBCLAY blocks 23 and 78 with opaque white ASTC, preserving the original container layout. Home sky effects now run in the VrShell process instead of the unrelated NUX-D scene archive.
-- Текстуры fisheye в блоках FBCLAY 23 и 78 заменяются непрозрачным белым ASTC с сохранением исходной структуры контейнера. Эффекты домашнего неба теперь обрабатываются непосредственно в VrShell, а не через посторонний архив NUX-D.
+- Restore the proven in-memory FBCLAY asset interception path for VrShell transitions instead of patching arbitrary Zstandard decode results.
+- Keep the entry scene, exit transition scene, both sky meshes, floor mesh, and particle edits tied to their verified FBCLAY block IDs and validated layouts.
+- Recolour sky vertex RGB while preserving source alpha; do not require all source vertices to be opaque white.
+- Keep #121214 as the default transition colour; the user's selected colour, including black, is applied consistently to the configured transition meshes.
+- Keep essential native hook lifecycle/status markers in logcat when verbose diagnostics are disabled.
+- Report VrShell hook status as process-local in settings diagnostics.
 
-## 1.4.5
+## 1.4.72
 
-- Compact diagnostic reports: recent module logs, relevant process deaths and filtered crash frames only; capped at 90 lines.
-- Диагностический отчёт сокращён: только последние записи модуля, завершения нужных процессов и отфильтрованные строки падений; максимум 90 строк.
+- Move transition mesh recolouring to the existing `libshell.so` Zstandard decode path; Rust validates the decoded MESH layout before changing vertex RGB.
+- Apply entry-scene, transition-scene, and particle edits after the normal decode, without reading, rebuilding, recompressing, or replacing FBCLAY.
+- Keep the existing AAsset replacement path available for legacy callers, but the current VrShell feature path uses only the direct decode hook.
+- Add Rust tests for all three Quest 3S mesh layouts used by the direct hook.
+- If the expected Zstandard import is absent on a firmware build, report hook installation failure and leave decoded buffers untouched.
 
-## 1.4.4
+## 1.4.71
 
-- Initialize the NUX-D scene interceptor inside the NUX-D process and add the environment package to LSPosed scope.
-- Исправлена точка запуска патча NUX-D: перехватчик теперь запускается непосредственно в процессе домашней среды, пакет добавлен в область LSPosed.
+- Restore stock Library visibility by filtering only stale Library identifiers at SystemUX's navigator-hidden storage boundary.
+- Restore Library lifecycle arming on AnytimeUI resume and attach, while keeping Android view/event access in Java.
+- Move Library hold timing, movement slop, long-press de-duplication, and hidden-ID decisions into the Rust core.
+- Recognize both SystemUX Dock item-kind layouts (X.0h3.A00 and X.0h2.A08) so Library and divider entries are classified correctly.
 
-## 1.4.3
+## 1.4.70
 
-- Add an independent NUX-D home-environment option to hide the prism waves, floating motes and dome layers while preserving the skybox and floor.
-- Добавлена отдельная настройка домашней среды NUX-D: скрывает призматические волны, парящие частицы и сегменты купола, сохраняя небо и пол.
+- Constrain Dock length adjustment to −200…+200 px with 25 px steps and Auto at the centre.
+- Keep unlimited recent apps and retain event-driven adaptive Dock updates.
 
-## 1.4.2
+## 1.4.69
 
-- The default transition colour is graphite #121214 again; pure black cannot be encoded into the mesh slots.
-- Цвет перехода по умолчанию снова графит #121214: чистый чёрный не кодируется в слоты мешей.
+- Replace the fixed 700 ms Dock retry with RecyclerView adapter lifecycle and data-change notifications.
+- Recalculate adaptive Dock width when the live adapter is installed or reports inserted, removed, moved, or changed items.
+- Treat a readable adapter item count as authoritative, including zero; use model counters only when the adapter count is unavailable, preventing stale slots from keeping the Dock oversized.
+- Keep the existing unlimited recent-app behavior; no recent-app cap or slider.
 
-## 1.4.1
+## 1.4.68
 
-- New defaults: profile button, call banner, unread badge and passthrough hidden, battery percentage shown, transition patch enabled with a black colour. Copying logs now reports Logs copied. All logging stays off by default.
-- Новые значения по умолчанию: кнопка профиля, плашка звонка, счётчик непрочитанных и passthrough скрыты, процент батареи показан, патч перехода включён с чёрным цветом. При копировании логов показывается «Логи скопированы». Все логи по умолчанию выключены.
+- Re-run initial Dock layout after `DynamicAppsView` attaches, including a delayed pass after SystemUX has time to populate its first model snapshot.
+- Keep the entire native Library button subtree visible during hover/focus transitions, not only the outer button View.
+- Preserve unlimited recent apps; no recent-app cap or slider.
 
-## 1.4.0
+## 1.4.67
 
-- Release build. The colour picker's main button is now Apply colour, the choice is stored and patched in one step, and choosing a preset applies it immediately.
-- Релиз. Основная кнопка выбора цвета теперь «Применить цвет», выбор сохраняется и применяется за один шаг, пресет срабатывает сразу.
+- Rebuild the Dock list from Horizon’s actual item types: pinned apps, the complete recent queue, fixed navigation entries, and Library at the far right.
+- Recognize both enum layouts used by SystemUX (`X.0h3.A00` and `X.0h2.A08`); do not count navigation entries as recent apps.
+- Preserve unlimited recent apps and calculate automatic Dock width from the actual fixed, divider, pinned, and recent item counts.
 
-## 1.3.55
+## 1.4.66
 
-- Fix the dialog type reported by the Material builder.
-- Исправлен тип диалога, который возвращает Material-билдер.
+- Stabilize live Dock updates: stop replacing the RecyclerView adapter list from `getItemCount()`, which can invalidate an in-progress layout without an adapter notification.
+- Recalculate pinned/recent fallback counts on every model snapshot, including empty sections, so stale slots cannot keep the Dock at an incorrect width.
+- Keep recent apps unlimited; no recent-app cap or slider is reintroduced.
 
-## 1.3.54
+## 1.4.65
 
-- The colour picker is a full-screen dialog instead of a bottom sheet, so the preset list scrolls properly.
-- Выбор цвета теперь полноэкранный диалог вместо нижней панели, список пресетов прокручивается нормально.
+- Reinstall the Library layout observer when Horizon replaces the BarView ViewTreeObserver after detach/reattach.
+- Prevent SystemUX from hiding the native Library control while Library remapping is enabled.
+- Add focused diagnostics for the raw recent-history source and DynamicAppsViewModel item types/packages to identify why Horizon currently supplies only two recent entries.
 
-## 1.3.53
+## 1.4.64
 
-- The colour picker opens full screen and applies the chosen colour immediately; the separate Apply colour button is gone.
-- Выбор цвета открывается на весь экран и сразу применяет выбранный цвет; отдельная кнопка применения убрана.
+- Keep the stock Library control visible from the first BarView layout and continuously align it to the right inset.
+- Remove the recent-apps limit control; include every recent app returned by Horizon's live model and size the Dock automatically.
 
-## 1.3.52
+## 1.4.63
 
-- Material dialogs everywhere and the colour chooser is now a Material bottom sheet with presets. The square-window attempt was removed because the shell blocks that service for ordinary apps.
-- Все диалоги в Material-стиле, выбор цвета открывается нижней панелью Material с пресетами. Попытка квадратного окна убрана: оболочка закрывает этот сервис для обычных приложений.
+- Enforce a hard maximum of 10 pinned apps in both the pin service and returned pin list.
+- Initial Library right-edge alignment attempt.
 
-## 1.3.51
+## 1.4.62
 
-- Allow the app to reach the shell's resize service so the settings panel can open square.
-- Приложению разрешён доступ к сервису изменения размера оболочки, чтобы панель настроек открывалась квадратной.
+- Resolve the stock Library button from the live SystemUX AnytimeUI BarView root, not only the Activity decor tree.
+- Rename Settings.System keys from `questalpha_*` to `hqb_*`; existing QuestAlpha values remain readable as a compatibility fallback.
 
-## 1.3.50
+## 1.4.55
 
-- Open the settings panel as a square window by asking the shell's own resize service, the same IPC System UX uses.
-- Панель настроек открывается квадратным окном через собственный сервис изменения размера оболочки — тот же IPC, что использует System UX.
+- **Centring fix**: instead of padding the strip (RecyclerView placed the first item 20 px off), the strip now gets exactly the content width and is translated left by half of the spare space, so the icon row is truly centred in the bar. Padding is reset to 0.
+- **Центрирование**: вместо отступов у полосы (RecyclerView клал первый элемент со смещением 20 px) полоса получает точно ширину содержимого и сдвигается влево на половину свободного места — иконки действительно по центру. Отступы сброшены в 0.
 
-## 1.3.49
+## 1.4.54
 
-- Fix the restart button initialisation order.
-- Исправлен порядок инициализации кнопки перезапуска.
+- **Icons centred, no blank space after the Library button**: the strip now spans the whole Dock bar and is padded equally on both sides so the icon row is centred; the panel width is `content + 2 × (status + gap)` in auto mode.
+- **Dock length slider**: step reduced to 5 px; the slider adds/removes symmetric margin and can never overlap the status pill or clip the row. The 20-pinned limit fits within the range.
+- **Pinned apps limit raised to 20** (was 10): slider 3–20 and the hook clamp.
+- **Иконки по центру, без пустоты справа от «Библиотеки»**: полоса приложений растянута на весь док и отступает одинаково с обеих сторон; ширина в авто = содержимое + 2 × (статус + зазор).
+- **Слайдер длины дока** — шаг уменьшен до 5 px; в авто иконки центрируются, слайдер добавляет/убирает симметричный отступ. Лимит в 20 закреплённых помещается.
+- **Лимит закреплённых поднят до 20** (было 10): слайдер 3–20 и ограничение в хуке.
 
-## 1.3.48
+## 1.4.53
 
-- Material buttons with press feedback, a Material slider for the dock pin limit, and the log-copy and permission buttons moved into the Diagnostics card.
-- Кнопки Material с откликом на нажатие, слайдер Material для лимита закреплённых приложений, кнопки копирования логов и разрешений перенесены в карточку диагностики.
+- Log the measured Dock strip width versus the requested LayoutParams width to diagnose the remaining 40 px discrepancy between lp width and measured width.
 
-## 1.3.47
+## 1.4.52
 
-- Settings now match ShadeAlpha: collapsible filled cards, MaterialSwitch rows and MaterialButton actions. Release builds enable R8 and resource shrinking, which brings the APK back down.
-- Настройки теперь как в ShadeAlpha: сворачиваемые карточки, переключатели MaterialSwitch и кнопки MaterialButton. В релизе включены R8 и сжатие ресурсов, что уменьшает APK.
+- Retry the Dock panel resize when the previous request was not reflected (e.g. the headset was asleep and AnytimeUI stopped); the next layout re-sends the request instead of being skipped by the cached last size.
+- Повтор запроса изменения размера дока, если предыдущий не применился (очки спали, AnytimeUI остановлен): следующая раскладка снова отправляет запрос, а не пропускает его из-за кэша последнего размера.
 
-## 1.3.46
+## 1.4.51
 
-- Fix the Material switch type: MaterialSwitch extends CompoundButton, not Switch.
-- Исправлен тип переключателя: MaterialSwitch наследует CompoundButton, а не Switch.
+- **Dock length slider fixed**: the manual length now applies only to the outer AnytimeUI panel, not to the app strip. Previously −300 px clipped the right icons and +600 px pushed the strip over the clock and left blank space after the last icon.
+- **Auto Dock length** is computed statelessly: the strip keeps the stock left offset (768 px on this 200 dpi build) and the panel width = offset + the strip's content width, clamped so the strip never overlaps the status view.
+- **Слайдер длины дока исправлен**: ручная длина теперь применяется только к внешней панели AnytimeUI, а не к полосе приложений. Раньше −300 px обрезал правые иконки, а +600 px задвигал полосу на часы и оставлял пустоту после последней иконки.
+- **Автодлина дока** считается без состояния: полоса сохраняет штатный левый отступ (768 px при 200 dpi), а ширина панели = отступ + ширина содержимого, с ограничением, чтобы полоса не перекрывала статус.
 
-## 1.3.45
+## 1.4.50
 
-- Settings screen rebuilt with Material Components: MaterialCardView groups, MaterialSwitch rows and a Material 3 dark theme. The Xposed hooks still use framework classes only.
-- Экран настроек переведён на Material Components: группы MaterialCardView, переключатели MaterialSwitch и тёмная тема Material 3. Хуки по-прежнему используют только классы платформы.
+- **Dock strip restored**: the recent-apps cap now applies only to the recent section returned by `DynamicAppsViewModel.A0V()`, so pinned apps, the recent apps and the stock Library item all stay in the Dock. Previously the whole list (pinned + divider + recent + Library) was cut to the recent limit, which hid the recent apps and the Library button.
+- **Auto Dock length** now uses the real adapter item count (pinned + divider + recent + Library); added a manual **Dock length** slider in settings (auto, or −300…+600 px extra).
+- **Док снова целиком**: ограничение недавних применяется только к секции недавних из `DynamicAppsViewModel.A0V()`, поэтому закреплённые, недавние и кнопка «Библиотека» остаются в доке. Раньше весь список (закреплённые + разделитель + недавние + «Библиотека») обрезался до лимита недавних, из-за чего пропадали недавние и кнопка «Библиотека».
+- **Автодлина дока** теперь считается по реальному числу элементов адаптера (закреплённые + разделитель + недавние + «Библиотека»); в настройках добавлен слайдер **«Длина дока»** (авто или −300…+600 px).
 
-## 1.3.44
+## 1.4.49
 
-- Compact card layout for the settings screen: grouped sections, rounded surfaces and tighter rows.
-- Компактный вид настроек: сгруппированные секции, скруглённые карточки и более плотные строки.
+- **Pinned apps** slider now spans 3–10 (was 5–10).
+- **Recent apps** are independently capped by a new 3–5 slider.
+- **Adaptive Dock**: the ResizeIPC call now sends transaction 101 (`AHo`) and a presence-flagged `VolumetricWindowToken`, matching VrShell's binder; the outer AnytimeUI panel grows with the shown pinned + recent icons so they fit without covering the clock.
+- **Stock Library** opens reliably on every long press: the explicit `LibraryActivity` launch is attempted first (retried once), with the existing-task fallback only if that fails, because SystemUX lacks `REORDER_TASKS`.
+- **Закреплённые приложения** — слайдер теперь от 3 до 10 (было 5–10).
+- **Недавние приложения** — отдельный слайдер от 3 до 5.
+- **Адаптивный док**: вызов ResizeIPC теперь использует транзакцию 101 (`AHo`) и `VolumetricWindowToken` с флагом наличия, как требует binder VrShell; внешняя панель AnytimeUI растёт по числу показанных закреплённых и недавних иконок и не перекрывает часы.
+- **Стоковая библиотека** открывается при каждом удержании: сначала явный запуск `LibraryActivity` (с повтором), а фолбэк на существующую задачу — только если он не сработал, поскольку у SystemUX нет `REORDER_TASKS`.
 
-## 1.3.43
+## 1.4.48
 
-- Remove white from the colour presets because it does not render reliably, and tidy the transition section: dividers between sections, one restart button next to the colour controls, and the current colour shown as its own line.
-- Белый убран из пресетов, так как он отрисовывается ненадёжно. Раздел перехода приведён в порядок: разделители между секциями, одна кнопка перезапуска рядом с выбором цвета, текущий цвет отдельной строкой.
+- Reopen an existing stock Library singleTask by bringing its verified SystemUX task to the foreground; use an explicit CLEAR_TOP/SINGLE_TOP launch when no reusable task exists.
+- Pass verified live task IDs to the authenticated root receiver so closing an app force-stops it and removes its Recents tasks, not just its process.
 
-## 1.3.42
+## 1.4.47
 
-- Fix the sky mesh dispatch: block 226 was sent to the sky_paint patcher, which rejected the build.
-- Исправлена диспетчеризация меша неба: блок 226 попадал в патчер sky_paint, из-за чего сборка отклонялась.
+- Fix first-resize baseline calculation: preserve the original app-strip width when requesting outer AnytimeUI panel growth, so the Dock does not expand over the clock or clip the stock Library control.
 
-## 1.3.41
+## 1.4.46
 
-- The sky mesh now uses the same Zstd parameter sweep as the floor, so it accepts every colour too.
-- Меш неба теперь использует тот же перебор параметров Zstd, что и пол, поэтому принимает любой цвет.
+- Fix adaptive Dock alignment: keep Horizon's native BarView sizing policy instead of assigning it a wider explicit width that shifts the bar, clips Library and pushes app icons to the right edge.
+- Preserve the original BarView/app-strip measurements and resize only the outer volumetric panel through ResizeIPC.
 
-## 1.3.40
+## 1.4.45
 
-- Add the Zstd presets that fit the sky mesh for every colour, so the whole transition now takes the chosen colour.
-- Добавлены пресеты Zstd, которые укладывают меш неба для любого цвета; теперь весь переход принимает выбранный цвет.
+- Launch the verified stock LibraryActivity directly on every long press and reorder an existing Library task to the foreground, avoiding the nested stock listener's one-time navigation behavior.
+- Correct the recent-app model hook to the actual DynamicAppsViewModel (X.0nw.A0V) and enforce the five-recent limit there.
+- Read the real visible pinned-item count from the pin-store list hook and combine it with recent items when sizing the Dock, rather than sizing from the DynamicAppsView adapter count alone.
+- Log adapter, pinned, recent, and final width-slot counts so Dock sizing failures can be diagnosed precisely.
 
-## 1.3.39
+## 1.4.44
 
-- Search Zstd window, chain and strategy settings when a recoloured mesh overflows its slot; this compresses the recolooured floor far below the original size, so custom colours now apply to every mesh.
-- При нехватке места перебираются настройки Zstd (окно, цепочка, стратегия); перекрашенный пол сжимается заметно меньше исходного, поэтому произвольный цвет теперь применяется ко всем мешам.
+- Secure the exported root task receiver: accept close requests only from authenticated `com.oculus.systemux` broadcasts using Android 14 sender identity; fail closed when sender identity cannot be verified.
+- Send authenticated sender identity from the SystemUX task switcher and show a 10-second timeout instead of leaving the close action stuck.
+- Verify that a selected VR task actually becomes foreground after `moveTaskToFront`; fall back to its launch intent if the task does not return.
+- Tolerate small XR controller-ray drift during Library long-press and preserve the hold across nested-view touch cancellation.
+- Set the AnytimeUI Dock to ten pinned apps and five recent apps; recent items are capped independently of pinned apps.
+- Resize the outer AnytimeUI volumetric panel through VrShell ResizeIPC using the activity's real VolumetricWindowToken, not just the inner BarView and app strip.
 
-## 1.3.38
+## 1.4.43
 
-- The sky mesh also falls back to stock colours when the chosen colour does not fit, so a colour is never rejected outright.
-- Меш неба тоже откатывается к стоковым цветам, если выбранный цвет не влезает, поэтому цвет больше никогда не отклоняется целиком.
+- Fix adaptive AnytimeUI Dock sizing when BarView uses WRAP_CONTENT/MATCH_PARENT; account for actual spacing between app tiles so the strip does not spill into notification controls.
+- Keep Horizon's native Library click untouched when remapping is disabled; when long-press remapping is active, invoke the live nested stock listener before using explicit activity fallbacks.
 
-## 1.3.37
+## 1.4.42
 
-- Any colour now works: a mesh whose recoloured payload cannot be re-encoded keeps its stock colours instead of rejecting the whole patch, so the remaining meshes are still recoloured.
-- Любой цвет теперь работает: если перекрашенный меш не удаётся закодировать в исходный размер, он остаётся стоковым, а остальные меши всё равно перекрашиваются.
+- Raise the configurable Dock pin limit to 10 and resize the AnytimeUI app strip from its measured item count, so the Dock can grow and shrink with its actual icons.
+- Keep the adaptive sizing hook scoped to the AnytimeUI Dock; Navigator UI is not modified.
 
-## 1.3.36
+## 1.4.41
 
-- Add a colour picker for the transition: hex input plus presets, stored in the module settings and applied by the native patch.
-- Replace the headset reboot button with a VrShell restart that keeps the session and module settings.
-- Добавлен выбор цвета перехода: ввод hex и готовые пресеты, значение сохраняется в настройках модуля и применяется нативным патчем.
-- Кнопка перезагрузки шлема заменена перезапуском VrShell: сессия и настройки модуля сохраняются.
+- Detect Library holds from the actual dock touch stream, with movement cancellation and duplicate-event protection; long press always replays the stock Horizon Library action.
+- Keep short tap and double tap separate; a completed hold cannot accidentally trigger the task switcher.
+- Build the task switcher from Android's live task list first, so cached-process filtering cannot hide background tasks; use foreground/service processes only as a fallback when task enumeration is unavailable.
 
-## 1.3.35
+## 1.4.40
 
-- Try several Zstd levels for the recoloured entry scene so it still lands on a frame length that can be padded; a 1 to 7 byte shortfall used to reject the whole build.
-- Для перекрашенной входной сцены перебираются несколько уровней Zstd, чтобы длина кадра снова позволяла дополнение; раньше недобор в 1–7 байт отклонял всю сборку.
+- Replay the current stock Library button click instead of relying on a stale listener reference; add a direct stock Library activity fallback.
+- If Lightning Launcher is not installed or cannot start, automatically open the stock Horizon Library instead of leaving the dock button unresponsive.
+- Keep single tap, double-tap task switcher, and long-press behavior distinct.
+- Fall back to Android's currently-running task list when Horizon restricts process enumeration, without showing cached Recents entries.
 
-## 1.3.34
+## 1.4.39
 
-- Fix the sky-paint mesh patch: a recoloured stream no longer has to hit the original Zstd frame length exactly. Any shortfall is padded with a skippable frame, which keeps every FBCLAY offset intact.
-- Исправлен патч меша sky_paint: перекрашенный поток больше не обязан точно совпадать по длине с исходным Zstd-кадром. Недобор дополняется skippable-кадром, все смещения FBCLAY сохраняются.
+- Declare QUERY_ALL_PACKAGES so the app-side root receiver can resolve packages selected by the privileged SystemUX task switcher.
+- Keep the explicit protected-package denylist and root force-stop flow unchanged.
 
-## 1.3.33
+## 1.4.38
 
-- Keep only the wind removal; the entry and exit sky patches made the transition worse.
-- Осталось только удаление ветра; патчи неба входа и выхода ухудшали переход.
+- Allow closing installed user-facing Meta/Quest apps even when Android marks them as system or updated-system packages.
+- Keep explicit protection for Android SystemUI, VrShell, SystemUX, and HideQuestBloat itself.
 
-## 1.3.32
+## 1.4.37
 
-- Fix the block dispatch after removing the entry-sky patch.
-- Исправлена диспетчеризация блоков после удаления патча неба входа.
+- Keep HideQuestBloat as a regular APK; remove the privileged-app installation requirement.
+- Execute `su -c am force-stop` from the HideQuestBloat app process, not from injected SystemUX.
+- Run the root request asynchronously and return Magisk errors to the task switcher.
 
-## 1.3.31
+## 1.4.36
 
-- Collapse sky_paint_dark in the exit scene instead of the entry sky.
-- Схлопывается sky_paint_dark на выходе вместо неба на входе.
+- Install HideQuestBloat as a systemless privileged app through a Magisk module and allowlist Android's FORCE_STOP_PACKAGES permission.
+- Replace the sender-UID check and Magisk su command with ActivityManager force-stop executed by HideQuestBloat's own privileged UID.
+- Require callers of the close-task receiver to hold FORCE_STOP_PACKAGES; system packages remain protected.
 
-## 1.3.30
+## 1.4.35
 
-- Collapse the Pathway_1p sky mesh instead of recolouring it, so the entry transition no longer shows the violet background. The rewrite lands exactly on the block's original compressed size.
-- Сетка неба Pathway_1p теперь схлопывается вместо перекрашивания, поэтому переход на входе больше не показывает фиолетовый фон. Размер блока побайтово совпадает с исходным.
+- Fix task-close request authentication by comparing the broadcast sender UID directly with the installed com.oculus.systemux package UID.
+- Report received and expected UIDs when authentication fails, making vendor-specific sender behavior diagnosable.
 
-## 1.3.29
-
-- Report the exact rejection reason of the scene patcher through the module log.
-- Причина отказа патчера сцены теперь пишется в лог модуля в явном виде.
-
-## 1.3.28
-
-- Fix the scene tint patcher: it now searches strictly inside the tint value object, so the Pathway_1p build is accepted again.
-- Исправлен патчер оттенка сцены: поиск ограничен объектом значения, поэтому сборка Pathway_1p снова принимается.
-
-## 1.3.27
-
-- Test build: neutralises the violet sky tint from the Pathway_1p scene so the entry transition no longer uses that colour.
-- Тестовая сборка: нейтрализуется фиолетовый оттенок неба из сцены Pathway_1p, чтобы переход на входе больше не использовал этот цвет.
-
-## 1.3.26
-
-- Fixed the crash loop that made the headset show only passthrough: every rewritten block is now padded back to its original compressed length, so the container keeps its exact size and the loader accepts it instead of aborting with `ErrorBadVersion`.
-- The patched container is verified before it is used: all 274 block offsets must line up and the total size must equal the stock asset, otherwise the stock asset is served unchanged.
-- Исправлен циклический краш, из-за которого шлем показывал только картинку с камер: каждый переписанный блок теперь дополняется до исходной сжатой длины, поэтому контейнер сохраняет точный размер и загрузчик принимает его вместо аварийного завершения с `ErrorBadVersion`.
-- Изменённый контейнер проверяется перед использованием: смещения всех 274 блоков должны совпадать, а общий размер — равняться исходному. Иначе отдаётся оригинальный ресурс.
-
-## 1.3.25
-
-- The transition patch is now built entirely inside the VrShell process: the patched container is handed to the native interceptor as memory, so no file is written, no `su` is spawned and the shell can no longer stall or be killed by the watchdog while applying it.
-- Turning the transition colour on or off no longer runs anything privileged: the switch is stored, and the change takes effect after a normal headset reboot.
-- Патч перехода теперь собирается целиком внутри процесса VrShell: изменённый контейнер передаётся нативному перехватчику в памяти. Ничего не пишется на диск, `su` не запускается, и оболочка больше не может зависнуть или быть убита watchdog'ом во время применения.
-- Включение и выключение цвета перехода больше не выполняет привилегированных операций: сохраняется настройка, изменение применяется после обычной перезагрузки шлема.
-
-## 1.3.24
-
-- Add an isolated VrShell FBCLAY transition patch: dark graphite background (#121214) and hidden side wind streams while preserving snowflakes, logo and dots.
-- Keep the existing System UX and VrShell hooks independent from the optional native transition interceptor.
-- Replace the force-stop shell restart action with a normal headset reboot that does not change module switches.
-- Добавлен отдельный патч FBCLAY для анимации перехода VrShell: графитовый фон (#121214), боковые потоки скрыты; снежинки, логотип и точки сохранены.
-- Основные хуки System UX и VrShell больше не зависят от дополнительного native-перехватчика перехода.
-- Опасный force-stop оболочки заменён обычной перезагрузкой шлема без изменения переключателей модуля.
-
-# Changelog
-
-## 1.3.14
-
-- **New setting — Transparent pause placeholder.** Enable it to make the pause destination card's surface transparent and hide its separate dark image overlay. Disable it to restore the original Horizon OS placeholder appearance. The destination image, title, and action buttons are preserved.
-- The setting is enabled by default to keep the transparent appearance from the previous build. After changing it, press **Restart System UX** or reopen the pause card to apply the change.
-- The APK is now named **HideQuestBloat-1.3.14.apk**; the temporary `-hide-gradient` suffix has been removed from the version and filename.
-- **Help wanted — Horizon OS Transition colour:** the Transition animation is a separate system effect and is not modified by the pause-placeholder switch. If you know where its colour is controlled (resource, shader/material parameter, or hook), please share a reproducible technical explanation or open an issue. Useful details include the Horizon OS build, class/resource name, and a minimal example.
-
-- **Новая настройка — «Прозрачная заглушка паузы».** При включении фон карточки назначения становится прозрачным, а отдельный тёмный слой поверх изображения скрывается. При выключении возвращается исходный вид заглушки Horizon OS. Изображение назначения, заголовок и кнопки действий сохраняются.
-- По умолчанию настройка включена, чтобы сохранить прозрачный вид предыдущей сборки. После изменения нажми **«Перезапуск System UX»** или заново открой карточку паузы.
-- Имя APK теперь **HideQuestBloat-1.3.14.apk** — временный суффикс `-hide-gradient` удалён из версии и имени файла.
-- **Нужна помощь с цветом Horizon OS Transition:** анимация Transition — отдельный системный эффект, переключатель заглушки её не меняет. Если знаешь, где задаётся её цвет (ресурс, параметр шейдера/материала или хук), поделись воспроизводимым техническим объяснением или создай issue. Особенно полезны версия Horizon OS, имя класса/ресурса и минимальный пример.
-
-## 1.3.13-hide-gradient
-
-- Made the pause destination card surface transparent and removed its separate dark image overlay. The destination image, title, and action controls remain available.
-- Removed unused diagnostic probe classes from the APK.
-- Earlier build name used the temporary `-hide-gradient` suffix; this is no longer used.
-
-## 1.3.5
-
-- The call banner is now transparent instead of hidden: its text and controls stay, only the opaque background is removed.
-  Плашка звонка теперь прозрачная, а не скрытая: текст и кнопки остаются, убирается только непрозрачный фон.
-- Help wanted: how to change the colour of the Immersive Transition background. The violet background of the transition is not stored in the ClayPackage (`Pathway_1p` / `Pathway_3p` tint parameters were changed with no visible effect), is not set through the engine uniform setter (`augmentsParams.u_tintColor` is never called during a transition), and does not appear among the 24 uniforms the shell sets while transitioning. If you know where Horizon OS picks that colour, please open an issue.
-  Нужна помощь: как изменить цвет фона Immersive Transition. Фиолетовый фон перехода не хранится в ClayPackage (правка tint-параметров `Pathway_1p` / `Pathway_3p` не дала видимого эффекта), не задаётся через общий сеттер uniform'ов (`augmentsParams.u_tintColor` при переходе не вызывается) и не входит в 24 uniform'а, которые оболочка выставляет во время перехода. Если вы знаете, где Horizon OS берёт этот цвет — откройте issue.
-
-## 1.3.4
-
-- Added an opt-in diagnostic logging switch; logging is disabled by default and stops when switched off.
-  Добавлен переключатель диагностических логов: по умолчанию они выключены и прекращают записываться после отключения.
-- Removed the `-debug` suffix from APK filenames; CI artifact names continue to identify the build type.
-  Убран суффикс `-debug` из имени APK; название CI-артефакта по-прежнему указывает тип сборки.
-
-## 1.3.3
-
-- Improved battery percentage discovery and receiver lifecycle for more reliable updates.
-  Улучшен поиск элемента процента заряда и жизненный цикл приёмника батареи для более стабильного обновления.
-- Made the battery percentage area resize dynamically to the current charge, without reserving space for `100%` at lower values.
-  Ширина области процента теперь динамически зависит от текущего заряда: при низком проценте не резервируется место под `100%`.
-
-
-## 1.3.2
-
-- Added a persistent Russian/English language selector in the app settings.
-  Добавлен постоянный переключатель русского и английского языков в настройках приложения.
-- Clarified call indicator hiding: it hides the floating call dot that normally remains in the user's field of view.
-  Уточнено описание скрытия индикатора звонка: скрывается плавающая точка, которая обычно постоянно находится перед глазами.
-- Added support for both sideloaded and Meta Store Lightning Launcher packages; the sideloaded build is preferred when both are installed.
-  Добавлена поддержка обычной APK-версии Lightning Launcher и версии из Meta Quest Store; если установлены обе, приоритет отдаётся APK-версии.
-
-## 1.3.1
-
-- Limited the pinned-app count to 5–8. Values above 8 may cause icons to overlap the clock.
-  Ограничен диапазон количества закреплённых приложений: 5–8. Значения выше 8 могут привести к перекрытию иконок с часами.
-- Added separate control over the unread notification badge.
-  Добавлено отдельное управление бейджем непрочитанных уведомлений.
-- Updated the app icon to a black-and-gray checkerboard.
-  Обновлена иконка приложения: чёрно-серая шахматная сетка.
-- Restored the option to hide the floating call indicator without affecting window control buttons.
-  Возвращена настройка скрытия плавающего индикатора звонка без затрагивания кнопок управления окнами.
-- Removed the View hierarchy diagnostic dump.
-  Удалён диагностический дамп дерева View.
-
-## 1.2.2
-
-- Fixed the system panel restart order: individual panels are stopped first, and VrShell is restarted last.
-  Исправлен порядок перезапуска системных панелей: сначала завершаются отдельные панели, VrShell перезапускается последним.
-
-## 1.2.1
-
-- Fixed the Restart System UX button so the interface no longer remains stuck in a waiting state.
-  Исправлена кнопка перезапуска System UX: интерфейс больше не зависает в состоянии ожидания.
-- Removed the unnecessary right-side spacing next to the battery percentage.
-  Убран лишний отступ справа от процента батареи.
-
-## 1.2.0
-
-- Fixed battery percentage display.
-  Исправлено отображение процента батареи.
-- Simplified and compacted the settings screen.
-  Упрощён и уплотнён экран настроек.
-
-## 1.1.2
-
-- Added a Restart System UX button to settings.
-  Добавлена кнопка перезапуска System UX в настройках.
-
-## 1.1.1
-
-- Fixed LSPosed module loading caused by an invalid BOM in `xposed_init`.
-  Исправлена загрузка модуля LSPosed из-за некорректного BOM в `xposed_init`.
-
-## 1.1.0
-
-- Added battery percentage display.
-  Добавлено отображение заряда батареи в процентах.
-- Added an option to hide the battery icon.
-  Добавлена возможность скрыть значок батареи.
-- Added separate toggles for the Notifications and passthrough buttons.
-  Добавлены отдельные переключатели для кнопок уведомлений и passthrough.
-
-## 1.0.0
-
-- Added the ability to hide the avatar and profile button in the dock.
-  Добавлено скрытие аватара и кнопки профиля в док-панели.
-- Added configurable spacing for the clock area.
-  Добавлен настраиваемый отступ области часов.
-- Added Library button remapping.
-  Добавлено переназначение кнопки «Библиотека».
-- Increased the pinned-app limit to 8.
-  Увеличен лимит закреплённых приложений до 8.
-- Added filtering for four built-in apps from the pinned-app list.
-  Добавлена фильтрация четырёх предустановленных приложений из списка закреплённых.
-- Added APK builds through GitHub Actions.
-  Добавлена сборка APK через GitHub Actions.

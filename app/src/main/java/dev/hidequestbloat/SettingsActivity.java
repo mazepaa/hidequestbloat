@@ -1,5 +1,7 @@
 package dev.hidequestbloat;
 
+import java.util.Locale;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.content.ClipData;
@@ -23,7 +25,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
 
-import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -33,13 +34,22 @@ import java.util.concurrent.TimeUnit;
  */
 public class SettingsActivity extends Activity {
 
+    static {
+        System.loadLibrary("vrshell_pathway");
+    }
+
+    private static native int nativeParseColour(String raw);
+
     private static final int SU_TIMEOUT_SEC = 8;
 
     private boolean syncing = false;
     private TextView status;
+    private TextView moduleStatus;
     private CompoundButton profileSwitch;
+    private CompoundButton stockDockSwitch;
     private CompoundButton callBarSwitch;
     private CompoundButton librarySwitch;
+    private CompoundButton launcherDockSwitch;
     private CompoundButton batterySwitch;
     private CompoundButton batteryIconSwitch;
     private CompoundButton notificationsSwitch;
@@ -55,6 +65,7 @@ public class SettingsActivity extends Activity {
     private MaterialButton copyLogsButton;
     private TextView grantNote;
     private MaterialButton languageButton;
+    private View dockLengthControl;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -67,13 +78,45 @@ public class SettingsActivity extends Activity {
         super.onResume();
         syncSwitches();
         updatePermission();
+        updateModuleStatus();
+    }
+
+    private boolean moduleActiveInSystemUx() {
+        try {
+            int boot = Settings.Global.getInt(getContentResolver(),
+                    Settings.Global.BOOT_COUNT, -1);
+            int active = Settings.System.getInt(getContentResolver(),
+                    Keys.MODULE_ACTIVE_BOOT, -1);
+            return boot >= 0 && boot == active;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void updateModuleStatus() {
+        if (moduleStatus == null) return;
+        if (moduleActiveInSystemUx()) {
+            moduleStatus.setText(t("Модуль применён.", "Module applied."));
+            moduleStatus.setTextColor(0xFF64FF64);
+        } else {
+            moduleStatus.setText(t(
+                    "Модуль не активен в System UX. Включи HideQuestBloat в Vector Manager "
+                            + "и добавь com.oculus.systemux и com.oculus.vrshell в его scope.",
+                    "Module is not active in System UX. Enable HideQuestBloat in Vector Manager "
+                            + "and add com.oculus.systemux and com.oculus.vrshell to its scope."));
+            moduleStatus.setTextColor(0xFFFF7043);
+        }
     }
 
     private boolean ru() {
-        String language = getSharedPreferences("settings", MODE_PRIVATE)
+        int language = NativeSettings.nativeNormalizeLanguage(Prefs.readLanguage(this));
+        if (language >= 0) return language == 1;
+
+        // Compatibility with the app-local language preference from older builds.
+        String legacy = getSharedPreferences("settings", MODE_PRIVATE)
                 .getString("language", "");
-        if ("ru".equals(language)) return true;
-        if ("en".equals(language)) return false;
+        language = NativeSettings.nativeNormalizeLanguage(legacy);
+        if (language >= 0) return language == 1;
         return "ru".equals(Locale.getDefault().getLanguage());
     }
 
@@ -91,11 +134,11 @@ public class SettingsActivity extends Activity {
                 + "ОБЛАСТЬ LSPOSED\n"
                 + "Отметь оба пакета: com.oculus.systemux и com.oculus.vrshell. Первый отвечает за док и карточку паузы, второй — за домашнюю среду и Pathway. После первой активации или изменения Scope перезагрузи шлем.\n\n"
                 + "ДОК И ЗАКРЕПЛЁННЫЕ ПРИЛОЖЕНИЯ\n"
-                + "Скрытие профиля убирает аватар и освобождает его место. Процент батареи добавляет текущее значение с адаптивной шириной. Скрытие значка оставляет только процент и требует включённого отображения процентов. Скрытие уведомлений убирает всю кнопку, а скрытие счётчика — только бейдж. Скрытие passthrough убирает соответствующую кнопку. Скрытие плашки звонка убирает плавающую точку, но не кнопки управления звонком внутри окон. Переназначение «Библиотеки»: короткое нажатие открывает Lightning Launcher, удержание — штатную библиотеку. Прозрачная заглушка паузы убирает только фон карточки и тёмный слой; изображение, заголовок и кнопки остаются. Встроенные Browser, Store, Messenger и Share автоматически исключаются из динамического списка закреплённых. Лимит закреплённых приложений — от 5 до 8: больше иконок могут перекрыть часы.\n\n"
+                + "Скрытие профиля убирает аватар и освобождает его место. Процент батареи добавляет текущее значение с адаптивной шириной. Скрытие значка оставляет только процент и требует включённого отображения процентов. Скрытие уведомлений убирает всю кнопку, а скрытие счётчика — только бейдж. Скрытие passthrough убирает соответствующую кнопку. Скрытие точки активности убирает индикатор перед глазами при звонке, записи экрана и других активных состояниях; элементы управления внутри окон не затрагиваются. Переназначение «Библиотеки»: короткое нажатие открывает Lightning Launcher, удержание — штатную библиотеку. Прозрачная заглушка паузы убирает только фон карточки и тёмный слой; изображение, заголовок и кнопки остаются. Встроенные Browser, Store, Messenger и Share автоматически исключаются из динамического списка закреплённых. Лимит закреплённых приложений — от 5 до 8; до 5 недавних приложений добавляются автоматически по активности. Док центрирует иконки и автоматически расширяется по длине: хватает места закреплённым, недавним и кнопке «Библиотека», и он не перекрывает часы. Слайдер «Длина дока»: отрицательное значение равномерно сжимает боковые поля до границы часов (до 48 px), положительное добавляет длину; авто = 0, шаг 25 пунктов.\n\n"
                 + "АНИМАЦИЯ И ЭФФЕКТЫ\n"
                 + "Патч читает FBCLAY-ресурс из APK VrShell или его split APK, меняет только выбранные данные в памяти и передаёт буфер нативному перехватчику. Исходный APK не переписывается. Нативный код ждёт загрузки libshell.so и перехватывает вызовы AAsset для открытия, чтения, получения длины, перемотки и закрытия ресурса. VrShell получает изменённый буфер как исходный ресурс. Перед патчем проверяются заголовок FBCLAY, номера блоков, размеры и маркеры сцены; при несовпадении патч отменяется, а не пытается угадать структуру. Цвет меняет пол Pathway. Переключатели независимы: «Отключить снежинки» удаляет снежинки; «Отключить облака сверху» — верхние облака; «Отключить потоки ветра» — боковые потоки. Если переключатель выключен, эффект сохраняется.\n\n"
                 + "КАК ПРИМЕНЯЮТСЯ ИЗМЕНЕНИЯ\n"
-                + "Изменения дока применяются при перестроении System UX. Изменения анимации и эффектов применяются при старте VrShell: нажми «Перезапустить VrShell». Перезапускается оболочка, не весь шлем.\n\n"
+                + "Изменения дока применяются при перестроении System UX, изменения анимации и эффектов — при старте VrShell. Нажми «Применить настройки»: VrShell и System UX перезапустятся оба, шлем при этом не перезагружается.\n\n"
                 + "ДИАГНОСТИКА И ОГРАНИЧЕНИЯ\n"
                 + "Логи выключены по умолчанию; включай их только для диагностики. Файловый лог ограничен по размеру и ротируется. Модуль не меняет системные APK на диске, но зависит от внутренних ресурсов Horizon OS — после обновления Meta совместимость может измениться. При сбое выключи модуль в LSPosed и перезагрузи гарнитуру.",
                 "HOW HIDEQUESTBLOAT WORKS\n\n"
@@ -103,11 +146,11 @@ public class SettingsActivity extends Activity {
                 + "LSPOSED SCOPE\n"
                 + "Select both com.oculus.systemux and com.oculus.vrshell. System UX handles the dock and pause card; VrShell handles the home environment and Pathway. Reboot after first activation or changing the LSPosed scope.\n\n"
                 + "DOCK AND PINNED APPS\n"
-                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide call banner removes the floating call dot, not in-window call controls. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app slider allows 5–8 icons; more can overlap the clock.\n\n"
+                + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide Activity dot removes the indicator from your field of view during calls, screen recording and other active states; in-window controls are unaffected. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app limit is 5–8 icons; up to five recent apps are added automatically as they become active. The Dock centers the icons and grows automatically to fit pinned apps, recent apps and the Library button without overlapping the clock. The Dock length slider compresses both side gaps evenly on its negative half (up to 48 px, never crossing the clock) and adds literal width on its positive half; Auto = 0, 25-point steps.\n\n"
                 + "ANIMATION AND EFFECTS\n"
                 + "The patch reads the FBCLAY asset from the VrShell APK or a split APK, edits selected data in memory and passes the buffer to the native interceptor. It never rewrites the installed APK. Native code waits for libshell.so and hooks AAsset open, read, length, seek and close calls so VrShell receives the patched buffer as its original asset. The patch validates the FBCLAY header, block indices, sizes and scene markers; on mismatch it aborts instead of guessing. The animation option changes the Pathway floor colour. Effects are independent: Disable snowflakes removes snowflakes; Disable upper clouds removes upper clouds; Disable wind streams removes side wind. An off switch keeps its effect visible.\n\n"
                 + "APPLYING CHANGES\n"
-                + "Dock changes apply when System UX rebuilds the dock. Animation and environment effects are applied when VrShell starts; use Restart VrShell. This restarts the shell, not the headset.\n\n"
+                + "Dock changes apply when System UX rebuilds the dock; animation and environment effects apply when VrShell starts. Use Apply settings: it restarts both VrShell and System UX, and does not reboot the headset.\n\n"
                 + "DIAGNOSTICS AND LIMITATIONS\n"
                 + "Logging is off by default and should only be enabled while troubleshooting. The file log is size-limited and rotated. The module does not modify system APK files, but depends on internal Horizon OS resources that may change after Meta updates. If the interface becomes unstable, disable the module in LSPosed and reboot."
         );
@@ -130,13 +173,42 @@ public class SettingsActivity extends Activity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(t("Язык приложения", "App language"))
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    String selectedLanguage = values[which];
                     getSharedPreferences("settings", MODE_PRIVATE).edit()
-                            .putString("language", values[which]).apply();
+                            .putString("language", selectedLanguage).apply();
+                    writeLanguageSetting(selectedLanguage);
                     dialog.dismiss();
                     recreate();
                 })
                 .setNegativeButton(t("Отмена", "Cancel"), null)
                 .show();
+    }
+
+    /** Store the selected language in Settings.System so the hooked SystemUX process can read it. */
+    private boolean writeLanguageSetting(String language) {
+        if (NativeSettings.nativeNormalizeLanguage(language) < 0) return false;
+        try {
+            Settings.System.putString(getContentResolver(), Keys.APP_LANGUAGE, language);
+        } catch (Throwable ignored) {
+            // Fall back to the already available root path.
+        }
+        if (language.equals(Settings.System.getString(getContentResolver(), Keys.APP_LANGUAGE))) {
+            return true;
+        }
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c",
+                    "settings put system " + Keys.APP_LANGUAGE + " " + language)
+                    .redirectErrorStream(true).start();
+            if (!process.waitFor(SU_TIMEOUT_SEC, TimeUnit.SECONDS)) {
+                process.destroy();
+                return false;
+            }
+        } catch (Throwable t) {
+            if (process != null) process.destroy();
+            return false;
+        }
+        return language.equals(Settings.System.getString(getContentResolver(), Keys.APP_LANGUAGE));
     }
 
     private String t(String ru, String en) {
@@ -345,9 +417,9 @@ public class SettingsActivity extends Activity {
                 Keys.HIDE_PASSTHROUGH);
 
         callBarSwitch = addSwitchRow(dockCard,
-                t("Скрыть плашку звонка", "Hide call banner"),
-                t("Скрывает плавающую точку-индикатор звонка, которая обычно постоянно находится перед глазами.",
-                        "Hides the floating call indicator dot that normally stays in your field of view."),
+                t("Скрыть точку активности", "Activity dot"),
+                t("Скрывает точку активности перед глазами, которая отображается при звонке, записи экрана и в других активных состояниях.",
+                        "Hides the activity dot in your field of view, shown during calls, screen recording and other active states."),
                 Keys.HIDE_CALLBAR);
 
         librarySwitch = addSwitchRow(dockCard,
@@ -355,6 +427,14 @@ public class SettingsActivity extends Activity {
                 t("Нажатие — Lightning Launcher, удержание — библиотека.",
                         "Tap opens Lightning Launcher, long press opens the Library."),
                 Keys.LIBRARY_REMAP);
+
+        // Default off: Lightning is opened from the Library button, so its own dock tile is
+        // redundant. Enable to keep that tile in the dock's recently-used list.
+        launcherDockSwitch = addSwitchRow(dockCard,
+                t("Показывать лаунчер в доке", "Show launcher in dock"),
+                t("Выкл — Lightning не появляется в доке после запуска из «Библиотеки».",
+                        "Off keeps Lightning out of the dock after launching it from the Library."),
+                Keys.SHOW_LAUNCHER_IN_DOCK);
 
         destinationCardSwitch = addSwitchRow(dockCard,
                 t("Прозрачная заглушка паузы", "Transparent pause placeholder"),
@@ -369,8 +449,8 @@ public class SettingsActivity extends Activity {
         final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"));
         logsSwitch = addSwitchRow(diagCard,
                 t("Диагностические логи", "Diagnostic logging"),
-                t("По умолчанию выключены. Включай только для поиска проблем; выключение останавливает новые записи.",
-                        "Off by default. Enable only when troubleshooting; turning this off stops new log entries."),
+                t("Подробный файл HQB выключен по умолчанию. Важные ошибки и статус хуков всё равно попадают в системный logcat.",
+                        "Detailed HQB file logging is off by default. Essential errors and hook status still go to system logcat."),
                 Keys.DIAGNOSTIC_LOGS);
 
         copyLogsButton = actionButton(t("Скопировать логи", "Copy logs"),
@@ -379,15 +459,9 @@ public class SettingsActivity extends Activity {
 
         addRestartVrShellControl(root);
 
-        grantButton = actionButton(t("Разрешить запись настроек", "Allow settings write"),
-                v -> openWriteSettings());
-        addWideButton(diagCard, grantButton, 8);
-
-        grantNote = text(t("Разрешение на запись системных настроек (иначе через su).",
-                        "System settings write permission (otherwise su)."),
-                12, false);
-        grantNote.setTextColor(0xFF888888);
-        root.addView(grantNote, lp(4));
+        moduleStatus = text("", 13, false);
+        moduleStatus.setPadding(0, dp(8), 0, 0);
+        root.addView(moduleStatus);
 
         status = text("", 13, false);
         status.setPadding(0, dp(8), 0, 0);
@@ -411,9 +485,13 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             String result = "HideQuestBloat diagnostics" + System.lineSeparator()
                     + "Animation enabled: " + Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) + System.lineSeparator()
+                    + "Transition colour: " + colourLabel(Prefs.vrShellPathwayColor(this)) + System.lineSeparator()
                     + "Snowflakes disabled: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED, 0) + System.lineSeparator()
                     + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
                     + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
+                    + "Launcher in dock: " + Prefs.read(this, Keys.SHOW_LAUNCHER_IN_DOCK, 0) + System.lineSeparator()
+                    + "Patcher status: process-local state is reported by the VrShell log and NATIVE_STATUS markers below"
+                    + System.lineSeparator()
                     + "Diagnostic logging: " + Prefs.read(this, Keys.DIAGNOSTIC_LOGS) + System.lineSeparator() + System.lineSeparator()
                     + DiagnosticsCollector.collect();
             final String copied = result;
@@ -430,20 +508,56 @@ public class SettingsActivity extends Activity {
         }, "hqb-copy-diagnostics").start();
     }
 
-    /** Applies only the VrShell FBCLAY transition replacement or restores the stock asset. */
+    /** Restarts VrShell so its direct transition hooks are attached to the new process. */
     private boolean restartVrShell() {
-        // Killing the shell restarts it through the shell service; the headset itself
-        // stays up, so the user keeps their session and no module switch changes.
+        // This is an intentional force-stop/relaunch, not a spontaneous VrShell crash.
+        android.util.Log.i("HideQuestBloat/Apply", "requesting explicit VrShell force-stop/relaunch");
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c",
-                    "kill $(pidof com.oculus.vrshell); sleep 2; nohup am start -n "
-                            + "com.oculus.vrshell/.MainActivity >/dev/null 2>&1")
+                    "am force-stop com.oculus.vrshell && "
+                            + "am start -n com.oculus.vrshell/.MainActivity")
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null"))
                     .start();
-            return process.waitFor(8, TimeUnit.SECONDS) && process.exitValue() == 0;
+            boolean completed = process.waitFor(8, TimeUnit.SECONDS);
+            int exitCode = completed ? process.exitValue() : -1;
+            android.util.Log.i("HideQuestBloat/Apply", "VrShell restart completed="
+                    + completed + " exitCode=" + exitCode);
+            return completed && exitCode == 0;
         } catch (Throwable t) {
+            android.util.Log.e("HideQuestBloat/Apply", "VrShell restart failed", t);
+            return false;
+        } finally {
+            if (process != null) process.destroy();
+        }
+    }
+
+    /**
+     * Restarts System UX, which re-runs the module's dock hooks.
+     *
+     * <p>The process is named {@code com.oculus.systemux:SystemUX}, so pidof on the package
+     * name alone misses it. The system respawns the process after the kill request; no
+     * explicit launch or fixed sleep is needed.
+     */
+    private boolean restartSystemUx() {
+        android.util.Log.i("HideQuestBloat/Apply", "requesting explicit SystemUX process restart");
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c",
+                    "pids=\"$(pidof 'com.oculus.systemux:SystemUX' 2>/dev/null; "
+                            + "pidof com.oculus.systemux 2>/dev/null)\"; "
+                            + "[ -z \"$pids\" ] || kill -TERM $pids")
+                    .redirectErrorStream(true)
+                    .redirectOutput(new java.io.File("/dev/null"))
+                    .start();
+            boolean completed = process.waitFor(8, TimeUnit.SECONDS);
+            int exitCode = completed ? process.exitValue() : -1;
+            android.util.Log.i("HideQuestBloat/Apply", "SystemUX restart completed="
+                    + completed + " exitCode=" + exitCode);
+            return completed && exitCode == 0;
+        } catch (Throwable t) {
+            android.util.Log.e("HideQuestBloat/Apply", "SystemUX restart failed", t);
             return false;
         } finally {
             if (process != null) process.destroy();
@@ -538,24 +652,15 @@ public class SettingsActivity extends Activity {
                     transitionSwitch.setChecked(true);
                     syncing = false;
                 }
-                status.setText(t("Цвет сохранён. Перезапусти VrShell, чтобы применить его.",
-                        "Colour saved. Restart VrShell to apply it."));
+                status.setText(t("Цвет сохранён. Нажми «Применить настройки».",
+                        "Colour saved. Press Apply settings."));
             });
         }, "hqb-save-transition-colour").start();
     }
 
     /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
     private int parseColour(String raw) {
-        if (raw == null) return -1;
-        String text = raw.trim();
-        if (text.startsWith("#")) text = text.substring(1);
-        if (text.startsWith("0x") || text.startsWith("0X")) text = text.substring(2);
-        if (text.length() != 6) return -1;
-        try {
-            return Integer.parseInt(text, 16) & 0xFFFFFF;
-        } catch (NumberFormatException e) {
-            return -1;
-        }
+        return nativeParseColour(raw);
     }
 
     private void addEffectsControls(LinearLayout root) {
@@ -616,44 +721,210 @@ public class SettingsActivity extends Activity {
 
         /** Adds the VrShell restart action below all four settings groups. */
     private void addRestartVrShellControl(LinearLayout root) {
-        MaterialButton restartShell = actionButton(
-                t("Перезагрузить VrShell", "Restart VrShell"), null);
-        restartShell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
-                .setTitle(t("Перезагрузка VrShell", "Restart VrShell"))
-                .setMessage(t("Оболочка закроется и запустится заново. Шлем не перезагружается, настройки сохраняются.",
-                        "The shell will close and start again. The headset is not rebooted and settings stay."))
+        MaterialButton apply = actionButton(
+                t("Применить настройки", "Apply settings"), null);
+        apply.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
+                .setTitle(t("Применить настройки", "Apply settings"))
+                .setMessage(t("Перезапустятся VrShell и System UX. Шлем не перезагружается, "
+                                + "настройки сохраняются; переход и док применят изменения.",
+                        "VrShell and System UX will restart. The headset is not rebooted and "
+                                + "settings stay; the transition and the dock pick up the changes."))
                 .setNegativeButton(t("Отмена", "Cancel"), null)
-                .setPositiveButton(t("Перезагрузить", "Restart"), (dialog, which) -> {
-                    restartShell.setEnabled(false);
-                    status.setText(t("Перезапускаю VrShell…", "Restarting VrShell…"));
+                .setPositiveButton(t("Применить", "Apply"), (dialog, which) -> {
+                    apply.setEnabled(false);
+                    status.setText(t("Перезапускаю VrShell и System UX…",
+                            "Restarting VrShell and System UX…"));
                     new Thread(() -> {
-                        boolean restarted = restartVrShell();
+                        // Restart SystemUX while VrShell is still alive; then restart VrShell
+                        // so its startup re-establishes the SystemUX service relationship.
+                        boolean systemUx = restartSystemUx();
+                        boolean shell = restartVrShell();
                         runOnUiThread(() -> {
-                            restartShell.setEnabled(true);
-                            status.setText(restarted
-                                    ? t("VrShell перезапущен.", "VrShell restarted.")
-                                    : t("Не удалось перезапустить VrShell. Перезапусти его вручную.",
-                                        "Could not restart VrShell. Restart it manually."));
+                            apply.setEnabled(true);
+                            updateModuleStatus();
+                            if (shell && systemUx) {
+                                if (moduleActiveInSystemUx()) {
+                                    status.setText(t("Настройки применены.",
+                                            "Settings applied."));
+                                    status.setTextColor(0xFF64FF64);
+                                } else {
+                                    status.setText(t(
+                                            "VrShell и System UX перезапущены, но модуль не активен "
+                                                    + "в System UX. Включи HideQuestBloat в Vector Manager "
+                                                    + "и добавь com.oculus.systemux и com.oculus.vrshell в scope.",
+                                            "VrShell and System UX restarted, but the module is not active "
+                                                    + "in System UX. Enable HideQuestBloat in Vector Manager "
+                                                    + "and scope it to com.oculus.systemux and com.oculus.vrshell."));
+                                }
+                            } else if (shell || systemUx) {
+                                status.setText(t("Применено частично: не удалось перезапустить "
+                                                + (shell ? "System UX" : "VrShell") + ".",
+                                        "Partly applied: could not restart "
+                                                + (shell ? "System UX" : "VrShell") + "."));
+                            } else {
+                                status.setText(t("Не удалось перезапустить VrShell и System UX. "
+                                                + "Перезапусти их вручную.",
+                                        "Could not restart VrShell or System UX. "
+                                                + "Restart them manually."));
+                            }
                         });
-                    }, "hqb-vrshell-restart").start();
+                    }, "hqb-apply").start();
                 }).show());
-        addWideButton(root, restartShell, 12);
+        addWideButton(root, apply, 12);
+
+        // Sits directly under Apply: granting the write permission is what makes the saved
+        // switches actually persist, so it belongs next to the button that applies them.
+        grantButton = actionButton(t("Разрешить запись настроек", "Allow settings write"),
+                v -> openWriteSettings());
+        addWideButton(root, grantButton, 8);
+
+        grantNote = text(t("Разрешение на запись системных настроек (иначе через su).",
+                        "System settings write permission (otherwise su)."),
+                12, false);
+        grantNote.setTextColor(0xFF888888);
+        root.addView(grantNote, lp(4));
     }
 
-    /** Dock pin limit as a Material slider, matching ShadeAlpha's rhythm. */
-        private void addPinLimitControl(LinearLayout root) {
+    /** Selects the stock or expanded Dock arrangement and persists it in Settings.System. */
+    private void addDockModeControl(LinearLayout root) {
+        stockDockSwitch = addSwitchRow(root,
+                t("Стоковый док", "Stock dock"),
+                t("Возвращает стоковый док без изменений. Если выключить — расширенный док: часы слева, приложения по центру, «Библиотека» закреплена справа.",
+                        "Returns the stock dock unchanged. When off, the expanded dock is used: clock on the left, apps centered, and Library pinned on the right."),
+                Keys.DOCK_LAYOUT_MODE, true, checked -> {
+                    if (dockLengthControl != null) {
+                        dockLengthControl.setVisibility(checked ? View.GONE : View.VISIBLE);
+                    }
+                });
+    }
+
+    /** Pinned-app limit; recent apps are included automatically as they become active. */
+    private void addPinLimitControl(LinearLayout root) {
+        addDockModeControl(root);
+        addCountSlider(root,
+                t("Закреплённые приложения", "Pinned apps"),
+                Keys.DOCK_PIN_LIMIT, 8, 5, 8);
+        addCountSlider(root,
+                t("Недавние приложения", "Recent apps"),
+                Keys.DOCK_RECENT_LIMIT, 5, 3, 5);
+        root.addView(text(t(
+                "Максимум недавних приложений в доке. Если недавних меньше — покажутся все.",
+                "Maximum recent apps in the dock. If fewer exist, all are shown."),
+                11, false), lp(2));
+        addDockLengthSlider(root);
+    }
+
+        /** Manual extra Dock length (px): 0 = Auto, 25 px steps. */
+        private void addDockLengthSlider(LinearLayout root) {
             final TextView value = text("", 16, false);
             final Slider slider = new Slider(this);
-            slider.setValueFrom(5f);
-            slider.setValueTo(8f);
+            slider.setValueFrom(0f);
+            slider.setValueTo(100f);
+            slider.setTickVisible(false);
+            slider.setTrackStopIndicatorSize(0);
+            slider.setLabelBehavior(
+                    com.google.android.material.slider.LabelFormatter.LABEL_GONE);
+
+            int current = Prefs.read(this, Keys.DOCK_LENGTH, 0);
+            slider.setValue(dockLengthTrackPosition(current));
+            value.setText(dockLengthLabel(current));
+            final int initial = current;
+            final int[] selectedPx = {current};
+
+            slider.addOnChangeListener((s, v, fromUser) -> {
+                int px = dockLengthValueFromTrack(v);
+                boolean changed = selectedPx[0] != px;
+                selectedPx[0] = px;
+                value.setText(dockLengthLabel(px));
+                value.setTextColor(MaterialColors.getColor(this,
+                        com.google.android.material.R.attr.colorOnSurface, 0xFFE6E1E5));
+                if (fromUser && changed) s.performHapticFeedback(
+                        android.view.HapticFeedbackConstants.CLOCK_TICK);
+                float snapped = dockLengthTrackPosition(px);
+                if (Math.abs(v - snapped) > 0.001f) s.setValue(snapped);
+            });
+
+            slider.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
+                @Override public void onStartTrackingTouch(Slider s) {
+                    s.animate().scaleY(1.05f).setDuration(100).start();
+                }
+                @Override public void onStopTrackingTouch(Slider s) {
+                    s.animate().scaleY(1f).setDuration(100).start();
+                    final int px = selectedPx[0];
+                    if (px == initial) return;
+                    new Thread(() -> {
+                        final boolean ok = writeSetting(Keys.DOCK_LENGTH, px);
+                        runOnUiThread(() -> {
+                            if (ok) {
+                                status.setText(t("Сохранено: ", "Saved: ")
+                                        + dockLengthLabel(px)
+                                        + t(". Перезапусти System UX.", ". Restart System UX."));
+                            } else {
+                                selectedPx[0] = initial;
+                                s.setValue(dockLengthTrackPosition(initial));
+                                value.setText(dockLengthLabel(initial));
+                                status.setText(t("Не удалось сохранить. Проверьте root.",
+                                        "Could not save. Check root."));
+                            }
+                        });
+                    }).start();
+                }
+            });
+
+            LinearLayout controls = new LinearLayout(this);
+            controls.setOrientation(LinearLayout.VERTICAL);
+            controls.addView(text(t("Длина дока", "Dock length"), 15, true), lp(18));
+        controls.addView(text(t(
+                "0 — авто. Левее — короче (до −48 px), правее — длиннее (до +200 px). Шаг 25 px.",
+                "0 = auto. Left = shorter (down to −48 px), right = longer (up to +200 px). Step 25 px."),
+                11, false), lp(2));
+            controls.addView(value, lp(2));
+            controls.addView(slider, lp(4));
+            dockLengthControl = controls;
+            controls.setVisibility(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 1) == 1
+                    ? View.VISIBLE : View.GONE);
+            root.addView(controls, lp(4));
+        }
+
+        private String dockLengthLabel(int px) {
+            if (px == 0) return t("Авто", "Auto");
+            if (px < 0) {
+                int compactPx = Math.round(Math.abs(px) * 48f / 100f);
+                return "−" + compactPx + " px";
+            }
+            return "+" + px + " px";
+        }
+
+        /** Map the asymmetric [-100, +200] values to a symmetric track with Auto at 50%. */
+        private float dockLengthTrackPosition(int px) {
+            int value = Math.max(-100, Math.min(200, px));
+            if (value <= 0) return (value + 100) * 0.5f;
+            return 50f + value * 0.25f;
+        }
+
+        /** Snap the custom track to 25 px values while keeping zero at its visual midpoint. */
+        private int dockLengthValueFromTrack(float position) {
+            float clamped = Math.max(0f, Math.min(100f, position));
+            if (clamped <= 50f) {
+                return -100 + Math.round(clamped / 12.5f) * 25;
+            }
+            return Math.round((clamped - 50f) / 6.25f) * 25;
+        }
+
+        private void addCountSlider(LinearLayout root, String title, final String key,
+                                    int defaultValue, int min, int max) {
+            final TextView value = text("", 16, false);
+            final Slider slider = new Slider(this);
+            slider.setValueFrom((float) min);
+            slider.setValueTo((float) max);
             slider.setStepSize(1f);
             slider.setTickVisible(true);
             slider.setTrackStopIndicatorSize(0);
             slider.setLabelBehavior(
                     com.google.android.material.slider.LabelFormatter.LABEL_GONE);
 
-            int current = Prefs.read(this, Keys.DOCK_PIN_LIMIT, 8);
-            current = Math.max(5, Math.min(8, current));
+            int current = Prefs.read(this, key, defaultValue);
+            current = Math.max(min, Math.min(max, current));
             slider.setValue((float) current);
             value.setText(current + " " + t("прил.", "apps"));
             final int initial = current;
@@ -675,7 +946,7 @@ public class SettingsActivity extends Activity {
                     s.animate().scaleY(1f).setDuration(100).start();
                     final int count = (int) s.getValue();
                     new Thread(() -> {
-                        final boolean ok = writeSetting(Keys.DOCK_PIN_LIMIT, count);
+                        final boolean ok = writeSetting(key, count);
                         runOnUiThread(() -> {
                             if (ok) {
                                 status.setText(t("Сохранено: ", "Saved: ")
@@ -691,7 +962,7 @@ public class SettingsActivity extends Activity {
                 }
             });
 
-            root.addView(text(t("Закреплённые приложения", "Pinned apps"), 15, true), lp(18));
+            root.addView(text(title, 15, true), lp(18));
             root.addView(value, lp(2));
             root.addView(slider, lp(4));
         }
@@ -705,6 +976,13 @@ public class SettingsActivity extends Activity {
 
     private CompoundButton addSwitchRow(LinearLayout root, String title, String subtitle,
                                         final String key) {
+        return addSwitchRow(root, title, subtitle, key, false, null);
+    }
+
+    /** Switch row for boolean settings; inverted writes 0 for checked and 1 for unchecked. */
+    private CompoundButton addSwitchRow(LinearLayout root, String title, String subtitle,
+                                        final String key, final boolean inverted,
+                                        final java.util.function.Consumer<Boolean> afterChange) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -729,7 +1007,7 @@ public class SettingsActivity extends Activity {
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
                 if (syncing) return;
-                final int value = checked ? 1 : 0;
+                final int value = (inverted ? !checked : checked) ? 1 : 0;
                 button.setEnabled(false);
                 new Thread(() -> {
                     final boolean ok = writeSetting(key, value);
@@ -748,10 +1026,11 @@ public class SettingsActivity extends Activity {
                                     || Keys.VRSHELL_TOP_CLOUDS_DISABLED.equals(key)
                                     || Keys.VRSHELL_WIND_DISABLED.equals(key);
                             status.setText(vrShellSetting
-                                    ? t("Сохранено. Перезапусти VrShell.",
-                                        "Saved. Restart VrShell.")
-                                    : t("Сохранено. Перезапусти System UX.",
-                                        "Saved. Restart System UX."));
+                                    ? t("Сохранено. Нажми «Применить настройки».",
+                                        "Saved. Press Apply settings.")
+                                    : t("Сохранено. Нажми «Применить настройки».",
+                                        "Saved. Press Apply settings."));
+                            if (afterChange != null) afterChange.accept(checked);
                         }
                         updatePermission();
                     });
@@ -789,6 +1068,9 @@ public class SettingsActivity extends Activity {
         if (librarySwitch != null) {
             librarySwitch.setChecked(Prefs.read(this, Keys.LIBRARY_REMAP, 1) == 1);
         }
+        if (launcherDockSwitch != null) {
+            launcherDockSwitch.setChecked(Prefs.read(this, Keys.SHOW_LAUNCHER_IN_DOCK) == 1);
+        }
         if (logsSwitch != null) {
             logsSwitch.setChecked(Prefs.read(this, Keys.DIAGNOSTIC_LOGS) == 1);
         }
@@ -806,6 +1088,13 @@ public class SettingsActivity extends Activity {
         }
         if (transitionSwitch != null) {
             transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1);
+        }
+        if (stockDockSwitch != null) {
+            stockDockSwitch.setChecked(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 1) == 0);
+        }
+        if (dockLengthControl != null) {
+            dockLengthControl.setVisibility(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 1) == 1
+                    ? View.VISIBLE : View.GONE);
         }
         syncing = false;
     }
@@ -834,6 +1123,7 @@ public class SettingsActivity extends Activity {
         if (Settings.System.canWrite(this)) {
             try {
                 Settings.System.putInt(getContentResolver(), key, value);
+                Prefs.invalidate();
             } catch (Throwable ignored) {
                 // fall through to su
             }
@@ -856,6 +1146,7 @@ public class SettingsActivity extends Activity {
             if (p != null) p.destroy();
             return false;
         }
+        Prefs.invalidate();
         return Prefs.read(this, key) == value;
     }
 }

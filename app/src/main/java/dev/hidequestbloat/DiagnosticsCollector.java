@@ -19,7 +19,7 @@ import java.util.List;
  */
 final class DiagnosticsCollector {
     private static final int MAX_LINES = 90;
-    private static final int MAX_LINE_CHARS = 220;
+    private static final int MAX_LINE_CHARS = 420;
     private static final long TIMEOUT_MS = 15_000;
 
     // Keep the report focused: recent module decisions, relevant process deaths,
@@ -27,7 +27,7 @@ final class DiagnosticsCollector {
     private static final String SCRIPT =
             "LOGDIR=/data/adb/lspd/log\n"
             + "echo '=== HQB PATHWAY ==='\n"
-            + "for f in /data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log /data/user/0/com.meta.environment.prod.nuxd/files/hidequestbloat-pathway.log; do\n"
+            + "for f in /data/user/0/com.oculus.vrshell/files/hidequestbloat-pathway.log; do\n"
             + "  if [ -r \"$f\" ]; then echo \"-- $(basename \"$f\") --\"; tail -n 16 \"$f\"; else echo \"-- missing: $(basename \"$f\") --\"; fi\n"
             + "done\n"
             + "echo '=== PROCESS DEATHS ==='\n"
@@ -36,9 +36,9 @@ final class DiagnosticsCollector {
             + "logcat -b crash -d -v brief 2>/dev/null | grep -E 'FATAL EXCEPTION|Fatal signal|Abort message|backtrace:|#[0-4][0-9] |am_crash|HideQuestBloat|Process:' | tail -n 18\n"
             + "echo '=== LSPOSED ==='\n"
             + "files=$(ls -t \"$LOGDIR\"/modules* 2>/dev/null | head -n 1)\n"
-            + "if [ -n \"$files\" ]; then grep HideQuestBloat \"$files\" | tail -n 12; else echo 'no LSPosed module log'; fi\n"
+            + "if [ -n \"$files\" ]; then grep -Ei 'HideQuestBloat|SYSTEMUX|VRSHELL|com\\.oculus\\.systemux|com\\.oculus\\.vrshell' \"$files\" | tail -n 28; else echo 'no LSPosed module log'; fi\n"
             + "echo '=== LOGCAT HQB ==='\n"
-            + "logcat -b all -d -v brief 2>/dev/null | grep -E 'HideQuestBloat|HideQuestBloat/Pathway' | tail -n 12\n"
+            + "logcat -b all -d -v brief 2>/dev/null | grep -Ei 'HideQuestBloat|HideQuestBloat/Pathway|SYSTEMUX_LOAD_PACKAGE|VRSHELL_|com\\.oculus\\.systemux|com\\.oculus\\.vrshell' | tail -n 36\n"
             + "exit\n";
 
     private DiagnosticsCollector() {}
