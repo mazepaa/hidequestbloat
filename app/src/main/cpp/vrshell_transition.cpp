@@ -102,6 +102,10 @@ constexpr size_t kMeshVertexStride = 20;
 constexpr size_t kPathwayLightFloorColorOffset = 12240;
 constexpr size_t kPathwayLightFloorVertexCount = 1090;
 
+// Test pilot: disable inner_pulse/outer_pulse in the pulse template scene.
+constexpr uint32_t kPulseTemplateBlock = 255;
+constexpr size_t kPulseTemplateRawSize = 7800;
+
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
            (static_cast<uint32_t>(p[1]) << 8) |
@@ -343,6 +347,24 @@ bool patch_particle_effects(std::vector<uint8_t>& raw,
     return snowflakes_disabled || wind_disabled;
 }
 
+// Test pilot: set an ASCII JSON number to 0.0 while preserving the total block length.
+bool zero_json_token(std::vector<uint8_t>& raw, size_t offset, const char* expected) {
+    const size_t len = std::strlen(expected);
+    if (offset > raw.size() || raw.size() - offset < len) return false;
+    if (std::memcmp(raw.data() + offset, expected, len) != 0) return false;
+    std::memcpy(raw.data() + offset, "0.0", 3);
+    std::memset(raw.data() + offset + 3, ' ', len - 3);
+    return true;
+}
+
+bool patch_pulse_disabled(std::vector<uint8_t>& raw) {
+    if (raw.size() != kPulseTemplateRawSize) return false;
+    return zero_json_token(raw, 0x695, "0.6000000238418579") &&
+           zero_json_token(raw, 0x735, "1.0") &&
+           zero_json_token(raw, 0x1470, "0.30000001192092898") &&
+           zero_json_token(raw, 0x1511, "1.0");
+}
+
 bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t capacity,
                       size_t target, size_t& produced) {
     struct Preset { int level; int window_log; int chain_log; int strategy; };
@@ -416,6 +438,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool snowflakes_patched = false;
     bool wind_patched = false;
     bool transition_scene = false;
+    bool pulse_scene_patched = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -433,9 +456,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             return false;
         }
 
-        bool animation_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
+    bool animation_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
-                block == kPathwayLightSkyMeshBlock;
+                block == kPathwayLightSkyMeshBlock || block == kPulseTemplateBlock;
         bool change = (animation_enabled && animation_block) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
@@ -483,11 +506,14 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kPathwayLightFloorMeshBlock) {
                 ok = patch_pathway_light_floor_mesh(raw);
                 pathway_light_floor_mesh = ok;
-            } else if (block == kPathwayLightSkyMeshBlock) {
-                ok = patch_pathway_light_sky_mesh(raw);
-                pathway_light_sky_mesh = ok;
-            }
-            if (!ok) {
+    } else if (block == kPathwayLightSkyMeshBlock) {
+        ok = patch_pathway_light_sky_mesh(raw);
+        pathway_light_sky_mesh = ok;
+    } else if (block == kPulseTemplateBlock) {
+        ok = frame_size == 1131 && patch_pulse_disabled(raw);
+        pulse_scene_patched = ok;
+    }
+    if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
                 return false;
             }
@@ -679,7 +705,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
 
     if (block != kBlockCount || cursor != old_index ||
         (animation_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
-                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
+                !pathway_light_floor_mesh || !pathway_light_sky_mesh ||
+                !pulse_scene_patched)) ||
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched)) {
