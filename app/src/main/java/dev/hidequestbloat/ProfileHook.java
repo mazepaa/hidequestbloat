@@ -89,8 +89,22 @@ final class ProfileHook {
                         }
                         int targetWidth = naturalWidth > width && naturalWidth <= width * 2
                                 ? naturalWidth : width;
+                        String pkg = group.getContext().getPackageName();
+                        View quickButton = find(group, pkg, "quick_settings_button");
+                        View quickHit = find(group, pkg, "quick_settings_button_hit_target");
+                        int quickButtonLp = quickButton == null || quickButton.getLayoutParams() == null
+                                ? -1 : quickButton.getLayoutParams().width;
+                        int quickHitLp = quickHit == null || quickHit.getLayoutParams() == null
+                                ? -1 : quickHit.getLayoutParams().width;
+                        int desiredQuickWidth = Math.max(0, width - 206);
+                        if (desiredQuickWidth > 0) {
+                            setWidth(quickButton, desiredQuickWidth);
+                            setWidth(quickHit, desiredQuickWidth);
+                        }
                         XposedBridge.log("HideQuestBloat: ProfileHook: repairing squished status at width="
-                                + width + " natural=" + naturalWidth + " lpBefore=" + lpBefore);
+                                + width + " natural=" + naturalWidth + " lpBefore=" + lpBefore
+                                + " qLpBefore=" + quickButtonLp + "/" + quickHitLp
+                                + " qTarget=" + desiredQuickWidth);
                         if (targetWidth > 0 && height > 0) {
                             if (lp != null && lp.width != targetWidth) {
                                 lp.width = targetWidth;
@@ -103,6 +117,15 @@ final class ProfileHook {
                                     View.MeasureSpec.EXACTLY));
                             group.layout(group.getLeft(), group.getTop(),
                                     group.getLeft() + targetWidth, group.getTop() + height);
+                            View time = find(group, pkg, "system_time");
+                            View wifi = find(group, pkg, "wifi_icon");
+                            View battery = find(group, pkg, "battery_icon_container");
+                            XposedBridge.log("HideQuestBloat: ProfileHook: repaired gaps="
+                                    + (time != null && wifi != null
+                                    ? (wifi.getLeft() - time.getRight()) : -1) + "/"
+                                    + (wifi != null && battery != null
+                                    ? (battery.getLeft() - wifi.getRight()) : -1)
+                                    + " qW=" + (quickButton == null ? -1 : quickButton.getWidth()));
                         }
                     }
                 } catch (Throwable error) {
