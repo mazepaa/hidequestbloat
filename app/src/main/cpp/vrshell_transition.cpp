@@ -102,6 +102,12 @@ constexpr size_t kMeshVertexStride = 20;
 constexpr size_t kPathwayLightFloorColorOffset = 12240;
 constexpr size_t kPathwayLightFloorVertexCount = 1090;
 
+// Test pilot: recolor the spherical app-transition glow (not for merging into main).
+constexpr uint32_t kSphericalWipeGlowBlock = 116;
+constexpr size_t kSphericalWipeGlowRawSize = 2256;
+constexpr size_t kSphericalWipeGlowRedOffset = 0x2E0;
+constexpr size_t kSphericalWipeGlowGreenOffset = 0x2E8;
+
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
            (static_cast<uint32_t>(p[1]) << 8) |
@@ -343,6 +349,33 @@ bool patch_particle_effects(std::vector<uint8_t>& raw,
     return snowflakes_disabled || wind_disabled;
 }
 
+// Test pilot: change SphericalWipeGlow's hard-coded RGB from lavender to magenta.
+bool patch_spherical_wipe_glow(std::vector<uint8_t>& raw) {
+    // On disk the little-endian SMOL magic 0x534D4F4C spells "LOMS".
+    static constexpr uint8_t smol_magic[4] = {0x4C, 0x4F, 0x4D, 0x53};
+    static constexpr uint8_t expected_red[4] = {0x52, 0xB8, 0x5E, 0x3F};
+    static constexpr uint8_t expected_green[4] = {0x1F, 0x85, 0x2B, 0x3F};
+    static constexpr uint8_t magenta_red[4] = {0xCD, 0xCC, 0xCC, 0x3E};
+    static constexpr uint8_t magenta_green[4] = {0x00, 0x00, 0x00, 0x00};
+
+    if (raw.size() != kSphericalWipeGlowRawSize ||
+        std::memcmp(raw.data() + 4, "SHAD", 4) != 0 ||
+        std::memcmp(raw.data() + 0x1B0, smol_magic, sizeof(smol_magic)) != 0 ||
+        std::memcmp(raw.data() + 0x4E0, smol_magic, sizeof(smol_magic)) != 0 ||
+        std::memcmp(raw.data() + kSphericalWipeGlowRedOffset,
+                    expected_red, sizeof(expected_red)) != 0 ||
+        std::memcmp(raw.data() + kSphericalWipeGlowGreenOffset,
+                    expected_green, sizeof(expected_green)) != 0) {
+        return false;
+    }
+
+    std::memcpy(raw.data() + kSphericalWipeGlowRedOffset,
+                magenta_red, sizeof(magenta_red));
+    std::memcpy(raw.data() + kSphericalWipeGlowGreenOffset,
+                magenta_green, sizeof(magenta_green));
+    return true;
+}
+
 bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t capacity,
                       size_t target, size_t& produced) {
     struct Preset { int level; int window_log; int chain_log; int strategy; };
@@ -416,6 +449,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool snowflakes_patched = false;
     bool wind_patched = false;
     bool transition_scene = false;
+    bool spherical_wipe_glow = false;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -435,7 +469,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
 
         bool animation_block = block == kEntrySceneBlock || block == kTransitionSceneBlock ||
                 block == kSkyPaintMeshBlock || block == kPathwayLightFloorMeshBlock ||
-                block == kPathwayLightSkyMeshBlock;
+                block == kPathwayLightSkyMeshBlock || block == kSphericalWipeGlowBlock;
         bool change = (animation_enabled && animation_block) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
                 ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
@@ -486,6 +520,9 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
+            } else if (block == kSphericalWipeGlowBlock) {
+                ok = patch_spherical_wipe_glow(raw);
+                spherical_wipe_glow = ok;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -679,7 +716,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
 
     if (block != kBlockCount || cursor != old_index ||
         (animation_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
-                !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
+                !pathway_light_floor_mesh || !pathway_light_sky_mesh ||
+                !spherical_wipe_glow)) ||
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched)) {
