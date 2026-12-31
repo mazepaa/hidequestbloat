@@ -33,6 +33,8 @@ final class VrshellPathway {
     private static native void nativeSetLogging(boolean enabled);
     private static native void nativeSetTargetColor(int rgb);
     private static native void nativeSetSphericalWipeConfig(int rgb, boolean enabled, boolean disabled);
+    private static native int nativeGetPulseAppliedColor();
+    private static native boolean nativePulseFellBackToStock();
     private static native String nativeGetStatus();
 
     private static void loadNative() {
@@ -109,6 +111,12 @@ final class VrshellPathway {
                     + " snowflakes_disabled=" + snowflakesDisabled
                     + " top_clouds_disabled=" + topCloudsDisabled
                     + " wind_disabled=" + windDisabled);
+            if (pulseEnabled || pulseDisabled) {
+                final int applied = nativeGetPulseAppliedColor();
+                LogGate.log("launch pulse packed applied="
+                        + (applied < 0 ? "stock" : "#" + Integer.toHexString(applied & 0xFFFFFF))
+                        + " fallback=" + nativePulseFellBackToStock());
+            }
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }

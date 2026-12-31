@@ -45,6 +45,8 @@ uint8_t g_target_rgb[3] = {0x12, 0x12, 0x14};
 int g_spherical_wipe_rgb = 0xDEABF2;
 bool g_spherical_wipe_enabled = false;
 bool g_spherical_wipe_disabled = false;
+std::atomic<int> g_pulse_applied_rgb{-1};
+std::atomic<bool> g_pulse_stock_fallback{false};
 
 using OpenFn = AAsset* (*)(AAssetManager*, const char*, int);
 using BufferFn = const void* (*)(const AAsset*);
@@ -497,6 +499,8 @@ bool pack_spherical_wipe_glow(const std::vector<uint8_t>& stock, size_t frame_si
                 compressed_size = chosen;
                 applied_rgb = rgb;
                 applied_disabled = disabled;
+                g_pulse_applied_rgb.store(rgb);
+                g_pulse_stock_fallback.store(false);
                 return true;
             }
         }
@@ -744,6 +748,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                     raw = stock;
                     compressed_size = frame_size;
                     std::memcpy(compressed.data(), input + frame_start, frame_size);
+                    g_pulse_applied_rgb.store(-1);
+                    g_pulse_stock_fallback.store(true);
                     __android_log_print(ANDROID_LOG_WARN, "LSPosed-Bridge",
                             "HideQuestBloat/Pathway: launch pulse kept stock (no slot fit, best=%zu)",
                             best_size);
@@ -1272,10 +1278,22 @@ Java_dev_hidequestbloat_VrshellPathway_nativeSetSphericalWipeConfig(
     g_spherical_wipe_rgb = (rgb >= 0 && rgb <= 0xFFFFFF) ? rgb : 0xDEABF2;
     g_spherical_wipe_enabled = enabled == JNI_TRUE;
     g_spherical_wipe_disabled = disabled == JNI_TRUE;
+    g_pulse_applied_rgb.store(-1);
+    g_pulse_stock_fallback.store(false);
     __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
             "HideQuestBloat/Pathway: launch pulse config #%06X custom=%d disabled=%d",
             g_spherical_wipe_rgb, g_spherical_wipe_enabled ? 1 : 0,
             g_spherical_wipe_disabled ? 1 : 0);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeGetPulseAppliedColor(JNIEnv*, jclass) {
+    return static_cast<jint>(g_pulse_applied_rgb.load());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativePulseFellBackToStock(JNIEnv*, jclass) {
+    return g_pulse_stock_fallback.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
