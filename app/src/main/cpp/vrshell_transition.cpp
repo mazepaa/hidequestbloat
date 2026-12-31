@@ -107,7 +107,7 @@ constexpr uint32_t kSphericalWipeGlowBlock = 116;
 constexpr size_t kSphericalWipeGlowRawSize = 2256;
 constexpr size_t kSphericalWipeGlowRedOffset = 0x2E0;
 constexpr size_t kSphericalWipeGlowGreenOffset = 0x2E8;
-constexpr size_t kSphericalWipeGlowBlueOffset = 0x2A0;
+constexpr size_t kSphericalWipeGlowBlueIdOffset = 0x4A9;
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -350,16 +350,17 @@ bool patch_particle_effects(std::vector<uint8_t>& raw,
     return snowflakes_disabled || wind_disabled;
 }
 
-// Test pilot: change SphericalWipeGlow's hard-coded RGB from lavender to pure red.
+// Test pilot: recolour SphericalWipeGlow red without changing its alpha maths.
+// The final blue component normally reads constant %202 (0.95), which is also a
+// smoothstep threshold. Point it at the existing %200 (0.15) constant instead: a
+// single SMOL-V operand byte at 0x4A9, leaving every alpha calculation untouched.
 bool patch_spherical_wipe_glow(std::vector<uint8_t>& raw) {
     // On disk the little-endian SMOL magic 0x534D4F4C spells "LOMS".
     static constexpr uint8_t smol_magic[4] = {0x4C, 0x4F, 0x4D, 0x53};
     static constexpr uint8_t expected_red[4] = {0x52, 0xB8, 0x5E, 0x3F};
     static constexpr uint8_t expected_green[4] = {0x1F, 0x85, 0x2B, 0x3F};
-    static constexpr uint8_t expected_blue[4] = {0x33, 0x33, 0x73, 0x3F};
     static constexpr uint8_t red[4] = {0x00, 0x00, 0x80, 0x3F};
     static constexpr uint8_t no_green[4] = {0x00, 0x00, 0x00, 0x00};
-    static constexpr uint8_t no_blue[4] = {0x00, 0x00, 0x00, 0x00};
 
     if (raw.size() != kSphericalWipeGlowRawSize ||
         std::memcmp(raw.data() + 4, "SHAD", 4) != 0 ||
@@ -369,16 +370,14 @@ bool patch_spherical_wipe_glow(std::vector<uint8_t>& raw) {
                     expected_red, sizeof(expected_red)) != 0 ||
         std::memcmp(raw.data() + kSphericalWipeGlowGreenOffset,
                     expected_green, sizeof(expected_green)) != 0 ||
-        std::memcmp(raw.data() + kSphericalWipeGlowBlueOffset,
-                    expected_blue, sizeof(expected_blue)) != 0) {
+        raw[kSphericalWipeGlowBlueIdOffset] != 0x6A) {
         return false;
     }
 
     std::memcpy(raw.data() + kSphericalWipeGlowRedOffset, red, sizeof(red));
     std::memcpy(raw.data() + kSphericalWipeGlowGreenOffset,
                 no_green, sizeof(no_green));
-    std::memcpy(raw.data() + kSphericalWipeGlowBlueOffset,
-                no_blue, sizeof(no_blue));
+    raw[kSphericalWipeGlowBlueIdOffset] = 0x6E;
     return true;
 }
 
@@ -647,6 +646,31 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 }
                 // Remember the real size so the shared diagnostics can report the shortfall.
                 best_size = produced;
+            } else if (block == kSphericalWipeGlowBlock) {
+                // The recoloured shader compresses best with the default level sweep.
+                // This is only a test pilot; it is deliberately special-cased to block 116.
+                size_t produced = 0;
+                for (int level = 22; level >= 13; --level) {
+                    produced = ZSTD_compress(compressed.data(), bound, raw.data(), raw.size(), level);
+                    if (!ZSTD_isError(produced) &&
+                        (produced == frame_size ||
+                         (produced < frame_size && frame_size - produced >= 8))) {
+                        break;
+                    }
+                    produced = 0;
+                }
+                if (produced != 0) {
+                    compressed_size = produced;
+                    best_size = produced;
+                } else {
+                    size_t swept = 0;
+                    if (compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
+                                         frame_size, swept)) {
+                        compressed_size = swept;
+                    } else {
+                        best_size = swept;
+                    }
+                }
             } else {
                 size_t swept = 0;
                 if (compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
