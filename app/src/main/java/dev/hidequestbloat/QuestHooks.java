@@ -44,10 +44,6 @@ public final class QuestHooks {
             if (processName.equals(PKG_GUARDIAN) || processName.startsWith(PKG_GUARDIAN + ":")) {
                 return PKG_GUARDIAN;
             }
-            /* existing VrShell branch handled above */ 
-            if (false) {
-                return PKG_VRSHELL;
-            }
         }
         return null;
     }
