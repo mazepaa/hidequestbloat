@@ -19,6 +19,7 @@ public final class QuestHooks {
     private static final String TAG = "HideQuestBloat";
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
+    private static final String PKG_GUARDIAN = "com.oculus.guardian";
     private static final int TAG_LAYOUT_WATCHER = 0x7ffa0203;
     private static final int TAG_APPLY_PENDING = 0x7ffa0208;
     // Access is already guarded by the class monitor in install().
@@ -29,7 +30,8 @@ public final class QuestHooks {
     private QuestHooks() {}
 
     static String targetPackage(String packageName, String processName) {
-        if (PKG_SYSTEMUX.equals(packageName) || PKG_VRSHELL.equals(packageName)) {
+        if (PKG_SYSTEMUX.equals(packageName) || PKG_VRSHELL.equals(packageName)
+                || PKG_GUARDIAN.equals(packageName)) {
             return packageName;
         }
         if (processName != null) {
@@ -37,6 +39,13 @@ public final class QuestHooks {
                 return PKG_SYSTEMUX;
             }
             if (processName.equals(PKG_VRSHELL) || processName.startsWith(PKG_VRSHELL + ":")) {
+                return PKG_VRSHELL;
+            }
+            if (processName.equals(PKG_GUARDIAN) || processName.startsWith(PKG_GUARDIAN + ":")) {
+                return PKG_GUARDIAN;
+            }
+            /* existing VrShell branch handled above */ 
+            if (false) {
                 return PKG_VRSHELL;
             }
         }
@@ -53,6 +62,13 @@ public final class QuestHooks {
                 XposedBridge.log(TAG + ": hooks already installed for " + packageName);
                 return;
             }
+        }
+
+        // Guardian is a service process, not a SystemUX-style Activity host.
+        // Keep its LSPosed scope active without installing unrelated UI lifecycle hooks.
+        if (PKG_GUARDIAN.equals(packageName)) {
+            XposedBridge.log(TAG + ": GUARDIAN_TARGET_READY process=" + lpparam.processName);
+            return;
         }
 
         XC_MethodHook resumeHook = new XC_MethodHook() {
