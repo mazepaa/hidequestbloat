@@ -24,12 +24,12 @@
 
 ### Requirements
 
-Rooted Meta Quest 3 / 3S with Zygisk and an active LSPosed framework. Enable HideQuestBloat in LSPosed and select both packages: `com.oculus.systemux` and `com.oculus.vrshell`. Reboot after the first enable or scope change.
+Rooted Meta Quest 3 / 3S with Zygisk and an active LSPosed framework. Enable HideQuestBloat in LSPosed and select `com.oculus.systemux`, `com.oculus.vrshell` and `com.oculus.guardian`. Reboot after the first enable or scope change.
 
 ### Installation
 
 1. Download the [latest APK](https://github.com/mazepaa/hidequestbloat/releases/latest).
-2. Enable the module in LSPosed and select both packages above.
+2. Enable the module in LSPosed and select all three packages listed above.
 3. Open HideQuestBloat, configure the features and press **Apply settings**.
 
 Horizon OS is proprietary and its internal interface may change. Compatibility with every headset model or future system update is not guaranteed.
@@ -68,12 +68,12 @@ Thanks to [Lumince](https://github.com/Lumince) for the root app [Singularity](h
 
 ### Требования
 
-Meta Quest 3 / 3S с root, Zygisk и активным LSPosed. Включите HideQuestBloat в LSPosed и выберите оба пакета: `com.oculus.systemux` и `com.oculus.vrshell`. После первого включения или изменения scope перезагрузите шлем.
+Meta Quest 3 / 3S с root, Zygisk и активным LSPosed. Включите HideQuestBloat в LSPosed и выберите три пакета: `com.oculus.systemux`, `com.oculus.vrshell` и `com.oculus.guardian`. После первого включения или изменения scope перезагрузите шлем.
 
 ### Установка
 
 1. Скачайте [последний APK](https://github.com/mazepaa/hidequestbloat/releases/latest).
-2. Включите модуль в LSPosed и отметьте оба пакета выше.
+2. Включите модуль в LSPosed и отметьте все три пакета выше.
 3. Откройте HideQuestBloat, настройте нужные пункты и нажмите **«Применить настройки»**.
 
 Horizon OS — проприетарная система, её внутренний интерфейс может меняться. Совместимость со всеми моделями шлемов и будущими обновлениями не гарантируется.
