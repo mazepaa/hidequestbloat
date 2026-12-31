@@ -189,6 +189,8 @@ mod tests {
         for edit in &TEMPLATE_EDITS {
             block[edit.offset] = edit.old;
         }
+        // The stock shader uses 0.25 for its final intensity multiplier.
+        block[INTENSITY_OFFSET..INTENSITY_OFFSET + 4].copy_from_slice(&0.25f32.to_le_bytes());
         block
     }
 
