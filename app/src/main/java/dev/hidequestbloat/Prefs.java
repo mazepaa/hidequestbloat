@@ -32,9 +32,9 @@ final class Prefs {
     private static volatile boolean vrShellTopCloudsDisabled = true;
     private static volatile boolean vrShellWindDisabled = true;
     private static volatile int vrShellPathwayColor = 0;
-    private static volatile boolean vrShellSphericalWipeEnabled = false;
-    private static volatile int vrShellSphericalWipeColor = 0xDEABF2;
-    private static volatile boolean vrShellSphericalWipeDisabled = false;
+    private static volatile boolean vrShellSphericalWipeEnabled = true;
+    private static volatile int vrShellSphericalWipeColor = 0x000000;
+    private static volatile boolean vrShellSphericalWipeDisabled = true;
     private static volatile boolean diagnosticLogs = false;
     private static volatile boolean cacheValid;
     private static volatile boolean fallbackLogged;

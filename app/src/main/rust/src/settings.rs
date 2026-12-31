@@ -3,7 +3,7 @@
 pub const SETTINGS_COUNT: usize = 23;
 const MISSING_SETTING: i32 = i32::MIN;
 const DEFAULT_PATHWAY_COLOR: i32 = 0;
-const DEFAULT_SPHERICAL_WIPE_COLOR: i32 = 0x00DEABF2;
+const DEFAULT_SPHERICAL_WIPE_COLOR: i32 = 0x000000;
 
 #[inline]
 fn setting(values: &[i32], index: usize, default: i32) -> i32 {
@@ -81,13 +81,13 @@ pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
         enabled(setting(values, 17, 1)),
         if (0..=0x00ff_ffff).contains(&colour) { colour } else { DEFAULT_PATHWAY_COLOR },
         enabled(setting(values, 19, 0)),
-        enabled(setting(values, 20, 0)),
+        enabled(setting(values, 20, 1)),
         if (0..=0x00ff_ffff).contains(&wipe_colour) {
             wipe_colour
         } else {
             DEFAULT_SPHERICAL_WIPE_COLOR
         },
-        enabled(setting(values, 22, 0)),
+        enabled(setting(values, 22, 1)),
     ]
 }
 
@@ -132,7 +132,7 @@ mod tests {
         let values = normalize_settings(&[MISSING_SETTING; SETTINGS_COUNT]);
         assert_eq!(values, [
             1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 8, 1, 0, 0, 1, 0, 1, 1,
-            DEFAULT_PATHWAY_COLOR, 0, 0, DEFAULT_SPHERICAL_WIPE_COLOR, 0,
+            DEFAULT_PATHWAY_COLOR, 0, 1, DEFAULT_SPHERICAL_WIPE_COLOR, 1,
         ]);
     }
 
