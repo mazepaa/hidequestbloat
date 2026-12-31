@@ -61,6 +61,8 @@ public class SettingsActivity extends Activity {
     private CompoundButton topCloudsSwitch;
     private CompoundButton windSwitch;
     private CompoundButton transitionSwitch;
+    private CompoundButton sphericalWipeColourSwitch;
+    private CompoundButton sphericalWipeDisabledSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -444,6 +446,7 @@ public class SettingsActivity extends Activity {
 
         addPinLimitControl(dockCard);
         addTransitionControls(root);
+        addPulseControls(root);
         addEffectsControls(root);
 
         final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"));
@@ -489,6 +492,9 @@ public class SettingsActivity extends Activity {
                     + "Snowflakes disabled: " + Prefs.read(this, Keys.VRSHELL_SNOWFLAKES_DISABLED, 0) + System.lineSeparator()
                     + "Top clouds disabled: " + Prefs.read(this, Keys.VRSHELL_TOP_CLOUDS_DISABLED, 1) + System.lineSeparator()
                     + "Wind disabled: " + Prefs.read(this, Keys.VRSHELL_WIND_DISABLED, 1) + System.lineSeparator()
+                    + "Pulse custom enabled: " + Prefs.read(this, Keys.VRSHELL_SPHERICAL_WIPE_ENABLED, 0) + System.lineSeparator()
+                    + "Pulse colour: " + colourLabel(Prefs.vrShellSphericalWipeColor(this)) + System.lineSeparator()
+                    + "Pulse disabled: " + Prefs.read(this, Keys.VRSHELL_SPHERICAL_WIPE_DISABLED, 0) + System.lineSeparator()
                     + "Launcher in dock: " + Prefs.read(this, Keys.SHOW_LAUNCHER_IN_DOCK, 0) + System.lineSeparator()
                     + "Patcher status: process-local state is reported by the VrShell log and NATIVE_STATUS markers below"
                     + System.lineSeparator()
@@ -571,6 +577,15 @@ public class SettingsActivity extends Activity {
 
     /** Full-screen colour dialog; picking a colour applies it right away. */
     private void showColourDialog(TextView colourValue) {
+        showColourDialog(colourValue, Prefs.vrShellPathwayColor(this),
+                Keys.VRSHELL_PATHWAY_COLOR, t("Цвет перехода", "Transition colour"),
+                Keys.VRSHELL_ANIMATION_ENABLED, transitionSwitch, null, null);
+    }
+
+    /** Shared colour dialog used by both the transition and launch-pulse colours. */
+    private void showColourDialog(TextView colourValue, int currentRgb, String colourKey,
+                                  String title, String enableKey, CompoundButton enableSwitch,
+                                  String clearKey, CompoundButton clearSwitch) {
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -579,12 +594,12 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView current = note(t("Текущий: ", "Current: ")
-                + colourLabel(Prefs.vrShellPathwayColor(this)));
+                + colourLabel(currentRgb));
         content.addView(current);
 
         final android.widget.EditText input = new android.widget.EditText(this);
         input.setHint("#RRGGBB");
-        input.setText(colourLabel(Prefs.vrShellPathwayColor(this)).replace("#", ""));
+        input.setText(colourLabel(currentRgb).replace("#", ""));
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         content.addView(input, lp(12));
@@ -600,7 +615,7 @@ public class SettingsActivity extends Activity {
                 t("зелёный", "green"), t("фиолетовый", "violet")};
 
         final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
-                .setTitle(t("Цвет перехода", "Transition colour"))
+                .setTitle(title)
                 .setView(scroll)
                 .setNegativeButton(t("Отмена", "Cancel"), null)
                 .setPositiveButton(t("Применить цвет", "Apply colour"), null);
@@ -610,7 +625,8 @@ public class SettingsActivity extends Activity {
             final String hex = presets[i];
             MaterialButton chip = actionButton(presetLabels[i] + "  #" + hex, v -> {
                 int rgb = parseColour(hex);
-                if (rgb >= 0) applyColour(rgb, colourValue, dialog);
+                if (rgb >= 0) applyColour(rgb, colourValue, dialog, colourKey,
+                        enableKey, enableSwitch, clearKey, clearSwitch);
             });
             content.addView(chip, lp(i == 0 ? 10 : 6));
         }
@@ -624,7 +640,8 @@ public class SettingsActivity extends Activity {
                                 "Invalid colour. Example: F50010"));
                         return;
                     }
-                    applyColour(rgb, colourValue, dialog);
+                    applyColour(rgb, colourValue, dialog, colourKey,
+                            enableKey, enableSwitch, clearKey, clearSwitch);
                 });
 
         if (dialog.getWindow() != null) {
@@ -635,32 +652,76 @@ public class SettingsActivity extends Activity {
     }
 
     /** Saves the colour off the UI thread; VrShell applies it on the next shell start. */
-    private void applyColour(int rgb, TextView colourValue, androidx.appcompat.app.AlertDialog dialog) {
+    private void applyColour(int rgb, TextView colourValue, androidx.appcompat.app.AlertDialog dialog,
+                             String colourKey, String enableKey, CompoundButton enableSwitch,
+                             String clearKey, CompoundButton clearSwitch) {
         dialog.dismiss();
         status.setText(t("Сохраняю цвет…", "Saving colour…"));
         new Thread(() -> {
-            boolean saved = writeSetting(Keys.VRSHELL_PATHWAY_COLOR, rgb);
-            boolean enabled = saved && writeSetting(Keys.VRSHELL_ANIMATION_ENABLED, 1);
+            boolean saved = writeSetting(colourKey, rgb);
+            boolean enabled = saved && (enableKey == null || writeSetting(enableKey, 1));
+            boolean cleared = saved && (clearKey == null || writeSetting(clearKey, 0));
+            final boolean ok = saved && enabled && cleared;
             runOnUiThread(() -> {
-                if (!saved || !enabled) {
+                if (!ok) {
                     status.setText(t("Не удалось сохранить цвет.", "Could not save the colour."));
                     return;
                 }
                 colourValue.setText(t("Текущий цвет: ", "Current colour: ") + colourLabel(rgb));
-                if (transitionSwitch != null) {
+                if (enableSwitch != null) {
                     syncing = true;
-                    transitionSwitch.setChecked(true);
+                    enableSwitch.setChecked(true);
+                    syncing = false;
+                }
+                if (clearSwitch != null) {
+                    syncing = true;
+                    clearSwitch.setChecked(false);
                     syncing = false;
                 }
                 status.setText(t("Цвет сохранён. Нажми «Применить настройки».",
                         "Colour saved. Press Apply settings."));
             });
-        }, "hqb-save-transition-colour").start();
+        }, "hqb-save-colour").start();
     }
 
     /** Parses "RRGGBB" or "#RRGGBB"; returns -1 when the text is not a colour. */
     private int parseColour(String raw) {
         return nativeParseColour(raw);
+    }
+
+    private void addPulseControls(LinearLayout root) {
+        final LinearLayout pulseCard = addGroup(root, t("Пульс запуска", "Launch pulse"));
+        sphericalWipeColourSwitch = addSwitchRow(pulseCard,
+                t("Настроить цвет импульса", "Customize launch pulse colour"),
+                t("Выкл — сток. Вкл — выбранный цвет. Выбор цвета включает переключатель.",
+                        "Off — stock. On — selected colour. Picking a colour enables this switch."),
+                Keys.VRSHELL_SPHERICAL_WIPE_ENABLED);
+        sphericalWipeDisabledSwitch = addSwitchRow(pulseCard,
+                t("Отключить импульс", "Disable launch pulse"),
+                t("Скрывает круглую подсветку при запуске игры.",
+                        "Hides the circular glow when a game launches."),
+                Keys.VRSHELL_SPHERICAL_WIPE_DISABLED);
+
+        pulseCard.addView(text(t("Цвет импульса", "Launch pulse colour"), 15, true));
+        TextView subtitle = text(t(
+                "Тот же набор пресетов и hex-ввод, что и у цвета перехода.",
+                "Same presets and hex input as the transition colour."), 11, false);
+        subtitle.setTextColor(0xFF888888);
+        pulseCard.addView(subtitle);
+
+        final TextView colourValue = text(
+                t("Текущий цвет: ", "Current colour: ")
+                        + colourLabel(Prefs.vrShellSphericalWipeColor(this)), 13, false);
+        colourValue.setTextColor(0xFFCCCCCC);
+        pulseCard.addView(colourValue, lp(4));
+
+        MaterialButton choose = actionButton(t("Выбрать цвет", "Choose colour"),
+                v -> showColourDialog(colourValue, Prefs.vrShellSphericalWipeColor(this),
+                        Keys.VRSHELL_SPHERICAL_WIPE_COLOR,
+                        t("Цвет импульса", "Launch pulse colour"),
+                        Keys.VRSHELL_SPHERICAL_WIPE_ENABLED, sphericalWipeColourSwitch,
+                        Keys.VRSHELL_SPHERICAL_WIPE_DISABLED, sphericalWipeDisabledSwitch));
+        pulseCard.addView(choose, lp(4));
     }
 
     private void addEffectsControls(LinearLayout root) {
@@ -1024,7 +1085,9 @@ public class SettingsActivity extends Activity {
                                     Keys.VRSHELL_ANIMATION_ENABLED.equals(key)
                                     || Keys.VRSHELL_SNOWFLAKES_DISABLED.equals(key)
                                     || Keys.VRSHELL_TOP_CLOUDS_DISABLED.equals(key)
-                                    || Keys.VRSHELL_WIND_DISABLED.equals(key);
+                                    || Keys.VRSHELL_WIND_DISABLED.equals(key)
+                                    || Keys.VRSHELL_SPHERICAL_WIPE_ENABLED.equals(key)
+                                    || Keys.VRSHELL_SPHERICAL_WIPE_DISABLED.equals(key);
                             status.setText(vrShellSetting
                                     ? t("Сохранено. Нажми «Применить настройки».",
                                         "Saved. Press Apply settings.")
@@ -1088,6 +1151,12 @@ public class SettingsActivity extends Activity {
         }
         if (transitionSwitch != null) {
             transitionSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_ANIMATION_ENABLED, 1) == 1);
+        }
+        if (sphericalWipeColourSwitch != null) {
+            sphericalWipeColourSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SPHERICAL_WIPE_ENABLED) == 1);
+        }
+        if (sphericalWipeDisabledSwitch != null) {
+            sphericalWipeDisabledSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SPHERICAL_WIPE_DISABLED) == 1);
         }
         if (stockDockSwitch != null) {
             stockDockSwitch.setChecked(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 1) == 0);

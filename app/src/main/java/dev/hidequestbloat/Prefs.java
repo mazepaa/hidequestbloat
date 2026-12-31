@@ -32,6 +32,9 @@ final class Prefs {
     private static volatile boolean vrShellTopCloudsDisabled = true;
     private static volatile boolean vrShellWindDisabled = true;
     private static volatile int vrShellPathwayColor = 0;
+    private static volatile boolean vrShellSphericalWipeEnabled = false;
+    private static volatile int vrShellSphericalWipeColor = 0xDEABF2;
+    private static volatile boolean vrShellSphericalWipeDisabled = false;
     private static volatile boolean diagnosticLogs = false;
     private static volatile boolean cacheValid;
     private static volatile boolean fallbackLogged;
@@ -156,6 +159,25 @@ final class Prefs {
         return vrShellPathwayColor;
     }
 
+    static boolean vrShellSphericalWipeEnabled(Context c) {
+        if (c == null) return false;
+        refresh(c);
+        return vrShellSphericalWipeEnabled;
+    }
+
+    /** 0xRRGGBB launch-pulse colour; the switch above decides whether it is applied. */
+    static int vrShellSphericalWipeColor(Context c) {
+        if (c == null) return vrShellSphericalWipeColor;
+        refresh(c);
+        return vrShellSphericalWipeColor;
+    }
+
+    static boolean vrShellSphericalWipeDisabled(Context c) {
+        if (c == null) return false;
+        refresh(c);
+        return vrShellSphericalWipeDisabled;
+    }
+
 
     static boolean diagnosticLogs(Context c) {
         refresh(c);
@@ -223,7 +245,10 @@ final class Prefs {
                 readRaw(c, Keys.VRSHELL_TOP_CLOUDS_DISABLED),
                 readRaw(c, Keys.VRSHELL_WIND_DISABLED),
                 readRaw(c, Keys.VRSHELL_PATHWAY_COLOR),
-                readRaw(c, Keys.DIAGNOSTIC_LOGS)
+                readRaw(c, Keys.DIAGNOSTIC_LOGS),
+                readRaw(c, Keys.VRSHELL_SPHERICAL_WIPE_ENABLED),
+                readRaw(c, Keys.VRSHELL_SPHERICAL_WIPE_COLOR),
+                readRaw(c, Keys.VRSHELL_SPHERICAL_WIPE_DISABLED)
         };
         final int[] values;
         try {
@@ -237,7 +262,7 @@ final class Prefs {
             cacheValid = observerAvailable;
             return;
         }
-        if (values == null || values.length != 20) {
+        if (values == null || values.length != 23) {
             if (!fallbackLogged) {
                 fallbackLogged = true;
                 de.robv.android.xposed.XposedBridge.log(
@@ -268,6 +293,9 @@ final class Prefs {
         vrShellWindDisabled = values[17] == 1;
         vrShellPathwayColor = values[18];
         diagnosticLogs = values[19] == 1;
+        vrShellSphericalWipeEnabled = values[20] == 1;
+        vrShellSphericalWipeColor = values[21];
+        vrShellSphericalWipeDisabled = values[22] == 1;
         fallbackLogged = false;
         cacheValid = true;
     }
@@ -308,6 +336,9 @@ final class Prefs {
             case 17: return vrShellWindDisabled ? 1 : 0;
             case 18: return vrShellPathwayColor;
             case 19: return diagnosticLogs ? 1 : 0;
+            case 20: return vrShellSphericalWipeEnabled ? 1 : 0;
+            case 21: return vrShellSphericalWipeColor;
+            case 22: return vrShellSphericalWipeDisabled ? 1 : 0;
             default: return 0;
         }
     }
@@ -333,6 +364,9 @@ final class Prefs {
         if (Keys.VRSHELL_WIND_DISABLED.equals(key)) return 17;
         if (Keys.VRSHELL_PATHWAY_COLOR.equals(key)) return 18;
         if (Keys.DIAGNOSTIC_LOGS.equals(key)) return 19;
+        if (Keys.VRSHELL_SPHERICAL_WIPE_ENABLED.equals(key)) return 20;
+        if (Keys.VRSHELL_SPHERICAL_WIPE_COLOR.equals(key)) return 21;
+        if (Keys.VRSHELL_SPHERICAL_WIPE_DISABLED.equals(key)) return 22;
         return -1;
     }
 

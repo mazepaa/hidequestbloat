@@ -482,6 +482,7 @@ mod dock;
 mod elf_hook;
 mod jni_bridge;
 mod library;
+mod pulse;
 mod settings;
 
 #[no_mangle]

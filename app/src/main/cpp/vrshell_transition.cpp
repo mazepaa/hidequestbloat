@@ -25,6 +25,12 @@
 #include <limits>
 #include <zstd.h>
 
+// Rust owns the launch-pulse colour policy and the byte-level shader template.
+extern "C" {
+int hqb_pulse_template(const uint8_t* stock, size_t len, int rgb, int disabled, uint8_t* out);
+int hqb_pulse_candidates(int rgb, int disabled, int* out, int capacity);
+}
+
 #define LOG_TAG "HideQuestBloat/Pathway"
 static std::atomic<bool> g_logging{false};
 #define LOGI(...) do { if (g_logging.load()) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__); } while (0)
@@ -35,6 +41,10 @@ namespace {
 
 // RGB written into every recoloured vertex; set from the module setting before patching.
 uint8_t g_target_rgb[3] = {0x12, 0x12, 0x14};
+// Launch-pulse override, set from the module settings before patching.
+int g_spherical_wipe_rgb = 0xDEABF2;
+bool g_spherical_wipe_enabled = false;
+bool g_spherical_wipe_disabled = false;
 
 using OpenFn = AAsset* (*)(AAssetManager*, const char*, int);
 using BufferFn = const void* (*)(const AAsset*);
@@ -101,6 +111,8 @@ constexpr uint32_t kPathwayLightFloorMeshBlock = 157;
 constexpr size_t kMeshVertexStride = 20;
 constexpr size_t kPathwayLightFloorColorOffset = 12240;
 constexpr size_t kPathwayLightFloorVertexCount = 1090;
+// SphericalWipeGlow: the circular app-launch pulse; Rust prepares the block.
+constexpr uint32_t kSphericalWipeGlowBlock = 116;
 
 uint32_t read_u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) |
@@ -391,6 +403,111 @@ bool compress_to_slot(const uint8_t* data, size_t size, uint8_t* out, size_t cap
     return false;
 }
 
+
+// Choose a Zstd frame for a colour template without changing the fixed FBCLAY slot.
+// The first entries mirror the frame variations that previously fit this shader;
+// the historical preset sweep is only a fallback.
+bool try_fit_pulse_compression(const std::vector<uint8_t>& raw, size_t target,
+                               uint8_t* out, size_t capacity, int first_level,
+                               int last_level, bool legacy_presets,
+                               size_t& chosen, size_t& best) {
+    chosen = 0;
+    auto consider = [&](size_t result) -> bool {
+        if (ZSTD_isError(result) || result == 0) return false;
+        if (best == 0 || result < best) best = result;
+        if (result == target || (result < target && target - result >= 8)) {
+            chosen = result;
+            return true;
+        }
+        return false;
+    };
+    static constexpr int kStrategies[] = {0, 9};
+    static constexpr int kChainLogs[] = {0, 10};
+    for (int level = first_level; level <= last_level; ++level) {
+        if (consider(ZSTD_compress(out, capacity, raw.data(), raw.size(), level))) return true;
+        for (const int strategy : kStrategies) {
+            for (const int chain_log : kChainLogs) {
+                for (int content_size = 0; content_size <= 1; ++content_size) {
+                    for (int checksum = 0; checksum <= 1; ++checksum) {
+                        ZSTD_CCtx* context = ZSTD_createCCtx();
+                        if (context == nullptr) continue;
+                        bool ok = true;
+                        ok = ok && !ZSTD_isError(ZSTD_CCtx_setParameter(
+                                context, ZSTD_c_compressionLevel, level));
+                        if (strategy != 0) {
+                            ok = ok && !ZSTD_isError(ZSTD_CCtx_setParameter(
+                                    context, ZSTD_c_strategy, strategy));
+                        }
+                        if (chain_log != 0) {
+                            ok = ok && !ZSTD_isError(ZSTD_CCtx_setParameter(
+                                    context, ZSTD_c_chainLog, chain_log));
+                        }
+                        ok = ok && !ZSTD_isError(ZSTD_CCtx_setParameter(
+                                context, ZSTD_c_contentSizeFlag, content_size));
+                        ok = ok && !ZSTD_isError(ZSTD_CCtx_setParameter(
+                                context, ZSTD_c_checksumFlag, checksum));
+                        const size_t result = ok
+                                ? ZSTD_compress2(context, out, capacity, raw.data(), raw.size()) : 0;
+                        ZSTD_freeCCtx(context);
+                        if (consider(result)) return true;
+                    }
+                }
+            }
+        }
+    }
+    if (!legacy_presets) return false;
+    size_t swept = 0;
+    if (compress_to_slot(raw.data(), raw.size(), out, capacity, target, swept)) {
+        chosen = swept;
+        if (best == 0 || swept < best) best = swept;
+        return true;
+    }
+    if (swept != 0 && (best == 0 || swept < best)) best = swept;
+    return false;
+}
+
+// Try the exact colour first, then a 1..4/255 channel adjustment only if the
+// fixed slot cannot hold that byte pattern. The Rust side supplies both the
+// ordered candidates and the byte-level shader template.
+bool pack_spherical_wipe_glow(const std::vector<uint8_t>& stock, size_t frame_size,
+                              std::vector<uint8_t>& raw, std::vector<uint8_t>& compressed,
+                              size_t& compressed_size, size_t& best_size,
+                              int& applied_rgb, bool& applied_disabled) {
+    int candidate_colours[96];
+    const bool disabled = g_spherical_wipe_disabled;
+    const int count = hqb_pulse_candidates(g_spherical_wipe_rgb, disabled ? 1 : 0,
+            candidate_colours,
+            static_cast<int>(sizeof(candidate_colours) / sizeof(candidate_colours[0])));
+    if (count <= 0) return false;
+
+    std::vector<uint8_t> candidate(stock.size());
+    best_size = 0;
+    auto search = [&](int first_level, int last_level, bool legacy_presets) -> bool {
+        for (int i = 0; i < count; ++i) {
+            const int rgb = candidate_colours[i];
+            if (hqb_pulse_template(stock.data(), stock.size(), rgb, disabled ? 1 : 0,
+                                   candidate.data()) == 0) {
+                continue;
+            }
+            size_t chosen = 0;
+            if (try_fit_pulse_compression(candidate, frame_size, compressed.data(),
+                                          compressed.size(), first_level, last_level,
+                                          legacy_presets, chosen, best_size)) {
+                raw.swap(candidate);
+                compressed_size = chosen;
+                applied_rgb = rgb;
+                applied_disabled = disabled;
+                return true;
+            }
+        }
+        return false;
+    };
+    // Fast pass at the level that previously matched this shader's slot. Only
+    // hard colours pay for the deeper levels and the legacy window-log presets.
+    if (search(13, 13, false)) return true;
+    return search(14, 22, true);
+}
+
 bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output,
                    std::string& error, bool animation_enabled, bool snowflakes_disabled,
                    bool upper_clouds_disabled, bool wind_disabled) {
@@ -416,6 +533,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     bool snowflakes_patched = false;
     bool wind_patched = false;
     bool transition_scene = false;
+    bool spherical_wipe_block = false;
+    const bool spherical_wipe_active = g_spherical_wipe_enabled || g_spherical_wipe_disabled;
 
     while (cursor < old_index && block < kBlockCount) {
         if (old_index - cursor < 5 || input[cursor] != 0x90) {
@@ -438,7 +557,8 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 block == kPathwayLightSkyMeshBlock;
         bool change = (animation_enabled && animation_block) ||
                 (upper_clouds_disabled && block == kTransitionSceneBlock) ||
-                ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock);
+                ((snowflakes_disabled || wind_disabled) && block == kParticlesBlock) ||
+                (spherical_wipe_active && block == kSphericalWipeGlowBlock);
         if (!change) {
             output.insert(output.end(), input + cursor, input + frame_start + frame_size);
         } else {
@@ -486,6 +606,10 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
             } else if (block == kPathwayLightSkyMeshBlock) {
                 ok = patch_pathway_light_sky_mesh(raw);
                 pathway_light_sky_mesh = ok;
+            } else if (block == kSphericalWipeGlowBlock) {
+                // Colour and slot fitting are resolved together in the compression pass.
+                ok = true;
+                spherical_wipe_block = true;
             }
             if (!ok) {
                 error = "Unexpected data in FBCLAY block " + std::to_string(block);
@@ -604,6 +728,26 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
                 }
                 // Remember the real size so the shared diagnostics can report the shortfall.
                 best_size = produced;
+            } else if (block == kSphericalWipeGlowBlock) {
+                int applied_rgb = g_spherical_wipe_rgb;
+                bool applied_disabled = g_spherical_wipe_disabled;
+                if (pack_spherical_wipe_glow(stock, frame_size, raw, compressed,
+                                             compressed_size, best_size,
+                                             applied_rgb, applied_disabled)) {
+                    __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+                            "HideQuestBloat/Pathway: launch pulse requested=#%06X applied=#%06X disabled=%d",
+                            g_spherical_wipe_rgb & 0xFFFFFF, applied_rgb & 0xFFFFFF,
+                            applied_disabled ? 1 : 0);
+                } else {
+                    // Keep the stock pulse block so a failed optional recolour does not
+                    // discard the other transition customisations.
+                    raw = stock;
+                    compressed_size = frame_size;
+                    std::memcpy(compressed.data(), input + frame_start, frame_size);
+                    __android_log_print(ANDROID_LOG_WARN, "LSPosed-Bridge",
+                            "HideQuestBloat/Pathway: launch pulse kept stock (no slot fit, best=%zu)",
+                            best_size);
+                }
             } else {
                 size_t swept = 0;
                 if (compress_to_slot(raw.data(), raw.size(), compressed.data(), bound,
@@ -680,6 +824,7 @@ bool patch_package(const uint8_t* input, size_t input_size, std::vector<uint8_t>
     if (block != kBlockCount || cursor != old_index ||
         (animation_enabled && (!entry_scene || !transition_scene || !sky_paint_mesh ||
                 !pathway_light_floor_mesh || !pathway_light_sky_mesh)) ||
+        (spherical_wipe_active && !spherical_wipe_block) ||
         (upper_clouds_disabled && !transition_scene) ||
         (snowflakes_disabled && !snowflakes_patched) ||
         (wind_disabled && !wind_patched)) {
@@ -1118,6 +1263,19 @@ Java_dev_hidequestbloat_VrshellPathway_nativeSetTargetColor(JNIEnv*, jclass, jin
     g_target_rgb[2] = static_cast<uint8_t>(rgb & 0xFF);
     __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
             "HideQuestBloat/Pathway: target colour #%06X", rgb & 0xFFFFFF);
+}
+
+/** Launch-pulse colour switch, colour and glow-disable flag, set before patching. */
+extern "C" JNIEXPORT void JNICALL
+Java_dev_hidequestbloat_VrshellPathway_nativeSetSphericalWipeConfig(
+        JNIEnv*, jclass, jint rgb, jboolean enabled, jboolean disabled) {
+    g_spherical_wipe_rgb = (rgb >= 0 && rgb <= 0xFFFFFF) ? rgb : 0xDEABF2;
+    g_spherical_wipe_enabled = enabled == JNI_TRUE;
+    g_spherical_wipe_disabled = disabled == JNI_TRUE;
+    __android_log_print(ANDROID_LOG_INFO, "LSPosed-Bridge",
+            "HideQuestBloat/Pathway: launch pulse config #%06X custom=%d disabled=%d",
+            g_spherical_wipe_rgb, g_spherical_wipe_enabled ? 1 : 0,
+            g_spherical_wipe_disabled ? 1 : 0);
 }
 
 extern "C" JNIEXPORT jstring JNICALL

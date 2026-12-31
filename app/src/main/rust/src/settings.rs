@@ -1,8 +1,9 @@
 //! Rust-owned settings policy. Android only reads/writes Settings.System and passes one snapshot.
 
-pub const SETTINGS_COUNT: usize = 20;
+pub const SETTINGS_COUNT: usize = 23;
 const MISSING_SETTING: i32 = i32::MIN;
 const DEFAULT_PATHWAY_COLOR: i32 = 0;
+const DEFAULT_SPHERICAL_WIPE_COLOR: i32 = 0x00DEABF2;
 
 #[inline]
 fn setting(values: &[i32], index: usize, default: i32) -> i32 {
@@ -53,9 +54,12 @@ fn normalize_dock_length_slider(value: i32) -> i32 {
 /// 7 hide passthrough, 8 transparent destination card, 9 dock inset,
 /// 10 pinned limit, 11 dock layout mode, 12 dock length, 13 show launcher,
 /// 14 transition animation, 15 disable snowflakes, 16 disable top clouds,
-/// 17 disable wind, 18 transition RGB colour, 19 diagnostic logging.
+/// 17 disable wind, 18 transition RGB colour, 19 diagnostic logging,
+/// 20 customise launch-pulse colour, 21 launch-pulse RGB colour,
+/// 22 disable launch-pulse glow.
 pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
     let colour = setting(values, 18, DEFAULT_PATHWAY_COLOR);
+    let wipe_colour = setting(values, 21, DEFAULT_SPHERICAL_WIPE_COLOR);
     [
         enabled(setting(values, 0, 1)),
         enabled(setting(values, 1, 1)),
@@ -77,6 +81,13 @@ pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
         enabled(setting(values, 17, 1)),
         if (0..=0x00ff_ffff).contains(&colour) { colour } else { DEFAULT_PATHWAY_COLOR },
         enabled(setting(values, 19, 0)),
+        enabled(setting(values, 20, 0)),
+        if (0..=0x00ff_ffff).contains(&wipe_colour) {
+            wipe_colour
+        } else {
+            DEFAULT_SPHERICAL_WIPE_COLOR
+        },
+        enabled(setting(values, 22, 0)),
     ]
 }
 
@@ -121,13 +132,13 @@ mod tests {
         let values = normalize_settings(&[MISSING_SETTING; SETTINGS_COUNT]);
         assert_eq!(values, [
             1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 8, 1, 0, 0, 1, 0, 1, 1,
-            DEFAULT_PATHWAY_COLOR, 0,
+            DEFAULT_PATHWAY_COLOR, 0, 0, DEFAULT_SPHERICAL_WIPE_COLOR, 0,
         ]);
     }
 
     #[test]
     fn settings_snapshot_normalizes_flags_and_dock_ranges() {
-        let raw = [0, 2, 0, -1, 1, 1, 0, 0, 0, 99, 1, 2, -199, 2, 0, 2, 0, -1, -1, 2];
+        let raw = [0, 2, 0, -1, 1, 1, 0, 0, 0, 99, 1, 2, -199, 2, 0, 2, 0, -1, -1, 2, 2, -2, 2];
         let values = normalize_settings(&raw);
         assert_eq!(&values[..9], &[0, 0, 0, 0, 1, 1, 0, 0, 0]);
         assert_eq!(values[9], 40);
@@ -138,11 +149,14 @@ mod tests {
         assert_eq!(&values[14..18], &[0, 0, 0, 0]);
         assert_eq!(values[18], DEFAULT_PATHWAY_COLOR);
         assert_eq!(values[19], 0);
+        assert_eq!(values[20], 0);
+        assert_eq!(values[21], DEFAULT_SPHERICAL_WIPE_COLOR);
+        assert_eq!(values[22], 0);
     }
 
     #[test]
     fn settings_snapshot_preserves_valid_values_and_rgb_colour() {
-        let raw = [1, 1, 1, 1, 0, 0, 1, 1, 1, 24, 8, 1, 125, 1, 1, 0, 1, 1, 0x00f5_0010, 1];
+        let raw = [1, 1, 1, 1, 0, 0, 1, 1, 1, 24, 8, 1, 125, 1, 1, 0, 1, 1, 0x00f5_0010, 1, 1, 0x0012_3456, 1];
         assert_eq!(normalize_settings(&raw), raw);
     }
 
