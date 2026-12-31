@@ -1,9 +1,11 @@
 //! Rust-owned settings policy. Android only reads/writes Settings.System and passes one snapshot.
 
-pub const SETTINGS_COUNT: usize = 23;
+pub const SETTINGS_COUNT: usize = 27;
 const MISSING_SETTING: i32 = i32::MIN;
 const DEFAULT_PATHWAY_COLOR: i32 = 0;
 const DEFAULT_SPHERICAL_WIPE_COLOR: i32 = 0x000000;
+const DEFAULT_GUARDIAN_ROOMSCALE_COLOR: i32 = 0x00FF_FFFF;
+const DEFAULT_GUARDIAN_STATIONARY_COLOR: i32 = 0x00FF_FFFF;
 
 #[inline]
 fn setting(values: &[i32], index: usize, default: i32) -> i32 {
@@ -56,10 +58,14 @@ fn normalize_dock_length_slider(value: i32) -> i32 {
 /// 14 transition animation, 15 disable snowflakes, 16 disable top clouds,
 /// 17 disable wind, 18 transition RGB colour, 19 diagnostic logging,
 /// 20 customise launch-pulse colour, 21 launch-pulse RGB colour,
-/// 22 disable launch-pulse glow.
+/// 22 disable launch-pulse glow, 23 customise roomscale boundary colour,
+/// 24 roomscale boundary RGB colour, 25 customise stationary boundary colour,
+/// 26 stationary boundary RGB colour.
 pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
     let colour = setting(values, 18, DEFAULT_PATHWAY_COLOR);
     let wipe_colour = setting(values, 21, DEFAULT_SPHERICAL_WIPE_COLOR);
+    let roomscale_colour = setting(values, 24, DEFAULT_GUARDIAN_ROOMSCALE_COLOR);
+    let stationary_colour = setting(values, 26, DEFAULT_GUARDIAN_STATIONARY_COLOR);
     [
         enabled(setting(values, 0, 1)),
         enabled(setting(values, 1, 1)),
@@ -88,6 +94,18 @@ pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
             DEFAULT_SPHERICAL_WIPE_COLOR
         },
         enabled(setting(values, 22, 1)),
+        enabled(setting(values, 23, 1)),
+        if (0..=0x00ff_ffff).contains(&roomscale_colour) {
+            roomscale_colour
+        } else {
+            DEFAULT_GUARDIAN_ROOMSCALE_COLOR
+        },
+        enabled(setting(values, 25, 1)),
+        if (0..=0x00ff_ffff).contains(&stationary_colour) {
+            stationary_colour
+        } else {
+            DEFAULT_GUARDIAN_STATIONARY_COLOR
+        },
     ]
 }
 
@@ -133,12 +151,18 @@ mod tests {
         assert_eq!(values, [
             1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 8, 1, 0, 0, 1, 0, 1, 1,
             DEFAULT_PATHWAY_COLOR, 0, 1, DEFAULT_SPHERICAL_WIPE_COLOR, 1,
+            1, DEFAULT_GUARDIAN_ROOMSCALE_COLOR, 1, DEFAULT_GUARDIAN_STATIONARY_COLOR,
         ]);
+        assert_eq!(values[23], 1);
+        assert_eq!(values[24], 0x00FF_FFFF);
+        assert_eq!(values[25], 1);
+        assert_eq!(values[26], 0x00FF_FFFF);
     }
 
     #[test]
     fn settings_snapshot_normalizes_flags_and_dock_ranges() {
-        let raw = [0, 2, 0, -1, 1, 1, 0, 0, 0, 99, 1, 2, -199, 2, 0, 2, 0, -1, -1, 2, 2, -2, 2];
+        let raw = [0, 2, 0, -1, 1, 1, 0, 0, 0, 99, 1, 2, -199, 2, 0, 2, 0, -1, -1, 2, 2, -2, 2,
+            2, -1, 2, -1];
         let values = normalize_settings(&raw);
         assert_eq!(&values[..9], &[0, 0, 0, 0, 1, 1, 0, 0, 0]);
         assert_eq!(values[9], 40);
@@ -152,11 +176,16 @@ mod tests {
         assert_eq!(values[20], 0);
         assert_eq!(values[21], DEFAULT_SPHERICAL_WIPE_COLOR);
         assert_eq!(values[22], 0);
+        assert_eq!(values[23], 0);
+        assert_eq!(values[24], DEFAULT_GUARDIAN_ROOMSCALE_COLOR);
+        assert_eq!(values[25], 0);
+        assert_eq!(values[26], DEFAULT_GUARDIAN_STATIONARY_COLOR);
     }
 
     #[test]
     fn settings_snapshot_preserves_valid_values_and_rgb_colour() {
-        let raw = [1, 1, 1, 1, 0, 0, 1, 1, 1, 24, 8, 1, 125, 1, 1, 0, 1, 1, 0x00f5_0010, 1, 1, 0x0012_3456, 1];
+        let raw = [1, 1, 1, 1, 0, 0, 1, 1, 1, 24, 8, 1, 125, 1, 1, 0, 1, 1, 0x00f5_0010, 1, 1, 0x0012_3456, 1,
+            1, 0x00aa_bbcc, 1, 0x0011_2233];
         assert_eq!(normalize_settings(&raw), raw);
     }
 

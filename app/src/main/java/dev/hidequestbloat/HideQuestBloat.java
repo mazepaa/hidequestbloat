@@ -71,6 +71,8 @@ public class HideQuestBloat implements IXposedHookLoadPackage {
                         // transition patches are currently stock. Enabling an effect
                         // later must activate the native hook without a process restart.
                         VrshellPathway.install(context);
+                    } else if ("com.oculus.guardian".equals(targetPackage)) {
+                        GuardianBoundaryColors.install(context);
                     }
                 }
 
