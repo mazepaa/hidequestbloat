@@ -35,10 +35,10 @@ final class Prefs {
     private static volatile boolean vrShellSphericalWipeEnabled = true;
     private static volatile int vrShellSphericalWipeColor = 0x000000;
     private static volatile boolean vrShellSphericalWipeDisabled = true;
-    private static volatile boolean guardianRoomscaleColorEnabled = false;
-    private static volatile int guardianRoomscaleColor = 0x00F50010;
-    private static volatile boolean guardianStationaryColorEnabled = false;
-    private static volatile int guardianStationaryColor = 0x00F50010;
+    private static volatile boolean guardianRoomscaleColorEnabled = true;
+    private static volatile int guardianRoomscaleColor = 0x00FFFFFF;
+    private static volatile boolean guardianStationaryColorEnabled = true;
+    private static volatile int guardianStationaryColor = 0x00FFFFFF;
     private static volatile boolean diagnosticLogs = false;
     private static volatile boolean cacheValid;
     private static volatile boolean fallbackLogged;

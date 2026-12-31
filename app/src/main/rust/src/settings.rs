@@ -4,8 +4,8 @@ pub const SETTINGS_COUNT: usize = 27;
 const MISSING_SETTING: i32 = i32::MIN;
 const DEFAULT_PATHWAY_COLOR: i32 = 0;
 const DEFAULT_SPHERICAL_WIPE_COLOR: i32 = 0x000000;
-const DEFAULT_GUARDIAN_ROOMSCALE_COLOR: i32 = 0x00F5_0010;
-const DEFAULT_GUARDIAN_STATIONARY_COLOR: i32 = 0x00F5_0010;
+const DEFAULT_GUARDIAN_ROOMSCALE_COLOR: i32 = 0x00FF_FFFF;
+const DEFAULT_GUARDIAN_STATIONARY_COLOR: i32 = 0x00FF_FFFF;
 
 #[inline]
 fn setting(values: &[i32], index: usize, default: i32) -> i32 {
@@ -94,13 +94,13 @@ pub fn normalize_settings(values: &[i32]) -> [i32; SETTINGS_COUNT] {
             DEFAULT_SPHERICAL_WIPE_COLOR
         },
         enabled(setting(values, 22, 1)),
-        enabled(setting(values, 23, 0)),
+        enabled(setting(values, 23, 1)),
         if (0..=0x00ff_ffff).contains(&roomscale_colour) {
             roomscale_colour
         } else {
             DEFAULT_GUARDIAN_ROOMSCALE_COLOR
         },
-        enabled(setting(values, 25, 0)),
+        enabled(setting(values, 25, 1)),
         if (0..=0x00ff_ffff).contains(&stationary_colour) {
             stationary_colour
         } else {
@@ -151,8 +151,12 @@ mod tests {
         assert_eq!(values, [
             1, 1, 1, 1, 0, 0, 1, 1, 1, 10, 8, 1, 0, 0, 1, 0, 1, 1,
             DEFAULT_PATHWAY_COLOR, 0, 1, DEFAULT_SPHERICAL_WIPE_COLOR, 1,
-            0, DEFAULT_GUARDIAN_ROOMSCALE_COLOR, 0, DEFAULT_GUARDIAN_STATIONARY_COLOR,
+            1, DEFAULT_GUARDIAN_ROOMSCALE_COLOR, 1, DEFAULT_GUARDIAN_STATIONARY_COLOR,
         ]);
+        assert_eq!(values[23], 1);
+        assert_eq!(values[24], 0x00FF_FFFF);
+        assert_eq!(values[25], 1);
+        assert_eq!(values[26], 0x00FF_FFFF);
     }
 
     #[test]

@@ -138,6 +138,8 @@ public class SettingsActivity extends Activity {
                 + "Модуль состоит из приложения настроек и LSPosed-модуля. Настройки хранятся в Settings.System, доступном системным процессам. Запись выполняется через разрешение Android или root-команду su.\n\n"
                 + "ОБЛАСТЬ LSPOSED\n"
                 + "Отметь пакеты com.oculus.systemux, com.oculus.vrshell и com.oculus.guardian. System UX отвечает за док и карточку паузы, VrShell — за домашнюю среду и Pathway, Guardian — за пользовательские цвета границ. После первой активации или изменения Scope перезагрузи шлем.\n\n"
+                + "ГРАНИЦЫ GUARDIAN\n"
+                + "Отдельные цвета для границ с перемещением (румскейл) и без перемещения (стоячая). По умолчанию обе включены и окрашены в белый #FFFFFF. Выключи переключатель, чтобы вернуть исходный вид границы. Цвета применяются сразу после выбора или переключения; изменение scope требует перезагрузки шлема.\n\n"
                 + "ДОК И ЗАКРЕПЛЁННЫЕ ПРИЛОЖЕНИЯ\n"
                 + "Скрытие профиля убирает аватар и освобождает его место. Процент батареи добавляет текущее значение с адаптивной шириной. Скрытие значка оставляет только процент и требует включённого отображения процентов. Скрытие уведомлений убирает всю кнопку, а скрытие счётчика — только бейдж. Скрытие passthrough убирает соответствующую кнопку. Скрытие точки активности убирает индикатор перед глазами при звонке, записи экрана и других активных состояниях; элементы управления внутри окон не затрагиваются. Переназначение «Библиотеки»: короткое нажатие открывает Lightning Launcher, удержание — штатную библиотеку. Прозрачная заглушка паузы убирает только фон карточки и тёмный слой; изображение, заголовок и кнопки остаются. Встроенные Browser, Store, Messenger и Share автоматически исключаются из динамического списка закреплённых. Лимит закреплённых приложений — от 5 до 8; до 5 недавних приложений добавляются автоматически по активности. Док центрирует иконки и автоматически расширяется по длине: хватает места закреплённым, недавним и кнопке «Библиотека», и он не перекрывает часы. Слайдер «Длина дока»: отрицательное значение равномерно сжимает боковые поля до границы часов (до 48 px), положительное добавляет длину; авто = 0, шаг 25 пунктов.\n\n"
                 + "АНИМАЦИЯ И ЭФФЕКТЫ\n"
@@ -150,6 +152,8 @@ public class SettingsActivity extends Activity {
                 + "The module has a settings app and an LSPosed component. Options are stored in Settings.System for the targeted system processes. Writes use Android's permission or root through su.\n\n"
                 + "LSPOSED SCOPE\n"
                 + "Select com.oculus.systemux, com.oculus.vrshell and com.oculus.guardian. System UX handles the dock and pause card; VrShell handles the home environment and Pathway; Guardian applies custom boundary colours. Reboot after first activation or changing the LSPosed scope.\n\n"
+                + "GUARDIAN BOUNDARIES\n"
+                + "Separate colours for the with-movement (roomscale) and without-movement (stationary) boundaries. Both are enabled by default and set to white #FFFFFF. Turn a switch off to restore its stock look. Colours apply immediately after selection or toggling; a scope change still requires a headset reboot.\n\n"
                 + "DOCK AND PINNED APPS\n"
                 + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide Activity dot removes the indicator from your field of view during calls, screen recording and other active states; in-window controls are unaffected. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app limit is 5–8 icons; up to five recent apps are added automatically as they become active. The Dock centers the icons and grows automatically to fit pinned apps, recent apps and the Library button without overlapping the clock. The Dock length slider compresses both side gaps evenly on its negative half (up to 48 px, never crossing the clock) and adds literal width on its positive half; Auto = 0, 25-point steps.\n\n"
                 + "ANIMATION AND EFFECTS\n"
@@ -753,8 +757,8 @@ public class SettingsActivity extends Activity {
                 Keys.GUARDIAN_STATIONARY_COLOR, Keys.GUARDIAN_STATIONARY_COLOR_ENABLED,
                 guardianStationaryColorSwitch);
 
-        TextView note = text(t("Нужен com.oculus.guardian в scope Vector Manager; после первого добавления перезагрузи шлем. Цвета применяются сразу после выбора.",
-                "Requires com.oculus.guardian in the Vector Manager scope; reboot after adding it for the first time. Colours apply immediately after selection."), 11, false);
+        TextView note = text(t("По умолчанию обе границы белые (#FFFFFF). Нужен com.oculus.guardian в scope Vector Manager; после первого добавления перезагрузи шлем. Цвета применяются сразу после выбора.",
+                "Both boundaries default to white (#FFFFFF). Requires com.oculus.guardian in the Vector Manager scope; reboot after adding it for the first time. Colours apply immediately after selection."), 11, false);
         note.setTextColor(0xFF888888);
         card.addView(note, lp(8));
     }
@@ -762,11 +766,11 @@ public class SettingsActivity extends Activity {
     private void addGuardianColourPicker(LinearLayout card, String titleRu, String titleEn,
             String colourKey, String enableKey, CompoundButton enableSwitch) {
         final TextView colourValue = text(t("Текущий цвет: ", "Current colour: ")
-                + colourLabel(Prefs.read(this, colourKey, 0x00F50010)), 13, false);
+                + colourLabel(Prefs.read(this, colourKey, 0x00FFFFFF)), 13, false);
         colourValue.setTextColor(0xFFCCCCCC);
         card.addView(colourValue, lp(4));
         MaterialButton choose = actionButton(t("Выбрать цвет", "Choose colour"),
-                v -> showColourDialog(colourValue, Prefs.read(this, colourKey, 0x00F50010),
+                v -> showColourDialog(colourValue, Prefs.read(this, colourKey, 0x00FFFFFF),
                         colourKey, t(titleRu, titleEn), enableKey, enableSwitch, null, null));
         card.addView(choose, lp(4));
     }

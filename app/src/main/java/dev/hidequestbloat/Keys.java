@@ -46,13 +46,13 @@ public final class Keys {
     public static final String VRSHELL_SPHERICAL_WIPE_COLOR = "hqb_vrshell_spherical_wipe_color";
     /** Hide the circular launch-pulse glow entirely (default on). */
     public static final String VRSHELL_SPHERICAL_WIPE_DISABLED = "hqb_vrshell_spherical_wipe_disabled";
-    /** Apply a custom colour to the roomscale Guardian boundary (1 = on). */
+    /** Apply a custom colour to the roomscale Guardian boundary (1 = on, default on). */
     public static final String GUARDIAN_ROOMSCALE_COLOR_ENABLED = "hqb_guardian_roomscale_color_enabled";
-    /** Roomscale Guardian boundary colour as a packed 0xRRGGBB integer. */
+    /** Roomscale Guardian boundary colour as a packed 0xRRGGBB integer (default white). */
     public static final String GUARDIAN_ROOMSCALE_COLOR = "hqb_guardian_roomscale_color";
-    /** Apply a custom colour to the stationary Guardian boundary (1 = on). */
+    /** Apply a custom colour to the stationary Guardian boundary (1 = on, default on). */
     public static final String GUARDIAN_STATIONARY_COLOR_ENABLED = "hqb_guardian_stationary_color_enabled";
-    /** Stationary Guardian boundary colour as a packed 0xRRGGBB integer. */
+    /** Stationary Guardian boundary colour as a packed 0xRRGGBB integer (default white). */
     public static final String GUARDIAN_STATIONARY_COLOR = "hqb_guardian_stationary_color";
     /** Enable verbose LSPosed diagnostic logging (default off). */
     public static final String DIAGNOSTIC_LOGS = "hqb_diagnostic_logs";

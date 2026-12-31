@@ -18,9 +18,10 @@
 - **Battery** — percentage in the status pill and optional hiding of the battery icon.
 - **Library button** — short tap opens Lightning Launcher (install it separately); long press opens the stock Library.
 - **Pause and transition** — transparent pause placeholder, custom transition colour, toggles for snowflakes, upper clouds and wind.
+- **Guardian boundaries** — separate colours for the roomscale (with movement) and stationary (without movement) boundaries, each with its own switch. Both are enabled by default in white `#FFFFFF`; turn a switch off for the stock look.
 - **Settings** — Russian/English or system language; diagnostic logging is off by default.
 
-**Defaults:** expanded dock, profile hidden, pinned limit 8, recent limit 5, dock length 0, system language, diagnostics off.
+**Defaults:** expanded dock, profile hidden, pinned limit 8, recent limit 5, dock length 0, system language, diagnostics off, both Guardian boundaries enabled in white.
 
 ### Requirements
 
@@ -62,9 +63,10 @@ Thanks to [Lumince](https://github.com/Lumince) for the root app [Singularity](h
 - **Батарея** — процент в статус-панели и скрытие значка батареи.
 - **Кнопка Library** — короткое нажатие открывает Lightning Launcher (установите его отдельно), долгое — стоковую Library.
 - **Пауза и переход** — прозрачная заглушка паузы, свой цвет перехода, отключение снежинок, верхних облаков и ветра.
+- **Границы Guardian** — отдельные цвета для границ с перемещением (румскейл) и без перемещения (стоячая), у каждой свой переключатель. По умолчанию обе включены и белые `#FFFFFF`; выключите переключатель, чтобы вернуть исходный вид.
 - **Настройки** — русский/английский или язык системы; диагностические логи по умолчанию выключены.
 
-**По умолчанию:** расширенный док, профиль скрыт, лимит закреплённых 8, лимит недавних 5, длина дока 0, язык системы, диагностика выключена.
+**По умолчанию:** расширенный док, профиль скрыт, лимит закреплённых 8, лимит недавних 5, длина дока 0, язык системы, диагностика выключена, обе границы Guardian включены и белые.
 
 ### Требования
 
