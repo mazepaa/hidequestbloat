@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">HideQuestBloat</string>
-    <string name="xposed_description">Customize the Meta Quest Horizon OS dock</string>
+    <string name="xposed_description">Customize Meta Quest Horizon OS and Guardian</string>
 
-    <!-- Scope for LSPosed / Vector. Only the two Quest system packages are hooked. -->
+    <!-- System UX, VrShell and Guardian service hooks. -->
     <string-array name="xposed_scope">
         <item>com.oculus.systemux</item>
         <item>com.oculus.vrshell</item>
+        <item>com.oculus.guardian</item>
     </string-array>
 </resources>
