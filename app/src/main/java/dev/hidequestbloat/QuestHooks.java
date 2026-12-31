@@ -19,6 +19,7 @@ public final class QuestHooks {
     private static final String TAG = "HideQuestBloat";
     private static final String PKG_SYSTEMUX = "com.oculus.systemux";
     private static final String PKG_VRSHELL = "com.oculus.vrshell";
+    private static final String PKG_GUARDIAN = "com.oculus.guardian";
     private static final int TAG_LAYOUT_WATCHER = 0x7ffa0203;
     private static final int TAG_APPLY_PENDING = 0x7ffa0208;
     // Access is already guarded by the class monitor in install().
@@ -29,7 +30,8 @@ public final class QuestHooks {
     private QuestHooks() {}
 
     static String targetPackage(String packageName, String processName) {
-        if (PKG_SYSTEMUX.equals(packageName) || PKG_VRSHELL.equals(packageName)) {
+        if (PKG_SYSTEMUX.equals(packageName) || PKG_VRSHELL.equals(packageName)
+                || PKG_GUARDIAN.equals(packageName)) {
             return packageName;
         }
         if (processName != null) {
@@ -38,6 +40,10 @@ public final class QuestHooks {
             }
             if (processName.equals(PKG_VRSHELL) || processName.startsWith(PKG_VRSHELL + ":")) {
                 return PKG_VRSHELL;
+            }
+            if (processName.equals("com.oculus.vrguardianservice")
+                    || processName.startsWith("com.oculus.vrguardianservice:")) {
+                return PKG_GUARDIAN;
             }
         }
         return null;
@@ -53,6 +59,10 @@ public final class QuestHooks {
                 XposedBridge.log(TAG + ": hooks already installed for " + packageName);
                 return;
             }
+        }
+        if (PKG_GUARDIAN.equals(packageName)) {
+            XposedBridge.log(TAG + ": GUARDIAN_HOOKS_INSTALL_COMPLETE");
+            return;
         }
 
         XC_MethodHook resumeHook = new XC_MethodHook() {

@@ -64,6 +64,8 @@ public class SettingsActivity extends Activity {
     private CompoundButton transitionSwitch;
     private CompoundButton sphericalWipeColourSwitch;
     private CompoundButton sphericalWipeDisabledSwitch;
+    private CompoundButton guardianRoomscaleColorSwitch;
+    private CompoundButton guardianStationaryColorSwitch;
     private MaterialButton grantButton;
     private MaterialButton copyLogsButton;
     private TextView grantNote;
@@ -104,9 +106,9 @@ public class SettingsActivity extends Activity {
         } else {
             moduleStatus.setText(t(
                     "Модуль не активен в System UX. Включи HideQuestBloat в Vector Manager "
-                            + "и добавь com.oculus.systemux и com.oculus.vrshell в его scope.",
+                            + "и добавь com.oculus.systemux, com.oculus.vrshell и com.oculus.guardian в его scope.",
                     "Module is not active in System UX. Enable HideQuestBloat in Vector Manager "
-                            + "and add com.oculus.systemux and com.oculus.vrshell to its scope."));
+                            + "and add com.oculus.systemux, com.oculus.vrshell and com.oculus.guardian to its scope."));
             moduleStatus.setTextColor(0xFFFF7043);
         }
     }
@@ -135,7 +137,7 @@ public class SettingsActivity extends Activity {
                 "КАК РАБОТАЕТ HIDEQUESTBLOAT\n\n"
                 + "Модуль состоит из приложения настроек и LSPosed-модуля. Настройки хранятся в Settings.System, доступном системным процессам. Запись выполняется через разрешение Android или root-команду su.\n\n"
                 + "ОБЛАСТЬ LSPOSED\n"
-                + "Отметь оба пакета: com.oculus.systemux и com.oculus.vrshell. Первый отвечает за док и карточку паузы, второй — за домашнюю среду и Pathway. После первой активации или изменения Scope перезагрузи шлем.\n\n"
+                + "Отметь пакеты com.oculus.systemux, com.oculus.vrshell и com.oculus.guardian. System UX отвечает за док и карточку паузы, VrShell — за домашнюю среду и Pathway, Guardian — за пользовательские цвета границ. После первой активации или изменения Scope перезагрузи шлем.\n\n"
                 + "ДОК И ЗАКРЕПЛЁННЫЕ ПРИЛОЖЕНИЯ\n"
                 + "Скрытие профиля убирает аватар и освобождает его место. Процент батареи добавляет текущее значение с адаптивной шириной. Скрытие значка оставляет только процент и требует включённого отображения процентов. Скрытие уведомлений убирает всю кнопку, а скрытие счётчика — только бейдж. Скрытие passthrough убирает соответствующую кнопку. Скрытие точки активности убирает индикатор перед глазами при звонке, записи экрана и других активных состояниях; элементы управления внутри окон не затрагиваются. Переназначение «Библиотеки»: короткое нажатие открывает Lightning Launcher, удержание — штатную библиотеку. Прозрачная заглушка паузы убирает только фон карточки и тёмный слой; изображение, заголовок и кнопки остаются. Встроенные Browser, Store, Messenger и Share автоматически исключаются из динамического списка закреплённых. Лимит закреплённых приложений — от 5 до 8; до 5 недавних приложений добавляются автоматически по активности. Док центрирует иконки и автоматически расширяется по длине: хватает места закреплённым, недавним и кнопке «Библиотека», и он не перекрывает часы. Слайдер «Длина дока»: отрицательное значение равномерно сжимает боковые поля до границы часов (до 48 px), положительное добавляет длину; авто = 0, шаг 25 пунктов.\n\n"
                 + "АНИМАЦИЯ И ЭФФЕКТЫ\n"
@@ -147,7 +149,7 @@ public class SettingsActivity extends Activity {
                 "HOW HIDEQUESTBLOAT WORKS\n\n"
                 + "The module has a settings app and an LSPosed component. Options are stored in Settings.System for the targeted system processes. Writes use Android's permission or root through su.\n\n"
                 + "LSPOSED SCOPE\n"
-                + "Select both com.oculus.systemux and com.oculus.vrshell. System UX handles the dock and pause card; VrShell handles the home environment and Pathway. Reboot after first activation or changing the LSPosed scope.\n\n"
+                + "Select com.oculus.systemux, com.oculus.vrshell and com.oculus.guardian. System UX handles the dock and pause card; VrShell handles the home environment and Pathway; Guardian applies custom boundary colours. Reboot after first activation or changing the LSPosed scope.\n\n"
                 + "DOCK AND PINNED APPS\n"
                 + "Hide profile removes the avatar and collapses its slot. Battery percentage adds a live, width-adaptive value beside the battery icon. Hide battery icon leaves only that value and requires battery percentage. Hide notifications removes the whole notifications button; Hide unread counter removes only its badge. Hide passthrough removes that dock button. Hide Activity dot removes the indicator from your field of view during calls, screen recording and other active states; in-window controls are unaffected. Library remapping opens Lightning Launcher on tap and the stock Library on long press. Transparent pause placeholder removes only the card background and dark overlay; its image, title and actions remain. Browser, Store, Messenger and Share are automatically filtered from the dynamic pinned list. The pinned-app limit is 5–8 icons; up to five recent apps are added automatically as they become active. The Dock centers the icons and grows automatically to fit pinned apps, recent apps and the Library button without overlapping the clock. The Dock length slider compresses both side gaps evenly on its negative half (up to 48 px, never crossing the clock) and adds literal width on its positive half; Auto = 0, 25-point steps.\n\n"
                 + "ANIMATION AND EFFECTS\n"
@@ -449,6 +451,7 @@ public class SettingsActivity extends Activity {
         addTransitionControls(root);
         addPulseControls(root);
         addEffectsControls(root);
+        addGuardianControls(root);
 
         final LinearLayout diagCard = addGroup(root, t("Диагностика", "Diagnostics"));
         logsSwitch = addSwitchRow(diagCard,
@@ -472,8 +475,8 @@ public class SettingsActivity extends Activity {
         root.addView(status);
 
         TextView note = text(t(
-                        "Область LSPosed: com.oculus.systemux, com.oculus.vrshell.",
-                        "LSPosed scope: com.oculus.systemux, com.oculus.vrshell."),
+                        "Область LSPosed: com.oculus.systemux, com.oculus.vrshell, com.oculus.guardian.",
+                        "LSPosed scope: com.oculus.systemux, com.oculus.vrshell, com.oculus.guardian."),
                 12, false);
         note.setTextColor(0xFF888888);
         root.addView(note, lp(10));
@@ -728,6 +731,46 @@ public class SettingsActivity extends Activity {
         pulseCard.addView(choose, lp(4));
     }
 
+    private void addGuardianControls(LinearLayout root) {
+        final LinearLayout card = addGroup(root, t("Границы Guardian", "Guardian boundaries"));
+        card.addView(text(t("С перемещением (румскейл)", "With movement (roomscale)"), 15, true));
+        guardianRoomscaleColorSwitch = addSwitchRow(card,
+                t("Свой цвет", "Custom colour"),
+                t("Выкл — исходный вид, вкл — выбранный цвет. Выбор цвета включает переключатель.",
+                        "Off — stock, on — selected colour. Picking a colour enables this switch."),
+                Keys.GUARDIAN_ROOMSCALE_COLOR_ENABLED);
+        addGuardianColourPicker(card, "Цвет румскейла", "Roomscale boundary colour",
+                Keys.GUARDIAN_ROOMSCALE_COLOR, Keys.GUARDIAN_ROOMSCALE_COLOR_ENABLED,
+                guardianRoomscaleColorSwitch);
+
+        card.addView(text(t("Без перемещения (стоячая)", "Without movement (stationary)"), 15, true));
+        guardianStationaryColorSwitch = addSwitchRow(card,
+                t("Свой цвет", "Custom colour"),
+                t("Выкл — исходный градиент, вкл — выбранный цвет. Выбор цвета включает переключатель.",
+                        "Off — stock gradient, on — selected colour. Picking a colour enables this switch."),
+                Keys.GUARDIAN_STATIONARY_COLOR_ENABLED);
+        addGuardianColourPicker(card, "Цвет стоячей границы", "Stationary boundary colour",
+                Keys.GUARDIAN_STATIONARY_COLOR, Keys.GUARDIAN_STATIONARY_COLOR_ENABLED,
+                guardianStationaryColorSwitch);
+
+        TextView note = text(t("Нужен com.oculus.guardian в scope Vector Manager; после первого добавления перезагрузи шлем. Цвета применяются сразу после выбора.",
+                "Requires com.oculus.guardian in the Vector Manager scope; reboot after adding it for the first time. Colours apply immediately after selection."), 11, false);
+        note.setTextColor(0xFF888888);
+        card.addView(note, lp(8));
+    }
+
+    private void addGuardianColourPicker(LinearLayout card, String titleRu, String titleEn,
+            String colourKey, String enableKey, CompoundButton enableSwitch) {
+        final TextView colourValue = text(t("Текущий цвет: ", "Current colour: ")
+                + colourLabel(Prefs.read(this, colourKey, 0x00F50010)), 13, false);
+        colourValue.setTextColor(0xFFCCCCCC);
+        card.addView(colourValue, lp(4));
+        MaterialButton choose = actionButton(t("Выбрать цвет", "Choose colour"),
+                v -> showColourDialog(colourValue, Prefs.read(this, colourKey, 0x00F50010),
+                        colourKey, t(titleRu, titleEn), enableKey, enableSwitch, null, null));
+        card.addView(choose, lp(4));
+    }
+
     private void addEffectsControls(LinearLayout root) {
         final LinearLayout effectsCard = addGroup(root, t("Эффекты", "Effects"));
         snowflakesSwitch = addSwitchRow(effectsCard,
@@ -816,10 +859,10 @@ public class SettingsActivity extends Activity {
                                     status.setText(t(
                                             "VrShell и System UX перезапущены, но модуль не активен "
                                                     + "в System UX. Включи HideQuestBloat в Vector Manager "
-                                                    + "и добавь com.oculus.systemux и com.oculus.vrshell в scope.",
+                                                    + "и добавь com.oculus.systemux, com.oculus.vrshell и com.oculus.guardian в scope.",
                                             "VrShell and System UX restarted, but the module is not active "
                                                     + "in System UX. Enable HideQuestBloat in Vector Manager "
-                                                    + "and scope it to com.oculus.systemux and com.oculus.vrshell."));
+                                                    + "and scope it to com.oculus.systemux, com.oculus.vrshell and com.oculus.guardian."));
                                 }
                             } else if (shell || systemUx) {
                                 status.setText(t("Применено частично: не удалось перезапустить "
@@ -1161,6 +1204,14 @@ public class SettingsActivity extends Activity {
         }
         if (sphericalWipeDisabledSwitch != null) {
             sphericalWipeDisabledSwitch.setChecked(Prefs.read(this, Keys.VRSHELL_SPHERICAL_WIPE_DISABLED) == 1);
+        }
+        if (guardianRoomscaleColorSwitch != null) {
+            guardianRoomscaleColorSwitch.setChecked(
+                    Prefs.read(this, Keys.GUARDIAN_ROOMSCALE_COLOR_ENABLED) == 1);
+        }
+        if (guardianStationaryColorSwitch != null) {
+            guardianStationaryColorSwitch.setChecked(
+                    Prefs.read(this, Keys.GUARDIAN_STATIONARY_COLOR_ENABLED) == 1);
         }
         if (stockDockSwitch != null) {
             stockDockSwitch.setChecked(Prefs.read(this, Keys.DOCK_LAYOUT_MODE, 1) == 0);

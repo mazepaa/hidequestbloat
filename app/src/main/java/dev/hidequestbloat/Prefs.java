@@ -35,6 +35,10 @@ final class Prefs {
     private static volatile boolean vrShellSphericalWipeEnabled = true;
     private static volatile int vrShellSphericalWipeColor = 0x000000;
     private static volatile boolean vrShellSphericalWipeDisabled = true;
+    private static volatile boolean guardianRoomscaleColorEnabled = false;
+    private static volatile int guardianRoomscaleColor = 0x00F50010;
+    private static volatile boolean guardianStationaryColorEnabled = false;
+    private static volatile int guardianStationaryColor = 0x00F50010;
     private static volatile boolean diagnosticLogs = false;
     private static volatile boolean cacheValid;
     private static volatile boolean fallbackLogged;
@@ -178,6 +182,30 @@ final class Prefs {
         return vrShellSphericalWipeDisabled;
     }
 
+    static boolean guardianRoomscaleColorEnabled(Context c) {
+        if (c == null) return false;
+        refresh(c);
+        return guardianRoomscaleColorEnabled;
+    }
+
+    static int guardianRoomscaleColor(Context c) {
+        if (c == null) return guardianRoomscaleColor;
+        refresh(c);
+        return guardianRoomscaleColor;
+    }
+
+    static boolean guardianStationaryColorEnabled(Context c) {
+        if (c == null) return false;
+        refresh(c);
+        return guardianStationaryColorEnabled;
+    }
+
+    static int guardianStationaryColor(Context c) {
+        if (c == null) return guardianStationaryColor;
+        refresh(c);
+        return guardianStationaryColor;
+    }
+
 
     static boolean diagnosticLogs(Context c) {
         refresh(c);
@@ -248,7 +276,11 @@ final class Prefs {
                 readRaw(c, Keys.DIAGNOSTIC_LOGS),
                 readRaw(c, Keys.VRSHELL_SPHERICAL_WIPE_ENABLED),
                 readRaw(c, Keys.VRSHELL_SPHERICAL_WIPE_COLOR),
-                readRaw(c, Keys.VRSHELL_SPHERICAL_WIPE_DISABLED)
+                readRaw(c, Keys.VRSHELL_SPHERICAL_WIPE_DISABLED),
+                readRaw(c, Keys.GUARDIAN_ROOMSCALE_COLOR_ENABLED),
+                readRaw(c, Keys.GUARDIAN_ROOMSCALE_COLOR),
+                readRaw(c, Keys.GUARDIAN_STATIONARY_COLOR_ENABLED),
+                readRaw(c, Keys.GUARDIAN_STATIONARY_COLOR)
         };
         final int[] values;
         try {
@@ -262,7 +294,7 @@ final class Prefs {
             cacheValid = observerAvailable;
             return;
         }
-        if (values == null || values.length != 23) {
+        if (values == null || values.length != 27) {
             if (!fallbackLogged) {
                 fallbackLogged = true;
                 de.robv.android.xposed.XposedBridge.log(
@@ -296,6 +328,10 @@ final class Prefs {
         vrShellSphericalWipeEnabled = values[20] == 1;
         vrShellSphericalWipeColor = values[21];
         vrShellSphericalWipeDisabled = values[22] == 1;
+        guardianRoomscaleColorEnabled = values[23] == 1;
+        guardianRoomscaleColor = values[24];
+        guardianStationaryColorEnabled = values[25] == 1;
+        guardianStationaryColor = values[26];
         fallbackLogged = false;
         cacheValid = true;
     }
@@ -339,6 +375,10 @@ final class Prefs {
             case 20: return vrShellSphericalWipeEnabled ? 1 : 0;
             case 21: return vrShellSphericalWipeColor;
             case 22: return vrShellSphericalWipeDisabled ? 1 : 0;
+            case 23: return guardianRoomscaleColorEnabled ? 1 : 0;
+            case 24: return guardianRoomscaleColor;
+            case 25: return guardianStationaryColorEnabled ? 1 : 0;
+            case 26: return guardianStationaryColor;
             default: return 0;
         }
     }
@@ -367,6 +407,10 @@ final class Prefs {
         if (Keys.VRSHELL_SPHERICAL_WIPE_ENABLED.equals(key)) return 20;
         if (Keys.VRSHELL_SPHERICAL_WIPE_COLOR.equals(key)) return 21;
         if (Keys.VRSHELL_SPHERICAL_WIPE_DISABLED.equals(key)) return 22;
+        if (Keys.GUARDIAN_ROOMSCALE_COLOR_ENABLED.equals(key)) return 23;
+        if (Keys.GUARDIAN_ROOMSCALE_COLOR.equals(key)) return 24;
+        if (Keys.GUARDIAN_STATIONARY_COLOR_ENABLED.equals(key)) return 25;
+        if (Keys.GUARDIAN_STATIONARY_COLOR.equals(key)) return 26;
         return -1;
     }
 
@@ -419,6 +463,7 @@ final class LogGate {
         android.content.Context context = appContext;
         enabled = context != null && Prefs.diagnosticLogs(context);
         VrshellPathway.updateLogging(enabled);
+        GuardianBoundaryColors.onSettingsChanged(context);
     }
 
     static void log(String message) {
