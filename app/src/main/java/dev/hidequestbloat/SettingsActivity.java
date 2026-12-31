@@ -39,6 +39,7 @@ public class SettingsActivity extends Activity {
     }
 
     private static native int nativeParseColour(String raw);
+    private static native int[] nativeColourPresets();
 
     private static final int SU_TIMEOUT_SEC = 8;
 
@@ -609,10 +610,14 @@ public class SettingsActivity extends Activity {
                 com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF9A9AA3));
         content.addView(presetTitle, lp(16));
 
-        final String[] presets = {"121214", "F50010", "1E88E5", "43A047", "8E24AA"};
         final String[] presetLabels = {
                 t("графит", "graphite"), t("красный", "red"), t("синий", "blue"),
                 t("зелёный", "green"), t("фиолетовый", "violet")};
+        int[] loadedPresets = nativeColourPresets();
+        if (loadedPresets == null || loadedPresets.length == 0) {
+            loadedPresets = new int[]{0x121214, 0xF50010, 0x1E88E5, 0x43A047, 0x8E24AA};
+        }
+        final int[] presets = loadedPresets;
 
         final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
                 .setTitle(title)
@@ -622,12 +627,11 @@ public class SettingsActivity extends Activity {
 
         final androidx.appcompat.app.AlertDialog dialog = builder.create();
         for (int i = 0; i < presets.length; i++) {
-            final String hex = presets[i];
-            MaterialButton chip = actionButton(presetLabels[i] + "  #" + hex, v -> {
-                int rgb = parseColour(hex);
-                if (rgb >= 0) applyColour(rgb, colourValue, dialog, colourKey,
-                        enableKey, enableSwitch, clearKey, clearSwitch);
-            });
+            final int rgbValue = presets[i];
+            final String label = presetLabels[i % presetLabels.length];
+            MaterialButton chip = actionButton(label + "  " + colourLabel(rgbValue),
+                    v -> applyColour(rgbValue, colourValue, dialog, colourKey,
+                            enableKey, enableSwitch, clearKey, clearSwitch));
             content.addView(chip, lp(i == 0 ? 10 : 6));
         }
 

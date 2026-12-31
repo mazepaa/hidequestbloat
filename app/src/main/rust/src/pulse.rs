@@ -148,10 +148,10 @@ pub unsafe extern "C" fn hqb_pulse_template(
     if stock.is_null() || out.is_null() {
         return 0;
     }
-    let input = std::slice::from_raw_parts(stock, len);
+    let input = unsafe { std::slice::from_raw_parts(stock, len) };
     match build(input, rgb, disabled != 0) {
         Some(block) => {
-            std::ptr::copy_nonoverlapping(block.as_ptr(), out, block.len());
+            unsafe { std::ptr::copy_nonoverlapping(block.as_ptr(), out, block.len()) };
             1
         }
         None => 0,
@@ -173,7 +173,7 @@ pub unsafe extern "C" fn hqb_pulse_candidates(
     }
     let list = candidates(rgb, disabled != 0);
     let count = list.len().min(capacity as usize);
-    std::ptr::copy_nonoverlapping(list.as_ptr(), out, count);
+    unsafe { std::ptr::copy_nonoverlapping(list.as_ptr(), out, count) };
     count as i32
 }
 
