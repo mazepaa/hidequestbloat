@@ -32,6 +32,9 @@ final class VrshellPathway {
     private static native boolean nativeStartWatcher();
     private static native void nativeSetLogging(boolean enabled);
     private static native void nativeSetTargetColor(int rgb);
+    private static native void nativeSetSphericalWipeConfig(int rgb, boolean enabled, boolean disabled);
+    private static native int nativeGetPulseAppliedColor();
+    private static native boolean nativePulseFellBackToStock();
     private static native String nativeGetStatus();
 
     private static void loadNative() {
@@ -52,10 +55,15 @@ final class VrshellPathway {
         final boolean snowflakesDisabled = Prefs.vrShellSnowflakesDisabled(context);
         final boolean topCloudsDisabled = Prefs.vrShellTopCloudsDisabled(context);
         final boolean windDisabled = Prefs.vrShellWindDisabled(context);
+        final boolean pulseEnabled = Prefs.vrShellSphericalWipeEnabled(context);
+        final boolean pulseDisabled = Prefs.vrShellSphericalWipeDisabled(context);
+        final int pulseColor = Prefs.vrShellSphericalWipeColor(context);
         XposedBridge.log(TAG + ": install called animation=" + animationEnabled
                 + " snowflakes=" + snowflakesDisabled + " clouds=" + topCloudsDisabled
-                + " wind=" + windDisabled + " started=" + started);
-        if (!animationEnabled && !snowflakesDisabled && !topCloudsDisabled && !windDisabled) {
+                + " wind=" + windDisabled + " pulse=" + pulseEnabled
+                + " pulseOff=" + pulseDisabled + " started=" + started);
+        if (!animationEnabled && !snowflakesDisabled && !topCloudsDisabled
+                && !windDisabled && !pulseEnabled && !pulseDisabled) {
             status("skipped: stock animation and all effects enabled");
             return;
         }
@@ -73,6 +81,7 @@ final class VrshellPathway {
             loadNative();
             nativeSetLogging(Prefs.read(context, Keys.DIAGNOSTIC_LOGS) == 1);
             if (animationEnabled) nativeSetTargetColor(Prefs.vrShellPathwayColor(context));
+            nativeSetSphericalWipeConfig(pulseColor, pulseEnabled, pulseDisabled);
 
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(VR_SHELL, 0);
             LogGate.log("VrShell APK sourceDir=" + info.sourceDir
@@ -102,6 +111,12 @@ final class VrshellPathway {
                     + " snowflakes_disabled=" + snowflakesDisabled
                     + " top_clouds_disabled=" + topCloudsDisabled
                     + " wind_disabled=" + windDisabled);
+            if (pulseEnabled || pulseDisabled) {
+                final int applied = nativeGetPulseAppliedColor();
+                LogGate.log("launch pulse packed applied="
+                        + (applied < 0 ? "stock" : "#" + Integer.toHexString(applied & 0xFFFFFF))
+                        + " fallback=" + nativePulseFellBackToStock());
+            }
             if (!nativeInstallBuffer(patched)) {
                 throw new IllegalStateException("native interceptor refused the FBCLAY replacement");
             }

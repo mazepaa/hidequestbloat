@@ -40,6 +40,12 @@ public final class Keys {
     public static final String SHOW_LAUNCHER_IN_DOCK = "hqb_show_launcher_in_dock";
     /** Transition colour as a packed 0xRRGGBB integer (default graphite). */
     public static final String VRSHELL_PATHWAY_COLOR = "hqb_vrshell_pathway_color";
+    /** Apply the selected colour to the circular launch-pulse glow (default on). */
+    public static final String VRSHELL_SPHERICAL_WIPE_ENABLED = "hqb_vrshell_spherical_wipe_enabled";
+    /** Launch-pulse glow colour as a packed 0xRRGGBB integer (default black). */
+    public static final String VRSHELL_SPHERICAL_WIPE_COLOR = "hqb_vrshell_spherical_wipe_color";
+    /** Hide the circular launch-pulse glow entirely (default on). */
+    public static final String VRSHELL_SPHERICAL_WIPE_DISABLED = "hqb_vrshell_spherical_wipe_disabled";
     /** Enable verbose LSPosed diagnostic logging (default off). */
     public static final String DIAGNOSTIC_LOGS = "hqb_diagnostic_logs";
     /** Language shared with the SystemUX process (ru or en). */

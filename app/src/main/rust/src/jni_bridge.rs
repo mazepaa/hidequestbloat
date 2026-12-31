@@ -482,6 +482,17 @@ pub unsafe extern "system" fn Java_dev_hidequestbloat_SettingsActivity_nativePar
 }
 
 #[no_mangle]
+pub unsafe extern "system" fn Java_dev_hidequestbloat_SettingsActivity_nativeColourPresets(
+    env: *mut JNIEnv,
+    _class: jclass,
+) -> jintArray {
+    if env.is_null() {
+        return ptr::null_mut();
+    }
+    unsafe { make_int_array(env, &crate::pulse::PRESET_COLOURS) }
+}
+
+#[no_mangle]
 pub unsafe extern "system" fn Java_dev_hidequestbloat_NativeSettings_nativeNormalizeSettings(
     env: *mut JNIEnv,
     _class: jclass,
